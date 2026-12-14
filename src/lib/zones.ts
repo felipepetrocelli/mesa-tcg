@@ -29,3 +29,6 @@ export function zoneAt(nx: number, ny: number): ZoneId | null {
   }
   return best
 }
+
+/** Zonas onde não tentamos identificar a carta: DON!! padrão na área de custo e no deck de DON!!, verso no deck e no lixo. */
+export const FACELESS = new Set<ZoneId>(['cost', 'donDeck', 'deck', 'trash'])

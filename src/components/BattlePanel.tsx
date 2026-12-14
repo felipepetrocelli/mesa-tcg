@@ -1,0 +1,136 @@
+import { useState } from 'react'
+import type { Card } from '../lib/cards'
+import { hasKeyword, powerOf, type AttackMsg, type BattleResult } from '../lib/rules'
+import { mapCard, moveTo, type VCard, type VState } from '../lib/virtual'
+import { CardImg } from './CardImg'
+
+type Props = {
+  attack: AttackMsg
+  state: VState
+  byId: Map<string, Card>
+  effects: Map<string, string | null>
+  /** Resultado: novo estado, texto do registro, resultado para o atacante e cartas de vida com [Trigger]. */
+  onResolve: (next: VState, result: BattleResult, triggers: VCard[]) => void
+}
+
+/** Defesa: bloqueador, counters da mão, bônus de efeitos; depois resolve o dano. */
+export function BattlePanel({ attack, state: s, byId, effects, onResolve }: Props) {
+  const [blocker, setBlocker] = useState<string | null>(null)
+  const [counters, setCounters] = useState<string[]>([])
+  const [extra, setExtra] = useState(0)
+
+  const name = (c: VCard | null | undefined) => (c ? (byId.get(c.id)?.name ?? c.id) : '')
+  const blockers = s.chars.filter((c) => !c.rested && c.uid !== attack.target.uid && hasKeyword(effects.get(c.id), 'Blocker'))
+  const counterCards = s.hand.filter((c) => (byId.get(c.id)?.counter ?? 0) > 0)
+  const targetUid = blocker ?? attack.target.uid
+  const target = s.leader?.uid === targetUid ? s.leader : s.chars.find((c) => c.uid === targetUid)
+  const targetIsLeader = s.leader?.uid === targetUid
+  const counterTotal = counters.reduce((a, uid) => a + (byId.get(s.hand.find((h) => h.uid === uid)?.id ?? '')?.counter ?? 0), 0)
+  const defPower = target ? powerOf(target, byId.get(target.id), false) + counterTotal + extra : 0
+  const hit = attack.power >= defPower
+
+  const resolve = () => {
+    if (!target) return
+    let n: VState = s
+    const parts: string[] = []
+    if (blocker) {
+      n = mapCard(n, blocker, (c) => ({ ...c, rested: true }))
+      parts.push(`bloqueou com ${name(target)}`)
+    }
+    for (const uid of counters) {
+      const c = s.hand.find((h) => h.uid === uid)
+      n = moveTo(n, uid, 'trash')
+      if (c) parts.push(`counter ${name(c)} (+${byId.get(c.id)?.counter ?? 0})`)
+    }
+    if (extra) parts.push(`efeitos ${extra > 0 ? '+' : ''}${extra}`)
+    const triggers: VCard[] = []
+    let defeated = false
+    let outcome: string
+    if (!hit) outcome = `${name(target)} resistiu (${defPower} contra ${attack.power}).`
+    else if (targetIsLeader) {
+      const dmg = attack.doubleAttack ? 2 : 1
+      let taken = 0
+      for (let i = 0; i < dmg; i++) {
+        if (!n.life.length) {
+          defeated = true
+          break
+        }
+        const top = n.life[n.life.length - 1]
+        n = { ...n, life: n.life.slice(0, -1), ...(attack.banish ? { trash: [...n.trash, top] } : { hand: [...n.hand, top] }) }
+        taken++
+        if (!attack.banish && (byId.get(top.id) as (Card & { trigger?: string }) | undefined) && effects.get(`trigger:${top.id}`)) triggers.push(top)
+      }
+      outcome = defeated
+        ? `o Líder foi atingido sem vidas: DERROTA.`
+        : `o Líder levou ${taken} de dano (${attack.banish ? 'vida para o lixo, [Banish]' : 'vida para a mão'}; restam ${n.life.length}).`
+    } else {
+      n = moveTo(n, target.uid, 'trash')
+      outcome = `${name(target)} foi nocauteado (KO).`
+    }
+    const text = `defendeu ${attack.attackerName} (${attack.power})${parts.length ? ': ' + parts.join(', ') : ''}. ${hit ? 'Ataque passou:' : ''} ${outcome}`
+    onResolve(n, { text, hit, defeated }, triggers)
+  }
+
+  return (
+    <div className="battle">
+      <div className="battle-head">
+        ⚔️ <strong>{attack.attackerName}</strong> ataca seu{' '}
+        <strong>{attack.target.kind === 'leader' ? 'Líder' : attack.target.name}</strong> com <b className="pow">{attack.power}</b>
+        {attack.doubleAttack && <span className="kw">[Double Attack]</span>}
+        {attack.banish && <span className="kw">[Banish]</span>}
+      </div>
+      <div className="battle-body">
+        <div className="battle-col">
+          <span className="a-label">Bloquear ([Blocker] ativo)</span>
+          {blockers.length === 0 && <span className="muted small">Nenhum bloqueador disponível.</span>}
+          <div className="a-cards">
+            {blockers.map((c) => (
+              <button key={c.uid} data-card-id={c.id} className={`pick ${blocker === c.uid ? 'on' : ''}`} onClick={() => setBlocker(blocker === c.uid ? null : c.uid)}>
+                <CardImg id={c.id} alt={name(c)} card={byId.get(c.id)} />
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="battle-col">
+          <span className="a-label">Counter da mão</span>
+          {counterCards.length === 0 && <span className="muted small">Nenhuma carta com counter na mão.</span>}
+          <div className="a-cards">
+            {counterCards.map((c) => (
+              <button
+                key={c.uid}
+                data-card-id={c.id}
+                className={`pick ${counters.includes(c.uid) ? 'on' : ''}`}
+                onClick={() => setCounters((l) => (l.includes(c.uid) ? l.filter((x) => x !== c.uid) : [...l, c.uid]))}
+              >
+                <CardImg id={c.id} alt={name(c)} card={byId.get(c.id)} />
+                <span className="pick-tag">+{byId.get(c.id)?.counter}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="battle-col">
+          <span className="a-label">Efeitos (eventos [Counter], etc.)</span>
+          <div className="row">
+            <button className="mini" onClick={() => setExtra((x) => x - 1000)}>
+              −1000
+            </button>
+            <b>{extra >= 0 ? '+' : ''}{extra}</b>
+            <button className="mini" onClick={() => setExtra((x) => x + 1000)}>
+              +1000
+            </button>
+          </div>
+          <span className="muted small">Use eventos pela sua mão (pagam o custo) e some aqui o bônus.</span>
+        </div>
+      </div>
+      <div className="battle-foot">
+        <span>
+          Defesa: <b className="pow">{defPower}</b> × Ataque: <b className="pow">{attack.power}</b> →{' '}
+          <strong className={hit ? 'bad' : 'good'}>{hit ? (targetIsLeader ? 'leva dano' : 'KO') : 'resiste'}</strong>
+        </span>
+        <button className="primary" onClick={resolve}>
+          Concluir defesa
+        </button>
+      </div>
+    </div>
+  )
+}

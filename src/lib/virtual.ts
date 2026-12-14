@@ -1,7 +1,8 @@
 /** Partida com deck virtual. Sem checar regras: só move cartas e automatiza as fases do turno. */
 import type { Deck } from './decks'
 
-export type VCard = { uid: string; id: string; rested?: boolean; don?: number }
+/** playedTurn: turno em que entrou em campo; boost: bônus de poder de efeitos até o fim do turno. */
+export type VCard = { uid: string; id: string; rested?: boolean; don?: number; playedTurn?: number; boost?: number }
 
 export type VState = {
   deckName: string
@@ -165,7 +166,7 @@ export function take(s: VState, uidv: string): [VState, VCard | null] {
 export function moveTo(s: VState, uidv: string, zone: Zone): VState {
   const [n, c0] = take(s, uidv)
   if (!c0) return s
-  const c: VCard = { ...c0, don: 0, rested: zone === 'chars' || zone === 'stage' ? false : undefined }
+  const c: VCard = { uid: c0.uid, id: c0.id, don: 0, rested: zone === 'chars' || zone === 'stage' ? false : undefined }
   switch (zone) {
     case 'hand':
       return { ...n, hand: [...n.hand, { uid: c.uid, id: c.id }] }

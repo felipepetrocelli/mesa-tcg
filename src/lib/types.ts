@@ -1,4 +1,5 @@
 import type { PublicBoard } from './virtual'
+import type { AttackMsg, BattleResult } from './rules'
 
 export type PlayerState = {
   name: string
@@ -18,6 +19,9 @@ export type Msg =
   | { type: 'vlog'; text: string }
   | { type: 'reveal'; cardId: string; name: string; quiet?: boolean }
   | { type: 'decklist'; name: string; ids: string[] }
+  | { type: 'attack'; attack: AttackMsg }
+  | { type: 'battle'; result: BattleResult }
+  | { type: 'gameover'; loser: string; reason: string }
 
 export type LogEntry = { id: number; at: number; from: 'eu' | 'oponente' | 'sistema'; text: string }
 

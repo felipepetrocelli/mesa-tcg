@@ -1,0 +1,58 @@
+/**
+ * Regras básicas do One Piece Card Game para o modo virtual.
+ * Não executa efeitos de cartas (os jogadores resolvem na voz); confere deck, custo,
+ * limite de personagens, ataque, bloqueio, counter, dano e vitória.
+ */
+import type { Card } from './cards'
+import type { Deck } from './decks'
+import type { VCard } from './virtual'
+
+export const MAX_CHARS = 5
+export const DECK_SIZE = 50
+export const MAX_COPIES = 4
+
+const base = (id: string) => id.split('_')[0]
+
+export function validateDeck(d: Pick<Deck, 'leader' | 'cards'>, byId: Map<string, Card>): string[] {
+  const errs: string[] = []
+  const leader = d.leader ? byId.get(d.leader) : undefined
+  if (!leader) errs.push('Falta o líder.')
+  else if (leader.category !== 'Leader') errs.push(`${leader.name} não é um líder.`)
+  const total = Object.values(d.cards).reduce((a, b) => a + b, 0)
+  if (total !== DECK_SIZE) errs.push(`O deck tem ${total} cartas; precisa ter exatamente ${DECK_SIZE}.`)
+  const copies = new Map<string, number>()
+  for (const [id, n] of Object.entries(d.cards)) copies.set(base(id), (copies.get(base(id)) ?? 0) + n)
+  for (const [id, n] of copies) if (n > MAX_COPIES) errs.push(`${byId.get(id)?.name ?? id} (${id}): ${n} cópias, máximo ${MAX_COPIES}.`)
+  for (const id of Object.keys(d.cards)) {
+    const c = byId.get(id)
+    if (!c) continue
+    if (c.category === 'Leader') errs.push(`${c.name} é líder e não pode ficar no deck.`)
+    else if (leader && !c.colors.some((col) => leader.colors.includes(col)))
+      errs.push(`${c.name} (${id}) não tem a cor do líder (${leader.colors.join('/')}).`)
+  }
+  return errs
+}
+
+/** Palavras-chave lidas do texto do efeito, ex.: [Blocker], [Rush], [Double Attack], [Banish]. */
+export const hasKeyword = (effect: string | null | undefined, kw: string) => !!effect && effect.toLowerCase().includes(`[${kw.toLowerCase()}]`)
+
+/** Poder atual: base + bônus de efeitos + 1000 por DON!! anexado (só no turno do dono). */
+export function powerOf(v: VCard, card: Card | undefined, ownersTurn: boolean) {
+  return (card?.power ?? 0) + (v.boost ?? 0) + (ownersTurn ? (v.don ?? 0) * 1000 : 0)
+}
+
+export type AttackMsg = {
+  attackerUid: string
+  attackerId: string
+  attackerName: string
+  power: number
+  target: { kind: 'leader' | 'char'; uid: string; id: string; name: string }
+  doubleAttack: boolean
+  banish: boolean
+}
+
+export type BattleResult = {
+  text: string
+  hit: boolean
+  defeated: boolean
+}

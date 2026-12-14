@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRecognition, type Tracked } from '../lib/useRecognition'
-import type { Card } from '../lib/cards'
+import { englishImg, type Card } from '../lib/cards'
 import { CardImg } from './CardImg'
-import { ZONES } from '../lib/zones'
+import { FACELESS, ZONES, zoneAt } from '../lib/zones'
 
 /** Ensina ao app qual é a carta clicada; devolve false se não havia carta detectada ali. */
 export type Teach = (card: Card) => boolean
@@ -25,6 +25,20 @@ type Props = {
   onTracks?: (tracks: Tracked[], size: { w: number; h: number }) => void
   /** Clique numa carta reconhecida. */
   onCardClick?: (card: Card, crop: string, teach: Teach) => void
+  /** Desenha a imagem digital de cada carta reconhecida por cima do vídeo. */
+  overlayCards?: boolean
+}
+
+/** Posição de uma carta digital sobre o quadrilátero reconhecido (centro, tamanho e ângulo). */
+function cardPlacement(q: { x: number; y: number }[]) {
+  const cx = (q[0].x + q[1].x + q[2].x + q[3].x) / 4
+  const cy = (q[0].y + q[1].y + q[2].y + q[3].y) / 4
+  const e1 = { x: q[1].x - q[0].x, y: q[1].y - q[0].y }
+  const e2 = { x: q[3].x - q[0].x, y: q[3].y - q[0].y }
+  const l1 = Math.hypot(e1.x, e1.y)
+  const l2 = Math.hypot(e2.x, e2.y)
+  const a1 = (Math.atan2(e1.y, e1.x) * 180) / Math.PI
+  return l1 <= l2 ? { cx, cy, w: l1, h: l2, angle: a1 } : { cx, cy, w: l2, h: l1, angle: a1 - 90 }
 }
 
 export function VideoView(p: Props) {
@@ -89,7 +103,14 @@ export function VideoView(p: Props) {
   const transform = [rotate ? 'rotate(180deg)' : '', mirror ? 'scaleX(-1)' : '', `scale(${zoom})`].filter(Boolean).join(' ')
   const vw = ref.current?.videoWidth || 1280
   const vh = ref.current?.videoHeight || 720
-  const recognized = tracks.filter((t) => t.card)
+  // Na área de DON!!, deck e lixo não mostramos identificação (lá ficam DON!! e cartas viradas).
+  const recognized = tracks.filter((t) => {
+    if (!t.card) return false
+    const v = ref.current
+    if (!v?.videoWidth) return true
+    const z = zoneAt((t.quad[0].x + t.quad[2].x) / 2 / v.videoWidth, (t.quad[0].y + t.quad[2].y) / 2 / v.videoHeight)
+    return !z || !FACELESS.has(z)
+  })
 
   return (
     <div className={`video ${className ?? ''}`}>
@@ -111,6 +132,23 @@ export function VideoView(p: Props) {
             )}
             {recognizing && (
               <svg className="overlay-svg" viewBox={`0 0 ${vw} ${vh}`} preserveAspectRatio="xMidYMid meet">
+                {p.overlayCards &&
+                  recognized.map((t) => {
+                    const pl = cardPlacement(t.quad)
+                    return (
+                      <image
+                        key={'img' + t.key}
+                        href={englishImg(t.card!.id)}
+                        x={-pl.w / 2}
+                        y={-pl.h / 2}
+                        width={pl.w}
+                        height={pl.h}
+                        preserveAspectRatio="none"
+                        transform={`translate(${pl.cx} ${pl.cy}) rotate(${pl.angle})`}
+                        style={{ pointerEvents: 'none' }}
+                      />
+                    )
+                  })}
                 {recognized.map((t) => (
                   <polygon
                     key={t.key}

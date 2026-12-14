@@ -12,9 +12,11 @@ import { HoverPreview } from './components/HoverPreview'
 import { AuthError, fetchCloudDecks, forgetSession, loadSession, mergeDecks, pushCloudDecks, signIn, signOut, type Session } from './lib/account'
 import { OppBoardView, VirtualPlay, type Act } from './components/VirtualPlay'
 import { loadDecks, saveDecks, type Deck } from './lib/decks'
-import { startTurn, toPublic, type PublicBoard, type VState } from './lib/virtual'
+import { mapCard, moveTo, startTurn, toPublic, type PublicBoard, type VCard, type VState } from './lib/virtual'
 import { setPreferredCards, type Tracked } from './lib/useRecognition'
-import { loadCatalog, type Card } from './lib/cards'
+import { loadCatalog, loadDetail, type Card } from './lib/cards'
+import { BattlePanel } from './components/BattlePanel'
+import { hasKeyword, powerOf, type AttackMsg } from './lib/rules'
 import { listCameras, openCamera, stopStream, voiceOnlyStream, voiceOnlyStreams, type CamDevice } from './lib/media'
 import { Room, newRoomCode, type RoomStatus } from './lib/room'
 import { initialState, type LogEntry, type Msg, type PlayerState } from './lib/types'
@@ -285,6 +287,19 @@ export default function App() {
           setPreferredCards(m.ids)
           if (m.ids.length) addLog('sistema', `Oponente vai jogar com "${m.name}": o reconhecimento prioriza as ${m.ids.length} cartas dessa lista.`)
           break
+        case 'attack':
+          setBattle({ role: 'defender', attack: m.attack })
+          addLog('oponente', `ataca ${m.attack.target.kind === 'leader' ? 'seu Líder' : m.attack.target.name} com ${m.attack.attackerName} (${m.attack.power}).`)
+          break
+        case 'battle':
+          setBattle(null)
+          addLog('oponente', m.result.text)
+          if (m.result.defeated) setGameOver({ won: true, text: 'Você venceu! O Líder do oponente foi atingido sem vidas.' })
+          break
+        case 'gameover':
+          setGameOver({ won: true, text: `Você venceu! ${m.reason}` })
+          addLog('sistema', `Fim de jogo: ${m.reason}`)
+          break
         case 'reveal':
           if (!m.quiet) addLog('oponente', `revelou ${m.name} (${m.cardId}).`)
           revealRef.current?.(m.cardId)
@@ -384,6 +399,13 @@ export default function App() {
 
   const myTurn = !!room && !!turn && turn.activeIsHost === room.isHost
 
+  // Como ver o oponente que joga com câmera: vídeo, vídeo com cartas digitais por cima ou só o tabuleiro digital.
+  const [oppView, setOppView] = useState<'cam' | 'overlay' | 'digital'>(() => (localStorage.getItem('mesa.oppView') as 'cam' | 'overlay' | 'digital' | null) ?? 'overlay')
+  const chooseOppView = (v: 'cam' | 'overlay' | 'digital') => {
+    setOppView(v)
+    localStorage.setItem('mesa.oppView', v)
+  }
+
   // Painéis que o jogador pode esconder (lembrados no navegador).
   const [panels, setPanels] = useState<Panels>(() => ({ ...DEFAULT_PANELS, ...JSON.parse(localStorage.getItem('mesa.panels') ?? '{}') }))
   const togglePanel = (k: keyof Panels) =>
@@ -449,12 +471,102 @@ export default function App() {
     const s = vsRef.current
     if (!s || !s.started || !myTurn || !turn || turn.turn <= s.lastTurnDone) return
     const first = turn.turn === 1
+    if (!first && s.deck.length === 0) {
+      // Sem cartas para comprar: derrota.
+      const reason = `${me.name} não tinha cartas para comprar (deck vazio).`
+      setGameOver({ won: false, text: `Você perdeu: ${reason}` })
+      room?.send({ type: 'gameover', loser: me.name, reason })
+      addLog('sistema', `Fim de jogo: ${reason}`)
+      return
+    }
     const add = Math.min(s.donDeck, first ? 1 : 2)
     act(startTurn(s, { first, turn: turn.turn }), {
       text: `começou o turno ${turn.turn}: desvirou tudo${first ? ', não compra no 1º turno' : ', comprou 1'} e recebeu +${add} DON!!.`,
       public: true,
     })
   }, [myTurn, turn, vs?.started, act])
+
+  // Bônus de poder de efeitos valem até o fim do turno.
+  useEffect(() => {
+    const s = vsRef.current
+    if (!s || !turn) return
+    const has = (c: VCard | null) => !!c?.boost
+    if (!has(s.leader) && !has(s.stage) && !s.chars.some(has)) return
+    const clear = (c: VCard | null) => (c && c.boost ? { ...c, boost: 0 } : c)
+    const next = { ...s, leader: clear(s.leader), stage: clear(s.stage), chars: s.chars.map((c) => clear(c)!) }
+    vsRef.current = next
+    setVs(next)
+  }, [turn?.turn])
+
+  // Texto de efeito e [Trigger] das cartas do meu deck (para palavras-chave).
+  const [effects, setEffects] = useState<Map<string, string | null>>(new Map())
+  const deckKey = vs ? [vs.leader?.id, ...[...vs.deck, ...vs.hand, ...vs.life].map((c) => c.id)].sort().join(',').slice(0, 4000) : ''
+  useEffect(() => {
+    const s = vsRef.current
+    if (!s || !byId.size) return
+    const ids = [...new Set([s.leader, ...s.deck, ...s.hand, ...s.life, ...s.chars, s.stage, ...s.trash].filter(Boolean).map((c) => c!.id))]
+    let cancel = false
+    Promise.all(ids.map((id) => (byId.get(id) ? loadDetail(byId.get(id)!) : null))).then((ds) => {
+      if (cancel) return
+      const m = new Map<string, string | null>()
+      for (const d of ds) {
+        if (!d) continue
+        m.set(d.id, d.effect)
+        if (d.trigger) m.set(`trigger:${d.id}`, d.trigger)
+      }
+      setEffects(m)
+    })
+    return () => {
+      cancel = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deckKey.length > 0, vs?.deckName, byId.size])
+
+  // Batalha: quem ataca escolhe o alvo; quem defende decide bloqueio e counter e resolve.
+  const [battle, setBattle] = useState<{ role: 'attacker' | 'defender'; attack: AttackMsg } | null>(null)
+  const [picking, setPicking] = useState<VCard | null>(null)
+  const [triggers, setTriggers] = useState<VCard[]>([])
+  const [gameOver, setGameOver] = useState<{ won: boolean; text: string } | null>(null)
+  const startAttack = (attacker: VCard) => {
+    if (!oppBoard) {
+      const c = byId.get(attacker.id)
+      act(mapCard(vsRef.current!, attacker.uid, (x) => ({ ...x, rested: true })), {
+        text: `atacou com ${c?.name ?? attacker.id} (${powerOf(attacker, c, true)}). O oponente joga com cartas físicas: resolvam na voz.`,
+        public: true,
+      })
+      return
+    }
+    setPicking(attacker)
+  }
+  const chooseTarget = (t: VCard, kind: 'leader' | 'char') => {
+    const a = picking
+    const s = vsRef.current
+    if (!a || !s) return
+    const card = byId.get(a.id)
+    const eff = effects.get(a.id)
+    const attack: AttackMsg = {
+      attackerUid: a.uid,
+      attackerId: a.id,
+      attackerName: card?.name ?? a.id,
+      power: powerOf(a, card, true),
+      target: { kind, uid: t.uid, id: t.id, name: byId.get(t.id)?.name ?? t.id },
+      doubleAttack: hasKeyword(eff, 'Double Attack'),
+      banish: hasKeyword(eff, 'Banish'),
+    }
+    setPicking(null)
+    act(mapCard(s, a.uid, (x) => ({ ...x, rested: true })), {
+      text: `atacou ${kind === 'leader' ? 'o Líder' : attack.target.name} com ${attack.attackerName} (${attack.power}).`,
+    })
+    room?.send({ type: 'attack', attack })
+    setBattle({ role: 'attacker', attack })
+  }
+  const resolveDefense = (next: VState, result: { text: string; hit: boolean; defeated: boolean }, trig: VCard[]) => {
+    act(next, { text: result.text })
+    room?.send({ type: 'battle', result })
+    setBattle(null)
+    if (trig.length) setTriggers(trig)
+    if (result.defeated) setGameOver({ won: false, text: 'Você perdeu: seu Líder foi atingido sem vidas.' })
+  }
 
   const revealRef = useRef<((id: string) => void) | null>(null)
   revealRef.current = (id: string) => {
@@ -603,18 +715,29 @@ export default function App() {
               {opp && !oppBoard && <Counters state={opp} editable={false} />}
               <span className="spacer" />
               {!oppBoard && (
-                <button className="small-btn" onClick={() => togglePanel('oppRecog')}>
-                  {panels.oppRecog ? 'Esconder tabuleiro reconhecido' : 'Mostrar tabuleiro reconhecido'}
-                </button>
+                <span className="seg">
+                  {(
+                    [
+                      ['cam', '📷 Câmera'],
+                      ['overlay', '📷+🃏 Câmera com cartas digitais'],
+                      ['digital', '🃏 Tabuleiro digital'],
+                    ] as const
+                  ).map(([k, label]) => (
+                    <button key={k} className={oppView === k ? 'on' : ''} onClick={() => chooseOppView(k)}>
+                      {label}
+                    </button>
+                  ))}
+                </span>
               )}
             </div>
             {oppBoard ? (
-              <OppBoardView b={oppBoard} byId={byId} onFocus={focusCard} />
+              <OppBoardView b={oppBoard} byId={byId} onFocus={focusCard} onTarget={picking ? chooseTarget : undefined} />
             ) : (
-              <div className={`opp-cam ${panels.oppRecog ? 'with-recog' : ''}`}>
+              <div className={`opp-cam view-${oppView}`}>
                 <VideoView
                   stream={remote}
                   muted
+                  overlayCards={oppView === 'overlay'}
                   label="Mesa do oponente"
                   placeholder={
                     status === 'aguardando'
@@ -624,7 +747,7 @@ export default function App() {
                       : 'Aguardando vídeo do oponente'
                   }
                   controls
-                  className="big"
+                  className={oppView === 'digital' ? 'big offscreen' : 'big'}
                   onPick={(cropImg, teach) => {
                     teachRef.current = teach
                     setCrop(cropImg)
@@ -639,7 +762,7 @@ export default function App() {
                     if (!panels.card) togglePanel('card')
                   }}
                 />
-                {panels.oppRecog && (
+                {oppView === 'digital' && (
                   <VirtualBoard
                     tracks={oppTracks.tracks}
                     size={oppTracks.size}
@@ -653,8 +776,46 @@ export default function App() {
               </div>
             )}
           </div>
+          {mode === 'fisico' && (
+            <div className="half my-half my-cam">
+              <VideoView stream={local} muted label="Sua mesa (como o oponente vê)" className="big" zones />
+            </div>
+          )}
           {mode === 'virtual' && (
             <div className="half my-half">
+              {picking && (
+                <div className="battle-bar">
+                  ⚔️ Escolha o alvo de <strong>{byId.get(picking.id)?.name}</strong>: clique no Líder do oponente ou num Personagem descansado.
+                  <button onClick={() => setPicking(null)}>Cancelar</button>
+                </div>
+              )}
+              {battle?.role === 'attacker' && (
+                <div className="battle-bar">
+                  ⏳ Aguardando a defesa de {opp?.name ?? 'oponente'} contra {battle.attack.attackerName} ({battle.attack.power})…
+                  <button className="mini" onClick={() => setBattle(null)} title="Use se a conexão caiu durante a batalha">
+                    Cancelar espera
+                  </button>
+                </div>
+              )}
+              {battle?.role === 'defender' && vs && <BattlePanel attack={battle.attack} state={vs} byId={byId} effects={effects} onResolve={resolveDefense} />}
+              {triggers.length > 0 && vs && (
+                <div className="battle-bar trigger">
+                  ✨ <strong>{byId.get(triggers[0].id)?.name}</strong> tem [Trigger]: {effects.get(`trigger:${triggers[0].id}`)}
+                  <button
+                    className="primary"
+                    onClick={() => {
+                      const t = triggers[0]
+                      const c = byId.get(t.id)
+                      act(moveTo(vsRef.current!, t.uid, 'trash'), { text: `ativou o [Trigger] de ${c?.name ?? t.id} (resolvam o efeito na voz).`, public: true })
+                      if (c) reveal(c, true)
+                      setTriggers((l) => l.slice(1))
+                    }}
+                  >
+                    Ativar
+                  </button>
+                  <button onClick={() => setTriggers((l) => l.slice(1))}>Deixar na mão</button>
+                </div>
+              )}
               <VirtualPlay
                 state={vs}
                 act={act}
@@ -666,7 +827,12 @@ export default function App() {
                 onOpenDecks={() => setShowDecks(true)}
                 onFocus={focusCard}
                 onReveal={reveal}
-                onUndo={undoStack.current.length ? undo : undefined}
+                onUndo={undoStack.current.length && !battle ? undo : undefined}
+                turnNo={turn?.turn ?? 0}
+                myTurn={myTurn}
+                effects={effects}
+                onAttack={startAttack}
+                attacking={!!battle || !!picking}
               />
             </div>
           )}
@@ -701,9 +867,9 @@ export default function App() {
                 <VideoView stream={remote} muted label="" className="small" />
               </Fold>
             )}
-            {!(local && voiceOnlyStreams.has(local)) && (
+            {mode === 'virtual' && !(local && voiceOnlyStreams.has(local)) && (
               <Fold title="Sua câmera" open={panels.myCam} onToggle={() => togglePanel('myCam')}>
-                <VideoView stream={local} muted label="" className="small" zones={mode === 'fisico'} />
+                <VideoView stream={local} muted label="" className="small"/>
               </Fold>
             )}
             <Fold title="Registro e chat" open={panels.log} onToggle={() => togglePanel('log')} grow>
@@ -737,6 +903,17 @@ export default function App() {
       </main>
       {deckDialog}
       <HoverPreview />
+      {gameOver && (
+        <div className="overlay" onClick={() => setGameOver(null)}>
+          <div className={`dialog gameover ${gameOver.won ? 'won' : 'lost'}`}>
+            <h2>{gameOver.won ? '🏆 Vitória!' : 'Derrota'}</h2>
+            <p>{gameOver.text}</p>
+            <button className="primary" onClick={() => setGameOver(null)}>
+              Fechar
+            </button>
+          </div>
+        </div>
+      )}
       {crop && <IdentifyDialog crop={crop} onChoose={chooseCard} onClose={closeIdentify} />}
     </div>
   )

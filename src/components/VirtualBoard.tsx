@@ -1,7 +1,7 @@
 import type { Tracked } from '../lib/useRecognition'
 import type { Card } from '../lib/cards'
 import type { PlayerState } from '../lib/types'
-import { ZONES, zoneAt, type ZoneId } from '../lib/zones'
+import { FACELESS, ZONES, zoneAt, type ZoneId } from '../lib/zones'
 import { CardImg } from './CardImg'
 
 type Props = {
@@ -15,11 +15,12 @@ type Props = {
 export function VirtualBoard({ tracks, size, player, onFocus }: Props) {
   const byZone = new Map<ZoneId, Tracked[]>()
   for (const t of tracks) {
-    if (!t.card) continue
     const cx = (t.quad[0].x + t.quad[2].x) / 2 / size.w
     const cy = (t.quad[0].y + t.quad[2].y) / 2 / size.h
     const z = zoneAt(cx, cy)
     if (!z) continue
+    // Nas zonas de DON!!, deck e lixo não identificamos a carta: só contamos.
+    if (!t.card && !FACELESS.has(z)) continue
     const list = byZone.get(z) ?? []
     list.push(t)
     byZone.set(z, list)
@@ -49,7 +50,16 @@ export function VirtualBoard({ tracks, size, player, onFocus }: Props) {
             <span className="vzone-label">{z.label}</span>
             {extra(z.id)}
             <div className="vzone-cards">
-              {(byZone.get(z.id) ?? []).map((t) => (
+              {z.id === 'cost' &&
+                (byZone.get(z.id) ?? []).map((t) => (
+                  <span key={t.key} className={`don-chip ${t.landscape ? 'rested' : ''}`}>
+                    DON!!
+                  </span>
+                ))}
+              {(z.id === 'donDeck' || z.id === 'deck' || z.id === 'trash') && (byZone.get(z.id)?.length ?? 0) > 0 && (
+                z.id === 'donDeck' ? <div className="don-back">DON!!</div> : <div className="vback small-back" />
+              )}
+              {!FACELESS.has(z.id) && (byZone.get(z.id) ?? []).map((t) => (
                 <button
                   key={t.key}
                   data-card-id={t.card!.id}

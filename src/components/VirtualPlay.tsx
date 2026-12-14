@@ -18,6 +18,7 @@ import {
   type Zone,
 } from '../lib/virtual'
 import { CardImg } from './CardImg'
+import { MAX_CHARS, hasKeyword, powerOf, validateDeck } from '../lib/rules'
 
 type Where = 'hand' | 'chars' | 'stage' | 'leader' | 'trash' | 'deck' | 'life'
 
@@ -52,6 +53,13 @@ type Props = {
   onFocus: (c: Card) => void
   onReveal: (c: Card, quiet?: boolean) => void
   onUndo?: () => void
+  /** Turno atual (número) e se é a minha vez. */
+  turnNo: number
+  myTurn: boolean
+  /** Texto do efeito de cada carta (para palavras-chave como [Blocker] e [Rush]). */
+  effects: Map<string, string | null>
+  onAttack: (attacker: VCard) => void
+  attacking: boolean
 }
 
 /** Uma carta do tabuleiro virtual. */
@@ -61,17 +69,22 @@ export function VCardView({
   selected,
   onClick,
   small,
+  power,
+  target,
 }: {
   c: VCard
   card?: Card
   selected?: boolean
   onClick?: () => void
   small?: boolean
+  power?: number
+  target?: boolean
 }) {
   return (
-    <button data-card-id={c.id} className={`vp-card ${c.rested ? 'rested' : ''} ${selected ? 'sel' : ''} ${small ? 'sm' : ''}`} onClick={onClick} title={card ? `${card.name} · ${c.id}` : c.id}>
+    <button data-card-id={c.id} className={`vp-card ${c.rested ? 'rested' : ''} ${selected ? 'sel' : ''} ${small ? 'sm' : ''} ${target ? 'target' : ''}`} onClick={onClick} title={card ? `${card.name} · ${c.id}` : c.id}>
       <CardImg id={c.id} alt={card?.name ?? c.id} card={card} className="vc-img" />
       {!!c.don && <span className="vc-don">+{c.don} DON</span>}
+      {power != null && <span className={`vc-pow ${power !== (card?.power ?? 0) ? 'mod' : ''}`}>{power}</span>}
     </button>
   )
 }
@@ -96,7 +109,8 @@ export function CardBack({ n, label }: { n: number; label: string }) {
   )
 }
 
-export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDeckIdx, onOpenDecks, onFocus, onReveal, onUndo }: Props) {
+export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDeckIdx, onOpenDecks, onFocus, onReveal, onUndo, turnNo, myTurn, effects, onAttack, attacking }: Props) {
+  const [warn, setWarn] = useState<string | null>(null)
   const [sel, setSel] = useState<string | null>(null)
   const [view, setView] = useState<'trash' | 'deck' | null>(null)
   /** Cartas do deck que estou olhando (busca no topo). null = deck inteiro. */
@@ -104,6 +118,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
 
   if (!s) {
     const d = decks[deckIdx] ?? decks[0]
+    const errs = d && byId.size ? validateDeck(d, byId) : []
     return (
       <div className="panel vplay">
         <h2>Deck virtual</h2>
@@ -120,14 +135,24 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
             </select>
             <button
               className="primary"
-              disabled={!d || !d.leader || deckSize(d) === 0}
+              disabled={!d || errs.length > 0}
               onClick={() => d && act(newGame(d), { text: `embaralhou o deck "${d.name}" e comprou 5 cartas.`, public: true })}
             >
               Embaralhar e comprar 5
             </button>
           </div>
         )}
-        {d && !d.leader && <p className="muted small">Esse deck não tem líder. Abra "Meus decks" e escolha um.</p>}
+        {errs.length > 0 && (
+          <div className="rule-errs">
+            <strong>Esse deck não segue as regras:</strong>
+            <ul>
+              {errs.slice(0, 6).map((e) => (
+                <li key={e}>{e}</li>
+              ))}
+            </ul>
+            <span className="muted small">Ajuste em "Meus decks".</span>
+          </div>
+        )}
         <button onClick={onOpenDecks}>Meus decks</button>
       </div>
     )
@@ -169,7 +194,34 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
       setSel(null)
       return
     }
-    if (from === 'hand' && (zone === 'chars' || zone === 'stage')) text = `jogou ${n} ${ZONE_NAME[zone]}.`
+    if (from === 'hand' && (zone === 'chars' || zone === 'stage' || zone === 'trash')) {
+      // Jogar da mão segue as regras: só no seu turno, paga o custo com DON!! ativos, até 5 personagens.
+      const card = byId.get(selCard.id)
+      const cat = card?.category
+      const cost = card?.cost ?? 0
+      if (zone === 'trash' && cat !== 'Event') {
+        act(moveTo(s, selCard.uid, 'trash'), { text: `descartou ${n}.`, public: true })
+        setSel(null)
+        return
+      }
+      if (zone === 'chars' && cat !== 'Character') return setWarn(`${n} não é um Personagem.`)
+      if (zone === 'stage' && cat !== 'Stage') return setWarn(`${n} não é um Palco.`)
+      const counterEvent = cat === 'Event' && hasKeyword(effects.get(selCard.id), 'Counter')
+      if (!myTurn && !counterEvent) return setWarn('Você só pode jogar cartas no seu turno (no turno do oponente, só eventos [Counter]).')
+      if (zone === 'chars' && s.chars.length >= MAX_CHARS) return setWarn(`Você já tem ${MAX_CHARS} personagens. Mande um para o lixo antes de jogar outro.`)
+      if (cost > s.donActive) return setWarn(`${n} custa ${cost} DON!! e você tem ${s.donActive} ativos.`)
+      let next = moveTo({ ...s, donActive: s.donActive - cost, donRested: s.donRested + cost }, selCard.uid, zone)
+      if (zone === 'chars') next = mapCard(next, selCard.uid, (c) => ({ ...c, playedTurn: turnNo }))
+      if (zone === 'stage') next = mapCard(next, selCard.uid, (c) => ({ ...c, playedTurn: turnNo }))
+      setWarn(null)
+      act(next, { text: zone === 'trash' ? `usou o evento ${n} (pagou ${cost} DON!!).` : `jogou ${n} ${ZONE_NAME[zone]} (pagou ${cost} DON!!).`, public: true })
+      if (zone === 'trash') {
+        if (card) onReveal(card, true)
+        setSel(null)
+      }
+      return
+    }
+    if (false) text = ''
     else if (zone === 'trash' && (from === 'chars' || from === 'stage')) text = `${n} foi para o lixo (KO).`
     else if (zone === 'trash' && from === 'hand') text = `usou/descartou ${n} (lixo).`
     else if (hidden) text = `moveu uma carta ${from === 'hand' ? 'da mão' : from === 'deck' ? 'do deck' : 'da vida'} ${ZONE_NAME[zone]}.`
@@ -184,7 +236,26 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
       { text: `${selCard.rested ? 'desvirou' : 'descansou'} ${name(selCard)}.`, public: true },
     )
   }
-  const donOn = () => selCard && act(attachDon(s, selCard.uid), { text: `deu +1 DON!! para ${name(selCard)}.`, public: true })
+  const donOn = () => {
+    if (!selCard) return
+    if (!myTurn) return setWarn('DON!! só pode ser dado no seu turno.')
+    act(attachDon(s, selCard.uid), { text: `deu +1 DON!! para ${name(selCard)}.`, public: true })
+  }
+  const boost = (d: number) =>
+    selCard &&
+    act(mapCard(s, selCard.uid, (c) => ({ ...c, boost: (c.boost ?? 0) + d })), {
+      text: `${d > 0 ? '+' : '−'}${Math.abs(d)} de poder em ${name(selCard)} até o fim do turno (efeito).`,
+      public: true,
+    })
+  const firstTurns = turnNo <= 2
+  const canAttack = (c: VCard, zone: string | null) => {
+    if (zone !== 'leader' && zone !== 'chars') return 'Só Líder e Personagens atacam.'
+    if (!myTurn) return 'Só no seu turno.'
+    if (firstTurns) return 'Ninguém ataca no primeiro turno de cada jogador.'
+    if (c.rested) return 'A carta está descansada.'
+    if (zone === 'chars' && c.playedTurn === turnNo && !hasKeyword(effects.get(c.id), 'Rush')) return 'Entrou neste turno (só ataca com [Rush]).'
+    return null
+  }
   const donOff = () =>
     selCard &&
     selCard.don &&
@@ -251,13 +322,13 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
           <span className="a-label">Personagens · {s.chars.length}/5</span>
           <div className="a-cards">
             {s.chars.map((c) => (
-              <VCardView key={c.uid} c={c} card={byId.get(c.id)} selected={sel === c.uid} onClick={() => pick(c)} />
+              <VCardView key={c.uid} c={c} card={byId.get(c.id)} selected={sel === c.uid} onClick={() => pick(c)} power={powerOf(c, byId.get(c.id), myTurn)} />
             ))}
           </div>
         </div>
         <div className="area a-leader">
           <span className="a-label">Líder</span>
-          {s.leader && <VCardView c={s.leader} card={leaderCard} selected={sel === s.leader.uid} onClick={() => pick(s.leader!)} />}
+          {s.leader && <VCardView c={s.leader} card={leaderCard} selected={sel === s.leader.uid} onClick={() => pick(s.leader!)} power={powerOf(s.leader, leaderCard, myTurn)} />}
         </div>
         <div className="area a-stage">
           <span className="a-label">Palco</span>
@@ -403,6 +474,11 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
         </div>
       )}
 
+      {warn && (
+        <div className="rule-warn" onClick={() => setWarn(null)}>
+          ⚠️ {warn} <span className="muted small">(clique para fechar)</span>
+        </div>
+      )}
       {selCard && selZone && (
         <div className="vactions">
           <strong>{name(selCard)}</strong>
@@ -415,6 +491,28 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
               <button onClick={donOff} disabled={!selCard.don}>
                 −1 DON!!
               </button>
+              <button className="mini" title="Efeito: +1000 de poder até o fim do turno" onClick={() => boost(1000)}>
+                +1000
+              </button>
+              <button className="mini" title="Efeito: −1000 de poder até o fim do turno" onClick={() => boost(-1000)}>
+                −1000
+              </button>
+              {(() => {
+                const why = canAttack(selCard, selZone)
+                return (
+                  <button
+                    className="attack-btn"
+                    disabled={!!why || attacking}
+                    title={why ?? 'Escolha o alvo no tabuleiro do oponente'}
+                    onClick={() => {
+                      onAttack(selCard)
+                      setSel(null)
+                    }}
+                  >
+                    ⚔️ Atacar{why ? ` (${why})` : ''}
+                  </button>
+                )
+              })()}
             </>
           )}
           {selZone !== 'leader' && (
@@ -422,7 +520,11 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
               {selZone !== 'chars' && <button onClick={() => move('chars')}>Personagem</button>}
               {selZone !== 'stage' && <button onClick={() => move('stage')}>Palco</button>}
               {selZone !== 'hand' && <button onClick={() => move('hand')}>Mão</button>}
-              {selZone !== 'trash' && <button onClick={() => move('trash')}>{selZone === 'hand' ? 'Usar / descartar' : 'Lixo'}</button>}
+              {selZone !== 'trash' && (
+                <button onClick={() => move('trash')}>
+                  {selZone === 'hand' ? (byId.get(selCard.id)?.category === 'Event' ? 'Usar evento' : 'Descartar') : 'Lixo'}
+                </button>
+              )}
               <button onClick={() => move('deckTop')}>Topo do deck</button>
               <button onClick={() => move('deckBottom')}>Fundo do deck</button>
               {selZone !== 'life' && <button onClick={() => move('life')}>Vida</button>}
@@ -475,7 +577,18 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
 }
 
 /** Tabuleiro virtual do oponente (só a parte pública). */
-export function OppBoardView({ b, byId, onFocus }: { b: PublicBoard; byId: Map<string, Card>; onFocus: (c: Card) => void }) {
+export function OppBoardView({
+  b,
+  byId,
+  onFocus,
+  onTarget,
+}: {
+  b: PublicBoard
+  byId: Map<string, Card>
+  onFocus: (c: Card) => void
+  /** Escolhendo alvo de ataque: líder ou personagem descansado. */
+  onTarget?: (c: VCard, kind: 'leader' | 'char') => void
+}) {
   const [showTrash, setShowTrash] = useState(false)
   const f = (c: VCard) => {
     const card = byId.get(c.id)
@@ -503,13 +616,28 @@ export function OppBoardView({ b, byId, onFocus }: { b: PublicBoard; byId: Map<s
           <span className="a-label">Personagens · {b.chars.length}/5</span>
           <div className="a-cards">
             {b.chars.map((c) => (
-              <VCardView key={c.uid} c={c} card={byId.get(c.id)} onClick={() => f(c)} />
+              <VCardView
+                key={c.uid}
+                c={c}
+                card={byId.get(c.id)}
+                power={powerOf(c, byId.get(c.id), false)}
+                target={!!onTarget && !!c.rested}
+                onClick={() => (onTarget && c.rested ? onTarget(c, 'char') : f(c))}
+              />
             ))}
           </div>
         </div>
         <div className="area a-leader">
           <span className="a-label">Líder</span>
-          {b.leader && <VCardView c={b.leader} card={byId.get(b.leader.id)} onClick={() => f(b.leader!)} />}
+          {b.leader && (
+            <VCardView
+              c={b.leader}
+              card={byId.get(b.leader.id)}
+              power={powerOf(b.leader, byId.get(b.leader.id), false)}
+              target={!!onTarget}
+              onClick={() => (onTarget ? onTarget(b.leader!, 'leader') : f(b.leader!))}
+            />
+          )}
         </div>
         <div className="area a-stage">
           <span className="a-label">Palco</span>
