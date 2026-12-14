@@ -68,14 +68,22 @@ export default function App() {
           if (old && old !== s) stopStream(old)
           return s
         })
-        setCameras(await listCameras())
+        const cams = await listCameras()
+        setCameras(cams)
+        const usedId = s.getVideoTracks()[0]?.getSettings().deviceId
+        if (usedId && cameraId && usedId !== cameraId) localStorage.setItem('mesa.cam', usedId)
       })
       .catch((e: Error) => {
         if (cancelled) return
+        listCameras().then(setCameras).catch(() => {})
         setCamError(
           e.name === 'NotAllowedError'
-            ? 'Acesso à câmera negado. Libere a câmera nas permissões do navegador.'
-            : `Não consegui abrir a câmera: ${e.message}`,
+            ? 'Acesso à câmera negado. Libere a câmera nas permissões do navegador (ícone de cadeado ao lado do endereço).'
+            : e.name === 'NotFoundError'
+              ? 'Nenhuma câmera encontrada. Confira se a webcam está conectada e se não está sendo usada por outro programa (Zoom, Teams, Discord, OBS).'
+              : e.name === 'NotReadableError'
+                ? 'A câmera está sendo usada por outro programa (Zoom, Teams, Discord, OBS). Feche-o e recarregue a página.'
+                : `Não consegui abrir a câmera: ${e.message}`,
         )
       })
     return () => {
