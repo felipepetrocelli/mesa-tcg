@@ -33,7 +33,7 @@ export function CardPanel({ focus, recent, onFocus, onCorrect }: Props) {
             {detail?.effect && <p className="effect">{detail.effect}</p>}
             {onCorrect && (
               <button className="small-btn" onClick={onCorrect}>
-                Não é essa carta? Buscar
+                Não é essa carta? Corrigir
               </button>
             )}
             {detail?.trigger && (

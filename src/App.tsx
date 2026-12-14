@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Lobby } from './components/Lobby'
-import { VideoView } from './components/VideoView'
+import { VideoView, type Teach } from './components/VideoView'
 import { Counters } from './components/Counters'
 import { IdentifyDialog } from './components/IdentifyDialog'
 import { CardPanel } from './components/CardPanel'
@@ -47,6 +47,8 @@ export default function App() {
   const [focus, setFocus] = useState<Card | null>(null)
   const [recent, setRecent] = useState<Card[]>([])
   const [focusCrop, setFocusCrop] = useState<string | null>(null)
+  const teachRef = useRef<Teach | null>(null)
+  const focusTeach = useRef<Teach | null>(null)
   const logId = useRef(0)
   const oppRef = useRef<PlayerState | null>(null)
 
@@ -209,12 +211,17 @@ export default function App() {
   const chooseCard = (c: Card) => {
     setCrop(null)
     setFocusCrop(null)
+    if (teachRef.current?.(c)) addLog('sistema', `Anotado: essa carta é ${c.name} (${c.id}). O reconhecimento vai lembrar.`)
+    teachRef.current = null
     setFocus(c)
     setRecent((r) => [c, ...r.filter((x) => x.id !== c.id)].slice(0, 12))
     room?.send({ type: 'identify', cardId: c.id, name: c.name, by: me.name })
     addLog('eu', `identificou ${c.name} (${c.id})`)
   }
-  const closeIdentify = useCallback(() => setCrop(null), [])
+  const closeIdentify = useCallback(() => {
+    teachRef.current = null
+    setCrop(null)
+  }, [])
 
   const myTurn = !!room && !!turn && turn.activeIsHost === room.isHost
 
@@ -297,9 +304,13 @@ export default function App() {
             }
             controls
             className="big"
-            onPick={setCrop}
+            onPick={(cropImg, teach) => {
+              teachRef.current = teach
+              setCrop(cropImg)
+            }}
             recognize
-            onCardClick={(c, cropImg) => {
+            onCardClick={(c, cropImg, teach) => {
+              focusTeach.current = teach
               setFocusCrop(cropImg)
               setFocus(c)
               setRecent((r) => [c, ...r.filter((x) => x.id !== c.id)].slice(0, 12))
@@ -312,7 +323,14 @@ export default function App() {
               setFocusCrop(null)
               setFocus(c)
             }}
-            onCorrect={focusCrop ? () => setCrop(focusCrop) : undefined}
+            onCorrect={
+              focusCrop
+                ? () => {
+                    teachRef.current = focusTeach.current
+                    setCrop(focusCrop)
+                  }
+                : undefined
+            }
           />
         </section>
 

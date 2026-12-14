@@ -143,3 +143,4 @@ button.on { background: var(--accent-2); color: #111; border-color: var(--accent
 .maybe-tag { margin-left: 6px; font-size: 0.7rem; background: var(--panel-2); color: var(--muted); padding: 1px 6px; border-radius: 6px; }
 .img-missing { display: grid; place-items: center; background: #000; color: var(--muted); font-size: 0.8rem; text-align: center; padding: 8px; aspect-ratio: 600 / 838; border-radius: 6px; }
 .small-btn { font-size: 0.8rem; padding: 4px 8px; align-self: flex-start; }
+.hover-hint { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }

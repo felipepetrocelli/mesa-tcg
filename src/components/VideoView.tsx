@@ -3,6 +3,9 @@ import { useRecognition, type Tracked } from '../lib/useRecognition'
 import type { Card } from '../lib/cards'
 import { CardImg } from './CardImg'
 
+/** Ensina ao app qual é a carta clicada; devolve false se não havia carta detectada ali. */
+export type Teach = (card: Card) => boolean
+
 type Props = {
   stream: MediaStream | null
   muted?: boolean
@@ -13,10 +16,10 @@ type Props = {
   className?: string
   /** Liga o reconhecimento automático das cartas neste vídeo. */
   recognize?: boolean
-  /** Clique numa área sem carta reconhecida: recorte (dataURL) da região clicada. */
-  onPick?: (crop: string) => void
+  /** Clique numa área sem carta reconhecida: recorte (dataURL) da região clicada e função para ensinar o app. */
+  onPick?: (crop: string, teach: Teach) => void
   /** Clique numa carta reconhecida. */
-  onCardClick?: (card: Card, crop: string) => void
+  onCardClick?: (card: Card, crop: string, teach: Teach) => void
 }
 
 export function VideoView(p: Props) {
@@ -29,7 +32,7 @@ export function VideoView(p: Props) {
   const [auto, setAuto] = useState(true)
   const [hover, setHover] = useState<{ t: Tracked; x: number; y: number } | null>(null)
   const recognizing = !!p.recognize && auto && !!stream
-  const { tracks, busyMs } = useRecognition(ref, recognizing)
+  const { tracks, busyMs, teachAt } = useRecognition(ref, recognizing)
 
   useEffect(() => {
     if (ref.current) ref.current.srcObject = stream
@@ -51,7 +54,10 @@ export function VideoView(p: Props) {
     if (!controls || !v) return
     const { r, px, py, qx, qy } = toVideoEl(e)
     if (zoom > 1 || !onPick) setOrigin({ x: px / r.width, y: py / r.height })
-    if (onPick && v.videoWidth) onPick(cropAt(v, r.width, r.height, qx, qy, rotate))
+    if (onPick && v.videoWidth) {
+      const pt = toVideoPx(v, r.width, r.height, qx, qy)
+      onPick(cropAt(v, r.width, r.height, qx, qy, rotate), (c) => teachAt(pt, c))
+    }
   }
 
   const clickCard = (e: React.MouseEvent, t: Tracked) => {
@@ -59,7 +65,8 @@ export function VideoView(p: Props) {
     const v = ref.current
     if (!v || !t.card || !onCardClick) return
     const { r, qx, qy } = toVideoEl(e)
-    onCardClick(t.card, cropAt(v, r.width, r.height, qx, qy, rotate))
+    const pt = toVideoPx(v, r.width, r.height, qx, qy)
+    onCardClick(t.card, cropAt(v, r.width, r.height, qx, qy, rotate), (c) => teachAt(pt, c))
   }
 
   const moveHover = (e: React.MouseEvent, t: Tracked) => {
@@ -108,7 +115,9 @@ export function VideoView(p: Props) {
             <div className="hover-name">
               {hover.t.card.name} <span className="muted">{hover.t.card.id}</span>
               {!hover.t.confident && <span className="maybe-tag">provável</span>}
+              {hover.t.taught && <span className="maybe-tag">corrigida</span>}
             </div>
+            <div className="hover-hint">Clique para fixar ou corrigir</div>
           </div>
         )}
       </div>
@@ -141,12 +150,18 @@ export function VideoView(p: Props) {
       </div>
       {controls && onPick && stream && (
         <div className="hint">
-          Passe o mouse sobre uma carta destacada para ver a carta oficial. Clique numa carta sem destaque para buscar manualmente.
+          Passe o mouse sobre uma carta destacada para ver a carta oficial. Clique para fixar ou corrigir; numa carta sem destaque, para buscar. O app aprende com as correções.
           {recognizing && busyMs > 0 ? ` (análise: ${busyMs} ms)` : ''}
         </div>
       )}
     </div>
   )
+}
+
+/** Ponto do elemento → pixel do vídeo (object-fit: contain). */
+function toVideoPx(v: HTMLVideoElement, W: number, H: number, x: number, y: number) {
+  const s = Math.min(W / v.videoWidth, H / v.videoHeight)
+  return { x: (x - (W - v.videoWidth * s) / 2) / s, y: (y - (H - v.videoHeight * s) / 2) / s }
 }
 
 /** Recorta um quadrado em volta do ponto (coordenadas do elemento) a partir do quadro atual do vídeo. */
