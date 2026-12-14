@@ -21,6 +21,15 @@ Plano completo: veja o doc "Plano: mesa de TCG por câmera (One Piece)" no proje
 - O oponente vê no log qual carta foi identificada
 - Dados das cartas: [punk-records](https://github.com/buhbbl/punk-records) (gerado do site oficial pelo vegapull)
 
+## O que a Fase 3 faz (reconhecimento automático)
+
+- A cada ~1 segundo, o app procura cartas no vídeo do oponente e reconhece cada uma (em pé, descansada ou de cabeça para baixo)
+- As cartas reconhecidas ganham um contorno; passar o mouse mostra a carta oficial, clicar fixa ao lado
+- Contorno tracejado = reconhecimento "provável"; o botão "Não é essa carta?" abre a busca manual
+- Tudo roda no navegador de quem assiste, num Web Worker, sem servidor
+- Índice de reconhecimento: `scripts/build-index.ts` gera `src/data/` a partir das imagens do espelho [OharaTCG](https://github.com/CharmCompanion/OharaTCG) (cobre ~94% das cartas; faltam OP18, EB05, ST37 e ST38)
+- `scripts/test-recog.ts` testa detecção e reconhecimento numa foto da mesa
+
 ## Jogar sem instalar nada
 
 Rode `npm run build:arquivo` (ou peça o arquivo pronto) e use `dist-arquivo/index.html`: é um único arquivo que abre com dois cliques no Chrome ou no Edge. Os dois jogadores precisam do arquivo. Um cria a sala e manda o **código** de 6 letras; o outro digita o código e entra.
@@ -46,6 +55,8 @@ npm run build   # gera a pasta dist/
 
 Opções gratuitas: Cloudflare Pages, Netlify ou Vercel (arraste a pasta `dist` ou conecte o repositório).
 
+No Cloudflare Pages conectado ao GitHub: build command `npm run build`, output directory `dist`.
+
 ## Servidor de salas
 
 Por padrão o app usa o servidor público gratuito do PeerJS só para apresentar os dois jogadores; o vídeo não passa por ele. Para usar um servidor próprio, crie um `.env`:
@@ -61,7 +72,6 @@ Algumas redes (empresas, alguns 4G) bloqueiam conexão direta. Nesses casos vai 
 
 ## Próximas fases
 
-3. Tabuleiro virtual sincronizado
-4. Reconhecimento automático da carta no clique
-5. Reconhecimento contínuo
+4. Tabuleiro virtual sincronizado com as cartas reconhecidas
+5. Índice próprio de imagens (cobrir OP18, EB05 e novas coleções)
 6. Outros TCGs

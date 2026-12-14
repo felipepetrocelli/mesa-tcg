@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { useRecognition, type Tracked } from '../lib/useRecognition'
+import type { Card } from '../lib/cards'
+import { CardImg } from './CardImg'
 
 type Props = {
   stream: MediaStream | null
@@ -8,61 +11,116 @@ type Props = {
   placeholder?: string
   controls?: boolean
   className?: string
-  /** Chamado ao clicar no vídeo, com um recorte (dataURL) da região clicada. */
+  /** Liga o reconhecimento automático das cartas neste vídeo. */
+  recognize?: boolean
+  /** Clique numa área sem carta reconhecida: recorte (dataURL) da região clicada. */
   onPick?: (crop: string) => void
+  /** Clique numa carta reconhecida. */
+  onCardClick?: (card: Card, crop: string) => void
 }
 
-export function VideoView({ stream, muted, mirror, label, placeholder, controls, className, onPick }: Props) {
+export function VideoView(p: Props) {
+  const { stream, muted, mirror, label, placeholder, controls, className, onPick, onCardClick } = p
   const ref = useRef<HTMLVideoElement>(null)
+  const frameRef = useRef<HTMLDivElement>(null)
   const [rotate, setRotate] = useState(false)
   const [zoom, setZoom] = useState(1)
   const [origin, setOrigin] = useState({ x: 0.5, y: 0.5 })
+  const [auto, setAuto] = useState(true)
+  const [hover, setHover] = useState<{ t: Tracked; x: number; y: number } | null>(null)
+  const recognizing = !!p.recognize && auto && !!stream
+  const { tracks, busyMs } = useRecognition(ref, recognizing)
 
   useEffect(() => {
     if (ref.current) ref.current.srcObject = stream
   }, [stream])
 
-  const onClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    const v = ref.current
-    if (!controls || !v) return
-    const r = e.currentTarget.getBoundingClientRect()
+  /** Converte o clique (tela) em ponto do elemento <video> sem zoom/giro. */
+  const toVideoEl = (e: React.MouseEvent) => {
+    const r = frameRef.current!.getBoundingClientRect()
     const px = e.clientX - r.left
     const py = e.clientY - r.top
-
-    // Desfaz zoom e giro para achar o ponto no elemento <video> sem transformação.
     const ox = origin.x * r.width
     const oy = origin.y * r.height
     const sign = rotate ? -1 : 1
-    const qx = ox + (sign * (px - ox)) / zoom
-    const qy = oy + (sign * (py - oy)) / zoom
+    return { r, px, py, qx: ox + (sign * (px - ox)) / zoom, qy: oy + (sign * (py - oy)) / zoom }
+  }
 
+  const onClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const v = ref.current
+    if (!controls || !v) return
+    const { r, px, py, qx, qy } = toVideoEl(e)
     if (zoom > 1 || !onPick) setOrigin({ x: px / r.width, y: py / r.height })
     if (onPick && v.videoWidth) onPick(cropAt(v, r.width, r.height, qx, qy, rotate))
   }
 
-  const transform = [rotate ? 'rotate(180deg)' : '', mirror ? 'scaleX(-1)' : '', `scale(${zoom})`]
-    .filter(Boolean)
-    .join(' ')
+  const clickCard = (e: React.MouseEvent, t: Tracked) => {
+    e.stopPropagation()
+    const v = ref.current
+    if (!v || !t.card || !onCardClick) return
+    const { r, qx, qy } = toVideoEl(e)
+    onCardClick(t.card, cropAt(v, r.width, r.height, qx, qy, rotate))
+  }
+
+  const moveHover = (e: React.MouseEvent, t: Tracked) => {
+    const r = frameRef.current!.getBoundingClientRect()
+    setHover({ t, x: e.clientX - r.left, y: e.clientY - r.top })
+  }
+
+  const transform = [rotate ? 'rotate(180deg)' : '', mirror ? 'scaleX(-1)' : '', `scale(${zoom})`].filter(Boolean).join(' ')
+  const vw = ref.current?.videoWidth || 1280
+  const vh = ref.current?.videoHeight || 720
+  const recognized = tracks.filter((t) => t.card)
 
   return (
     <div className={`video ${className ?? ''}`}>
-      <div className={`video-frame ${onPick ? 'pickable' : ''}`} onClick={onClick}>
+      <div ref={frameRef} className={`video-frame ${onPick ? 'pickable' : ''}`} onClick={onClick} onMouseLeave={() => setHover(null)}>
         {stream ? (
-          <video
-            ref={ref}
-            autoPlay
-            playsInline
-            muted={muted}
-            style={{ transform, transformOrigin: `${origin.x * 100}% ${origin.y * 100}%` }}
-          />
+          <div className="video-stage" style={{ transform, transformOrigin: `${origin.x * 100}% ${origin.y * 100}%` }}>
+            <video ref={ref} autoPlay playsInline muted={muted} />
+            {recognizing && (
+              <svg className="overlay-svg" viewBox={`0 0 ${vw} ${vh}`} preserveAspectRatio="xMidYMid meet">
+                {recognized.map((t) => (
+                  <polygon
+                    key={t.key}
+                    className={`card-box ${t.confident ? 'sure' : 'maybe'} ${hover?.t.key === t.key ? 'hot' : ''}`}
+                    points={t.quad.map((q) => `${q.x},${q.y}`).join(' ')}
+                    onMouseMove={(e) => moveHover(e, t)}
+                    onMouseLeave={() => setHover(null)}
+                    onClick={(e) => clickCard(e, t)}
+                  />
+                ))}
+              </svg>
+            )}
+          </div>
         ) : (
           <div className="video-empty">{placeholder ?? 'Sem vídeo'}</div>
+        )}
+        {hover?.t.card && (
+          <div
+            className="hover-card"
+            style={{
+              left: hover.x > (frameRef.current?.clientWidth ?? 0) / 2 ? hover.x - 276 : hover.x + 16,
+              top: Math.max(8, Math.min(hover.y - 180, (frameRef.current?.clientHeight ?? 400) - 400)),
+            }}
+          >
+            <CardImg key={hover.t.card.id} id={hover.t.card.id} src={hover.t.card.img} alt={hover.t.card.name} />
+            <div className="hover-name">
+              {hover.t.card.name} <span className="muted">{hover.t.card.id}</span>
+              {!hover.t.confident && <span className="maybe-tag">provável</span>}
+            </div>
+          </div>
         )}
       </div>
       <div className="video-bar">
         <span className="video-label">{label}</span>
         {controls && stream && (
           <span className="video-tools">
+            {p.recognize && (
+              <button className={auto ? 'on' : ''} onClick={() => setAuto((a) => !a)} title="Reconhecer cartas automaticamente">
+                🔎 Auto {auto ? `(${recognized.length})` : 'desligado'}
+              </button>
+            )}
             <button onClick={() => setRotate((r) => !r)} title="Girar 180°">
               ⟳ Girar
             </button>
@@ -82,7 +140,10 @@ export function VideoView({ stream, muted, mirror, label, placeholder, controls,
         )}
       </div>
       {controls && onPick && stream && (
-        <div className="hint">Clique numa carta para identificar. Com zoom, o clique também centraliza.</div>
+        <div className="hint">
+          Passe o mouse sobre uma carta destacada para ver a carta oficial. Clique numa carta sem destaque para buscar manualmente.
+          {recognizing && busyMs > 0 ? ` (análise: ${busyMs} ms)` : ''}
+        </div>
       )}
     </div>
   )

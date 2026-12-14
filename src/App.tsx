@@ -46,6 +46,7 @@ export default function App() {
   const [crop, setCrop] = useState<string | null>(null)
   const [focus, setFocus] = useState<Card | null>(null)
   const [recent, setRecent] = useState<Card[]>([])
+  const [focusCrop, setFocusCrop] = useState<string | null>(null)
   const logId = useRef(0)
   const oppRef = useRef<PlayerState | null>(null)
 
@@ -199,6 +200,7 @@ export default function App() {
 
   const chooseCard = (c: Card) => {
     setCrop(null)
+    setFocusCrop(null)
     setFocus(c)
     setRecent((r) => [c, ...r.filter((x) => x.id !== c.id)].slice(0, 12))
     room?.send({ type: 'identify', cardId: c.id, name: c.name, by: me.name })
@@ -288,8 +290,22 @@ export default function App() {
             controls
             className="big"
             onPick={setCrop}
+            recognize
+            onCardClick={(c, cropImg) => {
+              setFocusCrop(cropImg)
+              setFocus(c)
+              setRecent((r) => [c, ...r.filter((x) => x.id !== c.id)].slice(0, 12))
+            }}
           />
-          <CardPanel focus={focus} recent={recent} onFocus={setFocus} />
+          <CardPanel
+            focus={focus}
+            recent={recent}
+            onFocus={(c) => {
+              setFocusCrop(null)
+              setFocus(c)
+            }}
+            onCorrect={focusCrop ? () => setCrop(focusCrop) : undefined}
+          />
         </section>
 
         <aside className="side">

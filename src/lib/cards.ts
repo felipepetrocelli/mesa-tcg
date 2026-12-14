@@ -3,6 +3,8 @@
  * Fonte: punk-records (dados do site oficial, gerados pelo vegapull), servido pelo
  * raw.githubusercontent.com, que libera CORS e funciona até com o app aberto como arquivo.
  */
+import { mirrorImg } from './cardIndex'
+
 const BASE = 'https://raw.githubusercontent.com/buhbbl/punk-records/HEAD/english'
 
 export type Card = {
@@ -87,9 +89,13 @@ export function loadDetail(card: Card): Promise<CardDetail> {
   return p
 }
 
-/** Imagem reserva caso o site oficial recuse a imagem. */
-export function fallbackImg(id: string) {
-  return `https://optcgapi.com/media/static/Card_Images/${id}.jpg`
+/** Imagens reserva, em ordem, caso a primeira não carregue. */
+export function fallbackImgs(id: string): string[] {
+  return [
+    `https://en.onepiece-cardgame.com/images/cardlist/card/${id}.png`,
+    mirrorImg(id),
+    `https://optcgapi.com/media/static/Card_Images/${id}.jpg`,
+  ].filter((u): u is string => !!u)
 }
 
 const fold = (s: string) =>

@@ -125,13 +125,38 @@ export class Room {
 
   private attachCall(call: MediaConnection) {
     this.call = call
-    call.on('stream', (s) => this.ev.onRemoteStream(s))
+    call.on('stream', (s) => {
+      this.ev.onRemoteStream(s)
+      void this.tuneVideo()
+    })
     call.on('close', () => {
       if (this.call === call) {
         this.call = null
         this.ev.onRemoteStream(null)
       }
     })
+  }
+
+  /**
+   * Prioriza nitidez em vez de fluidez: para ler e reconhecer cartas,
+   * resolução importa mais que quadros por segundo.
+   */
+  private async tuneVideo() {
+    const pc = this.call?.peerConnection
+    if (!pc) return
+    for (const sender of pc.getSenders()) {
+      if (sender.track?.kind !== 'video') continue
+      sender.track.contentHint = 'detail'
+      const params = sender.getParameters()
+      params.degradationPreference = 'maintain-resolution'
+      if (!params.encodings?.length) params.encodings = [{}]
+      params.encodings[0].maxBitrate = 4_000_000
+      try {
+        await sender.setParameters(params)
+      } catch {
+        /* navegador sem suporte: segue com o padrão */
+      }
+    }
   }
 
   send(m: Msg) {
@@ -153,6 +178,7 @@ export class Room {
       const next = stream.getTracks().find((t) => t.kind === kind)
       if (next) await sender.replaceTrack(next)
     }
+    await this.tuneVideo()
   }
 
   close() {

@@ -6,9 +6,10 @@ type Props = {
   focus: Card | null
   recent: Card[]
   onFocus: (c: Card) => void
+  onCorrect?: () => void
 }
 
-export function CardPanel({ focus, recent, onFocus }: Props) {
+export function CardPanel({ focus, recent, onFocus, onCorrect }: Props) {
   const [detail, setDetail] = useState<CardDetail | null>(null)
 
   useEffect(() => {
@@ -30,6 +31,11 @@ export function CardPanel({ focus, recent, onFocus }: Props) {
               {focus.counter != null ? ` · counter +${focus.counter}` : ''}
             </span>
             {detail?.effect && <p className="effect">{detail.effect}</p>}
+            {onCorrect && (
+              <button className="small-btn" onClick={onCorrect}>
+                Não é essa carta? Buscar
+              </button>
+            )}
             {detail?.trigger && (
               <p className="effect">
                 <strong>Trigger:</strong> {detail.trigger}
@@ -38,7 +44,7 @@ export function CardPanel({ focus, recent, onFocus }: Props) {
           </div>
         </>
       ) : (
-        <p className="muted small">Clique numa carta no vídeo do oponente para ver a carta oficial aqui.</p>
+        <p className="muted small">As cartas reconhecidas no vídeo do oponente ficam destacadas. Passe o mouse para ver, ou clique para fixar aqui.</p>
       )}
       {recent.length > 0 && (
         <div className="recent">

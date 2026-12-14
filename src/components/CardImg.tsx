@@ -1,16 +1,18 @@
-import { useState } from 'react'
-import { fallbackImg } from '../lib/cards'
+import { useMemo, useState } from 'react'
+import { fallbackImgs } from '../lib/cards'
 
-export function CardImg({ id, src, alt, className }: { id: string; src: string; alt: string; className?: string }) {
-  const [url, setUrl] = useState(src)
+export function CardImg({ id, src, alt, className }: { id: string; src?: string; alt: string; className?: string }) {
+  const urls = useMemo(() => [...new Set([src, ...fallbackImgs(id)].filter((u): u is string => !!u))], [id, src])
+  const [n, setN] = useState(0)
+  if (n >= urls.length) return <div className={`img-missing ${className ?? ''}`}>{alt}</div>
   return (
     <img
       className={className}
-      src={url}
+      src={urls[n]}
       alt={alt}
       loading="lazy"
       referrerPolicy="no-referrer"
-      onError={() => url !== fallbackImg(id) && setUrl(fallbackImg(id))}
+      onError={() => setN((k) => k + 1)}
     />
   )
 }

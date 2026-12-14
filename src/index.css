@@ -50,7 +50,6 @@ button.on { background: var(--accent-2); color: #111; border-color: var(--accent
   position: relative; overflow: hidden; border-radius: 10px; background: #000;
   aspect-ratio: 16 / 9; border: 1px solid var(--border);
 }
-.video-frame video { width: 100%; height: 100%; object-fit: contain; transition: transform 0.15s; }
 .video-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); padding: 16px; text-align: center; }
 .video-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .video-label { color: var(--muted); font-size: 0.85rem; }
@@ -126,3 +125,21 @@ button.on { background: var(--accent-2); color: #111; border-color: var(--accent
 .result img { width: 100%; aspect-ratio: 600 / 838; object-fit: cover; border-radius: 6px; background: #000; }
 .r-name { font-size: 0.8rem; font-weight: 600; line-height: 1.2; }
 .r-id { font-size: 0.75rem; color: var(--muted); }
+
+/* Reconhecimento automático */
+.video-stage { position: absolute; inset: 0; transition: transform 0.15s; }
+.video-stage video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.overlay-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.card-box { fill: rgba(242, 177, 52, 0.06); stroke: var(--accent-2); stroke-width: 4; cursor: pointer; vector-effect: non-scaling-stroke; }
+.card-box.maybe { stroke-dasharray: 8 6; stroke: #9aa5bd; }
+.card-box.hot { fill: rgba(242, 177, 52, 0.18); stroke-width: 5; }
+.hover-card {
+  position: absolute; width: 260px; z-index: 5; pointer-events: none;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 8px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+.hover-card img, .hover-card .img-missing { width: 100%; border-radius: 8px; display: block; aspect-ratio: 600 / 838; object-fit: cover; }
+.hover-name { font-size: 0.85rem; font-weight: 600; margin-top: 6px; }
+.maybe-tag { margin-left: 6px; font-size: 0.7rem; background: var(--panel-2); color: var(--muted); padding: 1px 6px; border-radius: 6px; }
+.img-missing { display: grid; place-items: center; background: #000; color: var(--muted); font-size: 0.8rem; text-align: center; padding: 8px; aspect-ratio: 600 / 838; border-radius: 6px; }
+.small-btn { font-size: 0.8rem; padding: 4px 8px; align-self: flex-start; }
