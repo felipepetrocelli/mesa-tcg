@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type React from 'react'
 import { Lobby } from './components/Lobby'
 import { VideoView, type Teach } from './components/VideoView'
 import { Counters } from './components/Counters'
@@ -7,6 +8,7 @@ import { CardPanel } from './components/CardPanel'
 import { VirtualBoard } from './components/VirtualBoard'
 import { DeckBuilder } from './components/DeckBuilder'
 import { AccountBox } from './components/AccountBox'
+import { HoverPreview } from './components/HoverPreview'
 import { AuthError, fetchCloudDecks, forgetSession, loadSession, mergeDecks, pushCloudDecks, signIn, signOut, type Session } from './lib/account'
 import { OppBoardView, VirtualPlay, type Act } from './components/VirtualPlay'
 import { loadDecks, saveDecks, type Deck } from './lib/decks'
@@ -16,6 +18,30 @@ import { loadCatalog, type Card } from './lib/cards'
 import { listCameras, openCamera, stopStream, voiceOnlyStream, voiceOnlyStreams, type CamDevice } from './lib/media'
 import { Room, newRoomCode, type RoomStatus } from './lib/room'
 import { initialState, type LogEntry, type Msg, type PlayerState } from './lib/types'
+
+type Panels = { side: boolean; card: boolean; log: boolean; myCam: boolean; oppCam: boolean; oppRecog: boolean }
+const DEFAULT_PANELS: Panels = { side: true, card: true, log: true, myCam: true, oppCam: false, oppRecog: true }
+
+/** Seção do painel lateral que abre e fecha. */
+function Fold({ title, open, onToggle, grow, children }: { title: string; open: boolean; onToggle: () => void; grow?: boolean; children: React.ReactNode }) {
+  return (
+    <section className={`fold ${open ? 'open' : ''} ${grow && open ? 'grow' : ''}`}>
+      <button className="fold-head" onClick={onToggle}>
+        <span>{open ? '▾' : '▸'}</span> {title}
+      </button>
+      {open && <div className="fold-body">{children}</div>}
+    </section>
+  )
+}
+
+/** Toca a voz do oponente mesmo com o vídeo dele escondido. */
+function RemoteAudio({ stream }: { stream: MediaStream | null }) {
+  const ref = useRef<HTMLAudioElement>(null)
+  useEffect(() => {
+    if (ref.current) ref.current.srcObject = stream
+  }, [stream])
+  return <audio ref={ref} autoPlay />
+}
 
 type Turn = { activeIsHost: boolean; turn: number } | null
 
@@ -260,7 +286,7 @@ export default function App() {
           if (m.ids.length) addLog('sistema', `Oponente vai jogar com "${m.name}": o reconhecimento prioriza as ${m.ids.length} cartas dessa lista.`)
           break
         case 'reveal':
-          addLog('oponente', `revelou ${m.name} (${m.cardId}).`)
+          if (!m.quiet) addLog('oponente', `revelou ${m.name} (${m.cardId}).`)
           revealRef.current?.(m.cardId)
           break
       }
@@ -358,6 +384,15 @@ export default function App() {
 
   const myTurn = !!room && !!turn && turn.activeIsHost === room.isHost
 
+  // Painéis que o jogador pode esconder (lembrados no navegador).
+  const [panels, setPanels] = useState<Panels>(() => ({ ...DEFAULT_PANELS, ...JSON.parse(localStorage.getItem('mesa.panels') ?? '{}') }))
+  const togglePanel = (k: keyof Panels) =>
+    setPanels((p) => {
+      const n = { ...p, [k]: !p[k] }
+      localStorage.setItem('mesa.panels', JSON.stringify(n))
+      return n
+    })
+
   // Partida virtual: toda ação guarda o estado anterior (para desfazer) e avisa o oponente.
   const act: Act = useCallback(
     (next, log) => {
@@ -430,9 +465,9 @@ export default function App() {
       setRecent((r) => [c, ...r.filter((x) => x.id !== c.id)].slice(0, 12))
     }
   }
-  const reveal = (c: Card) => {
-    room?.send({ type: 'reveal', cardId: c.id, name: c.name })
-    addLog('eu', `revelou ${c.name} (${c.id}).`)
+  const reveal = (c: Card, quiet?: boolean) => {
+    room?.send({ type: 'reveal', cardId: c.id, name: c.name, quiet })
+    if (!quiet) addLog('eu', `revelou ${c.name} (${c.id}).`)
   }
   const closeDecks = useCallback(() => setShowDecks(false), [])
   const focusCard = (c: Card) => {
@@ -484,6 +519,7 @@ export default function App() {
         account={accountBox}
       />
       {deckDialog}
+      <HoverPreview />
       </>
     )
   }
@@ -504,7 +540,42 @@ export default function App() {
           Sala <code>{room.code}</code>
           <button onClick={() => navigator.clipboard.writeText(shareUrl)}>{isFile ? 'Copiar código' : 'Copiar link'}</button>
         </span>
+        <span className="turnbar">
+          {turn ? (
+            <>
+              <span>
+                Turno {turn.turn}: <strong className={myTurn ? 'my-turn' : ''}>{myTurn ? 'seu' : `de ${opp?.name ?? 'oponente'}`}</strong>
+              </span>
+              <button
+                className="primary"
+                disabled={!myTurn || status !== 'conectado'}
+                onClick={() => {
+                  setTurnAndSend({ activeIsHost: !room.isHost, turn: turn.turn + 1 })
+                  addLog('sistema', `${me.name} passou o turno.`)
+                }}
+              >
+                Passar turno
+              </button>
+            </>
+          ) : (
+            <>
+              <span>Quem começa?</span>
+              <button onClick={flipCoin} disabled={status !== 'conectado'}>
+                🪙 Moeda
+              </button>
+              <button disabled={status !== 'conectado'} onClick={() => setTurnAndSend({ activeIsHost: room.isHost, turn: 1 })}>
+                Eu
+              </button>
+              <button disabled={status !== 'conectado'} onClick={() => setTurnAndSend({ activeIsHost: !room.isHost, turn: 1 })}>
+                Oponente
+              </button>
+            </>
+          )}
+        </span>
         <span className="spacer" />
+        <button onClick={() => togglePanel('side')} title="Mostrar ou esconder o painel lateral">
+          {panels.side ? '⇥ Painel' : '⇤ Painel'}
+        </button>
         <select value={cameraId} onChange={(e) => chooseCamera(e.target.value)} title="Trocar câmera">
           {cameras.map((c) => (
             <option key={c.deviceId} value={c.deviceId}>
@@ -516,164 +587,156 @@ export default function App() {
           onClick={() => setMode(mode === 'virtual' ? 'fisico' : 'virtual')}
           title="Alternar entre cartas físicas (câmera) e deck virtual"
         >
-          {mode === 'virtual' ? '📷 Cartas físicas' : '🃏 Deck virtual'}
+          {mode === 'virtual' ? '📷 Físicas' : '🃏 Virtual'}
         </button>
-        <button onClick={() => setShowDecks(true)}>Meus decks</button>
-        <button onClick={() => setMicOn((m) => !m)}>{micOn ? '🎙️ Mic ligado' : '🔇 Mic mudo'}</button>
+        <button onClick={() => setShowDecks(true)} title="Meus decks">🗂️ Decks</button>
+        <button onClick={() => setMicOn((m) => !m)}>{micOn ? '🎙️ Mic' : '🔇 Mudo'}</button>
         <button onClick={leave}>Sair</button>
       </header>
 
-      <main className="board">
-        <section className="opp-area">
-          <div className="player-head">
-            <h2>{opp?.name ?? 'Oponente'}</h2>
-            {opp && <Counters state={opp} editable={false} />}
-          </div>
-          {oppBoard && <OppBoardView b={oppBoard} byId={byId} onFocus={focusCard} />}
-          <VideoView
-            stream={remote}
-            label={oppBoard ? 'Câmera do oponente' : 'Mesa do oponente'}
-            placeholder={
-              status === 'aguardando'
-                ? isFile
-                  ? `Mande o código ${room.code} para o oponente`
-                  : 'Mande o link da sala para o oponente'
-                : 'Aguardando vídeo do oponente'
-            }
-            controls={!oppBoard}
-            className={oppBoard ? 'cam-mini' : 'big'}
-            onPick={(cropImg, teach) => {
-              teachRef.current = teach
-              setCrop(cropImg)
-            }}
-            recognize={!oppBoard}
-            onTracks={onOppTracks}
-            onCardClick={(c, cropImg, teach) => {
-              focusTeach.current = teach
-              setFocusCrop(cropImg)
-              setFocus(c)
-              setRecent((r) => [c, ...r.filter((x) => x.id !== c.id)].slice(0, 12))
-            }}
-          />
-          <CardPanel
-            focus={focus}
-            recent={recent}
-            onFocus={(c) => {
-              setFocusCrop(null)
-              setFocus(c)
-            }}
-            onCorrect={
-              focusCrop
-                ? () => {
-                    teachRef.current = focusTeach.current
-                    setCrop(focusCrop)
+      <main className={`board2 ${panels.side ? '' : 'no-side'}`}>
+        <RemoteAudio stream={remote} />
+        <section className="play">
+          <div className={`half opp-half ${oppBoard ? 'is-virtual' : 'is-cam'}`}>
+            <div className={`half-head ${oppBoard ? 'inline' : ''}`}>
+              <h2>{opp?.name ?? 'Oponente'}</h2>
+              {opp && !oppBoard && <Counters state={opp} editable={false} />}
+              <span className="spacer" />
+              {!oppBoard && (
+                <button className="small-btn" onClick={() => togglePanel('oppRecog')}>
+                  {panels.oppRecog ? 'Esconder tabuleiro reconhecido' : 'Mostrar tabuleiro reconhecido'}
+                </button>
+              )}
+            </div>
+            {oppBoard ? (
+              <OppBoardView b={oppBoard} byId={byId} onFocus={focusCard} />
+            ) : (
+              <div className={`opp-cam ${panels.oppRecog ? 'with-recog' : ''}`}>
+                <VideoView
+                  stream={remote}
+                  muted
+                  label="Mesa do oponente"
+                  placeholder={
+                    status === 'aguardando'
+                      ? isFile
+                        ? `Mande o código ${room.code} para o oponente`
+                        : 'Mande o link da sala para o oponente'
+                      : 'Aguardando vídeo do oponente'
                   }
-                : undefined
-            }
-          />
-          {!oppBoard && <VirtualBoard
-            tracks={oppTracks.tracks}
-            size={oppTracks.size}
-            player={opp}
-            onFocus={(c) => {
-              setFocusCrop(null)
-              setFocus(c)
-            }}
-          />}
+                  controls
+                  className="big"
+                  onPick={(cropImg, teach) => {
+                    teachRef.current = teach
+                    setCrop(cropImg)
+                  }}
+                  recognize
+                  onTracks={onOppTracks}
+                  onCardClick={(c, cropImg, teach) => {
+                    focusTeach.current = teach
+                    setFocusCrop(cropImg)
+                    setFocus(c)
+                    setRecent((r) => [c, ...r.filter((x) => x.id !== c.id)].slice(0, 12))
+                    if (!panels.card) togglePanel('card')
+                  }}
+                />
+                {panels.oppRecog && (
+                  <VirtualBoard
+                    tracks={oppTracks.tracks}
+                    size={oppTracks.size}
+                    player={opp}
+                    onFocus={(c) => {
+                      setFocusCrop(null)
+                      setFocus(c)
+                    }}
+                  />
+                )}
+              </div>
+            )}
+          </div>
           {mode === 'virtual' && (
-            <VirtualPlay
-              state={vs}
-              act={act}
-              reset={resetVs}
-              byId={byId}
-              decks={decks}
-              deckIdx={deckIdx}
-              setDeckIdx={setDeckIdx}
-              onOpenDecks={() => setShowDecks(true)}
-              onFocus={focusCard}
-              onReveal={reveal}
-              onUndo={undoStack.current.length ? undo : undefined}
-            />
+            <div className="half my-half">
+              <VirtualPlay
+                state={vs}
+                act={act}
+                reset={resetVs}
+                byId={byId}
+                decks={decks}
+                deckIdx={deckIdx}
+                setDeckIdx={setDeckIdx}
+                onOpenDecks={() => setShowDecks(true)}
+                onFocus={focusCard}
+                onReveal={reveal}
+                onUndo={undoStack.current.length ? undo : undefined}
+              />
+            </div>
           )}
         </section>
 
-        <aside className="side">
-          {!(local && voiceOnlyStreams.has(local)) && (
-            <VideoView stream={local} muted label="Sua mesa" className="small" zones={mode === 'fisico'} />
-          )}
-          <div className="player-head">
-            <h2>{me.name}</h2>
-            <Counters state={me} editable={!vs} onChange={updateMe} />
-          </div>
-
-          <div className="panel turn">
-            {turn ? (
-              <>
-                <div>
-                  Turno {turn.turn}: <strong>{myTurn ? 'seu' : `de ${opp?.name ?? 'oponente'}`}</strong>
-                </div>
-                <button
-                  className="primary"
-                  disabled={!myTurn || status !== 'conectado'}
-                  onClick={() => {
-                    setTurnAndSend({ activeIsHost: !room.isHost, turn: turn.turn + 1 })
-                    addLog('sistema', `${me.name} passou o turno.`)
-                  }}
-                >
-                  Passar turno
-                </button>
-              </>
-            ) : (
-              <>
-                <div>Quem começa?</div>
-                <div className="row">
-                  <button onClick={flipCoin} disabled={status !== 'conectado'}>
-                    🪙 Jogar moeda
-                  </button>
-                  <button
-                    disabled={status !== 'conectado'}
-                    onClick={() => setTurnAndSend({ activeIsHost: room.isHost, turn: 1 })}
-                  >
-                    Eu começo
-                  </button>
-                  <button
-                    disabled={status !== 'conectado'}
-                    onClick={() => setTurnAndSend({ activeIsHost: !room.isHost, turn: 1 })}
-                  >
-                    Oponente começa
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-
-          <div className="panel log">
-            <div className="log-list">
-              {[...log].reverse().map((e) => (
-                <div key={e.id} className={`log-item ${e.from}`}>
-                  <span className="who">
-                    {e.from === 'eu' ? me.name : e.from === 'oponente' ? (opp?.name ?? 'Oponente') : '•'}
-                  </span>{' '}
-                  {e.text}
-                </div>
-              ))}
+        {panels.side && (
+          <aside className="side2">
+            <div className="player-head">
+              <h2>{me.name}</h2>
+              {!vs?.started && <Counters state={me} editable={!vs} onChange={updateMe} />}
             </div>
-            <div className="row">
-              <input
-                value={chat}
-                placeholder="Mensagem"
-                onChange={(e) => setChat(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && sendChat()}
-                disabled={status !== 'conectado'}
+            <Fold title="Carta" open={panels.card} onToggle={() => togglePanel('card')}>
+              <CardPanel
+                focus={focus}
+                recent={recent}
+                onFocus={(c) => {
+                  setFocusCrop(null)
+                  setFocus(c)
+                }}
+                onCorrect={
+                  focusCrop
+                    ? () => {
+                        teachRef.current = focusTeach.current
+                        setCrop(focusCrop)
+                      }
+                    : undefined
+                }
               />
-              <button onClick={sendChat} disabled={status !== 'conectado'}>
-                Enviar
-              </button>
-            </div>
-          </div>
-        </aside>
+            </Fold>
+            {oppBoard && (
+              <Fold title="Câmera do oponente" open={panels.oppCam} onToggle={() => togglePanel('oppCam')}>
+                <VideoView stream={remote} muted label="" className="small" />
+              </Fold>
+            )}
+            {!(local && voiceOnlyStreams.has(local)) && (
+              <Fold title="Sua câmera" open={panels.myCam} onToggle={() => togglePanel('myCam')}>
+                <VideoView stream={local} muted label="" className="small" zones={mode === 'fisico'} />
+              </Fold>
+            )}
+            <Fold title="Registro e chat" open={panels.log} onToggle={() => togglePanel('log')} grow>
+              <div className="panel log">
+                <div className="log-list">
+                  {[...log].reverse().map((e) => (
+                    <div key={e.id} className={`log-item ${e.from}`}>
+                      <span className="who">
+                        {e.from === 'eu' ? me.name : e.from === 'oponente' ? (opp?.name ?? 'Oponente') : '•'}
+                      </span>{' '}
+                      {e.text}
+                    </div>
+                  ))}
+                </div>
+                <div className="row">
+                  <input
+                    value={chat}
+                    placeholder="Mensagem"
+                    onChange={(e) => setChat(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && sendChat()}
+                    disabled={status !== 'conectado'}
+                  />
+                  <button onClick={sendChat} disabled={status !== 'conectado'}>
+                    Enviar
+                  </button>
+                </div>
+              </div>
+            </Fold>
+          </aside>
+        )}
       </main>
       {deckDialog}
+      <HoverPreview />
       {crop && <IdentifyDialog crop={crop} onChoose={chooseCard} onClose={closeIdentify} />}
     </div>
   )

@@ -167,7 +167,7 @@ export function DeckBuilder({ decks, onSave, onClose, account }: Props) {
 
             <div className="deck-cols">
               <div className="deck-cards">
-                <div className="deck-leader">
+                <div className="deck-leader" data-card-id={leader?.id}>
                   {leader ? (
                     <>
                       <CardImg id={leader.id} alt={leader.name} card={leader} className="dc-img" />
@@ -182,7 +182,7 @@ export function DeckBuilder({ decks, onSave, onClose, account }: Props) {
                   )}
                 </div>
                 {entries.map(({ id, n, c }) => (
-                  <div key={id} className="deck-row">
+                  <div key={id} className="deck-row" data-card-id={id}>
                     <span className="dr-n">{n}x</span>
                     <span className="dr-name">
                       {c?.name ?? id} <span className="muted small">{id}</span>
@@ -242,7 +242,7 @@ export function DeckBuilder({ decks, onSave, onClose, account }: Props) {
                 {!all && !err && <p className="muted small">Carregando cartas…</p>}
                 <div className="deck-results">
                   {results.map((c) => (
-                    <button key={c.id} className="result" onClick={() => add(c)} title={`Adicionar ${c.name}`}>
+                    <button key={c.id} data-card-id={c.id} className="result" onClick={() => add(c)} title={`Adicionar ${c.name}`}>
                       <CardImg id={c.id} alt={c.name} card={c} />
                       <span className="small">
                         {c.name}

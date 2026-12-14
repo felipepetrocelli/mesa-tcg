@@ -52,6 +52,7 @@ export function VirtualBoard({ tracks, size, player, onFocus }: Props) {
               {(byZone.get(z.id) ?? []).map((t) => (
                 <button
                   key={t.key}
+                  data-card-id={t.card!.id}
                   className={`vcard ${t.landscape ? 'rested' : ''} ${t.confident ? '' : 'maybe'}`}
                   title={`${t.card!.name} (${t.card!.id})${t.landscape ? ' · descansada' : ''}`}
                   onClick={() => onFocus(t.card!)}

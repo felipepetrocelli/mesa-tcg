@@ -49,7 +49,7 @@ export function CardPanel({ focus, recent, onFocus, onCorrect }: Props) {
       {recent.length > 0 && (
         <div className="recent">
           {recent.map((c) => (
-            <button key={c.id} className={focus?.id === c.id ? 'on' : ''} onClick={() => onFocus(c)} title={c.name}>
+            <button key={c.id} data-card-id={c.id} className={focus?.id === c.id ? "on" : ""} onClick={() => onFocus(c)} title={c.name}>
               <CardImg id={c.id} alt={c.name} card={c} />
             </button>
           ))}

@@ -16,7 +16,7 @@ export type Msg =
   | { type: 'identify'; cardId: string; name: string; by: string }
   | { type: 'vboard'; board: PublicBoard | null }
   | { type: 'vlog'; text: string }
-  | { type: 'reveal'; cardId: string; name: string }
+  | { type: 'reveal'; cardId: string; name: string; quiet?: boolean }
   | { type: 'decklist'; name: string; ids: string[] }
 
 export type LogEntry = { id: number; at: number; from: 'eu' | 'oponente' | 'sistema'; text: string }
