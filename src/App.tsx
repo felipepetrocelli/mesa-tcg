@@ -1,0 +1,341 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Lobby } from './components/Lobby'
+import { VideoView } from './components/VideoView'
+import { Counters } from './components/Counters'
+import { listCameras, openCamera, stopStream, type CamDevice } from './lib/media'
+import { Room, newRoomCode, type RoomStatus } from './lib/room'
+import { initialState, type LogEntry, type Msg, type PlayerState } from './lib/types'
+
+type Turn = { activeIsHost: boolean; turn: number } | null
+
+const STATUS_TEXT: Record<RoomStatus, string> = {
+  conectando: 'Conectando ao servidor de salas…',
+  aguardando: 'Aguardando o oponente entrar',
+  conectado: 'Conectado',
+  desconectado: 'Oponente desconectou',
+  erro: 'Erro',
+}
+
+export default function App() {
+  const params = new URLSearchParams(location.search)
+  const [name, setNameRaw] = useState(() => localStorage.getItem('mesa.name') ?? '')
+  const setName = (n: string) => {
+    setNameRaw(n)
+    localStorage.setItem('mesa.name', n)
+  }
+
+  const [cameras, setCameras] = useState<CamDevice[]>([])
+  const [cameraId, setCameraId] = useState(() => localStorage.getItem('mesa.cam') ?? '')
+  const [local, setLocal] = useState<MediaStream | null>(null)
+  const [camError, setCamError] = useState<string | null>(null)
+  const [micOn, setMicOn] = useState(true)
+
+  const [room, setRoom] = useState<Room | null>(null)
+  const [status, setStatus] = useState<RoomStatus>('conectando')
+  const [statusDetail, setStatusDetail] = useState<string>()
+  const [remote, setRemote] = useState<MediaStream | null>(null)
+
+  const [me, setMe] = useState<PlayerState>(() => initialState(name))
+  const [opp, setOpp] = useState<PlayerState | null>(null)
+  const [turn, setTurn] = useState<Turn>(null)
+  const [log, setLog] = useState<LogEntry[]>([])
+  const [chat, setChat] = useState('')
+  const logId = useRef(0)
+  const oppRef = useRef<PlayerState | null>(null)
+
+  const addLog = useCallback((from: LogEntry['from'], text: string) => {
+    setLog((l) => [...l.slice(-199), { id: ++logId.current, at: Date.now(), from, text }])
+  }, [])
+
+  // Abre a câmera (e reabre quando o jogador troca de câmera).
+  useEffect(() => {
+    let cancelled = false
+    let opened: MediaStream | null = null
+    openCamera(cameraId || undefined)
+      .then(async (s) => {
+        if (cancelled) return stopStream(s)
+        opened = s
+        s.getAudioTracks().forEach((t) => (t.enabled = micOn))
+        setCamError(null)
+        setLocal((old) => {
+          if (old && old !== s) stopStream(old)
+          return s
+        })
+        setCameras(await listCameras())
+      })
+      .catch((e: Error) => {
+        if (cancelled) return
+        setCamError(
+          e.name === 'NotAllowedError'
+            ? 'Acesso à câmera negado. Libere a câmera nas permissões do navegador.'
+            : `Não consegui abrir a câmera: ${e.message}`,
+        )
+      })
+    return () => {
+      cancelled = true
+      void opened
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cameraId])
+
+  useEffect(() => {
+    if (room && local) void room.replaceStream(local)
+  }, [room, local])
+
+  useEffect(() => {
+    local?.getAudioTracks().forEach((t) => (t.enabled = micOn))
+  }, [micOn, local])
+
+  const chooseCamera = (id: string) => {
+    setCameraId(id)
+    localStorage.setItem('mesa.cam', id)
+  }
+
+  // Mensagens do oponente.
+  const onMessage = useCallback(
+    (m: Msg) => {
+      switch (m.type) {
+        case 'hello':
+          addLog('sistema', `${m.name} entrou na mesa.`)
+          break
+        case 'state': {
+          const prev = oppRef.current
+          if (prev && prev.life !== m.state.life) {
+            addLog('oponente', `Vida ${prev.life} → ${m.state.life}`)
+          }
+          oppRef.current = m.state
+          setOpp(m.state)
+          break
+        }
+        case 'chat':
+          addLog('oponente', m.text)
+          break
+        case 'coin':
+          addLog('sistema', `${m.by} jogou a moeda: ${m.result.toUpperCase()}`)
+          break
+        case 'turn':
+          setTurn({ activeIsHost: m.activeIsHost, turn: m.turn })
+          break
+      }
+    },
+    [addLog],
+  )
+
+  const startRoom = (isHost: boolean, code: string) => {
+    if (!local) return
+    const url = new URL(location.href)
+    url.searchParams.set('sala', code)
+    history.replaceState(null, '', url)
+    const fresh = initialState(name.trim())
+    setMe(fresh)
+    const r = new Room({
+      isHost,
+      code,
+      localStream: local,
+      events: {
+        onStatus: (s, d) => {
+          setStatus(s)
+          setStatusDetail(d)
+          if (s === 'desconectado' || s === 'aguardando') {
+            setOpp(null)
+            oppRef.current = null
+          }
+        },
+        onRemoteStream: setRemote,
+        onMessage,
+      },
+    })
+    r.start()
+    setRoom(r)
+  }
+
+  // Ao conectar, manda apresentação e estado atual.
+  const meRef = useRef(me)
+  meRef.current = me
+  const turnRef = useRef(turn)
+  turnRef.current = turn
+  useEffect(() => {
+    if (status !== 'conectado' || !room) return
+    room.send({ type: 'hello', name: meRef.current.name })
+    room.send({ type: 'state', state: meRef.current })
+    if (room.isHost && turnRef.current) room.send({ type: 'turn', ...turnRef.current })
+    addLog('sistema', 'Conectado ao oponente.')
+  }, [status, room, addLog])
+
+  const updateMe = (s: PlayerState) => {
+    if (s.life !== me.life) addLog('eu', `Vida ${me.life} → ${s.life}`)
+    setMe(s)
+    room?.send({ type: 'state', state: s })
+  }
+
+  const sendChat = () => {
+    const text = chat.trim()
+    if (!text) return
+    room?.send({ type: 'chat', text, at: Date.now() })
+    addLog('eu', text)
+    setChat('')
+  }
+
+  const flipCoin = () => {
+    const bit = crypto.getRandomValues(new Uint8Array(1))[0] & 1
+    const result = bit ? 'cara' : 'coroa'
+    room?.send({ type: 'coin', result, by: me.name, at: Date.now() })
+    addLog('sistema', `${me.name} jogou a moeda: ${result.toUpperCase()}`)
+  }
+
+  const setTurnAndSend = (t: NonNullable<Turn>) => {
+    setTurn(t)
+    room?.send({ type: 'turn', ...t })
+  }
+
+  const myTurn = !!room && !!turn && turn.activeIsHost === room.isHost
+
+  const leave = () => {
+    room?.close()
+    setRoom(null)
+    setRemote(null)
+    setOpp(null)
+    setTurn(null)
+    setLog([])
+    const url = new URL(location.href)
+    url.searchParams.delete('sala')
+    history.replaceState(null, '', url)
+  }
+
+  useEffect(() => () => room?.close(), [room])
+
+  if (!room) {
+    return (
+      <Lobby
+        name={name}
+        setName={setName}
+        cameras={cameras}
+        cameraId={cameraId}
+        setCameraId={chooseCamera}
+        preview={local}
+        camError={camError}
+        initialCode={params.get('sala') ?? ''}
+        onCreate={() => startRoom(true, newRoomCode())}
+        onJoin={(code) => startRoom(false, code)}
+      />
+    )
+  }
+
+  const shareUrl = `${location.origin}${location.pathname}?sala=${room.code}`
+
+  return (
+    <div className="table">
+      <header className="topbar">
+        <strong>Mesa TCG</strong>
+        <span className={`status ${status}`}>
+          {STATUS_TEXT[status]}
+          {statusDetail ? `: ${statusDetail}` : ''}
+        </span>
+        <span className="room">
+          Sala <code>{room.code}</code>
+          <button onClick={() => navigator.clipboard.writeText(shareUrl)}>Copiar link</button>
+        </span>
+        <span className="spacer" />
+        <select value={cameraId} onChange={(e) => chooseCamera(e.target.value)} title="Trocar câmera">
+          {cameras.map((c) => (
+            <option key={c.deviceId} value={c.deviceId}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+        <button onClick={() => setMicOn((m) => !m)}>{micOn ? '🎙️ Mic ligado' : '🔇 Mic mudo'}</button>
+        <button onClick={leave}>Sair</button>
+      </header>
+
+      <main className="board">
+        <section className="opp-area">
+          <div className="player-head">
+            <h2>{opp?.name ?? 'Oponente'}</h2>
+            {opp && <Counters state={opp} editable={false} />}
+          </div>
+          <VideoView
+            stream={remote}
+            label="Mesa do oponente"
+            placeholder={status === 'aguardando' ? 'Mande o link da sala para o oponente' : 'Aguardando vídeo do oponente'}
+            controls
+            className="big"
+          />
+        </section>
+
+        <aside className="side">
+          <VideoView stream={local} muted label="Sua mesa" className="small" />
+          <div className="player-head">
+            <h2>{me.name}</h2>
+            <Counters state={me} editable onChange={updateMe} />
+          </div>
+
+          <div className="panel turn">
+            {turn ? (
+              <>
+                <div>
+                  Turno {turn.turn}: <strong>{myTurn ? 'seu' : `de ${opp?.name ?? 'oponente'}`}</strong>
+                </div>
+                <button
+                  className="primary"
+                  disabled={!myTurn || status !== 'conectado'}
+                  onClick={() => {
+                    setTurnAndSend({ activeIsHost: !room.isHost, turn: turn.turn + 1 })
+                    addLog('sistema', `${me.name} passou o turno.`)
+                  }}
+                >
+                  Passar turno
+                </button>
+              </>
+            ) : (
+              <>
+                <div>Quem começa?</div>
+                <div className="row">
+                  <button onClick={flipCoin} disabled={status !== 'conectado'}>
+                    🪙 Jogar moeda
+                  </button>
+                  <button
+                    disabled={status !== 'conectado'}
+                    onClick={() => setTurnAndSend({ activeIsHost: room.isHost, turn: 1 })}
+                  >
+                    Eu começo
+                  </button>
+                  <button
+                    disabled={status !== 'conectado'}
+                    onClick={() => setTurnAndSend({ activeIsHost: !room.isHost, turn: 1 })}
+                  >
+                    Oponente começa
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className="panel log">
+            <div className="log-list">
+              {[...log].reverse().map((e) => (
+                <div key={e.id} className={`log-item ${e.from}`}>
+                  <span className="who">
+                    {e.from === 'eu' ? me.name : e.from === 'oponente' ? (opp?.name ?? 'Oponente') : '•'}
+                  </span>{' '}
+                  {e.text}
+                </div>
+              ))}
+            </div>
+            <div className="row">
+              <input
+                value={chat}
+                placeholder="Mensagem"
+                onChange={(e) => setChat(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && sendChat()}
+                disabled={status !== 'conectado'}
+              />
+              <button onClick={sendChat} disabled={status !== 'conectado'}>
+                Enviar
+              </button>
+            </div>
+          </div>
+        </aside>
+      </main>
+    </div>
+  )
+}
