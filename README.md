@@ -13,6 +13,14 @@ Plano completo: veja o doc "Plano: mesa de TCG por câmera (One Piece)" no proje
 - Moeda para decidir quem começa, controle de turno e chat com log da partida
 - Trocar de câmera e mutar o microfone sem cair da sala
 
+## O que a Fase 2 faz
+
+- Clicar numa carta no vídeo do oponente abre um recorte ampliado e uma busca
+- Busca por nome ou código (ex.: `Chopper`, `OP01-016`, `op1 16`), com artes alternativas
+- A carta oficial aparece ao lado do vídeo, com custo, poder, counter e texto
+- O oponente vê no log qual carta foi identificada
+- Dados das cartas: [punk-records](https://github.com/buhbbl/punk-records) (gerado do site oficial pelo vegapull)
+
 ## Jogar sem instalar nada
 
 Rode `npm run build:arquivo` (ou peça o arquivo pronto) e use `dist-arquivo/index.html`: é um único arquivo que abre com dois cliques no Chrome ou no Edge. Os dois jogadores precisam do arquivo. Um cria a sala e manda o **código** de 6 letras; o outro digita o código e entra.
@@ -53,7 +61,6 @@ Algumas redes (empresas, alguns 4G) bloqueiam conexão direta. Nesses casos vai 
 
 ## Próximas fases
 
-2. Clicar numa carta do vídeo e buscar a carta oficial (optcgapi.com)
 3. Tabuleiro virtual sincronizado
 4. Reconhecimento automático da carta no clique
 5. Reconhecimento contínuo

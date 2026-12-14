@@ -11,6 +11,7 @@ export type Msg =
   | { type: 'chat'; text: string; at: number }
   | { type: 'coin'; result: 'cara' | 'coroa'; by: string; at: number }
   | { type: 'turn'; activeIsHost: boolean; turn: number }
+  | { type: 'identify'; cardId: string; name: string; by: string }
 
 export type LogEntry = { id: number; at: number; from: 'eu' | 'oponente' | 'sistema'; text: string }
 

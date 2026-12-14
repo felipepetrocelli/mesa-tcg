@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Lobby } from './components/Lobby'
 import { VideoView } from './components/VideoView'
 import { Counters } from './components/Counters'
+import { IdentifyDialog } from './components/IdentifyDialog'
+import { CardPanel } from './components/CardPanel'
+import type { Card } from './lib/cards'
 import { listCameras, openCamera, stopStream, type CamDevice } from './lib/media'
 import { Room, newRoomCode, type RoomStatus } from './lib/room'
 import { initialState, type LogEntry, type Msg, type PlayerState } from './lib/types'
@@ -40,6 +43,9 @@ export default function App() {
   const [turn, setTurn] = useState<Turn>(null)
   const [log, setLog] = useState<LogEntry[]>([])
   const [chat, setChat] = useState('')
+  const [crop, setCrop] = useState<string | null>(null)
+  const [focus, setFocus] = useState<Card | null>(null)
+  const [recent, setRecent] = useState<Card[]>([])
   const logId = useRef(0)
   const oppRef = useRef<PlayerState | null>(null)
 
@@ -116,6 +122,9 @@ export default function App() {
         case 'turn':
           setTurn({ activeIsHost: m.activeIsHost, turn: m.turn })
           break
+        case 'identify':
+          addLog('sistema', `${m.by} identificou sua carta: ${m.name} (${m.cardId})`)
+          break
       }
     },
     [addLog],
@@ -188,6 +197,15 @@ export default function App() {
     room?.send({ type: 'turn', ...t })
   }
 
+  const chooseCard = (c: Card) => {
+    setCrop(null)
+    setFocus(c)
+    setRecent((r) => [c, ...r.filter((x) => x.id !== c.id)].slice(0, 12))
+    room?.send({ type: 'identify', cardId: c.id, name: c.name, by: me.name })
+    addLog('eu', `identificou ${c.name} (${c.id})`)
+  }
+  const closeIdentify = useCallback(() => setCrop(null), [])
+
   const myTurn = !!room && !!turn && turn.activeIsHost === room.isHost
 
   const leave = () => {
@@ -197,6 +215,8 @@ export default function App() {
     setOpp(null)
     setTurn(null)
     setLog([])
+    setFocus(null)
+    setRecent([])
     const url = new URL(location.href)
     url.searchParams.delete('sala')
     history.replaceState(null, '', url)
@@ -267,7 +287,9 @@ export default function App() {
             }
             controls
             className="big"
+            onPick={setCrop}
           />
+          <CardPanel focus={focus} recent={recent} onFocus={setFocus} />
         </section>
 
         <aside className="side">
@@ -344,6 +366,7 @@ export default function App() {
           </div>
         </aside>
       </main>
+      {crop && <IdentifyDialog crop={crop} onChoose={chooseCard} onClose={closeIdentify} />}
     </div>
   )
 }
