@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import type React from 'react'
 import { loadCatalog, searchCards, type Card } from '../lib/cards'
 import { deckSize, deckToCode, deckToText, importDeck, type Deck } from '../lib/decks'
 import { readQrFromImage } from '../lib/qr'
@@ -8,11 +9,12 @@ type Props = {
   decks: Deck[]
   onSave: (decks: Deck[]) => void
   onClose: () => void
+  account?: React.ReactNode
 }
 
 const empty = (): Deck => ({ name: 'Novo deck', leader: null, cards: {}, updated: Date.now() })
 
-export function DeckBuilder({ decks, onSave, onClose }: Props) {
+export function DeckBuilder({ decks, onSave, onClose, account }: Props) {
   const [all, setAll] = useState<Card[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [editIdx, setEditIdx] = useState<number | null>(decks.length ? 0 : null)
@@ -133,6 +135,7 @@ export function DeckBuilder({ decks, onSave, onClose }: Props) {
         {err && <div className="error">{err}</div>}
         <div className="deck-layout">
           <aside className="deck-list">
+            {account}
             <button className="primary" onClick={() => open(null)}>
               + Novo deck
             </button>

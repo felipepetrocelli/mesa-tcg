@@ -1,9 +1,14 @@
 {
-  // Publica a pasta dist (gerada por `npm run build`) como site estático no Cloudflare.
+  // Site estático (pasta dist, gerada por `npm run build`) + API de contas em worker/index.ts.
   "name": "mesa-tcg",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
-  }
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  // Contas e decks salvos. Sem "id": o Wrangler cria o namespace KV sozinho no primeiro deploy.
+  "kv_namespaces": [{ "binding": "DB" }]
 }

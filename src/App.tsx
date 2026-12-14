@@ -6,6 +6,8 @@ import { IdentifyDialog } from './components/IdentifyDialog'
 import { CardPanel } from './components/CardPanel'
 import { VirtualBoard } from './components/VirtualBoard'
 import { DeckBuilder } from './components/DeckBuilder'
+import { AccountBox } from './components/AccountBox'
+import { AuthError, fetchCloudDecks, forgetSession, loadSession, mergeDecks, pushCloudDecks, signIn, signOut, type Session } from './lib/account'
 import { OppBoardView, VirtualPlay, type Act } from './components/VirtualPlay'
 import { loadDecks, saveDecks, type Deck } from './lib/decks'
 import { startTurn, toPublic, type PublicBoard, type VState } from './lib/virtual'
@@ -84,6 +86,69 @@ export default function App() {
     saveDecks(d)
   }, [])
   const [showDecks, setShowDecks] = useState(false)
+
+  // Conta: decks salvos na nuvem.
+  const [session, setSession] = useState<Session | null>(loadSession)
+  const [sync, setSync] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const [syncError, setSyncError] = useState<string | null>(null)
+  const cloudReady = useRef(false)
+  const decksRef = useRef(decks)
+  decksRef.current = decks
+  const onAuthLost = useCallback((e: unknown) => {
+    if (e instanceof AuthError) {
+      forgetSession()
+      setSession(null)
+    }
+    setSync('error')
+    setSyncError((e as Error).message)
+  }, [])
+  // Ao entrar (ou abrir o site já logado): junta os decks da nuvem com os deste navegador.
+  useEffect(() => {
+    cloudReady.current = false
+    if (!session) return
+    let cancel = false
+    fetchCloudDecks(session)
+      .then((cloud) => {
+        if (cancel) return
+        const merged = mergeDecks(decksRef.current, cloud)
+        setDecksRaw(merged)
+        saveDecks(merged)
+        cloudReady.current = true
+        setSync('saved')
+        if (JSON.stringify(merged) !== JSON.stringify(cloud)) return pushCloudDecks(session, merged)
+      })
+      .catch(onAuthLost)
+    return () => {
+      cancel = true
+    }
+  }, [session, onAuthLost])
+  // Cada mudança nos decks vai para a nuvem (com uma pequena espera).
+  useEffect(() => {
+    if (!session || !cloudReady.current) return
+    setSync('saving')
+    const t = setTimeout(() => {
+      pushCloudDecks(session, decks)
+        .then(() => {
+          setSync('saved')
+          setSyncError(null)
+        })
+        .catch(onAuthLost)
+    }, 800)
+    return () => clearTimeout(t)
+  }, [decks, session, onAuthLost])
+  const accountBox = (
+    <AccountBox
+      session={session}
+      sync={sync}
+      syncError={syncError}
+      onSignIn={async (u, p, create) => setSession(await signIn(u, p, create))}
+      onSignOut={() => {
+        if (session) void signOut(session)
+        setSession(null)
+        setSync('idle')
+      }}
+    />
+  )
   const activeDeck: Deck | null = deckIdx >= 0 ? (decks[deckIdx] ?? null) : null
   const [vs, setVs] = useState<VState | null>(null)
   const vsRef = useRef<VState | null>(null)
@@ -394,7 +459,7 @@ export default function App() {
 
   useEffect(() => () => room?.close(), [room])
 
-  const deckDialog = showDecks && <DeckBuilder decks={decks} onSave={setDecks} onClose={closeDecks} />
+  const deckDialog = showDecks && <DeckBuilder decks={decks} onSave={setDecks} onClose={closeDecks} account={accountBox} />
 
   if (!room) {
     return (
@@ -416,6 +481,7 @@ export default function App() {
         deckIdx={deckIdx}
         setDeckIdx={setDeckIdx}
         onOpenDecks={() => setShowDecks(true)}
+        account={accountBox}
       />
       {deckDialog}
       </>

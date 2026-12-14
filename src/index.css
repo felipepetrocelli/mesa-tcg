@@ -245,3 +245,5 @@ button.on { background: var(--accent-2); color: #111; border-color: var(--accent
 .file-btn { position: relative; display: inline-block; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); cursor: pointer; }
 .file-btn input { display: none; }
 .deck-import summary { cursor: pointer; font-weight: 600; margin-top: 6px; }
+.account { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 8px 10px; background: var(--panel-2); border-radius: 8px; margin: 6px 0; }
+.account-form { display: flex; flex-direction: column; gap: 6px; padding: 10px; background: var(--panel-2); border-radius: 8px; margin: 6px 0; }
