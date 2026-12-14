@@ -1,0 +1,68 @@
+import type { Tracked } from '../lib/useRecognition'
+import type { Card } from '../lib/cards'
+import type { PlayerState } from '../lib/types'
+import { ZONES, zoneAt, type ZoneId } from '../lib/zones'
+import { CardImg } from './CardImg'
+
+type Props = {
+  tracks: Tracked[]
+  size: { w: number; h: number }
+  player: PlayerState | null
+  onFocus: (c: Card) => void
+}
+
+/** Tabuleiro virtual do oponente, montado a partir das cartas reconhecidas na câmera dele. */
+export function VirtualBoard({ tracks, size, player, onFocus }: Props) {
+  const byZone = new Map<ZoneId, Tracked[]>()
+  for (const t of tracks) {
+    if (!t.card) continue
+    const cx = (t.quad[0].x + t.quad[2].x) / 2 / size.w
+    const cy = (t.quad[0].y + t.quad[2].y) / 2 / size.h
+    const z = zoneAt(cx, cy)
+    if (!z) continue
+    const list = byZone.get(z) ?? []
+    list.push(t)
+    byZone.set(z, list)
+  }
+  for (const list of byZone.values()) list.sort((a, b) => a.quad[0].x - b.quad[0].x)
+
+  const extra = (id: ZoneId) => {
+    if (!player) return null
+    if (id === 'life') return <span className="zone-count">{player.life}</span>
+    if (id === 'cost') return <span className="zone-count">{player.donActive} ativos / {player.don}</span>
+    return null
+  }
+
+  return (
+    <div className="vboard panel">
+      <div className="vboard-head">
+        <strong>Tabuleiro virtual</strong>
+        <span className="muted small">montado pela câmera do oponente; cartas deitadas = descansadas</span>
+      </div>
+      <div className="vboard-mat">
+        {ZONES.map((z) => (
+          <div
+            key={z.id}
+            className={`vzone vzone-${z.id}`}
+            style={{ left: `${z.x * 100}%`, top: `${z.y * 100}%`, width: `${z.w * 100}%`, height: `${z.h * 100}%` }}
+          >
+            <span className="vzone-label">{z.label}</span>
+            {extra(z.id)}
+            <div className="vzone-cards">
+              {(byZone.get(z.id) ?? []).map((t) => (
+                <button
+                  key={t.key}
+                  className={`vcard ${t.landscape ? 'rested' : ''} ${t.confident ? '' : 'maybe'}`}
+                  title={`${t.card!.name} (${t.card!.id})${t.landscape ? ' · descansada' : ''}`}
+                  onClick={() => onFocus(t.card!)}
+                >
+                  <CardImg id={t.card!.id} src={t.card!.img} alt={t.card!.name} />
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}

@@ -30,7 +30,7 @@ export function Lobby(p: Props) {
       <div className="lobby-grid">
         <section className="panel">
           <h2>1. Sua câmera</h2>
-          <p className="muted">Aponte a câmera de cima para o seu playmat, com boa luz e sem reflexo nos sleeves.</p>
+          <p className="muted">Aponte a câmera de cima para o seu playmat, com boa luz e sem reflexo nos sleeves. Você fica embaixo da imagem.</p>
           <label>
             Câmera
             <select value={p.cameraId} onChange={(e) => p.setCameraId(e.target.value)}>
@@ -43,7 +43,11 @@ export function Lobby(p: Props) {
             </select>
           </label>
           {p.camError && <div className="error">{p.camError}</div>}
-          <VideoView stream={p.preview} muted label="Prévia" placeholder="Permita o acesso à câmera" />
+          <VideoView stream={p.preview} muted label="Prévia" placeholder="Permita o acesso à câmera" zones />
+          <p className="muted small">
+            Encaixe a câmera para que o playmat preencha a imagem e coloque cada carta na zona indicada. Isso monta o tabuleiro virtual que o
+            oponente vê.
+          </p>
         </section>
 
         <section className="panel">

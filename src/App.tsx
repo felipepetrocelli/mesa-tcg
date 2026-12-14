@@ -4,6 +4,8 @@ import { VideoView, type Teach } from './components/VideoView'
 import { Counters } from './components/Counters'
 import { IdentifyDialog } from './components/IdentifyDialog'
 import { CardPanel } from './components/CardPanel'
+import { VirtualBoard } from './components/VirtualBoard'
+import type { Tracked } from './lib/useRecognition'
 import type { Card } from './lib/cards'
 import { listCameras, openCamera, stopStream, type CamDevice } from './lib/media'
 import { Room, newRoomCode, type RoomStatus } from './lib/room'
@@ -48,6 +50,8 @@ export default function App() {
   const [recent, setRecent] = useState<Card[]>([])
   const [focusCrop, setFocusCrop] = useState<string | null>(null)
   const teachRef = useRef<Teach | null>(null)
+  const [oppTracks, setOppTracks] = useState<{ tracks: Tracked[]; size: { w: number; h: number } }>({ tracks: [], size: { w: 1280, h: 720 } })
+  const onOppTracks = useCallback((tracks: Tracked[], size: { w: number; h: number }) => setOppTracks({ tracks, size }), [])
   const focusTeach = useRef<Teach | null>(null)
   const logId = useRef(0)
   const oppRef = useRef<PlayerState | null>(null)
@@ -309,6 +313,7 @@ export default function App() {
               setCrop(cropImg)
             }}
             recognize
+            onTracks={onOppTracks}
             onCardClick={(c, cropImg, teach) => {
               focusTeach.current = teach
               setFocusCrop(cropImg)
@@ -332,10 +337,19 @@ export default function App() {
                 : undefined
             }
           />
+          <VirtualBoard
+            tracks={oppTracks.tracks}
+            size={oppTracks.size}
+            player={opp}
+            onFocus={(c) => {
+              setFocusCrop(null)
+              setFocus(c)
+            }}
+          />
         </section>
 
         <aside className="side">
-          <VideoView stream={local} muted label="Sua mesa" className="small" />
+          <VideoView stream={local} muted label="Sua mesa" className="small" zones />
           <div className="player-head">
             <h2>{me.name}</h2>
             <Counters state={me} editable onChange={updateMe} />

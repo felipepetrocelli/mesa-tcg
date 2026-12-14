@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useRecognition, type Tracked } from '../lib/useRecognition'
 import type { Card } from '../lib/cards'
 import { CardImg } from './CardImg'
+import { ZONES } from '../lib/zones'
 
 /** Ensina ao app qual é a carta clicada; devolve false se não havia carta detectada ali. */
 export type Teach = (card: Card) => boolean
@@ -18,6 +19,10 @@ type Props = {
   recognize?: boolean
   /** Clique numa área sem carta reconhecida: recorte (dataURL) da região clicada e função para ensinar o app. */
   onPick?: (crop: string, teach: Teach) => void
+  /** Mostra as zonas do playmat por cima do vídeo (valor inicial). */
+  zones?: boolean
+  /** Recebe as cartas reconhecidas e o tamanho do vídeo a cada análise. */
+  onTracks?: (tracks: Tracked[], size: { w: number; h: number }) => void
   /** Clique numa carta reconhecida. */
   onCardClick?: (card: Card, crop: string, teach: Teach) => void
 }
@@ -31,12 +36,19 @@ export function VideoView(p: Props) {
   const [origin, setOrigin] = useState({ x: 0.5, y: 0.5 })
   const [auto, setAuto] = useState(true)
   const [hover, setHover] = useState<{ t: Tracked; x: number; y: number } | null>(null)
+  const [showZones, setShowZones] = useState(!!p.zones)
   const recognizing = !!p.recognize && auto && !!stream
   const { tracks, busyMs, teachAt } = useRecognition(ref, recognizing)
 
   useEffect(() => {
     if (ref.current) ref.current.srcObject = stream
   }, [stream])
+
+  const { onTracks } = p
+  useEffect(() => {
+    const v = ref.current
+    onTracks?.(tracks, { w: v?.videoWidth || 1280, h: v?.videoHeight || 720 })
+  }, [tracks, onTracks])
 
   /** Converte o clique (tela) em ponto do elemento <video> sem zoom/giro. */
   const toVideoEl = (e: React.MouseEvent) => {
@@ -85,6 +97,18 @@ export function VideoView(p: Props) {
         {stream ? (
           <div className="video-stage" style={{ transform, transformOrigin: `${origin.x * 100}% ${origin.y * 100}%` }}>
             <video ref={ref} autoPlay playsInline muted={muted} />
+            {showZones && (
+              <svg className="overlay-svg zones-svg" viewBox={`0 0 ${vw} ${vh}`} preserveAspectRatio="xMidYMid meet">
+                {ZONES.map((z) => (
+                  <g key={z.id}>
+                    <rect className="zone" x={z.x * vw} y={z.y * vh} width={z.w * vw} height={z.h * vh} rx={vh * 0.015} />
+                    <text className="zone-label" x={(z.x + 0.008) * vw} y={(z.y + 0.035) * vh} fontSize={vh * 0.028}>
+                      {z.label}
+                    </text>
+                  </g>
+                ))}
+              </svg>
+            )}
             {recognizing && (
               <svg className="overlay-svg" viewBox={`0 0 ${vw} ${vh}`} preserveAspectRatio="xMidYMid meet">
                 {recognized.map((t) => (
@@ -123,17 +147,22 @@ export function VideoView(p: Props) {
       </div>
       <div className="video-bar">
         <span className="video-label">{label}</span>
-        {controls && stream && (
+        {stream && (
           <span className="video-tools">
+            <button className={showZones ? 'on' : ''} onClick={() => setShowZones((z) => !z)} title="Mostrar onde colocar cada carta">
+              ▦ Zonas
+            </button>
             {p.recognize && (
               <button className={auto ? 'on' : ''} onClick={() => setAuto((a) => !a)} title="Reconhecer cartas automaticamente">
                 🔎 Auto {auto ? `(${recognized.length})` : 'desligado'}
               </button>
             )}
-            <button onClick={() => setRotate((r) => !r)} title="Girar 180°">
-              ⟳ Girar
-            </button>
-            {[1, 1.5, 2, 3].map((z) => (
+            {controls && (
+              <button onClick={() => setRotate((r) => !r)} title="Girar 180°">
+                ⟳ Girar
+              </button>
+            )}
+            {controls && [1, 1.5, 2, 3].map((z) => (
               <button
                 key={z}
                 className={zoom === z ? 'on' : ''}
