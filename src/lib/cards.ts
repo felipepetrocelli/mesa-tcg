@@ -3,8 +3,6 @@
  * Fonte: punk-records (dados do site oficial, gerados pelo vegapull), servido pelo
  * raw.githubusercontent.com, que libera CORS e funciona até com o app aberto como arquivo.
  */
-import { mirrorImg } from './cardIndex'
-
 const BASE = 'https://raw.githubusercontent.com/buhbbl/punk-records/HEAD/english'
 
 export type Card = {
@@ -89,13 +87,21 @@ export function loadDetail(card: Card): Promise<CardDetail> {
   return p
 }
 
-/** Imagens reserva, em ordem, caso a primeira não carregue. */
+/** Imagem em inglês principal (dotgg libera CORS, então também serve para o reconhecimento). */
+export function englishImg(id: string): string {
+  const tpl = (import.meta.env.VITE_IMG_TEMPLATE as string | undefined) ?? 'https://static.dotgg.gg/onepiece/card/{id}.webp'
+  return tpl.replace('{id}', id).replace('{set}', id.split('-')[0])
+}
+
+/** Imagens em inglês, em ordem de preferência. */
 export function fallbackImgs(id: string): string[] {
+  const set = id.split('-')[0]
+  const [base, alt] = id.split('_')
   return [
-    `https://en.onepiece-cardgame.com/images/cardlist/card/${id}.png`,
-    mirrorImg(id),
+    englishImg(id),
     `https://optcgapi.com/media/static/Card_Images/${id}.jpg`,
-  ].filter((u): u is string => !!u)
+    `https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/${set}/${base}${alt ? '_' + alt.toUpperCase() : ''}_EN.webp`,
+  ]
 }
 
 const fold = (s: string) =>

@@ -135,7 +135,7 @@ export function VideoView(p: Props) {
               top: Math.max(8, Math.min(hover.y - 180, (frameRef.current?.clientHeight ?? 400) - 400)),
             }}
           >
-            <CardImg key={hover.t.card.id} id={hover.t.card.id} src={hover.t.card.img} alt={hover.t.card.name} />
+            <CardImg key={hover.t.card.id} id={hover.t.card.id} alt={hover.t.card.name} card={hover.t.card} />
             <div className="hover-name">
               {hover.t.card.name} <span className="muted">{hover.t.card.id}</span>
               {!hover.t.confident && <span className="maybe-tag">provável</span>}

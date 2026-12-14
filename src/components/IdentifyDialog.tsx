@@ -53,7 +53,7 @@ export function IdentifyDialog({ crop, onChoose, onClose }: Props) {
             <div className="results">
               {results.map((c) => (
                 <button key={c.id} className="result" onClick={() => onChoose(c)} title={`${c.name} · ${c.id}`}>
-                  <CardImg id={c.id} src={c.img} alt={c.name} />
+                  <CardImg id={c.id} alt={c.name} card={c} />
                   <span className="r-name">{c.name}</span>
                   <span className="r-id">
                     {c.id}

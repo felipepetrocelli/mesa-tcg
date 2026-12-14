@@ -12,6 +12,8 @@ const COUNT = feats.length / FEAT_LEN
 
 /** Cartas ensinadas pelo jogador (correções), vistas pela própria câmera. */
 let learned: { id: string; feat: Int8Array }[] = []
+/** Cartas que não estavam no índice embutido, indexadas aqui a partir das imagens em inglês. */
+const extra: { id: string; feat: Int8Array }[] = []
 const LEARNED_BONUS = 0.03
 
 export type Match = { id: string; score: number }
@@ -43,6 +45,7 @@ function match(f: Float32Array): Match[] {
     if (best.length > 3) best.pop()
   }
   for (let i = 0; i < COUNT; i++) consider(ids[i], dot(f, feats, i * FEAT_LEN))
+  for (const x of extra) consider(x.id, dot(f, x.feat, 0))
   for (const l of learned) consider(l.id, dot(f, l.feat, 0) + LEARNED_BONUS)
   while (best.length < 3) best.push({ id: '', score: 0 })
   return best
@@ -57,12 +60,52 @@ function pixels(bmp: ImageBitmap, w: number, h: number): Img {
   return { data: d.data, width: w, height: h }
 }
 
-type In = { type: 'frame'; bmp: ImageBitmap; id: number } | { type: 'learned'; entries: { id: string; feat: number[] }[] }
+type In =
+  | { type: 'frame'; bmp: ImageBitmap; id: number }
+  | { type: 'learned'; entries: { id: string; feat: number[] }[] }
+  | { type: 'extra'; entries: { id: string; feat: number[] }[] }
+  | { type: 'extend'; items: { id: string; url: string }[] }
+
+const queue: { id: string; url: string }[] = []
+let running = 0
+async function indexOne(item: { id: string; url: string }) {
+  try {
+    const r = await fetch(item.url, { mode: 'cors' })
+    if (!r.ok) throw new Error(String(r.status))
+    const bmp = await createImageBitmap(await r.blob())
+    const img = pixels(bmp, 240, 335)
+    bmp.close()
+    const quad: Quad = [{ x: 0, y: 0 }, { x: 240, y: 0 }, { x: 240, y: 335 }, { x: 0, y: 335 }]
+    const feat = quantize(feature(warpCard(img, quad)))
+    extra.push({ id: item.id, feat })
+    ;(self as unknown as Worker).postMessage({ type: 'extended', id: item.id, feat: Array.from(feat) })
+  } catch {
+    ;(self as unknown as Worker).postMessage({ type: 'extended', id: item.id, feat: null })
+  }
+}
+function pump() {
+  while (running < 4 && queue.length) {
+    running++
+    indexOne(queue.shift()!).finally(() => {
+      running--
+      pump()
+    })
+  }
+}
 
 self.onmessage = (e: MessageEvent<In>) => {
   const m = e.data
   if (m.type === 'learned') {
     learned = m.entries.map((x) => ({ id: x.id, feat: Int8Array.from(x.feat) }))
+    return
+  }
+  if (m.type === 'extra') {
+    for (const x of m.entries) extra.push({ id: x.id, feat: Int8Array.from(x.feat) })
+    return
+  }
+  if (m.type === 'extend') {
+    queue.push(...m.items)
+    pump()
     return
   }
   const { bmp, id } = m

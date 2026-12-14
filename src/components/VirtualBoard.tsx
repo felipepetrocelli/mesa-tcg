@@ -56,7 +56,7 @@ export function VirtualBoard({ tracks, size, player, onFocus }: Props) {
                   title={`${t.card!.name} (${t.card!.id})${t.landscape ? ' · descansada' : ''}`}
                   onClick={() => onFocus(t.card!)}
                 >
-                  <CardImg id={t.card!.id} src={t.card!.img} alt={t.card!.name} />
+                  <CardImg id={t.card!.id} alt={t.card!.name} card={t.card!} />
                 </button>
               ))}
             </div>

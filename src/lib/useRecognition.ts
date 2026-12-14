@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import RecogWorker from './recog.worker?worker&inline'
 import type { RecogResult } from './recog.worker'
 import type { Quad, Pt } from './vision'
-import { loadCatalog, type Card } from './cards'
+import { loadCatalog, englishImg, type Card } from './cards'
+import { indexIds } from './cardIndex'
 
 export type Tracked = {
   key: number
@@ -33,11 +34,53 @@ const readLearned = (): Learned[] => {
   }
 }
 
+const EXTRA_KEY = 'mesa.extra.v1'
+type ExtraCache = Record<string, number[] | 0> // 0 = imagem indisponível (não tentar de novo)
+const readExtra = (): ExtraCache => {
+  try {
+    return JSON.parse(localStorage.getItem(EXTRA_KEY) ?? '{}')
+  } catch {
+    return {}
+  }
+}
+
 let shared: Worker | null = null
 const getWorker = () => {
   if (!shared) {
-    shared = new RecogWorker()
-    shared.postMessage({ type: 'learned', entries: readLearned() })
+    const w = new RecogWorker()
+    shared = w
+    w.postMessage({ type: 'learned', entries: readLearned() })
+    const cache = readExtra()
+    w.postMessage({
+      type: 'extra',
+      entries: Object.entries(cache).flatMap(([id, feat]) => (feat ? [{ id, feat }] : [])),
+    })
+    // Cartas novas que não estão no índice embutido: indexa em segundo plano a partir das imagens em inglês.
+    let pending = 0
+    let dirty = false
+    const save = () => {
+      if (!dirty) return
+      try {
+        localStorage.setItem(EXTRA_KEY, JSON.stringify(cache))
+      } catch {
+        /* sem espaço: segue sem guardar */
+      }
+      dirty = false
+    }
+    w.addEventListener('message', (e) => {
+      if (e.data?.type !== 'extended') return
+      cache[e.data.id] = e.data.feat ?? 0
+      dirty = true
+      if (--pending % 25 === 0 || pending <= 0) save()
+    })
+    loadCatalog()
+      .then((all) => {
+        const known = new Set(indexIds)
+        const items = all.filter((c) => !known.has(c.id) && !(c.id in cache)).map((c) => ({ id: c.id, url: englishImg(c.id) }))
+        pending = items.length
+        if (items.length) w.postMessage({ type: 'extend', items })
+      })
+      .catch(() => {})
   }
   return shared
 }

@@ -163,3 +163,18 @@ button.on { background: var(--accent-2); color: #111; border-color: var(--accent
 .vcard img, .vcard .img-missing { height: 100%; width: auto; max-width: 100%; border-radius: 4px; object-fit: contain; }
 .vcard.rested img { transform: rotate(90deg) scale(0.72); }
 .vcard.maybe { opacity: 0.7; }
+
+/* Carta desenhada em texto (quando nenhuma imagem em inglês carrega) */
+.text-card {
+  aspect-ratio: 600 / 838; border-radius: 6px; padding: 8%; display: flex; flex-direction: column; gap: 4%;
+  background: linear-gradient(160deg, #2a3550, #141b2b); border: 2px solid #55627f; color: var(--text); overflow: hidden; container-type: inline-size;
+}
+.text-card[data-color='red'] { border-color: #d0453b; }
+.text-card[data-color='green'] { border-color: #2f9e62; }
+.text-card[data-color='blue'] { border-color: #2f7fd0; }
+.text-card[data-color='purple'] { border-color: #8a4fc9; }
+.text-card[data-color='black'] { border-color: #8a8a8a; }
+.text-card[data-color='yellow'] { border-color: #e0b934; }
+.tc-top { display: flex; justify-content: space-between; font-weight: 800; font-size: 12cqw; }
+.tc-name { font-weight: 700; font-size: 9cqw; line-height: 1.15; margin-top: auto; }
+.tc-meta, .tc-id { font-size: 7cqw; color: var(--muted); }
