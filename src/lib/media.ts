@@ -49,3 +49,44 @@ export async function openCamera(deviceId?: string, withMic = true): Promise<Med
 export function stopStream(stream: MediaStream | null) {
   stream?.getTracks().forEach((t) => t.stop())
 }
+
+/**
+ * Para jogar sem câmera (deck virtual): microfone (se houver) + um vídeo parado.
+ * O vídeo parado deixa a chamada pronta para trocar por uma câmera depois.
+ */
+/** Streams criados por voiceOnlyStream (sem câmera de verdade). */
+export const voiceOnlyStreams = new WeakSet<MediaStream>()
+
+export async function voiceOnlyStream(label: string): Promise<MediaStream> {
+  const out = new MediaStream()
+  try {
+    const mic = await navigator.mediaDevices.getUserMedia({ audio: true, video: false })
+    mic.getAudioTracks().forEach((t) => out.addTrack(t))
+  } catch {
+    /* sem microfone: segue só com o tabuleiro */
+  }
+  const cv = document.createElement('canvas')
+  cv.width = 640
+  cv.height = 360
+  const g = cv.getContext('2d')!
+  const paint = () => {
+    g.fillStyle = '#0b1424'
+    g.fillRect(0, 0, cv.width, cv.height)
+    g.fillStyle = '#e8ecf4'
+    g.font = '28px system-ui, sans-serif'
+    g.textAlign = 'center'
+    g.fillText(label, cv.width / 2, cv.height / 2 - 10)
+    g.fillStyle = '#9aa5bd'
+    g.font = '20px system-ui, sans-serif'
+    g.fillText('Jogando com deck virtual (sem câmera)', cv.width / 2, cv.height / 2 + 26)
+  }
+  paint()
+  const vs = cv.captureStream(1)
+  // Repinta de vez em quando para o vídeo não ficar sem quadros.
+  const timer = setInterval(paint, 1000)
+  const vt = vs.getVideoTracks()[0]
+  vt.addEventListener('ended', () => clearInterval(timer))
+  out.addTrack(vt)
+  voiceOnlyStreams.add(out)
+  return out
+}

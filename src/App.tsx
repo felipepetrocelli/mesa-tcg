@@ -5,9 +5,13 @@ import { Counters } from './components/Counters'
 import { IdentifyDialog } from './components/IdentifyDialog'
 import { CardPanel } from './components/CardPanel'
 import { VirtualBoard } from './components/VirtualBoard'
-import type { Tracked } from './lib/useRecognition'
-import type { Card } from './lib/cards'
-import { listCameras, openCamera, stopStream, type CamDevice } from './lib/media'
+import { DeckBuilder } from './components/DeckBuilder'
+import { OppBoardView, VirtualPlay, type Act } from './components/VirtualPlay'
+import { loadDecks, saveDecks, type Deck } from './lib/decks'
+import { startTurn, toPublic, type PublicBoard, type VState } from './lib/virtual'
+import { setPreferredCards, type Tracked } from './lib/useRecognition'
+import { loadCatalog, type Card } from './lib/cards'
+import { listCameras, openCamera, stopStream, voiceOnlyStream, voiceOnlyStreams, type CamDevice } from './lib/media'
 import { Room, newRoomCode, type RoomStatus } from './lib/room'
 import { initialState, type LogEntry, type Msg, type PlayerState } from './lib/types'
 
@@ -54,6 +58,46 @@ export default function App() {
   const onOppTracks = useCallback((tracks: Tracked[], size: { w: number; h: number }) => setOppTracks({ tracks, size }), [])
   const focusTeach = useRef<Teach | null>(null)
   const logId = useRef(0)
+
+  // Deck virtual
+  const [mode, setModeRaw] = useState<'fisico' | 'virtual'>(() => (localStorage.getItem('mesa.mode') === 'virtual' ? 'virtual' : 'fisico'))
+  const setMode = (m: 'fisico' | 'virtual') => {
+    setModeRaw(m)
+    localStorage.setItem('mesa.mode', m)
+  }
+  const [decks, setDecksRaw] = useState<Deck[]>(loadDecks)
+  // Deck que vou usar (físico ou virtual): o oponente recebe a lista para identificar melhor minhas cartas.
+  const [deckIdx, setDeckIdxRaw] = useState(() => Number(localStorage.getItem('mesa.activeDeck') ?? 0) || 0)
+  const setDeckIdx = (i: number) => {
+    setDeckIdxRaw(i)
+    localStorage.setItem('mesa.activeDeck', String(i))
+  }
+  const setDecks = useCallback((d: Deck[]) => {
+    setDecksRaw((old) => {
+      // Deck novo entra no topo da lista: passa a ser o deck em uso.
+      if (d.length > old.length) {
+        setDeckIdxRaw(0)
+        localStorage.setItem('mesa.activeDeck', '0')
+      }
+      return d
+    })
+    saveDecks(d)
+  }, [])
+  const [showDecks, setShowDecks] = useState(false)
+  const activeDeck: Deck | null = deckIdx >= 0 ? (decks[deckIdx] ?? null) : null
+  const [vs, setVs] = useState<VState | null>(null)
+  const vsRef = useRef<VState | null>(null)
+  vsRef.current = vs
+  const undoStack = useRef<VState[]>([])
+  const [oppBoard, setOppBoard] = useState<PublicBoard | null>(null)
+  const [byId, setById] = useState<Map<string, Card>>(new Map())
+  useEffect(() => {
+    if (mode !== 'virtual' && !oppBoard) return
+    if (byId.size) return
+    loadCatalog()
+      .then((all) => setById(new Map(all.map((c) => [c.id, c]))))
+      .catch(() => {})
+  }, [mode, oppBoard, byId.size])
   const oppRef = useRef<PlayerState | null>(null)
 
   const addLog = useCallback((from: LogEntry['from'], text: string) => {
@@ -140,13 +184,32 @@ export default function App() {
         case 'identify':
           addLog('sistema', `${m.by} identificou sua carta: ${m.name} (${m.cardId})`)
           break
+        case 'vboard':
+          setOppBoard(m.board)
+          break
+        case 'vlog':
+          addLog('oponente', m.text)
+          break
+        case 'decklist':
+          setPreferredCards(m.ids)
+          if (m.ids.length) addLog('sistema', `Oponente vai jogar com "${m.name}": o reconhecimento prioriza as ${m.ids.length} cartas dessa lista.`)
+          break
+        case 'reveal':
+          addLog('oponente', `revelou ${m.name} (${m.cardId}).`)
+          revealRef.current?.(m.cardId)
+          break
       }
     },
     [addLog],
   )
 
-  const startRoom = (isHost: boolean, code: string) => {
-    if (!local) return
+  const startRoom = async (isHost: boolean, code: string) => {
+    let stream = local
+    if (!stream) {
+      if (mode !== 'virtual') return
+      stream = await voiceOnlyStream(name.trim())
+      setLocal(stream)
+    }
     const url = new URL(location.href)
     url.searchParams.set('sala', code)
     history.replaceState(null, '', url)
@@ -155,7 +218,7 @@ export default function App() {
     const r = new Room({
       isHost,
       code,
-      localStream: local,
+      localStream: stream,
       events: {
         onStatus: (s, d) => {
           setStatus(s)
@@ -183,6 +246,7 @@ export default function App() {
     room.send({ type: 'hello', name: meRef.current.name })
     room.send({ type: 'state', state: meRef.current })
     if (room.isHost && turnRef.current) room.send({ type: 'turn', ...turnRef.current })
+    if (vsRef.current) room.send({ type: 'vboard', board: toPublic(vsRef.current) })
     addLog('sistema', 'Conectado ao oponente.')
   }, [status, room, addLog])
 
@@ -229,6 +293,88 @@ export default function App() {
 
   const myTurn = !!room && !!turn && turn.activeIsHost === room.isHost
 
+  // Partida virtual: toda ação guarda o estado anterior (para desfazer) e avisa o oponente.
+  const act: Act = useCallback(
+    (next, log) => {
+      if (vsRef.current) undoStack.current = [...undoStack.current.slice(-39), vsRef.current]
+      vsRef.current = next
+      setVs(next)
+      if (log) {
+        addLog('eu', log.text)
+        if (log.public) room?.send({ type: 'vlog', text: log.text })
+      }
+    },
+    [addLog, room],
+  )
+  const undo = () => {
+    const prev = undoStack.current.pop()
+    if (!prev || !vsRef.current) return
+    // O turno já iniciado continua marcado, para não repetir compra e DON!!.
+    const next = { ...prev, lastTurnDone: vsRef.current.lastTurnDone }
+    vsRef.current = next
+    setVs(next)
+    addLog('eu', 'desfez a última ação.')
+    room?.send({ type: 'vlog', text: 'desfez a última ação.' })
+  }
+  const resetVs = (s: VState | null) => {
+    undoStack.current = []
+    vsRef.current = s
+    setVs(s)
+  }
+
+  // Manda a lista de cartas do meu deck ao oponente (ajuda o reconhecimento dele).
+  useEffect(() => {
+    if (status !== 'conectado' || !room) return
+    const ids = activeDeck ? [...(activeDeck.leader ? [activeDeck.leader] : []), ...Object.keys(activeDeck.cards)] : []
+    room.send({ type: 'decklist', name: activeDeck?.name ?? '', ids })
+  }, [activeDeck, room, status])
+
+  // Manda o tabuleiro público ao oponente sempre que muda.
+  useEffect(() => {
+    if (status === 'conectado') room?.send({ type: 'vboard', board: vs ? toPublic(vs) : null })
+  }, [vs, room, status])
+
+  // Contadores (vida e DON!!) vêm do tabuleiro virtual.
+  useEffect(() => {
+    if (!vs || !vs.started) return
+    const attached = [vs.leader, vs.stage, ...vs.chars].reduce((a, c) => a + (c?.don ?? 0), 0)
+    const next = { ...meRef.current, life: vs.life.length, don: vs.donActive + vs.donRested + attached, donActive: vs.donActive }
+    if (next.life === meRef.current.life && next.don === meRef.current.don && next.donActive === meRef.current.donActive) return
+    setMe(next)
+    room?.send({ type: 'state', state: next })
+  }, [vs, room])
+
+  // Início do meu turno: desvirar, comprar (menos no 1º turno de quem começa) e DON!!.
+  useEffect(() => {
+    const s = vsRef.current
+    if (!s || !s.started || !myTurn || !turn || turn.turn <= s.lastTurnDone) return
+    const first = turn.turn === 1
+    const add = Math.min(s.donDeck, first ? 1 : 2)
+    act(startTurn(s, { first, turn: turn.turn }), {
+      text: `começou o turno ${turn.turn}: desvirou tudo${first ? ', não compra no 1º turno' : ', comprou 1'} e recebeu +${add} DON!!.`,
+      public: true,
+    })
+  }, [myTurn, turn, vs?.started, act])
+
+  const revealRef = useRef<((id: string) => void) | null>(null)
+  revealRef.current = (id: string) => {
+    const c = byId.get(id)
+    if (c) {
+      setFocusCrop(null)
+      setFocus(c)
+      setRecent((r) => [c, ...r.filter((x) => x.id !== c.id)].slice(0, 12))
+    }
+  }
+  const reveal = (c: Card) => {
+    room?.send({ type: 'reveal', cardId: c.id, name: c.name })
+    addLog('eu', `revelou ${c.name} (${c.id}).`)
+  }
+  const closeDecks = useCallback(() => setShowDecks(false), [])
+  const focusCard = (c: Card) => {
+    setFocusCrop(null)
+    setFocus(c)
+  }
+
   const leave = () => {
     room?.close()
     setRoom(null)
@@ -238,6 +384,9 @@ export default function App() {
     setLog([])
     setFocus(null)
     setRecent([])
+    setOppBoard(null)
+    setPreferredCards([])
+    resetVs(null)
     const url = new URL(location.href)
     url.searchParams.delete('sala')
     history.replaceState(null, '', url)
@@ -245,8 +394,11 @@ export default function App() {
 
   useEffect(() => () => room?.close(), [room])
 
+  const deckDialog = showDecks && <DeckBuilder decks={decks} onSave={setDecks} onClose={closeDecks} />
+
   if (!room) {
     return (
+      <>
       <Lobby
         name={name}
         setName={setName}
@@ -256,9 +408,17 @@ export default function App() {
         preview={local}
         camError={camError}
         initialCode={params.get('sala') ?? ''}
-        onCreate={() => startRoom(true, newRoomCode())}
-        onJoin={(code) => startRoom(false, code)}
+        onCreate={() => void startRoom(true, newRoomCode())}
+        onJoin={(code) => void startRoom(false, code)}
+        mode={mode}
+        setMode={setMode}
+        decks={decks}
+        deckIdx={deckIdx}
+        setDeckIdx={setDeckIdx}
+        onOpenDecks={() => setShowDecks(true)}
       />
+      {deckDialog}
+      </>
     )
   }
 
@@ -286,6 +446,13 @@ export default function App() {
             </option>
           ))}
         </select>
+        <button
+          onClick={() => setMode(mode === 'virtual' ? 'fisico' : 'virtual')}
+          title="Alternar entre cartas físicas (câmera) e deck virtual"
+        >
+          {mode === 'virtual' ? '📷 Cartas físicas' : '🃏 Deck virtual'}
+        </button>
+        <button onClick={() => setShowDecks(true)}>Meus decks</button>
         <button onClick={() => setMicOn((m) => !m)}>{micOn ? '🎙️ Mic ligado' : '🔇 Mic mudo'}</button>
         <button onClick={leave}>Sair</button>
       </header>
@@ -296,9 +463,10 @@ export default function App() {
             <h2>{opp?.name ?? 'Oponente'}</h2>
             {opp && <Counters state={opp} editable={false} />}
           </div>
+          {oppBoard && <OppBoardView b={oppBoard} byId={byId} onFocus={focusCard} />}
           <VideoView
             stream={remote}
-            label="Mesa do oponente"
+            label={oppBoard ? 'Câmera do oponente' : 'Mesa do oponente'}
             placeholder={
               status === 'aguardando'
                 ? isFile
@@ -306,13 +474,13 @@ export default function App() {
                   : 'Mande o link da sala para o oponente'
                 : 'Aguardando vídeo do oponente'
             }
-            controls
-            className="big"
+            controls={!oppBoard}
+            className={oppBoard ? 'cam-mini' : 'big'}
             onPick={(cropImg, teach) => {
               teachRef.current = teach
               setCrop(cropImg)
             }}
-            recognize
+            recognize={!oppBoard}
             onTracks={onOppTracks}
             onCardClick={(c, cropImg, teach) => {
               focusTeach.current = teach
@@ -337,7 +505,7 @@ export default function App() {
                 : undefined
             }
           />
-          <VirtualBoard
+          {!oppBoard && <VirtualBoard
             tracks={oppTracks.tracks}
             size={oppTracks.size}
             player={opp}
@@ -345,14 +513,31 @@ export default function App() {
               setFocusCrop(null)
               setFocus(c)
             }}
-          />
+          />}
+          {mode === 'virtual' && (
+            <VirtualPlay
+              state={vs}
+              act={act}
+              reset={resetVs}
+              byId={byId}
+              decks={decks}
+              deckIdx={deckIdx}
+              setDeckIdx={setDeckIdx}
+              onOpenDecks={() => setShowDecks(true)}
+              onFocus={focusCard}
+              onReveal={reveal}
+              onUndo={undoStack.current.length ? undo : undefined}
+            />
+          )}
         </section>
 
         <aside className="side">
-          <VideoView stream={local} muted label="Sua mesa" className="small" zones />
+          {!(local && voiceOnlyStreams.has(local)) && (
+            <VideoView stream={local} muted label="Sua mesa" className="small" zones={mode === 'fisico'} />
+          )}
           <div className="player-head">
             <h2>{me.name}</h2>
-            <Counters state={me} editable onChange={updateMe} />
+            <Counters state={me} editable={!vs} onChange={updateMe} />
           </div>
 
           <div className="panel turn">
@@ -422,6 +607,7 @@ export default function App() {
           </div>
         </aside>
       </main>
+      {deckDialog}
       {crop && <IdentifyDialog crop={crop} onChoose={chooseCard} onClose={closeIdentify} />}
     </div>
   )

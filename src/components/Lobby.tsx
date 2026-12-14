@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import type React from 'react'
+import { deckSize, type Deck } from '../lib/decks'
 import type { CamDevice } from '../lib/media'
 import { normalizeCode } from '../lib/room'
 import { VideoView } from './VideoView'
@@ -14,11 +16,18 @@ type Props = {
   initialCode: string
   onCreate: () => void
   onJoin: (code: string) => void
+  mode: 'fisico' | 'virtual'
+  setMode: (m: 'fisico' | 'virtual') => void
+  decks: Deck[]
+  deckIdx: number
+  setDeckIdx: (i: number) => void
+  onOpenDecks: () => void
+  account?: React.ReactNode
 }
 
 export function Lobby(p: Props) {
   const [code, setCode] = useState(p.initialCode)
-  const ready = !!p.preview && p.name.trim().length > 0
+  const ready = (!!p.preview || p.mode === 'virtual') && p.name.trim().length > 0
 
   return (
     <div className="lobby">
@@ -29,7 +38,41 @@ export function Lobby(p: Props) {
 
       <div className="lobby-grid">
         <section className="panel">
-          <h2>1. Sua câmera</h2>
+          <h2>Como você vai jogar?</h2>
+          <div className="mode-pick">
+            <label className={p.mode === 'fisico' ? 'on' : ''}>
+              <input type="radio" checked={p.mode === 'fisico'} onChange={() => p.setMode('fisico')} />
+              <strong>Cartas físicas</strong>
+              <span className="muted small">Câmera apontada para o seu playmat.</span>
+            </label>
+            <label className={p.mode === 'virtual' ? 'on' : ''}>
+              <input type="radio" checked={p.mode === 'virtual'} onChange={() => p.setMode('virtual')} />
+              <strong>Deck virtual</strong>
+              <span className="muted small">Monte o deck aqui e jogue na tela. Câmera opcional; conversem por voz.</span>
+            </label>
+          </div>
+          <label>
+            Deck que vou usar
+            <div className="row">
+              <select value={p.decks[p.deckIdx] ? p.deckIdx : -1} onChange={(e) => p.setDeckIdx(Number(e.target.value))}>
+                <option value={-1}>{p.decks.length ? 'Nenhum' : 'Nenhum deck salvo'}</option>
+                {p.decks.map((d, i) => (
+                  <option key={i} value={i}>
+                    {d.name} ({deckSize(d)} cartas)
+                  </option>
+                ))}
+              </select>
+              <button onClick={p.onOpenDecks}>🃏 Meus decks ({p.decks.length})</button>
+            </div>
+          </label>
+          <p className="muted small">
+            {p.mode === 'virtual'
+              ? 'Você joga com esse deck na tela.'
+              : 'Com cartas físicas, o oponente recebe a lista desse deck e o reconhecimento dele prioriza essas cartas.'}
+          </p>
+          {p.account}
+
+          <h2>1. Sua câmera{p.mode === 'virtual' ? ' (opcional)' : ''}</h2>
           <p className="muted">Aponte a câmera de cima para o seu playmat, com boa luz e sem reflexo nos sleeves. Você fica embaixo da imagem.</p>
           <label>
             Câmera
@@ -42,7 +85,8 @@ export function Lobby(p: Props) {
               ))}
             </select>
           </label>
-          {p.camError && <div className="error">{p.camError}</div>}
+          {p.camError && p.mode === 'fisico' && <div className="error">{p.camError}</div>}
+          {p.camError && p.mode === 'virtual' && <p className="muted small">Sem câmera: você entra só com voz e o tabuleiro virtual.</p>}
           <VideoView stream={p.preview} muted label="Prévia" placeholder="Permita o acesso à câmera" zones />
           <p className="muted small">
             Encaixe a câmera para que o playmat preencha a imagem e coloque cada carta na zona indicada. Isso monta o tabuleiro virtual que o
@@ -70,7 +114,7 @@ export function Lobby(p: Props) {
               Entrar
             </button>
           </div>
-          {!ready && <p className="muted small">Libere a câmera e digite seu nome para continuar.</p>}
+          {!ready && <p className="muted small">{p.mode === 'virtual' ? 'Digite seu nome para continuar.' : 'Libere a câmera e digite seu nome para continuar.'}</p>}
         </section>
       </div>
     </div>

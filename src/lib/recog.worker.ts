@@ -15,6 +15,11 @@ let learned: { id: string; feat: Int8Array }[] = []
 /** Cartas que não estavam no índice embutido, indexadas aqui a partir das imagens em inglês. */
 const extra: { id: string; feat: Int8Array }[] = []
 const LEARNED_BONUS = 0.03
+/** Cartas do deck que o oponente disse que vai usar: ganham prioridade. */
+let prefer = new Set<string>()
+const PREFER_BONUS = 0.05
+const baseOf = (id: string) => id.split('_')[0]
+const bonus = (id: string) => (prefer.size && prefer.has(baseOf(id)) ? PREFER_BONUS : 0)
 
 export type Match = { id: string; score: number }
 export type RecogResult = {
@@ -44,9 +49,9 @@ function match(f: Float32Array): Match[] {
     best.sort((a, b) => b.score - a.score)
     if (best.length > 3) best.pop()
   }
-  for (let i = 0; i < COUNT; i++) consider(ids[i], dot(f, feats, i * FEAT_LEN))
-  for (const x of extra) consider(x.id, dot(f, x.feat, 0))
-  for (const l of learned) consider(l.id, dot(f, l.feat, 0) + LEARNED_BONUS)
+  for (let i = 0; i < COUNT; i++) consider(ids[i], dot(f, feats, i * FEAT_LEN) + bonus(ids[i]))
+  for (const x of extra) consider(x.id, dot(f, x.feat, 0) + bonus(x.id))
+  for (const l of learned) consider(l.id, dot(f, l.feat, 0) + LEARNED_BONUS + bonus(l.id))
   while (best.length < 3) best.push({ id: '', score: 0 })
   return best
 }
@@ -65,6 +70,7 @@ type In =
   | { type: 'learned'; entries: { id: string; feat: number[] }[] }
   | { type: 'extra'; entries: { id: string; feat: number[] }[] }
   | { type: 'extend'; items: { id: string; url: string }[] }
+  | { type: 'prefer'; ids: string[] }
 
 const queue: { id: string; url: string }[] = []
 let running = 0
@@ -101,6 +107,10 @@ self.onmessage = (e: MessageEvent<In>) => {
   }
   if (m.type === 'extra') {
     for (const x of m.entries) extra.push({ id: x.id, feat: Int8Array.from(x.feat) })
+    return
+  }
+  if (m.type === 'prefer') {
+    prefer = new Set(m.ids.map(baseOf))
     return
   }
   if (m.type === 'extend') {

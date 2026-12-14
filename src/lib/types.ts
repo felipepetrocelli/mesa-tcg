@@ -1,3 +1,5 @@
+import type { PublicBoard } from './virtual'
+
 export type PlayerState = {
   name: string
   life: number
@@ -12,6 +14,10 @@ export type Msg =
   | { type: 'coin'; result: 'cara' | 'coroa'; by: string; at: number }
   | { type: 'turn'; activeIsHost: boolean; turn: number }
   | { type: 'identify'; cardId: string; name: string; by: string }
+  | { type: 'vboard'; board: PublicBoard | null }
+  | { type: 'vlog'; text: string }
+  | { type: 'reveal'; cardId: string; name: string }
+  | { type: 'decklist'; name: string; ids: string[] }
 
 export type LogEntry = { id: number; at: number; from: 'eu' | 'oponente' | 'sistema'; text: string }
 

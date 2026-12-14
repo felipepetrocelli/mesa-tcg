@@ -85,6 +85,11 @@ const getWorker = () => {
   return shared
 }
 
+/** Dá prioridade às cartas do deck do oponente (lista enviada por ele). Lista vazia = sem prioridade. */
+export function setPreferredCards(ids: string[]) {
+  getWorker().postMessage({ type: 'prefer', ids })
+}
+
 export function learnedCount() {
   return readLearned().length
 }

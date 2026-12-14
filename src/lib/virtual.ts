@@ -1,0 +1,204 @@
+/** Partida com deck virtual. Sem checar regras: só move cartas e automatiza as fases do turno. */
+import type { Deck } from './decks'
+
+export type VCard = { uid: string; id: string; rested?: boolean; don?: number }
+
+export type VState = {
+  deckName: string
+  leader: VCard | null
+  chars: VCard[]
+  stage: VCard | null
+  life: VCard[]
+  hand: VCard[]
+  deck: VCard[]
+  trash: VCard[]
+  donDeck: number
+  donActive: number
+  donRested: number
+  mulliganUsed: boolean
+  started: boolean
+  lastTurnDone: number
+}
+
+/** O que o oponente pode ver. */
+export type PublicBoard = {
+  deckName: string
+  leader: VCard | null
+  chars: VCard[]
+  stage: VCard | null
+  trash: VCard[]
+  lifeCount: number
+  handCount: number
+  deckCount: number
+  donDeck: number
+  donActive: number
+  donRested: number
+  revealed: VCard | null
+}
+
+let uidN = 0
+const uid = () => `c${Date.now().toString(36)}${(uidN++).toString(36)}`
+
+export function shuffle<T>(a: T[]): T[] {
+  const r = a.slice()
+  const rnd = new Uint32Array(r.length)
+  crypto.getRandomValues(rnd)
+  for (let i = r.length - 1; i > 0; i--) {
+    const j = rnd[i] % (i + 1)
+    ;[r[i], r[j]] = [r[j], r[i]]
+  }
+  return r
+}
+
+export function newGame(deck: Deck): VState {
+  const cards: VCard[] = []
+  for (const [id, n] of Object.entries(deck.cards)) for (let i = 0; i < n; i++) cards.push({ uid: uid(), id })
+  const shuffled = shuffle(cards)
+  const hand = shuffled.slice(0, 5)
+  const rest = shuffled.slice(5)
+  return {
+    deckName: deck.name,
+    leader: deck.leader ? { uid: uid(), id: deck.leader } : null,
+    chars: [],
+    stage: null,
+    life: [],
+    hand,
+    deck: rest,
+    trash: [],
+    donDeck: 10,
+    donActive: 0,
+    donRested: 0,
+    mulliganUsed: false,
+    started: false,
+    lastTurnDone: 0,
+  }
+}
+
+export function mulligan(s: VState): VState {
+  const all = shuffle([...s.deck, ...s.hand])
+  return { ...s, hand: all.slice(0, 5), deck: all.slice(5), mulliganUsed: true }
+}
+
+/** Fecha a mão inicial e coloca as vidas (do topo do deck). */
+export function startGame(s: VState, life: number): VState {
+  const lifeCards = s.deck.slice(0, life)
+  return { ...s, life: lifeCards.reverse(), deck: s.deck.slice(life), started: true }
+}
+
+export function draw(s: VState, n = 1): VState {
+  const take = s.deck.slice(0, n)
+  return { ...s, hand: [...s.hand, ...take], deck: s.deck.slice(n) }
+}
+
+/** Fases automáticas do início do turno: desvirar, comprar, DON!!. */
+export function startTurn(s: VState, opts: { first: boolean; turn: number }): VState {
+  let attached = 0
+  const untap = (c: VCard | null) => {
+    if (!c) return c
+    attached += c.don ?? 0
+    return { ...c, rested: false, don: 0 }
+  }
+  let n: VState = {
+    ...s,
+    leader: untap(s.leader),
+    stage: untap(s.stage),
+    chars: s.chars.map((c) => untap(c)!),
+    donActive: s.donActive + s.donRested,
+    donRested: 0,
+    lastTurnDone: opts.turn,
+  }
+  n.donActive += attached
+  if (!opts.first) n = draw(n, 1)
+  const add = Math.min(n.donDeck, opts.first ? 1 : 2)
+  n.donDeck -= add
+  n.donActive += add
+  return n
+}
+
+export function toPublic(s: VState, revealed: VCard | null = null): PublicBoard {
+  return {
+    deckName: s.deckName,
+    leader: s.leader,
+    chars: s.chars,
+    stage: s.stage,
+    trash: s.trash,
+    lifeCount: s.life.length,
+    handCount: s.hand.length,
+    deckCount: s.deck.length,
+    donDeck: s.donDeck,
+    donActive: s.donActive,
+    donRested: s.donRested,
+    revealed,
+  }
+}
+
+export type Zone = 'hand' | 'chars' | 'stage' | 'trash' | 'deckTop' | 'deckBottom' | 'life' | 'leader'
+
+/** Tira a carta de onde estiver. */
+export function take(s: VState, uidv: string): [VState, VCard | null] {
+  let found: VCard | null = null
+  const pick = (arr: VCard[]) =>
+    arr.filter((c) => {
+      if (c.uid === uidv) {
+        found = c
+        return false
+      }
+      return true
+    })
+  const n: VState = {
+    ...s,
+    hand: pick(s.hand),
+    chars: pick(s.chars),
+    trash: pick(s.trash),
+    deck: pick(s.deck),
+    life: pick(s.life),
+  }
+  if (s.stage?.uid === uidv) {
+    found = s.stage
+    n.stage = null
+  }
+  // DON!! anexado volta para a área de custo descansado.
+  if (found && (found as VCard).don) n.donRested += (found as VCard).don!
+  return [n, found]
+}
+
+export function moveTo(s: VState, uidv: string, zone: Zone): VState {
+  const [n, c0] = take(s, uidv)
+  if (!c0) return s
+  const c: VCard = { ...c0, don: 0, rested: zone === 'chars' || zone === 'stage' ? false : undefined }
+  switch (zone) {
+    case 'hand':
+      return { ...n, hand: [...n.hand, { uid: c.uid, id: c.id }] }
+    case 'chars':
+      return { ...n, chars: [...n.chars, c] }
+    case 'stage':
+      return { ...n, stage: c, trash: n.stage ? [...n.trash, n.stage] : n.trash }
+    case 'trash':
+      return { ...n, trash: [...n.trash, { uid: c.uid, id: c.id }] }
+    case 'deckTop':
+      return { ...n, deck: [{ uid: c.uid, id: c.id }, ...n.deck] }
+    case 'deckBottom':
+      return { ...n, deck: [...n.deck, { uid: c.uid, id: c.id }] }
+    case 'life':
+      return { ...n, life: [...n.life, { uid: c.uid, id: c.id }] }
+    default:
+      return s
+  }
+}
+
+export function mapCard(s: VState, uidv: string, f: (c: VCard) => VCard): VState {
+  const m = (c: VCard | null) => (c && c.uid === uidv ? f(c) : c)
+  return { ...s, leader: m(s.leader), stage: m(s.stage), chars: s.chars.map((c) => m(c)!) }
+}
+
+export function attachDon(s: VState, uidv: string): VState {
+  if (s.donActive <= 0) return s
+  return { ...mapCard(s, uidv, (c) => ({ ...c, don: (c.don ?? 0) + 1 })), donActive: s.donActive - 1 }
+}
+
+/** Tomar dano: a carta de cima da vida vai para a mão. */
+export function takeLife(s: VState): VState {
+  if (!s.life.length) return s
+  const top = s.life[s.life.length - 1]
+  return { ...s, life: s.life.slice(0, -1), hand: [...s.hand, top] }
+}
