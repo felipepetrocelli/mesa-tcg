@@ -13,7 +13,11 @@ Plano completo: veja o doc "Plano: mesa de TCG por câmera (One Piece)" no proje
 - Moeda para decidir quem começa, controle de turno e chat com log da partida
 - Trocar de câmera e mutar o microfone sem cair da sala
 
-## Rodar no seu computador
+## Jogar sem instalar nada
+
+Rode `npm run build:arquivo` (ou peça o arquivo pronto) e use `dist-arquivo/index.html`: é um único arquivo que abre com dois cliques no Chrome ou no Edge. Os dois jogadores precisam do arquivo. Um cria a sala e manda o **código** de 6 letras; o outro digita o código e entra.
+
+## Rodar no seu computador (para desenvolver)
 
 Precisa do [Node.js](https://nodejs.org) 20 ou mais novo.
 

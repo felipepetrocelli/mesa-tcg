@@ -221,7 +221,9 @@ export default function App() {
     )
   }
 
-  const shareUrl = `${location.origin}${location.pathname}?sala=${room.code}`
+  // Aberto como arquivo local, o link não serve para o oponente: compartilha só o código.
+  const isFile = location.protocol === 'file:'
+  const shareUrl = isFile ? room.code : `${location.origin}${location.pathname}?sala=${room.code}`
 
   return (
     <div className="table">
@@ -233,7 +235,7 @@ export default function App() {
         </span>
         <span className="room">
           Sala <code>{room.code}</code>
-          <button onClick={() => navigator.clipboard.writeText(shareUrl)}>Copiar link</button>
+          <button onClick={() => navigator.clipboard.writeText(shareUrl)}>{isFile ? 'Copiar código' : 'Copiar link'}</button>
         </span>
         <span className="spacer" />
         <select value={cameraId} onChange={(e) => chooseCamera(e.target.value)} title="Trocar câmera">
@@ -256,7 +258,13 @@ export default function App() {
           <VideoView
             stream={remote}
             label="Mesa do oponente"
-            placeholder={status === 'aguardando' ? 'Mande o link da sala para o oponente' : 'Aguardando vídeo do oponente'}
+            placeholder={
+              status === 'aguardando'
+                ? isFile
+                  ? `Mande o código ${room.code} para o oponente`
+                  : 'Mande o link da sala para o oponente'
+                : 'Aguardando vídeo do oponente'
+            }
             controls
             className="big"
           />
