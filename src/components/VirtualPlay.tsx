@@ -51,7 +51,7 @@ type Props = {
   setDeckIdx: (i: number) => void
   onOpenDecks: () => void
   onFocus: (c: Card) => void
-  onReveal: (c: Card, quiet?: boolean, toHand?: boolean) => void
+  onReveal: (c: Card, quiet?: boolean, toHand?: 'deck' | 'trash') => void
   onUndo?: () => void
   /** Turno atual (número) e se é a minha vez. */
   turnNo: number
@@ -218,12 +218,20 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
     const hidden = (from === 'hand' || from === 'deck' || from === 'life') && (zone === 'hand' || zone === 'deckTop' || zone === 'deckBottom' || zone === 'life')
     const n = name(selCard)
     let text: string
+    if (from === 'trash' && zone === 'hand') {
+      // Carta que volta do lixo para a mão: o oponente vê qual foi.
+      act(moveTo(s, selCard.uid, zone), { text: `pegou ${n} do lixo para a mão.`, public: true })
+      const card = byId.get(selCard.id)
+      if (card) onReveal(card, true, 'trash')
+      setSel(null)
+      return
+    }
     if (from === 'deck' && zone === 'hand') {
       // Carta buscada no deck vai para a mão revelada ao oponente.
       text = `adicionou ${n} do deck à mão (revelada).`
       act(moveTo(s, selCard.uid, zone), { text, public: true })
       const card = byId.get(selCard.id)
-      if (card) onReveal(card, true, true)
+      if (card) onReveal(card, true, 'deck')
       setSel(null)
       return
     }

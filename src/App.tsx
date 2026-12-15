@@ -208,7 +208,7 @@ export default function App() {
   }, [mode, oppBoard, byId.size])
   const oppRef = useRef<PlayerState | null>(null)
   /** Cartas que o oponente buscou para a mão (janela para eu ver qual foi). */
-  const [handPop, setHandPop] = useState<{ id: string; name: string }[]>([])
+  const [handPop, setHandPop] = useState<{ id: string; name: string; from: 'deck' | 'trash' }[]>([])
 
   // Aviso chamativo (sua vez, ataque): faixa na tela, bipe e título da aba piscando se ela estiver em segundo plano.
   const [toast, setToast] = useState<string | null>(null)
@@ -352,7 +352,7 @@ export default function App() {
         case 'reveal':
           if (!m.quiet) addLog('oponente', `revelou ${m.name} (${m.cardId}).`)
           revealRef.current?.(m.cardId)
-          if (m.toHand) setHandPop((l) => [...l, { id: m.cardId, name: m.name }])
+          if (m.toHand) setHandPop((l) => [...l, { id: m.cardId, name: m.name, from: m.toHand! }])
           break
       }
     },
@@ -667,7 +667,7 @@ export default function App() {
       setRecent((r) => [c, ...r.filter((x) => x.id !== c.id)].slice(0, 12))
     }
   }
-  const reveal = (c: Card, quiet?: boolean, toHand?: boolean) => {
+  const reveal = (c: Card, quiet?: boolean, toHand?: 'deck' | 'trash') => {
     room?.send({ type: 'reveal', cardId: c.id, name: c.name, quiet, toHand })
     if (!quiet) addLog('eu', `revelou ${c.name} (${c.id}).`)
   }
@@ -1023,14 +1023,18 @@ export default function App() {
       {handPop.length > 0 && (
         <div className="hand-pop" onClick={() => setHandPop([])}>
           <div className="hand-pop-box" onClick={(e) => e.stopPropagation()}>
-            <h3>{opp?.name ?? 'Oponente'} adicionou à mão</h3>
+            <h3>
+              {opp?.name ?? 'Oponente'} adicionou à mão{handPop.every((c) => c.from === 'trash') ? ' (do lixo)' : handPop.every((c) => c.from === 'deck') ? ' (do deck)' : ''}
+            </h3>
             <div className="hand-pop-cards">
               {handPop.map((c, i) => {
                 const card = byId.get(c.id)
                 return (
                   <div key={i} className="hand-pop-card" data-card-id={c.id}>
                     <CardImg id={c.id} alt={c.name} card={card} />
-                    <span>{c.name}</span>
+                    <span>
+                      {c.name} <small className="muted">{c.from === 'trash' ? 'do lixo' : 'do deck'}</small>
+                    </span>
                   </div>
                 )
               })}
