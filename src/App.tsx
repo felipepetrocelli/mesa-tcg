@@ -731,7 +731,7 @@ export default function App() {
 
       <main className={`board2 ${panels.side ? '' : 'no-side'}`}>
         <RemoteAudio stream={remote} />
-        <section className={`play ${oppBoard ? '' : 'split'}`}>
+        <section className="play">
           <div className={`half opp-half ${oppBoard ? 'is-virtual' : 'is-cam'}`}>
             <div className={`half-head ${oppBoard ? 'inline' : ''}`}>
               <h2>{opp?.name ?? 'Oponente'}</h2>

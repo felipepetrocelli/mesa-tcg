@@ -547,3 +547,6 @@ button.mini, .a-btns .mini { font-size: 0.78rem; padding: 2px 8px; }
 .vplay:has(.vhand.min) .vactions { bottom: 70px !important; }
 .vplay:has(> .vviewer) .vactions { bottom: 14vh !important; z-index: 61; }
 .rule-warn { position: fixed; z-index: 67; top: 70px; left: 50%; transform: translateX(-50%); max-width: min(640px, 92vw); box-shadow: 0 10px 34px rgba(0, 0, 0, 0.65); padding: 10px 14px; border-radius: 10px; }
+/* Um de frente para o outro: câmera do oponente em cima, um pouco maior que o meu tabuleiro */
+.opp-half.is-cam ~ .my-half:not(.idle):not(.my-cam) { flex: 1 1 0; --cw: clamp(46px, 7.6vh, 120px); }
+.opp-half.is-cam { flex: 1.25 1 0; }
