@@ -15,6 +15,7 @@ import { AttackArrow } from './components/AttackArrow'
 import { LogText } from './components/LogText'
 import { SoloPractice } from './components/SoloPractice'
 import { CLOCK_OFF, ChessClock, switchClock, type ClockState } from './components/ChessClock'
+import type { VideoStats } from './lib/room'
 import { Movable } from './components/Movable'
 import { AuthError, fetchCloudDecks, forgetSession, loadSession, mergeDecks, pushCloudDecks, signIn, signOut, type Session } from './lib/account'
 import { OppBoardView, VirtualPlay, type Act } from './components/VirtualPlay'
@@ -755,13 +756,30 @@ export default function App() {
     addLog('sistema', min ? `Relógio ligado: ${min} min para cada jogador.` : 'Relógio desligado.')
   }
 
+  // Qualidade real do vídeo (câmera, enviado e recebido), atualizada a cada 2 s.
+  const [vstats, setVstats] = useState<(VideoStats & { camW?: number; camH?: number }) | null>(null)
+  useEffect(() => {
+    if (!room || status !== 'conectado') return
+    const t = setInterval(async () => {
+      const st = await room.videoStats().catch(() => null)
+      const cam = local?.getVideoTracks()[0]?.getSettings()
+      setVstats(st ? { ...st, camW: cam?.width, camH: cam?.height } : null)
+    }, 2000)
+    return () => clearInterval(t)
+  }, [room, status, local])
+
   // Passar turno pede confirmação quando ainda sobra DON!! ativo ou carta que pode atacar.
   const [confirmEnd, setConfirmEnd] = useState(false)
   useEffect(() => {
-    if (!confirmEnd) return
-    const t = setTimeout(() => setConfirmEnd(false), 4000)
-    return () => clearTimeout(t)
-  }, [confirmEnd])
+    if (!myTurn) setConfirmEnd(false)
+  }, [myTurn])
+  const endTurn = () => {
+    const t = turnRef.current
+    if (!t || !room) return
+    setConfirmEnd(false)
+    setTurnAndSend({ activeIsHost: !room.isHost, turn: t.turn + 1 })
+    addLog('sistema', `${meRef.current.name} passou o turno.`)
+  }
   const readyAttackers =
     vs && turn && myTurn && turn.turn > 2
       ? [vs.leader, ...vs.chars].filter((c) => c && !c.rested && (c === vs.leader || c.playedTurn !== turn.turn || hasKeyword(effects.get(c.id), 'Rush'))).length
@@ -906,21 +924,32 @@ export default function App() {
                 Turno {turn.turn}: <strong className={myTurn ? 'my-turn' : ''}>{myTurn ? 'seu' : `de ${opp?.name ?? 'oponente'}`}</strong>
               </span>
               <button
-                className={`primary ${confirmEnd ? 'confirm' : ''}`}
-                disabled={!myTurn || status !== 'conectado'}
+                className="primary"
+                disabled={!myTurn || status !== 'conectado' || confirmEnd}
                 title={leftovers ? `Ainda sobra: ${leftovers}` : ''}
                 onClick={() => {
-                  if (leftovers && !confirmEnd) {
+                  if (leftovers) {
                     setConfirmEnd(true)
                     return
                   }
-                  setConfirmEnd(false)
-                  setTurnAndSend({ activeIsHost: !room.isHost, turn: turn.turn + 1 })
-                  addLog('sistema', `${me.name} passou o turno.`)
+                  endTurn()
                 }}
               >
-                {confirmEnd ? `Passar mesmo? (${leftovers})` : 'Passar turno'}
+                Passar turno
               </button>
+              {confirmEnd && (
+                <span className="end-confirm">
+                  <span>
+                    Passar o turno? Ainda sobra: <strong>{leftovers}</strong>
+                  </span>
+                  <span className="ec-btns">
+                    <button className="primary" onClick={endTurn}>
+                      Sim
+                    </button>
+                    <button onClick={() => setConfirmEnd(false)}>Não</button>
+                  </span>
+                </span>
+              )}
             </>
           ) : (
             <>
@@ -1151,6 +1180,23 @@ export default function App() {
               {!vs?.started && <Counters state={me} editable={!vs} onChange={updateMe} />}
             </div>
             {guide && <div className={`guide ${guide.alert ? 'alert' : ''}`}>🧭 {guide.text}</div>}
+            {vstats && (vstats.camW || vstats.recvW) ? (
+              <div className="vstats small" title="Resolução real do vídeo. Se o envio estiver abaixo da câmera, o limite é a internet ou o computador.">
+                {mode === 'fisico' && vstats.camW ? (
+                  <div>
+                    📷 Sua câmera {vstats.camW}×{vstats.camH}
+                    {vstats.sendW ? ` · envia ${vstats.sendW}×${vstats.sendH}${vstats.sendFps ? ` ${Math.round(vstats.sendFps)} fps` : ''}${vstats.sendKbps ? ` · ${(vstats.sendKbps / 1000).toFixed(1)} Mb/s` : ''}` : ''}
+                    {vstats.limit === 'bandwidth' ? ' · limitado pela internet' : vstats.limit === 'cpu' ? ' · limitado pelo computador' : ''}
+                  </div>
+                ) : null}
+                {vstats.recvW ? (
+                  <div>
+                    📺 Recebe do oponente {vstats.recvW}×{vstats.recvH}
+                    {vstats.recvFps ? ` · ${Math.round(vstats.recvFps)} fps` : ''}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
             <ChessClock
               clock={clock}
               isHost={room.isHost}

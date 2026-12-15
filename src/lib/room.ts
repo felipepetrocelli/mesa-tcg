@@ -70,7 +70,7 @@ export class Room {
     const target = PREFIX + this.code
     this.call?.close()
     this.attachData(peer.connect(target, { reliable: true }))
-    this.attachCall(peer.call(target, this.localStream))
+    this.attachCall(peer.call(target, this.localStream, { sdpTransform: hiBitrateSdp }))
   }
 
   private scheduleRetry(ms = 3000) {
@@ -114,7 +114,7 @@ export class Room {
         call.close()
         return
       }
-      call.answer(this.localStream)
+      call.answer(this.localStream, { sdpTransform: hiBitrateSdp })
       this.attachCall(call)
     })
 
@@ -200,7 +200,9 @@ export class Room {
       const params = sender.getParameters()
       params.degradationPreference = 'maintain-resolution'
       if (!params.encodings?.length) params.encodings = [{}]
-      params.encodings[0].maxBitrate = 4_000_000
+      params.encodings[0].maxBitrate = 8_000_000
+      params.encodings[0].maxFramerate = 30
+      params.encodings[0].scaleResolutionDownBy = 1
       try {
         await sender.setParameters(params)
       } catch {
@@ -208,6 +210,32 @@ export class Room {
       }
     }
   }
+
+  /** Resolução e taxa do vídeo que estou mandando e recebendo (para mostrar a qualidade real). */
+  async videoStats(): Promise<VideoStats | null> {
+    const pc = this.call?.peerConnection
+    if (!pc) return null
+    const r = await pc.getStats()
+    const out: VideoStats = {}
+    const now = performance.now()
+    r.forEach((st) => {
+      if (st.type === 'outbound-rtp' && st.kind === 'video') {
+        out.sendW = st.frameWidth
+        out.sendH = st.frameHeight
+        out.sendFps = st.framesPerSecond
+        out.limit = st.qualityLimitationReason
+        if (this.lastOut) out.sendKbps = Math.round(((st.bytesSent - this.lastOut.bytes) * 8) / (now - this.lastOut.at))
+        this.lastOut = { bytes: st.bytesSent, at: now }
+      }
+      if (st.type === 'inbound-rtp' && st.kind === 'video') {
+        out.recvW = st.frameWidth
+        out.recvH = st.frameHeight
+        out.recvFps = st.framesPerSecond
+      }
+    })
+    return out
+  }
+  private lastOut: { bytes: number; at: number } | null = null
 
   send(m: Msg) {
     if (this.data?.open) this.data.send(m)
@@ -238,4 +266,26 @@ export class Room {
     this.data?.close()
     this.peer?.destroy()
   }
+}
+
+export type VideoStats = { sendW?: number; sendH?: number; sendFps?: number; sendKbps?: number; limit?: string; recvW?: number; recvH?: number; recvFps?: number }
+
+/**
+ * Faz o Chrome começar o vídeo já com taxa alta (em vez de subir aos poucos a partir de ~300 kbps),
+ * para a mesa chegar nítida em 1080p logo no início.
+ */
+export function hiBitrateSdp(sdp: string): string {
+  const lines = sdp.split('\r\n')
+  const out: string[] = []
+  let inVideo = false
+  for (const l of lines) {
+    if (l.startsWith('m=')) inVideo = l.startsWith('m=video')
+    if (inVideo && l.startsWith('a=fmtp:') && !l.includes('x-google-start-bitrate') && !/apt=/.test(l)) {
+      out.push(`${l};x-google-start-bitrate=3000;x-google-min-bitrate=1200;x-google-max-bitrate=8000`)
+      continue
+    }
+    out.push(l)
+    if (inVideo && l.startsWith('c=IN')) out.push('b=AS:8000')
+  }
+  return out.join('\r\n')
 }

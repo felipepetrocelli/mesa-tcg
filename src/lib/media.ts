@@ -37,7 +37,9 @@ export async function openCamera(deviceId?: string, withMic = true): Promise<Med
   let last: unknown
   for (const c of attempts) {
     try {
-      return await navigator.mediaDevices.getUserMedia(c)
+      const st = await navigator.mediaDevices.getUserMedia(c)
+      await preferFullHd(st)
+      return st
     } catch (e) {
       last = e
       if (!retryable(e)) throw e
@@ -89,4 +91,23 @@ export async function voiceOnlyStream(label: string): Promise<MediaStream> {
   out.addTrack(vt)
   voiceOnlyStreams.add(out)
   return out
+}
+
+/** Algumas webcams (ex.: Logitech C920 no Windows) abrem em 720p mesmo podendo 1080p: pede 1080p de novo. */
+async function preferFullHd(st: MediaStream) {
+  const t = st.getVideoTracks()[0]
+  if (!t?.applyConstraints) return
+  const s = t.getSettings()
+  if ((s.width ?? 0) >= 1920) return
+  const caps = t.getCapabilities?.()
+  if (caps?.width?.max && caps.width.max < 1920) return
+  try {
+    await t.applyConstraints({ width: { exact: 1920 }, height: { exact: 1080 }, frameRate: { ideal: 30 } })
+  } catch {
+    try {
+      await t.applyConstraints({ width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } })
+    } catch {
+      /* fica na resolução que abriu */
+    }
+  }
 }
