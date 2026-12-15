@@ -75,7 +75,14 @@ export function VideoView(p: Props) {
     localStorage.setItem('mesa.videoBarHidden', v ? '1' : '0')
     setBarHiddenState(v)
   }
-  const [frameOn, setFrameOn] = useState(!!p.autoFrame)
+  // Enquadrar começa desligado; a escolha do jogador fica lembrada no navegador.
+  const [frameOn, setFrameOnState] = useState(() => !!p.autoFrame && localStorage.getItem('mesa.autoFrame') === '1')
+  const setFrameOn = (f: boolean | ((a: boolean) => boolean)) =>
+    setFrameOnState((a) => {
+      const n = typeof f === 'function' ? f(a) : f
+      localStorage.setItem('mesa.autoFrame', n ? '1' : '0')
+      return n
+    })
   const seen = useRef<{ x: number; y: number; at: number; key: number }[]>([])
   const [fit, setFit] = useState<{ s: number; x: number; y: number } | null>(null)
   const [auto, setAuto] = useState(true)
