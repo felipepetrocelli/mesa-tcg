@@ -2,7 +2,9 @@
 import type { Deck } from './decks'
 
 /** playedTurn: turno em que entrou em campo; boost: bônus de poder de efeitos até o fim do turno. */
-export type VCard = { uid: string; id: string; rested?: boolean; don?: number; playedTurn?: number; boost?: number }
+/** tags: etiquetas de texto ou fichas coloridas postas na carta (marcadores); cnt: contador. */
+export type CardTag = { t?: string; c?: string }
+export type VCard = { uid: string; id: string; rested?: boolean; don?: number; playedTurn?: number; boost?: number; tags?: CardTag[]; cnt?: number }
 
 export type VState = {
   deckName: string
@@ -202,4 +204,22 @@ export function takeLife(s: VState): VState {
   if (!s.life.length) return s
   const top = s.life[s.life.length - 1]
   return { ...s, life: s.life.slice(0, -1), hand: [...s.hand, top] }
+}
+
+/** Marcador da caixa lateral aplicado a uma carta digital: poder muda o valor, texto e fichas viram etiqueta. */
+export type CardMod = { kind: 'power' | 'count' | 'label' | 'chip'; value?: number; text?: string; color?: string }
+export function applyMod(s: VState, uidv: string, m: CardMod): VState {
+  return mapCard(s, uidv, (c) => {
+    if (m.kind === 'power') return { ...c, boost: (c.boost ?? 0) + (m.value ?? 0) }
+    if (m.kind === 'count') return { ...c, cnt: (c.cnt ?? 0) + 1 }
+    if (m.kind === 'chip') return { ...c, tags: [...(c.tags ?? []), { c: m.color }] }
+    return { ...c, tags: [...(c.tags ?? []), { t: m.text }] }
+  })
+}
+/** Tira a etiqueta i (ou, com i = -1, diminui o contador). */
+export function removeTag(s: VState, uidv: string, i: number): VState {
+  return mapCard(s, uidv, (c) => (i < 0 ? { ...c, cnt: Math.max(0, (c.cnt ?? 0) - 1) } : { ...c, tags: (c.tags ?? []).filter((_, k) => k !== i) }))
+}
+export function findField(s: VState, uidv: string): VCard | null {
+  return [s.leader, s.stage, ...s.chars].find((c) => c?.uid === uidv) ?? null
 }

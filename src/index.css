@@ -644,3 +644,11 @@ button.mini, .a-btns .mini { font-size: 0.78rem; padding: 2px 8px; }
 .end-confirm .ec-btns { display: flex; gap: 6px; }
 .end-confirm .ec-btns button { margin: 0; padding: 4px 16px; }
 .vstats { color: #9fb3c8; line-height: 1.35; }
+/* Etiquetas e fichas nas cartas digitais */
+.vc-tags { position: absolute; left: 2px; right: 2px; top: 22%; display: flex; flex-wrap: wrap; gap: 2px; justify-content: center; pointer-events: none; }
+.vc-tag { pointer-events: auto; cursor: pointer; font-size: 0.6rem; font-weight: 800; line-height: 1.2; border-radius: 6px; box-shadow: 0 1px 4px #000c; }
+.vc-tag.txt { background: #f5b13d; color: #2a1a00; padding: 1px 4px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vc-tag.chip { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; }
+.vc-tag.cnt { background: #3498db; color: #fff; min-width: 16px; height: 16px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; border: 2px solid #fff; }
+.placing-cards .mat .vp-card { cursor: crosshair; }
+.placing-cards .mat .vp-card:hover { outline: 2px dashed #f5b13d; outline-offset: 2px; }

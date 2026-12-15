@@ -81,7 +81,7 @@ export function TokenBox(p: {
         )}
       </div>
       <div className="tb-hint muted small">
-        {p.tool ? '👉 Clique na sua mesa ou na do oponente para colocar (Shift: vários). Esc cancela.' : 'Escolha um marcador e clique em qualquer mesa. Arraste para mover; duplo clique apaga.'}
+        {p.tool ? '👉 Clique numa carta digital (poder muda o valor; texto e fichas viram etiqueta) ou na câmera. Shift: vários. Esc cancela.' : 'Escolha um marcador e clique numa carta (sua ou do oponente) ou na câmera. Clique numa etiqueta da carta para tirar.'}
       </div>
       {(p.myCount > 0 || p.oppCount > 0) && (
         <div className="tb-row">

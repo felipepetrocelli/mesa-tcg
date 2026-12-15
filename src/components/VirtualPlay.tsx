@@ -98,6 +98,20 @@ export function VCardView({
     >
       <CardImg id={c.id} alt={card?.name ?? c.id} card={card} className="vc-img" />
       {!!c.don && <span className="vc-don">+{c.don} DON</span>}
+      {(!!c.tags?.length || !!c.cnt) && (
+        <span className="vc-tags">
+          {!!c.cnt && (
+            <span className="vc-tag cnt" data-tag="-1" title="Contador (clique para diminuir)">
+              {c.cnt}
+            </span>
+          )}
+          {c.tags?.map((t, i) => (
+            <span key={i} className={`vc-tag ${t.t ? 'txt' : 'chip'}`} data-tag={i} style={t.c ? { background: t.c } : undefined} title="Clique para tirar">
+              {t.t ?? ''}
+            </span>
+          ))}
+        </span>
+      )}
       {power != null && <span className={`vc-pow ${power !== (card?.power ?? 0) ? 'mod' : ''}`}>{power}</span>}
     </button>
   )

@@ -37,6 +37,8 @@ export type Msg =
   | { type: 'attack'; attack: AttackMsg }
   | { type: 'battle'; result: BattleResult }
   | { type: 'gameover'; loser: string; reason: string }
+  /** Marcador aplicado numa carta digital do oponente (ou etiqueta tirada: removeTag = índice, -1 = contador −1). */
+  | { type: 'vmod'; uid: string; mod?: import('./virtual').CardMod; removeTag?: number }
   /** Relógio de xadrez: tempo total por jogador (0 = desligado) e o tempo já usado por cada um. */
   | { type: 'clock'; limitMin: number; usedHost: number; usedGuest: number }
 

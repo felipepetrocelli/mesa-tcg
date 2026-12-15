@@ -20,7 +20,7 @@ import { Movable } from './components/Movable'
 import { AuthError, fetchCloudDecks, forgetSession, loadSession, mergeDecks, pushCloudDecks, signIn, signOut, type Session } from './lib/account'
 import { OppBoardView, VirtualPlay, type Act } from './components/VirtualPlay'
 import { loadDecks, saveDecks, type Deck } from './lib/decks'
-import { mapCard, moveTo, startGame, startTurn, toPublic, type PublicBoard, type VCard, type VState } from './lib/virtual'
+import { applyMod, findField, mapCard, moveTo, removeTag, type CardMod, startGame, startTurn, toPublic, type PublicBoard, type VCard, type VState } from './lib/virtual'
 import { setPreferredCards, type Tracked } from './lib/useRecognition'
 import { loadCatalog, loadDetail, type Card } from './lib/cards'
 import { BattlePanel } from './components/BattlePanel'
@@ -334,6 +334,15 @@ export default function App() {
         case 'turn':
           setTurn({ activeIsHost: m.activeIsHost, turn: m.turn })
           break
+        case 'vmod': {
+          const cur = vsRef.current
+          const card = cur ? findField(cur, m.uid) : null
+          if (!cur || !card) break
+          const nm = byIdRef.current.get(card.id)?.name ?? card.id
+          if (m.mod) actRef.current?.(applyMod(cur, m.uid, m.mod), { text: `${oppNameRef.current} pôs ${modText(m.mod)} em ${nm}.`, public: false })
+          else if (m.removeTag != null) actRef.current?.(removeTag(cur, m.uid, m.removeTag), { text: `${oppNameRef.current} tirou um marcador de ${nm}.`, public: false })
+          break
+        }
         case 'clock':
           setClock((c) => {
             const t = turnRef.current
@@ -768,6 +777,57 @@ export default function App() {
     return () => clearInterval(t)
   }, [room, status, local])
 
+  // Marcadores da caixa lateral nas cartas digitais: clicar numa carta do campo (minha ou do oponente)
+  // aplica o marcador escolhido; clicar numa etiqueta da carta tira ela.
+  const actRef = useRef(act)
+  const roomRef = useRef(room)
+  roomRef.current = room
+  actRef.current = act
+  const byIdRef = useRef(byId)
+  byIdRef.current = byId
+  const oppNameRef = useRef('Oponente')
+  oppNameRef.current = opp?.name ?? 'Oponente'
+  const oppBoardRef = useRef(oppBoard)
+  oppBoardRef.current = oppBoard
+  const tokToolRef = useRef(tokTool)
+  tokToolRef.current = tokTool
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      const el = e.target as HTMLElement | null
+      const cardEl = el?.closest<HTMLElement>('.mat [data-uid]')
+      if (!cardEl) return
+      const uid = cardEl.dataset.uid!
+      const mine = !!cardEl.closest('.my-half')
+      const theirs = !!cardEl.closest('.opp-half')
+      const tagEl = el?.closest<HTMLElement>('.vc-tag')
+      const tool = tokToolRef.current
+      if (!tool && !tagEl) return
+      const s = vsRef.current
+      const ob = oppBoardRef.current
+      const card = mine && s ? findField(s, uid) : theirs && ob ? ([ob.leader, ob.stage, ...ob.chars].find((c) => c?.uid === uid) ?? null) : null
+      if (!card) return
+      e.preventDefault()
+      e.stopPropagation()
+      const nm = byIdRef.current.get(card.id)?.name ?? card.id
+      if (tagEl && !tool) {
+        const i = Number(tagEl.dataset.tag)
+        if (mine && s) actRef.current(removeTag(s, uid, i), { text: `tirou um marcador de ${nm}.`, public: true })
+        else roomRef.current?.send({ type: 'vmod', uid, removeTag: i })
+        return
+      }
+      if (!tool) return
+      const mod = tool as CardMod
+      if (mine && s) actRef.current(applyMod(s, uid, mod), { text: `pôs ${modText(mod)} em ${nm}.`, public: true })
+      else {
+        roomRef.current?.send({ type: 'vmod', uid, mod })
+        addLog('eu', `pôs ${modText(mod)} em ${nm} (do oponente).`)
+      }
+      if (!e.shiftKey) setTokTool(null)
+    }
+    document.addEventListener('click', onClick, true)
+    return () => document.removeEventListener('click', onClick, true)
+  }, [addLog])
+
   // Passar turno pede confirmação quando ainda sobra DON!! ativo ou carta que pode atacar.
   const [confirmEnd, setConfirmEnd] = useState(false)
   useEffect(() => {
@@ -998,7 +1058,7 @@ export default function App() {
   )
 
   return (
-    <div className="table">
+    <div className={`table ${tokTool ? 'placing-cards' : ''}`}>
       {!panels.side && <header className="topbar">{topContent}</header>}
 
       <main className={`board2 ${panels.side ? '' : 'no-side'}`}>
@@ -1209,7 +1269,7 @@ export default function App() {
                 if (mine) notify('⏰ Seu tempo acabou!')
               }}
             />
-            {room && (mode === 'fisico' || !oppBoard) && (
+            {room && (
               <Fold title="Marcadores" open={panels.tokens} onToggle={() => togglePanel('tokens')}>
                 <TokenBox
                   tool={tokTool}
@@ -1321,4 +1381,12 @@ export default function App() {
       {crop && <IdentifyDialog crop={crop} onChoose={chooseCard} onClose={closeIdentify} />}
     </div>
   )
+}
+
+/** Texto do registro para um marcador posto numa carta digital. */
+function modText(m: CardMod) {
+  if (m.kind === 'power') return `${(m.value ?? 0) > 0 ? '+' : '−'}${Math.abs(m.value ?? 0)} de poder`
+  if (m.kind === 'count') return 'um contador'
+  if (m.kind === 'chip') return 'uma ficha'
+  return `"${m.text}"`
 }
