@@ -407,6 +407,8 @@ export default function App() {
   // Ao conectar, manda apresentação e estado atual.
   const meRef = useRef(me)
   meRef.current = me
+  const modeRef = useRef(mode)
+  modeRef.current = mode
   const turnRef = useRef(turn)
   turnRef.current = turn
   useEffect(() => {
@@ -414,7 +416,7 @@ export default function App() {
     room.send({ type: 'hello', name: meRef.current.name })
     room.send({ type: 'state', state: meRef.current })
     if (room.isHost && turnRef.current) room.send({ type: 'turn', ...turnRef.current })
-    if (vsRef.current) room.send({ type: 'vboard', board: toPublic(vsRef.current) })
+    if (vsRef.current && modeRef.current === 'virtual') room.send({ type: 'vboard', board: toPublic(vsRef.current) })
     addLog('sistema', 'Conectado ao oponente.')
   }, [status, room, addLog])
 
@@ -536,8 +538,9 @@ export default function App() {
 
   // Manda o tabuleiro público ao oponente sempre que muda.
   useEffect(() => {
-    if (status === 'conectado') room?.send({ type: 'vboard', board: vs ? toPublic(vs) : null })
-  }, [vs, room, status])
+    // Jogando com cartas físicas, o oponente deve ver a câmera, não o tabuleiro virtual.
+    if (status === 'conectado') room?.send({ type: 'vboard', board: vs && mode === 'virtual' ? toPublic(vs) : null })
+  }, [vs, room, status, mode])
 
   // Contadores (vida e DON!!) vêm do tabuleiro virtual.
   useEffect(() => {
