@@ -25,7 +25,7 @@ export function normalizeCode(code: string): string {
   return code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')
 }
 
-export type RoomStatus = 'conectando' | 'aguardando' | 'conectado' | 'desconectado' | 'erro'
+export type RoomStatus = 'conectando' | 'aguardando' | 'conectado' | 'reconectando' | 'desconectado' | 'erro'
 
 export type RoomEvents = {
   onStatus: (s: RoomStatus, detail?: string) => void
@@ -47,6 +47,10 @@ export class Room {
   private localStream: MediaStream
   private ev: RoomEvents
   private closed = false
+  /** Já esteve conectado: quedas viram tentativas automáticas de reconexão. */
+  private wasConnected = false
+  private retryTimer: ReturnType<typeof setTimeout> | null = null
+  private idRetries = 0
 
   constructor(opts: { isHost: boolean; code: string; localStream: MediaStream; events: RoomEvents }) {
     this.isHost = opts.isHost
@@ -55,18 +59,41 @@ export class Room {
     this.ev = opts.events
   }
 
+  /** Convidado: tenta (de novo) abrir dados e vídeo com o anfitrião. */
+  private connectToHost() {
+    const peer = this.peer
+    if (!peer || this.closed || this.data?.open) return
+    if (peer.disconnected) {
+      peer.reconnect()
+      return // 'open' chama de novo
+    }
+    const target = PREFIX + this.code
+    this.call?.close()
+    this.attachData(peer.connect(target, { reliable: true }))
+    this.attachCall(peer.call(target, this.localStream))
+  }
+
+  private scheduleRetry(ms = 3000) {
+    if (this.closed || this.retryTimer) return
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null
+      if (this.closed || this.data?.open) return
+      this.connectToHost()
+      this.scheduleRetry(Math.min(ms * 1.5, 10000))
+    }, ms)
+  }
+
   start() {
-    this.ev.onStatus('conectando')
+    this.ev.onStatus(this.wasConnected ? 'reconectando' : 'conectando')
     const peer = this.isHost ? new Peer(PREFIX + this.code, peerOptions()) : new Peer(peerOptions())
     this.peer = peer
 
     peer.on('open', () => {
+      this.idRetries = 0
       if (this.isHost) {
-        this.ev.onStatus('aguardando')
+        if (!this.data?.open) this.ev.onStatus(this.wasConnected ? 'reconectando' : 'aguardando')
       } else {
-        const target = PREFIX + this.code
-        this.attachData(peer.connect(target, { reliable: true }))
-        this.attachCall(peer.call(target, this.localStream))
+        this.connectToHost()
       }
     })
 
@@ -83,7 +110,7 @@ export class Room {
     })
 
     peer.on('call', (call) => {
-      if (this.call && this.call.open) {
+      if (this.call && this.call.open && this.data?.open) {
         call.close()
         return
       }
@@ -97,8 +124,18 @@ export class Room {
 
     peer.on('error', (err) => {
       const type = (err as { type?: string }).type
-      if (type === 'unavailable-id') {
+      if (type === 'unavailable-id' && this.idRetries < 8) {
+        // Recarregou a página: o servidor ainda guarda o código antigo por alguns segundos.
+        this.idRetries++
+        this.ev.onStatus('reconectando', 'liberando o código da sala…')
+        peer.destroy()
+        setTimeout(() => !this.closed && this.start(), 4000)
+      } else if (type === 'unavailable-id') {
         this.ev.onStatus('erro', 'Esse código de sala já está em uso. Crie outra sala.')
+      } else if (type === 'peer-unavailable' && !this.isHost && this.wasConnected) {
+        // O anfitrião caiu ou recarregou: continua tentando.
+        this.ev.onStatus('reconectando', 'esperando o oponente voltar…')
+        this.scheduleRetry()
       } else if (type === 'peer-unavailable') {
         this.ev.onStatus('erro', 'Sala não encontrada. Confira o código ou peça um link novo.')
       } else if (type === 'browser-incompatible') {
@@ -113,12 +150,25 @@ export class Room {
 
   private attachData(conn: DataConnection) {
     this.data = conn
-    conn.on('open', () => this.ev.onStatus('conectado'))
+    conn.on('open', () => {
+      this.wasConnected = true
+      this.ev.onStatus('conectado')
+    })
     conn.on('data', (d) => this.ev.onMessage(d as Msg))
     conn.on('close', () => {
       if (this.data === conn) {
         this.data = null
-        if (!this.closed) this.ev.onStatus(this.isHost ? 'aguardando' : 'desconectado')
+        if (this.closed) return
+        if (this.isHost) {
+          // libera a chamada antiga para o oponente poder ligar de novo
+          this.call?.close()
+          this.call = null
+          this.ev.onRemoteStream(null)
+          this.ev.onStatus('reconectando', 'esperando o oponente voltar…')
+        } else {
+          this.ev.onStatus('reconectando', 'tentando reconectar…')
+          this.scheduleRetry(1500)
+        }
       }
     })
   }
@@ -183,6 +233,7 @@ export class Room {
 
   close() {
     this.closed = true
+    if (this.retryTimer) clearTimeout(this.retryTimer)
     this.call?.close()
     this.data?.close()
     this.peer?.destroy()

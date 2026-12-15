@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Card } from '../lib/cards'
 import type { Deck } from '../lib/decks'
 import { deckSize } from '../lib/decks'
@@ -118,6 +118,23 @@ export function CardBack({ n, label }: { n: number; label: string }) {
 export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDeckIdx, onOpenDecks, onFocus, onReveal, onUndo, turnNo, myTurn, effects, onAttack, attacking }: Props) {
   const [warn, setWarn] = useState<string | null>(null)
   const [sel, setSel] = useState<string | null>(null)
+  // Avisos somem sozinhos depois de alguns segundos.
+  useEffect(() => {
+    if (!warn) return
+    const t = setTimeout(() => setWarn(null), 5000)
+    return () => clearTimeout(t)
+  }, [warn])
+
+  // Esc fecha a seleção e a janela do deck/lixo.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setSel(null)
+      setView(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   const [handMin, setHandMinState] = useState(() => localStorage.getItem('mesa.handMin') === '1')
   const setHandMin = (f: (m: boolean) => boolean) =>
     setHandMinState((m) => {

@@ -18,7 +18,7 @@ import { loadCatalog, loadDetail, type Card } from './lib/cards'
 import { BattlePanel } from './components/BattlePanel'
 import { hasKeyword, powerOf, type AttackMsg } from './lib/rules'
 import { listCameras, openCamera, stopStream, voiceOnlyStream, type CamDevice } from './lib/media'
-import { Room, newRoomCode, type RoomStatus } from './lib/room'
+import { Room, newRoomCode, normalizeCode, type RoomStatus } from './lib/room'
 import { initialState, type LogEntry, type Msg, type PlayerState } from './lib/types'
 
 type Panels = { side: boolean; card: boolean; log: boolean; myCam: boolean; oppCam: boolean; oppRecog: boolean }
@@ -47,11 +47,25 @@ function RemoteAudio({ stream }: { stream: MediaStream | null }) {
 
 type Turn = { activeIsHost: boolean; turn: number } | null
 
+/** Partida salva no navegador: recarregar a página ou cair a conexão não perde o jogo. */
+type SavedGame = { at: number; isHost: boolean; me: PlayerState; vs: VState | null; turn: Turn }
+const gameKey = (code: string) => `mesa.game.${code}`
+function loadGame(code: string, isHost: boolean): SavedGame | null {
+  try {
+    const g = JSON.parse(localStorage.getItem(gameKey(code)) ?? 'null') as SavedGame | null
+    if (!g || g.isHost !== isHost || Date.now() - g.at > 12 * 3600_000) return null
+    return g
+  } catch {
+    return null
+  }
+}
+
 const STATUS_TEXT: Record<RoomStatus, string> = {
   conectando: 'Conectando ao servidor de salas…',
   aguardando: 'Aguardando o oponente entrar',
   conectado: 'Conectado',
   desconectado: 'Oponente desconectou',
+  reconectando: 'Reconectando',
   erro: 'Erro',
 }
 
@@ -193,6 +207,37 @@ export default function App() {
   }, [mode, oppBoard, byId.size])
   const oppRef = useRef<PlayerState | null>(null)
 
+  // Aviso chamativo (sua vez, ataque): faixa na tela, bipe e título da aba piscando se ela estiver em segundo plano.
+  const [toast, setToast] = useState<string | null>(null)
+  const notify = useCallback((text: string) => {
+    setToast(text)
+    setTimeout(() => setToast((t) => (t === text ? null : t)), 2600)
+    try {
+      const ctx = new AudioContext()
+      const o = ctx.createOscillator()
+      const g = ctx.createGain()
+      o.frequency.value = 880
+      g.gain.setValueAtTime(0.0001, ctx.currentTime)
+      g.gain.exponentialRampToValueAtTime(0.15, ctx.currentTime + 0.02)
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.35)
+      o.connect(g).connect(ctx.destination)
+      o.start()
+      o.stop(ctx.currentTime + 0.4)
+      setTimeout(() => void ctx.close(), 800)
+    } catch {
+      /* sem áudio */
+    }
+    if (document.hidden) {
+      const base = document.title.replace(/^🔔 .*? · /, '')
+      document.title = `🔔 ${text} · ${base}`
+      const back = () => {
+        document.title = base
+        document.removeEventListener('visibilitychange', back)
+      }
+      document.addEventListener('visibilitychange', back)
+    }
+  }, [])
+
   const addLog = useCallback((from: LogEntry['from'], text: string) => {
     setLog((l) => [...l.slice(-199), { id: ++logId.current, at: Date.now(), from, text }])
   }, [])
@@ -289,6 +334,7 @@ export default function App() {
           break
         case 'attack':
           setBattle({ role: 'defender', attack: m.attack })
+          notify('Você está sendo atacado!')
           addLog('oponente', `ataca ${m.attack.target.kind === 'leader' ? 'seu Líder' : m.attack.target.name} com ${m.attack.attackerName} (${m.attack.power}).`)
           break
         case 'battle':
@@ -306,7 +352,7 @@ export default function App() {
           break
       }
     },
-    [addLog],
+    [addLog, notify],
   )
 
   const startRoom = async (isHost: boolean, code: string) => {
@@ -320,7 +366,16 @@ export default function App() {
     url.searchParams.set('sala', code)
     history.replaceState(null, '', url)
     const fresh = initialState(name.trim())
-    setMe(fresh)
+    const saved = loadGame(normalizeCode(code), isHost)
+    if (saved && (saved.vs || saved.turn)) {
+      setMe({ ...saved.me, name: fresh.name })
+      undoStack.current = []
+      vsRef.current = saved.vs
+      setVs(saved.vs)
+      prevTurnRef.current = saved.turn?.turn
+      setTurn(saved.turn)
+      addLog('sistema', `Partida restaurada${saved.turn ? ` (turno ${saved.turn.turn})` : ''}.`)
+    } else setMe(fresh)
     const r = new Room({
       isHost,
       code,
@@ -451,6 +506,26 @@ export default function App() {
     const ids = activeDeck ? [...(activeDeck.leader ? [activeDeck.leader] : []), ...Object.keys(activeDeck.cards)] : []
     room.send({ type: 'decklist', name: activeDeck?.name ?? '', ids })
   }, [activeDeck, room, status])
+
+  // Avisa quando começa o meu turno.
+  const myTurnNow = !!room && !!turn && turn.activeIsHost === room.isHost
+  const lastNotified = useRef(0)
+  useEffect(() => {
+    if (!myTurnNow || !turn || turn.turn === lastNotified.current) return
+    lastNotified.current = turn.turn
+    notify(`Sua vez! Turno ${turn.turn}`)
+  }, [myTurnNow, turn, notify])
+
+  // Guarda a partida a cada mudança.
+  useEffect(() => {
+    if (!room) return
+    const g: SavedGame = { at: Date.now(), isHost: room.isHost, me, vs, turn }
+    try {
+      localStorage.setItem(gameKey(room.code), JSON.stringify(g))
+    } catch {
+      /* sem espaço: segue sem salvar */
+    }
+  }, [room, me, vs, turn])
 
   // Manda o tabuleiro público ao oponente sempre que muda.
   useEffect(() => {
@@ -599,6 +674,7 @@ export default function App() {
   }
 
   const leave = () => {
+    if (room) localStorage.removeItem(gameKey(room.code))
     room?.close()
     setRoom(null)
     setRemote(null)
@@ -631,6 +707,16 @@ export default function App() {
         preview={local}
         camError={camError}
         initialCode={params.get('sala') ?? ''}
+        resume={(() => {
+          const c = normalizeCode(params.get('sala') ?? '')
+          const g = c ? (loadGame(c, true) ?? loadGame(c, false)) : null
+          if (!g || (!g.vs && !g.turn)) return undefined
+          const host = g.isHost
+          return {
+            text: `Você tem uma partida em andamento na sala ${c}${g.turn ? ` (turno ${g.turn.turn})` : ''}.`,
+            onResume: () => void startRoom(host, c),
+          }
+        })()}
         onCreate={() => void startRoom(true, newRoomCode())}
         onJoin={(code) => void startRoom(false, code)}
         mode={mode}
@@ -930,6 +1016,7 @@ export default function App() {
       </main>
       {deckDialog}
       <HoverPreview />
+      {toast && <div className="toast">{toast}</div>}
       {gameOver && (
         <div className="overlay" onClick={() => setGameOver(null)}>
           <div className={`dialog gameover ${gameOver.won ? 'won' : 'lost'}`}>

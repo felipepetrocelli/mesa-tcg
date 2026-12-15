@@ -63,7 +63,7 @@ export function VideoView(p: Props) {
   const [manualZoom, setZoom] = useState(1)
   const [manualOrigin, setOrigin] = useState({ x: 0.5, y: 0.5 })
   const [frameOn, setFrameOn] = useState(!!p.autoFrame)
-  const seen = useRef<{ x: number; y: number; at: number }[]>([])
+  const seen = useRef<{ x: number; y: number; at: number; key: number }[]>([])
   const [fit, setFit] = useState<{ s: number; x: number; y: number } | null>(null)
   const [auto, setAuto] = useState(true)
   const [hover, setHover] = useState<{ t: Tracked; x: number; y: number } | null>(null)
@@ -89,9 +89,13 @@ export function VideoView(p: Props) {
     const now = Date.now()
     // guarda onde houve cartas nos últimos 15 s, para não cortar cartas que o reconhecimento perdeu por um instante
     for (const t of tracks)
-      for (const q of t.quad) seen.current.push({ x: q.x, y: q.y, at: now })
+      for (const q of t.quad) seen.current.push({ x: q.x, y: q.y, at: now, key: t.key })
     seen.current = seen.current.filter((pt) => now - pt.at < 15000).slice(-2000)
-    if (!seen.current.length) return
+    // com poucas cartas vistas, não aproxima (evita cortar cartas que o reconhecimento ainda não achou)
+    if (new Set(seen.current.map((pt) => pt.key)).size < 3) {
+      setFit(null)
+      return
+    }
     const vw = v.videoWidth
     const vh = v.videoHeight
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
@@ -100,8 +104,8 @@ export function VideoView(p: Props) {
     }
     // margem para caber cartas novas ao redor e tamanho mínimo (não aproximar demais numa carta só)
     const pad = 0.1 * Math.max(vw, vh)
-    let bw = Math.max(x1 - x0 + 2 * pad, vw * 0.55)
-    let bh = Math.max(y1 - y0 + 2 * pad, vh * 0.55)
+    let bw = Math.max(x1 - x0 + 2 * pad, vw * 0.62)
+    let bh = Math.max(y1 - y0 + 2 * pad, vh * 0.62)
     const cx = (x0 + x1) / 2
     const cy = (y0 + y1) / 2
     bw = Math.min(bw, vw)

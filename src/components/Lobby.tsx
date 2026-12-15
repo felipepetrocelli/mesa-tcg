@@ -23,6 +23,8 @@ type Props = {
   setDeckIdx: (i: number) => void
   onOpenDecks: () => void
   account?: React.ReactNode
+  /** Partida salva neste navegador para a sala do link. */
+  resume?: { text: string; onResume: () => void }
 }
 
 export function Lobby(p: Props) {
@@ -36,6 +38,14 @@ export function Lobby(p: Props) {
         <p>Jogue com suas cartas físicas pela câmera. Começando por One Piece Card Game.</p>
       </header>
 
+      {p.resume && (
+        <div className="resume-bar">
+          <span>{p.resume.text}</span>
+          <button className="primary" disabled={!ready} onClick={p.resume.onResume}>
+            ↩ Voltar à partida
+          </button>
+        </div>
+      )}
       <div className="lobby-grid">
         <section className="panel">
           <h2>Como você vai jogar?</h2>
