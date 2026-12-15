@@ -37,6 +37,8 @@ export type Msg =
   | { type: 'attack'; attack: AttackMsg }
   | { type: 'battle'; result: BattleResult }
   | { type: 'gameover'; loser: string; reason: string }
+  /** Relógio de xadrez: tempo total por jogador (0 = desligado) e o tempo já usado por cada um. */
+  | { type: 'clock'; limitMin: number; usedHost: number; usedGuest: number }
 
 export type LogEntry = { id: number; at: number; from: 'eu' | 'oponente' | 'sistema'; text: string }
 

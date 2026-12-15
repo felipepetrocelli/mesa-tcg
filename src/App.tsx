@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useMemo, useCallback, useEffect, useRef, useState } from 'react'
 import type React from 'react'
 import { Lobby } from './components/Lobby'
 import { VideoView, type Teach } from './components/VideoView'
@@ -12,6 +12,9 @@ import { CardImg } from './components/CardImg'
 import { HoverPreview } from './components/HoverPreview'
 import { TokenBox, type TokenTool } from './components/TokenBox'
 import { AttackArrow } from './components/AttackArrow'
+import { LogText } from './components/LogText'
+import { SoloPractice } from './components/SoloPractice'
+import { CLOCK_OFF, ChessClock, switchClock, type ClockState } from './components/ChessClock'
 import { Movable } from './components/Movable'
 import { AuthError, fetchCloudDecks, forgetSession, loadSession, mergeDecks, pushCloudDecks, signIn, signOut, type Session } from './lib/account'
 import { OppBoardView, VirtualPlay, type Act } from './components/VirtualPlay'
@@ -132,6 +135,7 @@ export default function App() {
     saveDecks(d)
   }, [])
   const [showDecks, setShowDecks] = useState(false)
+  const [solo, setSolo] = useState(false)
 
   // Conta: decks salvos na nuvem.
   const [session, setSession] = useState<Session | null>(loadSession)
@@ -329,6 +333,13 @@ export default function App() {
         case 'turn':
           setTurn({ activeIsHost: m.activeIsHost, turn: m.turn })
           break
+        case 'clock':
+          setClock((c) => {
+            const t = turnRef.current
+            const running = c.runningHost ?? (t ? t.activeIsHost : null)
+            return { limitMin: m.limitMin, usedHost: m.usedHost, usedGuest: m.usedGuest, runningHost: m.limitMin ? running : null, since: m.limitMin && running != null ? Date.now() : null }
+          })
+          break
         case 'identify':
           addLog('sistema', `${m.by} identificou sua carta: ${m.name} (${m.cardId})`)
           break
@@ -340,6 +351,7 @@ export default function App() {
           break
         case 'decklist':
           setPreferredCards(m.ids)
+          setOppIds(m.ids)
           if (m.ids.length) addLog('sistema', `Oponente vai jogar com "${m.name}": o reconhecimento prioriza as ${m.ids.length} cartas dessa lista.`)
           break
         case 'attack':
@@ -701,6 +713,48 @@ export default function App() {
     if (result.defeated) setGameOver({ won: false, text: 'Você perdeu: seu Líder foi atingido sem vidas.' })
   }
 
+  // Nomes de cartas citados no registro viram links com zoom (cartas dos dois decks).
+  const [oppIds, setOppIds] = useState<string[]>([])
+  const logNames = useMemo(() => {
+    const m = new Map<string, string>()
+    const add = (id: string | null | undefined) => {
+      const c = id ? byId.get(id) : undefined
+      if (c) m.set(c.name, c.id)
+    }
+    if (activeDeck) {
+      add(activeDeck.leader)
+      Object.keys(activeDeck.cards).forEach(add)
+    }
+    oppIds.forEach(add)
+    if (oppBoard) [oppBoard.leader, oppBoard.stage, ...oppBoard.chars, ...oppBoard.trash].forEach((c) => add(c?.id))
+    recent.forEach((c) => add(c.id))
+    return m
+  }, [activeDeck, oppIds, oppBoard, recent, byId])
+
+  // Relógio de xadrez (opcional): troca quem está correndo a cada turno.
+  const [clock, setClock] = useState<ClockState>(CLOCK_OFF)
+  const clockRef = useRef(clock)
+  clockRef.current = clock
+  const lastClockTurn = useRef<string>('')
+  useEffect(() => {
+    if (!room) return
+    const key = turn ? `${turn.turn}:${turn.activeIsHost}` : ''
+    if (key === lastClockTurn.current) return
+    const passedByMe = !!turn && lastClockTurn.current !== '' && turn.activeIsHost !== room.isHost
+    lastClockTurn.current = key
+    const next = switchClock(clockRef.current, turn ? turn.activeIsHost : null)
+    setClock(next)
+    // Quem acabou de passar manda o tempo usado, para os dois relógios ficarem iguais.
+    if (passedByMe && next.limitMin) room.send({ type: 'clock', limitMin: next.limitMin, usedHost: next.usedHost, usedGuest: next.usedGuest })
+  }, [turn, room])
+  const setClockLimit = (min: number) => {
+    const t = turnRef.current
+    const next: ClockState = { limitMin: min, usedHost: 0, usedGuest: 0, since: min && t ? Date.now() : null, runningHost: min && t ? t.activeIsHost : null }
+    setClock(next)
+    room?.send({ type: 'clock', limitMin: min, usedHost: 0, usedGuest: 0 })
+    addLog('sistema', min ? `Relógio ligado: ${min} min para cada jogador.` : 'Relógio desligado.')
+  }
+
   // Passar turno pede confirmação quando ainda sobra DON!! ativo ou carta que pode atacar.
   const [confirmEnd, setConfirmEnd] = useState(false)
   useEffect(() => {
@@ -781,6 +835,16 @@ export default function App() {
 
   const deckDialog = showDecks && <DeckBuilder decks={decks} onSave={setDecks} onClose={closeDecks} account={accountBox} />
 
+  if (!room && solo) {
+    return (
+      <>
+        <SoloPractice decks={decks} byId={byId} onOpenDecks={() => setShowDecks(true)} onExit={() => setSolo(false)} />
+        {deckDialog}
+        <HoverPreview />
+      </>
+    )
+  }
+
   if (!room) {
     return (
       <>
@@ -812,6 +876,7 @@ export default function App() {
         setDeckIdx={setDeckIdx}
         onOpenDecks={() => setShowDecks(true)}
         account={accountBox}
+        onSolo={() => setSolo(true)}
       />
       {deckDialog}
       <HoverPreview />
@@ -1086,6 +1151,18 @@ export default function App() {
               {!vs?.started && <Counters state={me} editable={!vs} onChange={updateMe} />}
             </div>
             {guide && <div className={`guide ${guide.alert ? 'alert' : ''}`}>🧭 {guide.text}</div>}
+            <ChessClock
+              clock={clock}
+              isHost={room.isHost}
+              myName={me.name}
+              oppName={opp?.name ?? 'Oponente'}
+              onLimit={setClockLimit}
+              onTimeout={(mine) => {
+                const who = mine ? me.name : (opp?.name ?? 'Oponente')
+                addLog('sistema', `⏰ Acabou o tempo de ${who}.`)
+                if (mine) notify('⏰ Seu tempo acabou!')
+              }}
+            />
             {room && (mode === 'fisico' || !oppBoard) && (
               <Fold title="Marcadores" open={panels.tokens} onToggle={() => togglePanel('tokens')}>
                 <TokenBox
@@ -1135,7 +1212,7 @@ export default function App() {
                       <span className="who">
                         {e.from === 'eu' ? me.name : e.from === 'oponente' ? (opp?.name ?? 'Oponente') : '•'}
                       </span>{' '}
-                      {e.text}
+                      <LogText text={e.text} names={logNames} />
                     </div>
                   ))}
                 </div>

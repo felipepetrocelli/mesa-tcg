@@ -25,6 +25,8 @@ type Props = {
   account?: React.ReactNode
   /** Partida salva neste navegador para a sala do link. */
   resume?: { text: string; onResume: () => void }
+  /** Abre a prática solo (você joga pelos dois lados). */
+  onSolo?: () => void
 }
 
 export function Lobby(p: Props) {
@@ -73,6 +75,11 @@ export function Lobby(p: Props) {
                 ))}
               </select>
               <button onClick={p.onOpenDecks}>🃏 Meus decks ({p.decks.length})</button>
+              {p.onSolo && (
+                <button onClick={p.onSolo} title="Jogue pelos dois lados para testar decks e linhas de jogo, com voltar jogadas">
+                  🧪 Prática solo
+                </button>
+              )}
             </div>
           </label>
           <p className="muted small">

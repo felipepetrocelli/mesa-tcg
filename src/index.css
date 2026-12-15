@@ -615,3 +615,26 @@ button.mini, .a-btns .mini { font-size: 0.78rem; padding: 2px 8px; }
 .guide { margin: 6px 0; padding: 7px 10px; border: 1px solid #3a7bd5; border-radius: 8px; background: #3a7bd51f; font-size: 0.85rem; line-height: 1.35; }
 .guide.alert { border-color: #e74c3c; background: #e74c3c22; }
 .turnbar button.confirm { background: #e67e22; border-color: #e67e22; color: #fff; }
+/* Prática solo */
+.solo-setup { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; padding: 14px; }
+.solo-side .side-top { display: flex; flex-direction: column; gap: 6px; }
+.solo-side .row { display: flex; gap: 6px; flex-wrap: wrap; }
+.solo-turn { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 6px 0; }
+.replay { display: flex; gap: 4px; align-items: center; }
+.replay button { padding: 3px 9px; margin: 0; }
+.replay-n { min-width: 64px; text-align: center; font-variant-numeric: tabular-nums; font-size: 0.85rem; }
+.solo-log { flex: 1; min-height: 120px; overflow: auto; }
+.solo-trigger { position: relative; z-index: 5; }
+.log-card { color: #7fc4ff; text-decoration: underline dotted; cursor: help; }
+/* Verso real das cartas */
+.vback { background: url('./assets/card-back.webp') center / cover no-repeat; border: 1px solid #1d1f3d; }
+.vback .vb-n, .vback .vb-l { background: rgba(10, 12, 30, 0.72); padding: 0 6px; border-radius: 6px; line-height: 1.25; }
+.life-card { background: url('./assets/card-back-h.webp') center / cover no-repeat; border: 1px solid #1d1f3d; }
+.mini-back { background: url('./assets/card-back.webp') center / cover no-repeat; border: 1px solid #1d1f3d; }
+.clock { display: flex; flex-direction: column; gap: 4px; }
+.clock label { display: flex; gap: 6px; align-items: center; }
+.clock select { padding: 2px 6px; margin: 0; }
+.clock-faces { display: flex; gap: 6px; }
+.cf { flex: 1; text-align: center; padding: 4px 6px; border-radius: 8px; background: #1b2433; border: 1px solid #2c3a52; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 0.9rem; opacity: 0.7; }
+.cf.run { opacity: 1; border-color: #2ecc71; box-shadow: 0 0 8px #2ecc7155; }
+.cf.low { color: #ff6b5f; }

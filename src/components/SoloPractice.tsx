@@ -1,0 +1,410 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { loadDetail, type Card } from '../lib/cards'
+import { deckSize, type Deck } from '../lib/decks'
+import { hasKeyword, powerOf, type AttackMsg } from '../lib/rules'
+import { mapCard, moveTo, newGame, startGame, startTurn, toPublic, type VCard, type VState } from '../lib/virtual'
+import { AttackArrow } from './AttackArrow'
+import { BattlePanel } from './BattlePanel'
+import { LogText } from './LogText'
+import { OppBoardView, VirtualPlay } from './VirtualPlay'
+
+type Side = 0 | 1
+type Snap = {
+  p: [VState | null, VState | null]
+  /** Lado que estou controlando (embaixo). */
+  side: Side
+  /** De quem é o turno (0 = ninguém começou). */
+  active: Side
+  turn: number
+  log: { side: Side | null; text: string }[]
+  winner: Side | null
+}
+
+const START: Snap = { p: [null, null], side: 0, active: 0, turn: 0, log: [], winner: null }
+const NAMES = ['Jogador 1', 'Jogador 2']
+
+/** Prática solo: você controla os dois lados, um de cada vez, e pode voltar qualquer jogada. */
+export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck[]; byId: Map<string, Card>; onOpenDecks: () => void; onExit: () => void }) {
+  // Histórico completo: cada ação vira um passo. "at" é o passo que está na tela.
+  const [hist, setHist] = useState<{ steps: Snap[]; at: number }>({ steps: [START], at: 0 })
+  const g = hist.steps[hist.at]
+  const gRef = useRef(g)
+  gRef.current = g
+  const commit = useCallback((f: (s: Snap) => Snap) => {
+    setHist((h) => {
+      const cur = h.steps[h.at]
+      const next = f(cur)
+      if (next === cur) return h
+      // Agir no passado apaga o "futuro" e segue por esse caminho.
+      const steps = [...h.steps.slice(0, h.at + 1), next].slice(-400)
+      return { steps, at: steps.length - 1 }
+    })
+  }, [])
+  const goTo = (i: number) => {
+    setPicking(null)
+    setBattle(null)
+    setTriggers(null)
+    setHist((h) => ({ ...h, at: Math.max(0, Math.min(h.steps.length - 1, i)) }))
+  }
+
+  const [deckIdx, setDeckIdx] = useState<[number, number]>([0, 0])
+  const side = g.side
+  const other: Side = side === 0 ? 1 : 0
+  const s = g.p[side]
+  const o = g.p[other]
+  const myTurn = g.turn > 0 && g.active === side
+
+  // Texto dos efeitos das cartas dos dois decks (palavras-chave como [Blocker], [Rush], [Trigger]).
+  const [effects, setEffects] = useState<Map<string, string | null>>(new Map())
+  const idsKey = [g.p[0]?.deckName, g.p[1]?.deckName, byId.size].join('|')
+  useEffect(() => {
+    const ids = new Set<string>()
+    for (const st of gRef.current.p) {
+      if (!st) continue
+      for (const c of [st.leader, st.stage, ...st.deck, ...st.hand, ...st.life, ...st.chars, ...st.trash]) if (c) ids.add(c.id)
+    }
+    let cancel = false
+    Promise.all([...ids].map((id) => (byId.get(id) ? loadDetail(byId.get(id)!) : null))).then((ds) => {
+      if (cancel) return
+      const m = new Map<string, string | null>()
+      for (const d of ds) {
+        if (!d) continue
+        m.set(d.id, d.effect)
+        if (d.trigger) m.set(`trigger:${d.id}`, d.trigger)
+      }
+      setEffects(m)
+    })
+    return () => {
+      cancel = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idsKey])
+
+  const act = useCallback(
+    (next: VState, log?: { text: string; public?: boolean }) =>
+      commit((cur) => {
+        const p: Snap['p'] = [...cur.p]
+        p[cur.side] = next
+        return { ...cur, p, log: log ? [...cur.log, { side: cur.side, text: log.text }] : cur.log }
+      }),
+    [commit],
+  )
+  const reset = (st: VState | null) =>
+    commit((cur) => {
+      const p: Snap['p'] = [...cur.p]
+      p[cur.side] = st
+      return { ...cur, p }
+    })
+
+  // Começa um lado (embaralha o deck escolhido e compra 5).
+  const setupSide = (sd: Side) => {
+    const d = decks[deckIdx[sd]] ?? decks[0]
+    if (!d) return
+    commit((cur) => {
+      const p: Snap['p'] = [...cur.p]
+      p[sd] = newGame(d)
+      return { ...cur, p, log: [...cur.log, { side: sd, text: `embaralhou "${d.name}" e comprou 5 cartas.` }] }
+    })
+  }
+
+  const swap = () => {
+    setPicking(null)
+    commit((cur) => ({ ...cur, side: cur.side === 0 ? 1 : 0 }))
+  }
+
+  // Quem começa: mantém as mãos que faltam, aplica o 1º turno.
+  const begin = (first: Side) =>
+    commit((cur) => {
+      const p: Snap['p'] = [...cur.p]
+      const log = [...cur.log]
+      for (const sd of [0, 1] as Side[]) {
+        const st = p[sd]
+        if (st && !st.started) {
+          const life = (st.leader ? byId.get(st.leader.id)?.cost : null) ?? 5
+          p[sd] = startGame(st, life)
+          log.push({ side: sd, text: `manteve a mão e colocou ${life} vidas.` })
+        }
+      }
+      p[first] = startTurn(p[first]!, { first: true, turn: 1 })
+      log.push({ side: null, text: `Turno 1: ${NAMES[first]} começa (+1 DON!!, sem compra).` })
+      return { ...cur, p, active: first, side: first, turn: 1, log }
+    })
+
+  const passTurn = () =>
+    commit((cur) => {
+      const nextSide: Side = cur.active === 0 ? 1 : 0
+      const turn = cur.turn + 1
+      const clear = (st: VState | null) => {
+        if (!st) return st
+        const c = (v: VCard | null) => (v && v.boost ? { ...v, boost: 0 } : v)
+        return { ...st, leader: c(st.leader), stage: c(st.stage), chars: st.chars.map((v) => c(v)!) }
+      }
+      const p: Snap['p'] = [clear(cur.p[0]), clear(cur.p[1])]
+      const st = p[nextSide]!
+      if (st.deck.length === 0) {
+        return { ...cur, p, winner: cur.active, log: [...cur.log, { side: null, text: `${NAMES[nextSide]} não tinha cartas para comprar: ${NAMES[cur.active]} venceu.` }] }
+      }
+      const add = Math.min(st.donDeck, 2)
+      p[nextSide] = startTurn(st, { first: false, turn })
+      return {
+        ...cur,
+        p,
+        active: nextSide,
+        side: nextSide,
+        turn,
+        log: [...cur.log, { side: null, text: `Turno ${turn}: ${NAMES[nextSide]} desvirou tudo, comprou 1 e recebeu +${add} DON!!.` }],
+      }
+    })
+
+  // Batalha: o lado do turno ataca; a defesa usa a mão do outro lado.
+  const [picking, setPicking] = useState<VCard | null>(null)
+  const [battle, setBattle] = useState<{ attack: AttackMsg; defender: Side } | null>(null)
+  const [triggers, setTriggers] = useState<{ side: Side; cards: VCard[] } | null>(null)
+  const onAttack = (a: VCard) => setPicking(a)
+  const chooseTarget = (t: VCard, kind: 'leader' | 'char') => {
+    const a = picking
+    const cur = gRef.current
+    const st = cur.p[cur.side]
+    if (!a || !st) return
+    const card = byId.get(a.id)
+    const eff = effects.get(a.id)
+    const attack: AttackMsg = {
+      attackerUid: a.uid,
+      attackerId: a.id,
+      attackerName: card?.name ?? a.id,
+      power: powerOf(a, card, true),
+      target: { kind, uid: t.uid, id: t.id, name: byId.get(t.id)?.name ?? t.id },
+      doubleAttack: hasKeyword(eff, 'Double Attack'),
+      banish: hasKeyword(eff, 'Banish'),
+    }
+    setPicking(null)
+    act(mapCard(st, a.uid, (x) => ({ ...x, rested: true })), {
+      text: `atacou ${kind === 'leader' ? 'o Líder' : attack.target.name} com ${attack.attackerName} (${attack.power}).`,
+    })
+    setBattle({ attack, defender: cur.side === 0 ? 1 : 0 })
+  }
+  const resolveDefense = (next: VState, result: { text: string; hit: boolean; defeated: boolean }, trig: VCard[]) => {
+    const b = battle
+    if (!b) return
+    setBattle(null)
+    commit((cur) => {
+      const p: Snap['p'] = [...cur.p]
+      p[b.defender] = next
+      const log = [...cur.log, { side: b.defender, text: result.text }]
+      if (result.defeated) log.push({ side: null, text: `${NAMES[b.defender === 0 ? 1 : 0]} venceu a partida!` })
+      return { ...cur, p, log, winner: result.defeated ? (b.defender === 0 ? 1 : 0) : cur.winner }
+    })
+    if (trig.length) setTriggers({ side: b.defender, cards: trig })
+  }
+  const resolveTrigger = (activate: boolean) => {
+    const t = triggers
+    if (!t) return
+    const c = t.cards[0]
+    if (activate) {
+      commit((cur) => {
+        const p: Snap['p'] = [...cur.p]
+        p[t.side] = moveTo(p[t.side]!, c.uid, 'trash')
+        return { ...cur, p, log: [...cur.log, { side: t.side, text: `ativou o [Trigger] de ${byId.get(c.id)?.name ?? c.id} (resolva o efeito).` }] }
+      })
+    }
+    setTriggers(t.cards.length > 1 ? { ...t, cards: t.cards.slice(1) } : null)
+  }
+
+  // Atalhos: ← → voltam e avançam jogadas.
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) return
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        setPicking(null)
+        setBattle(null)
+        setTriggers(null)
+      }
+      if (e.key === 'ArrowLeft') setHist((h) => ({ ...h, at: Math.max(0, h.at - 1) }))
+      if (e.key === 'ArrowRight') setHist((h) => ({ ...h, at: Math.min(h.steps.length - 1, h.at + 1) }))
+    }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [])
+
+
+  const names = useMemo(() => {
+    const m = new Map<string, string>()
+    for (const st of g.p) {
+      if (!st) continue
+      for (const c of [st.leader, st.stage, ...st.deck, ...st.hand, ...st.life, ...st.chars, ...st.trash]) {
+        const card = c && byId.get(c.id)
+        if (card) m.set(card.name, card.id)
+      }
+    }
+    return m
+  }, [g.p, byId])
+
+  const arrow = battle ? { from: `.my-half [data-uid="${battle.attack.attackerUid}"]`, to: `.opp-half [data-uid="${battle.attack.target.uid}"]` } : null
+  const defender = battle ? g.p[battle.defender] : null
+  const rewound = hist.at < hist.steps.length - 1
+
+  const guide = (() => {
+    if (g.winner != null) return `${NAMES[g.winner]} venceu! Volte jogadas (◀) para testar outra linha, ou recomece.`
+    if (!g.p[0] || !g.p[1]) return 'Escolha o deck de cada lado e clique em "Embaralhar".'
+    if (g.turn === 0) return 'Veja as mãos (⇄ troca o lado), faça mulligan se quiser e escolha quem começa.'
+    if (battle) return `${NAMES[battle.defender]} defende: escolha bloqueador e counters.`
+    if (picking) return 'Escolha o alvo no tabuleiro de cima. Esc cancela.'
+    if (!myTurn) return `Você está vendo o lado de ${NAMES[side]}, mas o turno é de ${NAMES[g.active]}. Use ⇄ para voltar.`
+    if (g.turn <= 2) return `${NAMES[side]}: primeiro turno, ninguém ataca. Duplo clique joga uma carta da mão.`
+    return `${NAMES[side]}: ${s?.donActive ?? 0} DON!! ativos. Jogue, dê DON!!, ataque e passe o turno.`
+  })()
+
+  return (
+    <div className="table solo">
+      <main className="board2">
+        <section className="play">
+          <div className="half opp-half is-virtual">
+            {o ? (
+              <OppBoardView b={toPublic(o)} byId={byId} onFocus={() => {}} onTarget={picking ? chooseTarget : undefined} />
+            ) : (
+              <div className="panel solo-setup">
+                <strong>{NAMES[other]}</strong>
+                <DeckPick decks={decks} idx={deckIdx[other]} setIdx={(i) => setDeckIdx((d) => (other === 0 ? [i, d[1]] : [d[0], i]))} />
+                <button className="primary" disabled={!decks.length} onClick={() => setupSide(other)}>
+                  Embaralhar e comprar 5
+                </button>
+              </div>
+            )}
+          </div>
+          <div className="half my-half">
+            {battle && defender && (
+              <BattlePanel key={battle.attack.attackerUid + hist.at} attack={battle.attack} state={defender} byId={byId} effects={effects} onResolve={resolveDefense} />
+            )}
+            {triggers && (
+              <div className="battle-bar trigger solo-trigger">
+                ✨ {NAMES[triggers.side]}: <strong>{byId.get(triggers.cards[0].id)?.name}</strong> tem [Trigger]: {effects.get(`trigger:${triggers.cards[0].id}`)}
+                <button className="primary" onClick={() => resolveTrigger(true)}>
+                  Ativar
+                </button>
+                <button onClick={() => resolveTrigger(false)}>Deixar na mão</button>
+              </div>
+            )}
+            {picking && (
+              <div className="battle-bar solo-trigger">
+                ⚔️ Escolha o alvo de <strong>{byId.get(picking.id)?.name}</strong>: Líder ou Personagem descansado.
+                <button onClick={() => setPicking(null)}>Cancelar</button>
+              </div>
+            )}
+            {s ? (
+              <VirtualPlay
+                key={side}
+                state={s}
+                act={act}
+                reset={reset}
+                byId={byId}
+                decks={decks}
+                deckIdx={deckIdx[side]}
+                setDeckIdx={(i) => setDeckIdx((d) => (side === 0 ? [i, d[1]] : [d[0], i]))}
+                onOpenDecks={onOpenDecks}
+                onFocus={() => {}}
+                onReveal={() => {}}
+                onUndo={hist.at > 0 ? () => goTo(hist.at - 1) : undefined}
+                turnNo={g.turn}
+                myTurn={myTurn}
+                effects={effects}
+                onAttack={onAttack}
+                attacking={!!battle || !!picking}
+              />
+            ) : (
+              <div className="panel solo-setup">
+                <strong>{NAMES[side]}</strong>
+                <DeckPick decks={decks} idx={deckIdx[side]} setIdx={(i) => setDeckIdx((d) => (side === 0 ? [i, d[1]] : [d[0], i]))} />
+                <button className="primary" disabled={!decks.length} onClick={() => setupSide(side)}>
+                  Embaralhar e comprar 5
+                </button>
+                <button onClick={onOpenDecks}>Meus decks</button>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {arrow && <AttackArrow from={arrow.from} to={arrow.to} />}
+
+        <aside className="side2 solo-side">
+          <div className="side-top">
+            <strong>🧪 Prática solo</strong>
+            <span className="muted small">Você joga pelos dois lados. Nada é salvo.</span>
+            <span className="small">
+              Embaixo: <strong>{NAMES[side]}</strong> · Em cima: <strong>{NAMES[other]}</strong>
+            </span>
+            <span className="row">
+              <button onClick={swap} title="Mostrar e controlar o outro lado">
+                ⇄ Jogar como {NAMES[other]}
+              </button>
+              <button onClick={onExit}>Sair</button>
+            </span>
+          </div>
+          <div className="solo-turn">
+            {g.turn === 0 ? (
+              <>
+                <span>Quem começa?</span>
+                <button disabled={!g.p[0] || !g.p[1]} onClick={() => begin(0)}>
+                  {NAMES[0]}
+                </button>
+                <button disabled={!g.p[0] || !g.p[1]} onClick={() => begin(1)}>
+                  {NAMES[1]}
+                </button>
+              </>
+            ) : (
+              <>
+                <span>
+                  Turno {g.turn}: <strong className="my-turn">{NAMES[g.active]}</strong>
+                </span>
+                <button className="primary" disabled={!!battle || g.winner != null} onClick={passTurn}>
+                  Passar turno
+                </button>
+              </>
+            )}
+          </div>
+          <div className="replay" title="Voltar e avançar jogadas (setas ← →). Jogar a partir de um ponto antigo cria uma nova linha.">
+            <button onClick={() => goTo(0)} disabled={hist.at === 0}>
+              ⏮
+            </button>
+            <button onClick={() => goTo(hist.at - 1)} disabled={hist.at === 0}>
+              ◀
+            </button>
+            <span className="replay-n">
+              {hist.at} / {hist.steps.length - 1}
+            </span>
+            <button onClick={() => goTo(hist.at + 1)} disabled={!rewound}>
+              ▶
+            </button>
+            <button onClick={() => goTo(hist.steps.length - 1)} disabled={!rewound}>
+              ⏭
+            </button>
+          </div>
+          {rewound && <div className="guide">⏪ Você voltou jogadas. Se jogar daqui, as jogadas seguintes são descartadas.</div>}
+          <div className={`guide ${battle ? 'alert' : ''}`}>🧭 {guide}</div>
+          <div className="panel log solo-log">
+            <div className="log-list">
+              {[...g.log].reverse().map((e, i) => (
+                <div key={i} className={`log-item ${e.side == null ? 'sistema' : e.side === 0 ? 'eu' : 'oponente'}`}>
+                  {e.side != null && <span className="who">{NAMES[e.side]}</span>} <LogText text={e.text} names={names} />
+                </div>
+              ))}
+            </div>
+          </div>
+        </aside>
+      </main>
+    </div>
+  )
+}
+
+function DeckPick({ decks, idx, setIdx }: { decks: Deck[]; idx: number; setIdx: (i: number) => void }) {
+  if (!decks.length) return <span className="muted">Você ainda não tem decks. Monte um em "Meus decks".</span>
+  return (
+    <select value={decks[idx] ? idx : 0} onChange={(e) => setIdx(Number(e.target.value))}>
+      {decks.map((d, i) => (
+        <option key={i} value={i}>
+          {d.name} ({deckSize(d)} cartas)
+        </option>
+      ))}
+    </select>
+  )
+}
