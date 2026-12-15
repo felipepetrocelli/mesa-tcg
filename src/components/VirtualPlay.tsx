@@ -63,6 +63,11 @@ type Props = {
   attacking: boolean
 }
 
+type HandSort = 'orig' | 'custo' | 'tipo'
+const SORTS: HandSort[] = ['orig', 'custo', 'tipo']
+const SORT_NAME: Record<HandSort, string> = { orig: 'Ordem: chegada', custo: 'Ordem: custo', tipo: 'Ordem: tipo' }
+const CAT_ORDER = ['Character', 'Event', 'Stage', '']
+
 /** Uma carta do tabuleiro virtual. */
 export function VCardView({
   c,
@@ -73,8 +78,10 @@ export function VCardView({
   power,
   target,
   drag,
+  onDoubleClick,
 }: {
   drag?: boolean
+  onDoubleClick?: () => void
   c: VCard
   card?: Card
   selected?: boolean
@@ -84,7 +91,7 @@ export function VCardView({
   target?: boolean
 }) {
   return (
-    <button data-card-id={c.id} className={`vp-card ${c.rested ? 'rested' : ''} ${selected ? 'sel' : ''} ${small ? 'sm' : ''} ${target ? 'target' : ''}`} onClick={onClick}
+    <button data-card-id={c.id} data-uid={c.uid} onDoubleClick={onDoubleClick} className={`vp-card ${c.rested ? 'rested' : ''} ${selected ? 'sel' : ''} ${small ? 'sm' : ''} ${target ? 'target' : ''}`} onClick={onClick}
       title={card ? `${card.name} · ${c.id}` : c.id}
       draggable={drag}
       onDragStart={drag ? (e) => { e.dataTransfer.setData('text/x-uid', c.uid); e.dataTransfer.effectAllowed = 'move' } : undefined}
@@ -143,6 +150,23 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
       localStorage.setItem('mesa.handMin', n ? '1' : '0')
       return n
     })
+  // Ordem da mão: como chegou, por custo ou por tipo (lembrada no navegador).
+  const [handSort, setHandSort] = useState<HandSort>(() => (localStorage.getItem('mesa.handSort') as HandSort | null) ?? 'orig')
+  const cycleSort = () =>
+    setHandSort((h) => {
+      const n = SORTS[(SORTS.indexOf(h) + 1) % SORTS.length]
+      localStorage.setItem('mesa.handSort', n)
+      return n
+    })
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return
+      if ((e.key === 'o' || e.key === 'O') && !e.ctrlKey && !e.metaKey && !e.altKey) cycleSort()
+    }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [])
   const [view, setView] = useState<'trash' | 'deck' | null>(null)
   /** Cartas do deck que estou olhando (busca no topo). null = deck inteiro. */
   const [looked, setLooked] = useState<string[] | null>(null)
@@ -200,6 +224,24 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
     if (card) onFocus(card)
   }
 
+  const sortedHand =
+    handSort === 'orig'
+      ? s.hand
+      : [...s.hand].sort((a, b) => {
+          const ca = byId.get(a.id)
+          const cb = byId.get(b.id)
+          if (handSort === 'tipo') {
+            const d = CAT_ORDER.indexOf(ca?.category ?? '') - CAT_ORDER.indexOf(cb?.category ?? '')
+            if (d) return d
+          }
+          return (ca?.cost ?? 0) - (cb?.cost ?? 0) || (ca?.name ?? '').localeCompare(cb?.name ?? '')
+        })
+  /** Duplo clique na mão: joga a carta no lugar certo (Personagem, Estágio ou evento). */
+  const playQuick = (c: VCard) => {
+    const cat = byId.get(c.id)?.category
+    const zone: Zone | null = cat === 'Character' ? 'chars' : cat === 'Stage' ? 'stage' : cat === 'Event' ? 'trash' : null
+    if (zone) move(zone, c.uid)
+  }
   const ZONE_NAME: Record<Zone, string> = {
     hand: 'para a mão',
     chars: 'como Personagem',
@@ -613,11 +655,14 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
           <small>só você vê</small>
         </span>
         <div className="vz-cards">
-          {s.hand.map((c) => (
-            <VCardView key={c.uid} drag c={c} card={byId.get(c.id)} selected={sel === c.uid} onClick={() => pick(c)} />
+          {sortedHand.map((c) => (
+            <VCardView key={c.uid} drag c={c} card={byId.get(c.id)} selected={sel === c.uid} onClick={() => pick(c)} onDoubleClick={() => playQuick(c)} />
           ))}
         </div>
         <div className="hand-tools">
+          <button onClick={cycleSort} title="Ordem da mão (tecla O)">
+            ⇅ {SORT_NAME[handSort]}
+          </button>
           <button onClick={() => setHandMin((m) => !m)} title={handMin ? 'Mostrar as cartas da mão' : 'Minimizar a mão para ver mais do campo'}>
             {handMin ? '▲ Mostrar mão' : '▼ Minimizar'}
           </button>

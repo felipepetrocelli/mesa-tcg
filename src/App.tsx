@@ -11,6 +11,7 @@ import { AccountBox } from './components/AccountBox'
 import { CardImg } from './components/CardImg'
 import { HoverPreview } from './components/HoverPreview'
 import { TokenBox, type TokenTool } from './components/TokenBox'
+import { AttackArrow } from './components/AttackArrow'
 import { Movable } from './components/Movable'
 import { AuthError, fetchCloudDecks, forgetSession, loadSession, mergeDecks, pushCloudDecks, signIn, signOut, type Session } from './lib/account'
 import { OppBoardView, VirtualPlay, type Act } from './components/VirtualPlay'
@@ -700,6 +701,43 @@ export default function App() {
     if (result.defeated) setGameOver({ won: false, text: 'Você perdeu: seu Líder foi atingido sem vidas.' })
   }
 
+  // Passar turno pede confirmação quando ainda sobra DON!! ativo ou carta que pode atacar.
+  const [confirmEnd, setConfirmEnd] = useState(false)
+  useEffect(() => {
+    if (!confirmEnd) return
+    const t = setTimeout(() => setConfirmEnd(false), 4000)
+    return () => clearTimeout(t)
+  }, [confirmEnd])
+  const readyAttackers =
+    vs && turn && myTurn && turn.turn > 2
+      ? [vs.leader, ...vs.chars].filter((c) => c && !c.rested && (c === vs.leader || c.playedTurn !== turn.turn || hasKeyword(effects.get(c.id), 'Rush'))).length
+      : 0
+  const leftovers = vs && myTurn
+    ? [vs.donActive > 0 ? `${vs.donActive} DON!! ativo${vs.donActive > 1 ? 's' : ''}` : '', readyAttackers ? `${readyAttackers} pode${readyAttackers > 1 ? 'm' : ''} atacar` : ''].filter(Boolean).join(', ')
+    : ''
+
+  // Guia "o que fazer agora", conforme o momento da partida.
+  const guide: { text: string; alert?: boolean } | null = (() => {
+    if (!room || status !== 'conectado') return null
+    if (battle?.role === 'defender') return { text: `Você está sendo atacado por ${battle.attack.attackerName} (${battle.attack.power}). Escolha bloqueador e counters na janela de defesa.`, alert: true }
+    if (battle?.role === 'attacker') return { text: `Atacando com ${battle.attack.attackerName}: aguarde o oponente decidir bloqueio e counters.` }
+    if (picking) return { text: `Escolha o alvo de ${byId.get(picking.id)?.name ?? 'seu ataque'}: o Líder do oponente ou um Personagem descansado. Esc cancela.` }
+    if (triggers.length) return { text: 'Você revelou um [Trigger]: decida se usa o efeito.', alert: true }
+    if (vs && !vs.started) return { text: 'Veja sua mão: mantenha ou faça mulligan (uma vez só).' }
+    if (!turn) return { text: 'Decidam quem começa: moeda, "Eu" ou "Oponente".' }
+    if (!myTurn) return { text: vs ? 'Turno do oponente. Quando ele atacar, a janela de defesa abre para você.' : 'Turno do oponente. Acompanhe pela câmera e use os marcadores se precisar.' }
+    if (!vs) return { text: 'Seu turno. Os DON!! do turno já entraram. Use os marcadores para efeitos de poder.' }
+    if (turn.turn <= 2) return { text: 'Seu primeiro turno: jogue cartas e dê DON!!. Ninguém ataca ainda. Duplo clique numa carta da mão joga ela.' }
+    return { text: `Seu turno: ${vs.donActive} DON!! ativo${vs.donActive === 1 ? '' : 's'}${readyAttackers ? ` e ${readyAttackers} carta${readyAttackers > 1 ? 's' : ''} pronta${readyAttackers > 1 ? 's' : ''} para atacar` : ''}. Jogue cartas (duplo clique), dê DON!! e ataque.` }
+  })()
+
+  // Seta do ataque: do atacante até o alvo, nas duas telas.
+  const arrow = battle
+    ? battle.role === 'attacker'
+      ? { from: `.my-half [data-uid="${battle.attack.attackerUid}"]`, to: `.opp-half [data-uid="${battle.attack.target.uid}"]` }
+      : { from: `.opp-half [data-uid="${battle.attack.attackerUid}"]`, to: `.my-half [data-uid="${battle.attack.target.uid}"]` }
+    : null
+
   const revealRef = useRef<((id: string) => void) | null>(null)
   revealRef.current = (id: string) => {
     const c = byId.get(id)
@@ -803,14 +841,20 @@ export default function App() {
                 Turno {turn.turn}: <strong className={myTurn ? 'my-turn' : ''}>{myTurn ? 'seu' : `de ${opp?.name ?? 'oponente'}`}</strong>
               </span>
               <button
-                className="primary"
+                className={`primary ${confirmEnd ? 'confirm' : ''}`}
                 disabled={!myTurn || status !== 'conectado'}
+                title={leftovers ? `Ainda sobra: ${leftovers}` : ''}
                 onClick={() => {
+                  if (leftovers && !confirmEnd) {
+                    setConfirmEnd(true)
+                    return
+                  }
+                  setConfirmEnd(false)
                   setTurnAndSend({ activeIsHost: !room.isHost, turn: turn.turn + 1 })
                   addLog('sistema', `${me.name} passou o turno.`)
                 }}
               >
-                Passar turno
+                {confirmEnd ? `Passar mesmo? (${leftovers})` : 'Passar turno'}
               </button>
             </>
           ) : (
@@ -1033,6 +1077,7 @@ export default function App() {
           )}
         </section>
 
+        {arrow && <AttackArrow from={arrow.from} to={arrow.to} />}
         {panels.side && (
           <aside className="side2">
             <div className="side-top">{topContent}</div>
@@ -1040,6 +1085,7 @@ export default function App() {
               <h2>{me.name}</h2>
               {!vs?.started && <Counters state={me} editable={!vs} onChange={updateMe} />}
             </div>
+            {guide && <div className={`guide ${guide.alert ? 'alert' : ''}`}>🧭 {guide.text}</div>}
             {room && (mode === 'fisico' || !oppBoard) && (
               <Fold title="Marcadores" open={panels.tokens} onToggle={() => togglePanel('tokens')}>
                 <TokenBox
