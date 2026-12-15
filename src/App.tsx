@@ -12,7 +12,7 @@ import { HoverPreview } from './components/HoverPreview'
 import { AuthError, fetchCloudDecks, forgetSession, loadSession, mergeDecks, pushCloudDecks, signIn, signOut, type Session } from './lib/account'
 import { OppBoardView, VirtualPlay, type Act } from './components/VirtualPlay'
 import { loadDecks, saveDecks, type Deck } from './lib/decks'
-import { mapCard, moveTo, startTurn, toPublic, type PublicBoard, type VCard, type VState } from './lib/virtual'
+import { mapCard, moveTo, startGame, startTurn, toPublic, type PublicBoard, type VCard, type VState } from './lib/virtual'
 import { setPreferredCards, type Tracked } from './lib/useRecognition'
 import { loadCatalog, loadDetail, type Card } from './lib/cards'
 import { BattlePanel } from './components/BattlePanel'
@@ -468,8 +468,17 @@ export default function App() {
 
   // Início do meu turno: desvirar, comprar (menos no 1º turno de quem começa) e DON!!.
   useEffect(() => {
-    const s = vsRef.current
-    if (!s || !s.started || !myTurn || !turn || turn.turn <= s.lastTurnDone) return
+    let s = vsRef.current
+    const turnChanged = prevTurnRef.current !== turn?.turn
+    prevTurnRef.current = turn?.turn
+    if (!s || !myTurn || !turn || turn.turn <= s.lastTurnDone) return
+    if (!s.started) {
+      if (!turnChanged) return
+      // Começou o turno sem fechar a mão inicial: mantém a mão e coloca as vidas automaticamente.
+      const life = (s.leader ? byId.get(s.leader.id)?.cost : null) ?? 5
+      s = startGame(s, life)
+      act(s, { text: `manteve a mão automaticamente e colocou ${life} vidas.`, public: true })
+    }
     const first = turn.turn === 1
     if (!first && s.deck.length === 0) {
       // Sem cartas para comprar: derrota.
@@ -485,6 +494,7 @@ export default function App() {
       public: true,
     })
   }, [myTurn, turn, vs?.started, act])
+  const prevTurnRef = useRef<number | undefined>(undefined)
 
   // Bônus de poder de efeitos valem até o fim do turno.
   useEffect(() => {
@@ -675,10 +685,18 @@ export default function App() {
               <button onClick={flipCoin} disabled={status !== 'conectado'}>
                 🪙 Moeda
               </button>
-              <button disabled={status !== 'conectado'} onClick={() => setTurnAndSend({ activeIsHost: room.isHost, turn: 1 })}>
+              <button
+                disabled={status !== 'conectado' || (!!vs && !vs.started)}
+                title={vs && !vs.started ? 'Mantenha a mão (ou faça mulligan) antes de começar' : ''}
+                onClick={() => setTurnAndSend({ activeIsHost: room.isHost, turn: 1 })}
+              >
                 Eu
               </button>
-              <button disabled={status !== 'conectado'} onClick={() => setTurnAndSend({ activeIsHost: !room.isHost, turn: 1 })}>
+              <button
+                disabled={status !== 'conectado' || (!!vs && !vs.started)}
+                title={vs && !vs.started ? 'Mantenha a mão (ou faça mulligan) antes de começar' : ''}
+                onClick={() => setTurnAndSend({ activeIsHost: !room.isHost, turn: 1 })}
+              >
                 Oponente
               </button>
             </>
@@ -747,7 +765,7 @@ export default function App() {
                       : 'Aguardando vídeo do oponente'
                   }
                   controls
-                  className={oppView === 'digital' ? 'big offscreen' : 'big'}
+                  className={oppView === 'digital' ? 'big pip' : 'big'}
                   onPick={(cropImg, teach) => {
                     teachRef.current = teach
                     setCrop(cropImg)
@@ -782,7 +800,7 @@ export default function App() {
             </div>
           )}
           {mode === 'virtual' && (
-            <div className="half my-half">
+            <div className={`half my-half ${vs ? '' : 'idle'}`}>
               {picking && (
                 <div className="battle-bar">
                   ⚔️ Escolha o alvo de <strong>{byId.get(picking.id)?.name}</strong>: clique no Líder do oponente ou num Personagem descansado.

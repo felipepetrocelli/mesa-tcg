@@ -444,9 +444,42 @@ button.don-chip:hover { outline: 2px solid var(--accent-2); }
 .seg button { border: 0; border-radius: 0; padding: 4px 10px; font-size: 0.78rem; background: var(--panel-2); }
 .seg button.on { background: var(--accent-2); color: #111; }
 .opp-cam, .opp-cam.view-digital { grid-template-columns: minmax(0, 1fr); }
-.video.offscreen { position: absolute !important; left: -10000px; width: 640px !important; height: 360px !important; }
 .opp-cam.view-digital .vboard { height: 100%; }
 .opp-cam.view-digital .vboard-mat { max-height: 100%; aspect-ratio: 16 / 9; margin: 0 auto; height: 100%; }
 .my-cam .video { height: 100%; display: flex; flex-direction: column; min-height: 0; }
 .my-cam .video-frame { flex: 1; min-height: 0; aspect-ratio: auto; }
 .opp-half.is-cam { flex: 1.2 1 0; }
+/* Tamanho maior (pedido do Felipe: estava tudo pequeno) */
+.play { --cw: clamp(52px, 8.4vh, 140px); }
+.opp-half.is-virtual { --cw: clamp(46px, 7.6vh, 126px); }
+.my-half.idle { flex: 0 0 auto; }
+.opp-half.is-cam { flex: 2.2 1 0; }
+.my-half.my-cam { flex: 1 1 0; }
+.opp-cam .video-frame { min-height: 0; }
+.a-label { font-size: 0.72rem; }
+button.mini, .a-btns .mini { font-size: 0.78rem; padding: 2px 8px; }
+.vplay-setup { position: sticky; top: 0; z-index: 5; background: #3a2a14; border: 1px solid #b07a2a; }
+/* modo tabuleiro digital: câmera em miniatura no canto (precisa ficar visível para o reconhecimento continuar) */
+.opp-cam.view-digital { position: relative; }
+.video.pip { position: absolute !important; right: 8px; bottom: 8px; width: 240px !important; height: auto !important; z-index: 2; opacity: 0.9; }
+.video.pip .video-frame { aspect-ratio: 16 / 9 !important; height: auto !important; flex: none !important; }
+.video.pip .video-bar, .video.pip .hint { display: none; }
+.opp-cam.view-digital .vboard { height: 100%; display: flex; flex-direction: column; }
+.opp-cam.view-digital .vboard-mat { flex: 1; min-height: 0; height: auto; width: auto; max-width: 100%; aspect-ratio: 16 / 9; margin: 0 auto; }
+.vboard .vcard { max-width: 22%; }
+/* Tapete em 2 linhas (mais compacto na altura, cartas maiores) */
+.play { --cw: clamp(54px, 9.6vh, 150px); }
+.opp-half.is-virtual { --cw: clamp(48px, 8.4vh, 132px); }
+.mat.mine { grid-template-columns: auto 1fr auto auto auto; grid-template-areas: 'life chars chars chars deck' 'cost cost leader stage trash'; }
+.mat.theirs { grid-template-columns: auto auto auto 1fr auto; grid-template-areas: 'trash stage leader cost cost' 'deck chars chars chars life'; }
+.a-chars { min-height: calc(var(--cw) * 1.4 + 22px); }
+.a-life { flex-direction: row; flex-wrap: wrap; align-items: flex-start; justify-content: center; max-width: calc(var(--cw) * 2.3); }
+.a-life .a-label { width: 100%; text-align: center; }
+.a-life .a-btns { flex-direction: column; }
+.life-stack { width: calc(var(--cw) * 1.1); }
+.life-card { width: calc(var(--cw) * 1.1); height: calc(var(--cw) * 0.66); }
+.opp-half.is-cam { flex: 1 1 0; }
+.opp-half.is-cam ~ .my-half:not(.idle):not(.my-cam) { flex: 1.25 1 0; }
+.a-cost .don-row { min-height: calc(var(--cw) * 0.8); }
+.don-chip { width: calc(var(--cw) * 0.5); height: calc(var(--cw) * 0.7); font-size: calc(var(--cw) * 0.12); }
+.don-back { width: calc(var(--cw) * 0.55); height: calc(var(--cw) * 0.77); }

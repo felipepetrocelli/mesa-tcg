@@ -92,9 +92,9 @@ export function VCardView({
 /** Pilha de vida (cartas viradas, sobrepostas). */
 export function LifeStack({ n }: { n: number }) {
   return (
-    <div className="life-stack" style={{ height: `calc(var(--cw) * 0.72 + ${Math.max(0, n - 1)} * var(--cw) * 0.16)` }}>
+    <div className="life-stack" style={{ height: `calc(var(--cw) * 0.66 + ${Math.max(0, n - 1)} * var(--cw) * 0.12)` }}>
       {Array.from({ length: n }, (_, i) => (
-        <span key={i} className="life-card" style={{ top: `calc(${i} * var(--cw) * 0.16)` }} />
+        <span key={i} className="life-card" style={{ top: `calc(${i} * var(--cw) * 0.12)` }} />
       ))}
     </div>
   )
