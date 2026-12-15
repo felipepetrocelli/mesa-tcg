@@ -556,3 +556,10 @@ button.mini, .a-btns .mini { font-size: 0.78rem; padding: 2px 8px; }
 .resume-bar { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 0 auto 14px; max-width: 1100px; padding: 12px 16px; border-radius: 12px; background: #2b2a1c; border: 1px solid #b07a2a; }
 .opp-half.is-cam ~ .my-half:not(.idle):not(.my-cam) { flex: 0 1 auto; max-height: 52%; }
 .rule-warn { z-index: 58; }
+/* Carta que o oponente buscou para a mão */
+.hand-pop { position: fixed; inset: 0; z-index: 110; display: grid; place-items: center; background: rgba(0, 0, 0, 0.45); }
+.hand-pop-box { background: #1b2740; border: 2px solid #4a6aa8; border-radius: 14px; padding: 16px 20px; display: flex; flex-direction: column; align-items: center; gap: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6); max-width: 92vw; animation: toast-in 0.25s ease-out; }
+.hand-pop-box h3 { margin: 0; }
+.hand-pop-cards { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+.hand-pop-card { display: flex; flex-direction: column; align-items: center; gap: 6px; width: clamp(150px, 22vh, 240px); }
+.hand-pop-card img, .hand-pop-card .text-card { width: 100%; aspect-ratio: 600 / 838; border-radius: 10px; object-fit: cover; }

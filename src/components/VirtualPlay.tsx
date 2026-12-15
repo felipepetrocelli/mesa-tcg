@@ -51,7 +51,7 @@ type Props = {
   setDeckIdx: (i: number) => void
   onOpenDecks: () => void
   onFocus: (c: Card) => void
-  onReveal: (c: Card, quiet?: boolean) => void
+  onReveal: (c: Card, quiet?: boolean, toHand?: boolean) => void
   onUndo?: () => void
   /** Turno atual (número) e se é a minha vez. */
   turnNo: number
@@ -223,7 +223,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
       text = `adicionou ${n} do deck à mão (revelada).`
       act(moveTo(s, selCard.uid, zone), { text, public: true })
       const card = byId.get(selCard.id)
-      if (card) onReveal(card, true)
+      if (card) onReveal(card, true, true)
       setSel(null)
       return
     }
@@ -593,16 +593,6 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
               <button onClick={() => move('deckBottom')}>Fundo do deck</button>
               {selZone !== 'life' && <button onClick={() => move('life')}>Vida</button>}
             </>
-          )}
-          {(selZone === 'hand' || selZone === 'deck') && (
-            <button
-              onClick={() => {
-                const card = byId.get(selCard.id)
-                if (card) onReveal(card)
-              }}
-            >
-              Revelar ao oponente
-            </button>
           )}
           <button onClick={() => setSel(null)}>✕</button>
         </div>
