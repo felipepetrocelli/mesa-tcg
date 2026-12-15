@@ -356,7 +356,8 @@ export default function App() {
           addLog('sistema', `Fim de jogo: ${m.reason}`)
           break
         case 'tokens':
-          setOppTokens(m.tokens)
+          if (m.on === 'receiver') setMyTokens(m.tokens)
+          else setOppTokens(m.tokens)
           break
         case 'reveal':
           if (!m.quiet) addLog('oponente', `revelou ${m.name} (${m.cardId}).`)
@@ -424,7 +425,7 @@ export default function App() {
     room.send({ type: 'hello', name: meRef.current.name })
     room.send({ type: 'state', state: meRef.current })
     if (room.isHost && turnRef.current) room.send({ type: 'turn', ...turnRef.current })
-    room.send({ type: 'tokens', tokens: myTokensRef.current })
+    room.send({ type: 'tokens', tokens: myTokensRef.current, on: 'sender' })
     if (vsRef.current && modeRef.current === 'virtual') room.send({ type: 'vboard', board: toPublic(vsRef.current) })
     addLog('sistema', 'Conectado ao oponente.')
   }, [status, room, addLog])
@@ -895,6 +896,10 @@ export default function App() {
                   controls
                   autoFrame
                   tokens={oppTokens}
+                  onTokens={(t) => {
+                    setOppTokens(t)
+                    room?.send({ type: 'tokens', tokens: t, on: 'receiver' })
+                  }}
                   rotateKey="mesa.oppRotate"
                   onFullscreen={() => {
                     if (document.fullscreenElement) void document.exitFullscreen()
@@ -940,7 +945,7 @@ export default function App() {
                 tokens={myTokens}
                 onTokens={(t) => {
                   setMyTokens(t)
-                  room?.send({ type: 'tokens', tokens: t })
+                  room?.send({ type: 'tokens', tokens: t, on: 'sender' })
                 }}
               />
             </div>

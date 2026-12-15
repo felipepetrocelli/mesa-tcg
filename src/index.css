@@ -600,3 +600,4 @@ button.mini, .a-btns .mini { font-size: 0.78rem; padding: 2px 8px; }
 .tokens-svg { pointer-events: none; }
 .tokens-svg .tok { pointer-events: auto; }
 .tokens-svg .tok.editable { cursor: grab; }
+.tk-num { width: 92px; }

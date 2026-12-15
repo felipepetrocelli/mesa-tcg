@@ -22,7 +22,8 @@ export type Token = {
 }
 
 export type Msg =
-  | { type: 'tokens'; tokens: Token[] }
+  /** on: 'sender' = marcadores sobre a câmera de quem manda; 'receiver' = sobre a câmera de quem recebe. */
+  | { type: 'tokens'; tokens: Token[]; on?: 'sender' | 'receiver' }
   | { type: 'hello'; name: string }
   | { type: 'state'; state: PlayerState }
   | { type: 'chat'; text: string; at: number }

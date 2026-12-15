@@ -168,6 +168,7 @@ export function VideoView(p: Props) {
 
   // ---- Marcadores ----
   const [tool, setTool] = useState<Tool | null>(null)
+  const [tokPow, setTokPow] = useState('')
   const [tokText, setTokText] = useState('')
   useEffect(() => {
     if (!tool) return
@@ -424,12 +425,30 @@ export function VideoView(p: Props) {
       {editTokens && stream && (
         <div className="token-bar">
           <span className="muted small">Marcadores:</span>
-          {[1000, 2000, -1000, -2000].map((v) => (
+          {[1000, 2000, 3000, -1000, -2000, -3000].map((v) => (
             <button key={v} className={`tk-power ${v < 0 ? 'neg' : ''}`} onClick={() => setTool({ kind: 'power', value: v })}>
               {v > 0 ? '+' : '−'}
               {Math.abs(v)}
             </button>
           ))}
+          <input
+            className="tk-input tk-num"
+            type="number"
+            step={1000}
+            placeholder="Poder ±…"
+            title="Qualquer valor de poder, ex.: -3000 ou 4000. Enter para colocar."
+            value={tokPow}
+            onChange={(e) => setTokPow(e.target.value)}
+            onKeyDown={(e) => {
+              const v = Math.round(Number(tokPow))
+              if (e.key === 'Enter' && v) setTool({ kind: 'power', value: v })
+            }}
+          />
+          {Math.round(Number(tokPow)) !== 0 && tokPow !== '' && (
+            <button className="tk-power" onClick={() => setTool({ kind: 'power', value: Math.round(Number(tokPow)) })}>
+              Colocar {Number(tokPow) > 0 ? '+' : '−'}{Math.abs(Math.round(Number(tokPow)))}
+            </button>
+          )}
           <button onClick={() => setTool({ kind: 'count', value: 1, color: '#3498db' })} title="Contador: clique nele para somar (Shift para diminuir)">
             🔢 Contador
           </button>
