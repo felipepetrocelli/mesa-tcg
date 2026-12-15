@@ -15,7 +15,6 @@ import { AttackArrow } from './components/AttackArrow'
 import { LogText } from './components/LogText'
 import { SoloPractice } from './components/SoloPractice'
 import { CLOCK_OFF, ChessClock, switchClock, type ClockState } from './components/ChessClock'
-import type { VideoStats } from './lib/room'
 import { Movable } from './components/Movable'
 import { AuthError, fetchCloudDecks, forgetSession, loadSession, mergeDecks, pushCloudDecks, signIn, signOut, type Session } from './lib/account'
 import { OppBoardView, VirtualPlay, type Act } from './components/VirtualPlay'
@@ -765,18 +764,6 @@ export default function App() {
     addLog('sistema', min ? `Relógio ligado: ${min} min para cada jogador.` : 'Relógio desligado.')
   }
 
-  // Qualidade real do vídeo (câmera, enviado e recebido), atualizada a cada 2 s.
-  const [vstats, setVstats] = useState<(VideoStats & { camW?: number; camH?: number }) | null>(null)
-  useEffect(() => {
-    if (!room || status !== 'conectado') return
-    const t = setInterval(async () => {
-      const st = await room.videoStats().catch(() => null)
-      const cam = local?.getVideoTracks()[0]?.getSettings()
-      setVstats(st ? { ...st, camW: cam?.width, camH: cam?.height } : null)
-    }, 2000)
-    return () => clearInterval(t)
-  }, [room, status, local])
-
   // Marcadores da caixa lateral nas cartas digitais: clicar numa carta do campo (minha ou do oponente)
   // aplica o marcador escolhido; clicar numa etiqueta da carta tira ela.
   const actRef = useRef(act)
@@ -1276,23 +1263,6 @@ export default function App() {
               {!vs?.started && <Counters state={me} editable={!vs} onChange={updateMe} />}
             </div>
             {guide && <div className={`guide ${guide.alert ? 'alert' : ''}`}>🧭 {guide.text}</div>}
-            {vstats && (vstats.camW || vstats.recvW) ? (
-              <div className="vstats small" title="Resolução real do vídeo. Se o envio estiver abaixo da câmera, o limite é a internet ou o computador.">
-                {mode === 'fisico' && vstats.camW ? (
-                  <div>
-                    📷 Sua câmera {vstats.camW}×{vstats.camH}
-                    {vstats.sendW ? ` · envia ${vstats.sendW}×${vstats.sendH}${vstats.sendFps ? ` ${Math.round(vstats.sendFps)} fps` : ''}${vstats.sendKbps ? ` · ${(vstats.sendKbps / 1000).toFixed(1)} Mb/s` : ''}` : ''}
-                    {vstats.limit === 'bandwidth' ? ' · limitado pela internet' : vstats.limit === 'cpu' ? ' · limitado pelo computador' : ''}
-                  </div>
-                ) : null}
-                {vstats.recvW ? (
-                  <div>
-                    📺 Recebe do oponente {vstats.recvW}×{vstats.recvH}
-                    {vstats.recvFps ? ` · ${Math.round(vstats.recvFps)} fps` : ''}
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
             <ChessClock
               clock={clock}
               isHost={room.isHost}

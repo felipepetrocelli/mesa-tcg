@@ -70,7 +70,7 @@ export function VideoView(p: Props) {
     })
   const [manualZoom, setZoom] = useState(1)
   const [manualOrigin, setOrigin] = useState({ x: 0.5, y: 0.5 })
-  const [barHidden, setBarHiddenState] = useState(() => localStorage.getItem('mesa.videoBarHidden') === '1')
+  const [barHidden, setBarHiddenState] = useState(!!p.autoFrame)
   const setBarHidden = (v: boolean) => {
     localStorage.setItem('mesa.videoBarHidden', v ? '1' : '0')
     setBarHiddenState(v)
