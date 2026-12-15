@@ -21,7 +21,7 @@ import { BattlePanel } from './components/BattlePanel'
 import { hasKeyword, powerOf, type AttackMsg } from './lib/rules'
 import { listCameras, openCamera, stopStream, voiceOnlyStream, type CamDevice } from './lib/media'
 import { Room, newRoomCode, normalizeCode, type RoomStatus } from './lib/room'
-import { initialState, type LogEntry, type Msg, type PlayerState } from './lib/types'
+import { initialState, type LogEntry, type Msg, type PlayerState, type Token } from './lib/types'
 
 type Panels = { side: boolean; card: boolean; log: boolean; myCam: boolean; oppCam: boolean; oppRecog: boolean }
 const DEFAULT_PANELS: Panels = { side: true, card: true, log: true, myCam: true, oppCam: false, oppRecog: true }
@@ -210,6 +210,9 @@ export default function App() {
   const oppRef = useRef<PlayerState | null>(null)
   /** Cartas que o oponente buscou para a mão (janela para eu ver qual foi). */
   const [battleHidden, setBattleHidden] = useState(false)
+  /** Marcadores sobre a minha câmera e sobre a do oponente. */
+  const [myTokens, setMyTokens] = useState<Token[]>([])
+  const [oppTokens, setOppTokens] = useState<Token[]>([])
   const [handPop, setHandPop] = useState<{ id: string; name: string; from: 'deck' | 'trash' }[]>([])
 
   // Aviso chamativo (sua vez, ataque): faixa na tela, bipe e título da aba piscando se ela estiver em segundo plano.
@@ -352,6 +355,9 @@ export default function App() {
           setGameOver({ won: true, text: `Você venceu! ${m.reason}` })
           addLog('sistema', `Fim de jogo: ${m.reason}`)
           break
+        case 'tokens':
+          setOppTokens(m.tokens)
+          break
         case 'reveal':
           if (!m.quiet) addLog('oponente', `revelou ${m.name} (${m.cardId}).`)
           revealRef.current?.(m.cardId)
@@ -407,6 +413,8 @@ export default function App() {
   // Ao conectar, manda apresentação e estado atual.
   const meRef = useRef(me)
   meRef.current = me
+  const myTokensRef = useRef(myTokens)
+  myTokensRef.current = myTokens
   const modeRef = useRef(mode)
   modeRef.current = mode
   const turnRef = useRef(turn)
@@ -416,6 +424,7 @@ export default function App() {
     room.send({ type: 'hello', name: meRef.current.name })
     room.send({ type: 'state', state: meRef.current })
     if (room.isHost && turnRef.current) room.send({ type: 'turn', ...turnRef.current })
+    room.send({ type: 'tokens', tokens: myTokensRef.current })
     if (vsRef.current && modeRef.current === 'virtual') room.send({ type: 'vboard', board: toPublic(vsRef.current) })
     addLog('sistema', 'Conectado ao oponente.')
   }, [status, room, addLog])
@@ -710,6 +719,8 @@ export default function App() {
     setFocus(null)
     setRecent([])
     setOppBoard(null)
+    setOppTokens([])
+    setMyTokens([])
     setPreferredCards([])
     resetVs(null)
     const url = new URL(location.href)
@@ -883,6 +894,7 @@ export default function App() {
                   }
                   controls
                   autoFrame
+                  tokens={oppTokens}
                   rotateKey="mesa.oppRotate"
                   onFullscreen={() => {
                     if (document.fullscreenElement) void document.exitFullscreen()
@@ -919,7 +931,18 @@ export default function App() {
           </div>
           {mode === 'fisico' && (
             <div className="half my-half my-cam">
-              <VideoView stream={local} muted label="Sua mesa (como o oponente vê)" className="big" zones />
+              <VideoView
+                stream={local}
+                muted
+                label="Sua mesa (como o oponente vê)"
+                className="big"
+                zones
+                tokens={myTokens}
+                onTokens={(t) => {
+                  setMyTokens(t)
+                  room?.send({ type: 'tokens', tokens: t })
+                }}
+              />
             </div>
           )}
           {mode === 'virtual' && (

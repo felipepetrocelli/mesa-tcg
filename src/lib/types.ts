@@ -10,7 +10,19 @@ export type PlayerState = {
   donTurn?: number
 }
 
+/** Marcador colocado sobre a câmera (posição relativa ao quadro do vídeo, 0..1). */
+export type Token = {
+  id: string
+  kind: 'power' | 'count' | 'label' | 'chip'
+  x: number
+  y: number
+  value?: number
+  text?: string
+  color?: string
+}
+
 export type Msg =
+  | { type: 'tokens'; tokens: Token[] }
   | { type: 'hello'; name: string }
   | { type: 'state'; state: PlayerState }
   | { type: 'chat'; text: string; at: number }

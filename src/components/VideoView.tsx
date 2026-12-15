@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useRecognition, type Tracked } from '../lib/useRecognition'
 import { englishImg, type Card } from '../lib/cards'
 import { FACELESS, ZONES, zoneAt } from '../lib/zones'
+import type { Token } from '../lib/types'
 
 /** Ensina ao app qual é a carta clicada; devolve false se não havia carta detectada ali. */
 export type Teach = (card: Card) => boolean
@@ -31,7 +32,14 @@ type Props = {
   onCardClick?: (card: Card, crop: string, teach: Teach) => void
   /** Desenha a imagem digital de cada carta reconhecida por cima do vídeo. */
   overlayCards?: boolean
+  /** Marcadores (fichas, poder, contadores) desenhados sobre o vídeo. */
+  tokens?: Token[]
+  /** Se presente, o jogador pode colocar, mover e apagar marcadores. */
+  onTokens?: (t: Token[]) => void
 }
+
+type Tool = Omit<Token, 'id' | 'x' | 'y'>
+const CHIP_COLORS = ['#e74c3c', '#3498db', '#2ecc71', '#f1c40f', '#9b59b6', '#ecf0f1']
 
 /** Posição de uma carta digital sobre o quadrilátero reconhecido (centro, tamanho e ângulo). */
 function cardPlacement(q: { x: number; y: number }[]) {
@@ -146,7 +154,7 @@ export function VideoView(p: Props) {
   const origin = frameOn ? (fit ? { x: fit.x, y: fit.y } : { x: 0.5, y: 0.5 }) : manualOrigin
 
   /** Converte o clique (tela) em ponto do elemento <video> sem zoom/giro. */
-  const toVideoEl = (e: React.MouseEvent) => {
+  const toVideoEl = (e: { clientX: number; clientY: number }) => {
     const r = frameRef.current!.getBoundingClientRect()
     const px = e.clientX - r.left
     const py = e.clientY - r.top
@@ -158,8 +166,66 @@ export function VideoView(p: Props) {
     return { r, px, py, qx: rotate ? r.width - dx : dx, qy: rotate ? r.height - dy : dy }
   }
 
+  // ---- Marcadores ----
+  const [tool, setTool] = useState<Tool | null>(null)
+  const [tokText, setTokText] = useState('')
+  useEffect(() => {
+    if (!tool) return
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && setTool(null)
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [tool])
+  const tokens = p.tokens ?? []
+  const editTokens = p.onTokens
+  /** Ponto da tela → posição relativa (0..1) no quadro do vídeo. */
+  const toNorm = (e: { clientX: number; clientY: number }) => {
+    const v = ref.current
+    if (!v?.videoWidth) return null
+    const { r, qx, qy } = toVideoEl(e as React.MouseEvent)
+    const pt = toVideoPx(v, r.width, r.height, qx, qy)
+    return { x: Math.max(0, Math.min(1, pt.x / v.videoWidth)), y: Math.max(0, Math.min(1, pt.y / v.videoHeight)) }
+  }
+  const dragTok = (e: React.PointerEvent, t: Token) => {
+    if (!editTokens) return
+    e.stopPropagation()
+    e.preventDefault()
+    const sx = e.clientX, sy = e.clientY
+    let moved = false
+    let cur = tokens
+    const move = (ev: PointerEvent) => {
+      if (Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) > 4) moved = true
+      if (!moved) return
+      const n = toNorm(ev)
+      if (!n) return
+      cur = cur.map((x) => (x.id === t.id ? { ...x, ...n } : x))
+      editTokens(cur)
+    }
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      if (moved) return
+      // clique sem arrastar: contador e poder mudam de valor (Shift diminui)
+      if (t.kind === 'count') editTokens(tokens.map((x) => (x.id === t.id ? { ...x, value: Math.max(0, (x.value ?? 0) + (ev.shiftKey ? -1 : 1)) } : x)))
+      if (t.kind === 'power') editTokens(tokens.map((x) => (x.id === t.id ? { ...x, value: (x.value ?? 0) + (ev.shiftKey ? -1000 : 1000) } : x)))
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+  const removeTok = (e: React.MouseEvent, t: Token) => {
+    if (!editTokens) return
+    e.preventDefault()
+    e.stopPropagation()
+    editTokens(tokens.filter((x) => x.id !== t.id))
+  }
+
   const onClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const v = ref.current
+    if (tool && editTokens) {
+      const n = toNorm(e)
+      if (n) editTokens([...tokens, { ...tool, id: Math.random().toString(36).slice(2, 9), ...n }])
+      if (!e.shiftKey) setTool(null)
+      return
+    }
     if (!controls || !v) return
     const { r, px, py, qx, qy } = toVideoEl(e)
     if (!frameOn && (zoom > 1 || !onPick)) setOrigin({ x: px / r.width, y: py / r.height })
@@ -198,7 +264,7 @@ export function VideoView(p: Props) {
 
   return (
     <div className={`video ${className ?? ''}`}>
-      <div ref={frameRef} className={`video-frame ${onPick ? 'pickable' : ''}`} onClick={onClick} onMouseLeave={() => setHover(null)}>
+      <div ref={frameRef} className={`video-frame ${onPick ? 'pickable' : ''} ${tool ? 'placing' : ''}`} onClick={onClick} onMouseLeave={() => setHover(null)}>
         {stream ? (
           <div className={`video-stage ${frameOn ? 'framing' : ''}`} style={{ transform, transformOrigin: `${origin.x * 100}% ${origin.y * 100}%` }}>
             <div className="video-rot" style={{ transform: inner }}>
@@ -245,6 +311,44 @@ export function VideoView(p: Props) {
                     onClick={(e) => clickCard(e, t)}
                   />
                 ))}
+              </svg>
+            )}
+            {tokens.length > 0 && (
+              <svg className="overlay-svg tokens-svg" viewBox={`0 0 ${vw} ${vh}`} preserveAspectRatio="xMidYMid meet">
+                {tokens.map((t) => {
+                  const R = vh * 0.035
+                  const x = t.x * vw
+                  const y = t.y * vh
+                  // texto sempre de pé para quem olha, mesmo com o vídeo girado
+                  const flip = rotate ? `rotate(180 ${x} ${y})` : undefined
+                  const label =
+                    t.kind === 'power' ? `${(t.value ?? 0) >= 0 ? '+' : '−'}${Math.abs(t.value ?? 0)}` : t.kind === 'count' ? String(t.value ?? 0) : t.kind === 'label' ? (t.text ?? '') : ''
+                  const fill = t.kind === 'power' ? ((t.value ?? 0) >= 0 ? '#1e8e4e' : '#b83232') : t.kind === 'label' ? '#c9961a' : (t.color ?? '#3498db')
+                  const pillW = Math.max(R * 2.4, label.length * R * 0.62 + R)
+                  return (
+                    <g
+                      key={t.id}
+                      className={`tok ${editTokens ? 'editable' : ''}`}
+                      transform={flip}
+                      onPointerDown={(e) => dragTok(e, t)}
+                      onClick={(e) => e.stopPropagation()}
+                      onContextMenu={(e) => removeTok(e, t)}
+                      onDoubleClick={(e) => removeTok(e, t)}
+                    >
+                      <title>{editTokens ? 'Arraste para mover · clique: +1 / +1000 (Shift: −) · duplo clique ou botão direito: apagar' : ''}</title>
+                      {t.kind === 'chip' || t.kind === 'count' ? (
+                        <circle cx={x} cy={y} r={R} fill={fill} stroke="#fff" strokeWidth={R * 0.12} />
+                      ) : (
+                        <rect x={x - pillW / 2} y={y - R * 0.75} width={pillW} height={R * 1.5} rx={R * 0.6} fill={fill} stroke="#fff" strokeWidth={R * 0.1} />
+                      )}
+                      {label && (
+                        <text x={x} y={y} textAnchor="middle" dominantBaseline="central" fontSize={R * (t.kind === 'count' ? 1.1 : 0.85)} fontWeight={800} fill="#fff">
+                          {label}
+                        </text>
+                      )}
+                    </g>
+                  )
+                })}
               </svg>
             )}
             </div>
@@ -316,6 +420,51 @@ export function VideoView(p: Props) {
           </span>
         )}
       </div>
+      )}
+      {editTokens && stream && (
+        <div className="token-bar">
+          <span className="muted small">Marcadores:</span>
+          {[1000, 2000, -1000, -2000].map((v) => (
+            <button key={v} className={`tk-power ${v < 0 ? 'neg' : ''}`} onClick={() => setTool({ kind: 'power', value: v })}>
+              {v > 0 ? '+' : '−'}
+              {Math.abs(v)}
+            </button>
+          ))}
+          <button onClick={() => setTool({ kind: 'count', value: 1, color: '#3498db' })} title="Contador: clique nele para somar (Shift para diminuir)">
+            🔢 Contador
+          </button>
+          {CHIP_COLORS.map((c) => (
+            <button key={c} className="tk-chip" style={{ background: c }} title="Ficha" onClick={() => setTool({ kind: 'chip', color: c })} />
+          ))}
+          {['Bloqueador', 'Rush', 'Não ataca', 'Congelado'].map((t) => (
+            <button key={t} className="tk-label" onClick={() => setTool({ kind: 'label', text: t })}>
+              {t}
+            </button>
+          ))}
+          <input
+            className="tk-input"
+            placeholder="✏️ Texto…"
+            maxLength={24}
+            value={tokText}
+            onChange={(e) => setTokText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && tokText.trim()) setTool({ kind: 'label', text: tokText.trim() })
+            }}
+          />
+          {tokText.trim() && (
+            <button className="tk-label" onClick={() => setTool({ kind: 'label', text: tokText.trim() })}>
+              Colocar
+            </button>
+          )}
+          {tokens.length > 0 && (
+            <button onClick={() => editTokens([])} title="Tira todos os marcadores">
+              🧹 Limpar
+            </button>
+          )}
+          <span className="muted small">
+            {tool ? '👉 Clique na mesa para colocar (Shift: vários). Esc cancela.' : 'Arraste para mover; duplo clique apaga.'}
+          </span>
+        </div>
       )}
       {controls && onPick && stream && (
         <div className="hint">
