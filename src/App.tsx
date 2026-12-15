@@ -208,6 +208,7 @@ export default function App() {
   }, [mode, oppBoard, byId.size])
   const oppRef = useRef<PlayerState | null>(null)
   /** Cartas que o oponente buscou para a mão (janela para eu ver qual foi). */
+  const [battleHidden, setBattleHidden] = useState(false)
   const [handPop, setHandPop] = useState<{ id: string; name: string; from: 'deck' | 'trash' }[]>([])
 
   // Aviso chamativo (sua vez, ataque): faixa na tela, bipe e título da aba piscando se ela estiver em segundo plano.
@@ -337,6 +338,7 @@ export default function App() {
           break
         case 'attack':
           setBattle({ role: 'defender', attack: m.attack })
+          setBattleHidden(false)
           notify('Você está sendo atacado!')
           addLog('oponente', `ataca ${m.attack.target.kind === 'leader' ? 'seu Líder' : m.attack.target.name} com ${m.attack.attackerName} (${m.attack.power}).`)
           break
@@ -917,7 +919,7 @@ export default function App() {
                   </button>
                 </div>
               )}
-              {battle?.role === 'defender' && vs && <BattlePanel attack={battle.attack} state={vs} byId={byId} effects={effects} onResolve={resolveDefense} />}
+
               {triggers.length > 0 && vs && (
                 <div className="battle-bar trigger">
                   ✨ <strong>{byId.get(triggers[0].id)?.name}</strong> tem [Trigger]: {effects.get(`trigger:${triggers[0].id}`)}
@@ -937,6 +939,14 @@ export default function App() {
                 </div>
               )}
               </div>
+              {battle?.role === 'defender' && vs &&
+                (battleHidden ? (
+                  <button className="battle-reopen primary" onClick={() => setBattleHidden(false)}>
+                    ⚔️ Defesa pendente: {battle.attack.attackerName} ({battle.attack.power}). Abrir
+                  </button>
+                ) : (
+                  <BattlePanel attack={battle.attack} state={vs} byId={byId} effects={effects} onResolve={resolveDefense} onClose={() => setBattleHidden(true)} />
+                ))}
               <VirtualPlay
                 state={vs}
                 act={act}

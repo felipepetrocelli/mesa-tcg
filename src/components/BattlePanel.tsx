@@ -11,10 +11,26 @@ type Props = {
   effects: Map<string, string | null>
   /** Resultado: novo estado, texto do registro, resultado para o atacante e cartas de vida com [Trigger]. */
   onResolve: (next: VState, result: BattleResult, triggers: VCard[]) => void
+  /** Esconde a janela (a defesa continua pendente). */
+  onClose?: () => void
 }
 
 /** Defesa: bloqueador, counters da mão, bônus de efeitos; depois resolve o dano. */
-export function BattlePanel({ attack, state: s, byId, effects, onResolve }: Props) {
+export function BattlePanel({ attack, state: s, byId, effects, onResolve, onClose }: Props) {
+  // Janela solta: arrasta pelo título.
+  const [pos, setPos] = useState({ x: 0, y: 0 })
+  const startDrag = (e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).closest('button')) return
+    const sx = e.clientX - pos.x
+    const sy = e.clientY - pos.y
+    const move = (ev: PointerEvent) => setPos({ x: ev.clientX - sx, y: ev.clientY - sy })
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
   const [blocker, setBlocker] = useState<string | null>(null)
   const [counters, setCounters] = useState<string[]>([])
   const [extra, setExtra] = useState(0)
@@ -72,8 +88,13 @@ export function BattlePanel({ attack, state: s, byId, effects, onResolve }: Prop
   }
 
   return (
-    <div className="battle">
-      <div className="battle-head">
+    <div className="battle float-win" style={{ transform: `translate(calc(-50% + ${pos.x}px), calc(-50% + ${pos.y}px))` }}>
+      <div className="battle-head drag-handle" onPointerDown={startDrag} title="Arraste para mover">
+        {onClose && (
+          <button className="win-x" onClick={onClose} title="Esconder (a defesa continua pendente)">
+            ✕
+          </button>
+        )}
         ⚔️ <strong>{attack.attackerName}</strong> ataca seu{' '}
         <strong>{attack.target.kind === 'leader' ? 'Líder' : attack.target.name}</strong> com <b className="pow">{attack.power}</b>
         {attack.doubleAttack && <span className="kw">[Double Attack]</span>}
