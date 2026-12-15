@@ -14,6 +14,11 @@ type Props = {
   label: string
   placeholder?: string
   controls?: boolean
+  /** Aproximar automaticamente na região das cartas (ligado por padrão). */
+  autoFrame?: boolean
+  /** Guarda a preferência de giro (180°) com esta chave; começa girado. */
+  rotateKey?: string
+  onFullscreen?: () => void
   className?: string
   /** Liga o reconhecimento automático das cartas neste vídeo. */
   recognize?: boolean
@@ -41,13 +46,25 @@ function cardPlacement(q: { x: number; y: number }[]) {
   return l1 <= l2 ? { cx, cy, w: l1, h: l2, angle: a1 } : { cx, cy, w: l2, h: l1, angle: a1 - 90 }
 }
 
+const HINT =
+  'Passe o mouse sobre uma carta destacada para ver a carta oficial. Clique para fixar ou corrigir; numa carta sem destaque, para buscar. O app aprende com as correções.'
+
 export function VideoView(p: Props) {
   const { stream, muted, mirror, label, placeholder, controls, className, onPick, onCardClick } = p
   const ref = useRef<HTMLVideoElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
-  const [rotate, setRotate] = useState(false)
-  const [zoom, setZoom] = useState(1)
-  const [origin, setOrigin] = useState({ x: 0.5, y: 0.5 })
+  const [rotate, setRotateState] = useState(() => (p.rotateKey ? localStorage.getItem(p.rotateKey) !== '0' : false))
+  const setRotate = (f: (r: boolean) => boolean) =>
+    setRotateState((r) => {
+      const n = f(r)
+      if (p.rotateKey) localStorage.setItem(p.rotateKey, n ? '1' : '0')
+      return n
+    })
+  const [manualZoom, setZoom] = useState(1)
+  const [manualOrigin, setOrigin] = useState({ x: 0.5, y: 0.5 })
+  const [frameOn, setFrameOn] = useState(!!p.autoFrame)
+  const seen = useRef<{ x: number; y: number; at: number }[]>([])
+  const [fit, setFit] = useState<{ s: number; x: number; y: number } | null>(null)
   const [auto, setAuto] = useState(true)
   const [hover, setHover] = useState<{ t: Tracked; x: number; y: number } | null>(null)
   const [showZones, setShowZones] = useState(!!p.zones)
@@ -64,6 +81,62 @@ export function VideoView(p: Props) {
     onTracks?.(tracks, { w: v?.videoWidth || 1280, h: v?.videoHeight || 720 })
   }, [tracks, onTracks])
 
+  // Enquadrar: aproxima a imagem na região onde estão as cartas, para a mesa aparecer grande.
+  useEffect(() => {
+    const v = ref.current
+    const f = frameRef.current
+    if (!frameOn || !v?.videoWidth || !f) return
+    const now = Date.now()
+    // guarda onde houve cartas nos últimos 15 s, para não cortar cartas que o reconhecimento perdeu por um instante
+    for (const t of tracks)
+      for (const q of t.quad) seen.current.push({ x: q.x, y: q.y, at: now })
+    seen.current = seen.current.filter((pt) => now - pt.at < 15000).slice(-2000)
+    if (!seen.current.length) return
+    const vw = v.videoWidth
+    const vh = v.videoHeight
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+    for (const q of seen.current) {
+      x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y)
+    }
+    // margem para caber cartas novas ao redor e tamanho mínimo (não aproximar demais numa carta só)
+    const pad = 0.1 * Math.max(vw, vh)
+    let bw = Math.max(x1 - x0 + 2 * pad, vw * 0.55)
+    let bh = Math.max(y1 - y0 + 2 * pad, vh * 0.55)
+    const cx = (x0 + x1) / 2
+    const cy = (y0 + y1) / 2
+    bw = Math.min(bw, vw)
+    bh = Math.min(bh, vh)
+    const W = f.clientWidth
+    const H = f.clientHeight
+    if (!W || !H) return
+    const s0 = Math.min(W / vw, H / vh)
+    const offX = (W - vw * s0) / 2
+    const offY = (H - vh * s0) / 2
+    const s = Math.max(1, Math.min(1.8, W / (bw * s0), H / (bh * s0)))
+    const ex = rotate ? W - (offX + cx * s0) : offX + cx * s0
+    const ey = rotate ? H - (offY + cy * s0) : offY + cy * s0
+    let next = { s: 1, x: 0.5, y: 0.5 }
+    if (s > 1.05) {
+      // centro desejado, limitado para a imagem (sem as faixas pretas) cobrir o quadro sempre que der
+      const lim = (want: number, off: number, len: number, full: number) => {
+        const lo = (s * off) / (s - 1)
+        const hi = (s * (off + len) - full) / (s - 1)
+        if (lo > hi) return (lo + hi) / 2
+        return Math.max(lo, Math.min(hi, want))
+      }
+      const ox = lim((W / 2 - s * ex) / (1 - s), offX, vw * s0, W)
+      const oy = lim((H / 2 - s * ey) / (1 - s), offY, vh * s0, H)
+      next = { s, x: ox / W, y: oy / H }
+    }
+    setFit((prev) => {
+      if (prev && Math.abs(prev.s - next.s) < 0.12 && Math.abs(prev.x - next.x) < 0.05 && Math.abs(prev.y - next.y) < 0.05) return prev
+      return next
+    })
+  }, [tracks, frameOn, rotate])
+
+  const zoom = frameOn ? (fit?.s ?? 1) : manualZoom
+  const origin = frameOn ? (fit ? { x: fit.x, y: fit.y } : { x: 0.5, y: 0.5 }) : manualOrigin
+
   /** Converte o clique (tela) em ponto do elemento <video> sem zoom/giro. */
   const toVideoEl = (e: React.MouseEvent) => {
     const r = frameRef.current!.getBoundingClientRect()
@@ -71,15 +144,17 @@ export function VideoView(p: Props) {
     const py = e.clientY - r.top
     const ox = origin.x * r.width
     const oy = origin.y * r.height
-    const sign = rotate ? -1 : 1
-    return { r, px, py, qx: ox + (sign * (px - ox)) / zoom, qy: oy + (sign * (py - oy)) / zoom }
+    // zoom é aplicado por fora; o giro de 180° (em volta do centro) por dentro
+    const dx = ox + (px - ox) / zoom
+    const dy = oy + (py - oy) / zoom
+    return { r, px, py, qx: rotate ? r.width - dx : dx, qy: rotate ? r.height - dy : dy }
   }
 
   const onClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const v = ref.current
     if (!controls || !v) return
     const { r, px, py, qx, qy } = toVideoEl(e)
-    if (zoom > 1 || !onPick) setOrigin({ x: px / r.width, y: py / r.height })
+    if (!frameOn && (zoom > 1 || !onPick)) setOrigin({ x: px / r.width, y: py / r.height })
     if (onPick && v.videoWidth) {
       const pt = toVideoPx(v, r.width, r.height, qx, qy)
       onPick(cropAt(v, r.width, r.height, qx, qy, rotate), (c) => teachAt(pt, c))
@@ -100,7 +175,8 @@ export function VideoView(p: Props) {
     setHover({ t, x: e.clientX - r.left, y: e.clientY - r.top })
   }
 
-  const transform = [rotate ? 'rotate(180deg)' : '', mirror ? 'scaleX(-1)' : '', `scale(${zoom})`].filter(Boolean).join(' ')
+  const transform = `scale(${zoom})`
+  const inner = [rotate ? 'rotate(180deg)' : '', mirror ? 'scaleX(-1)' : ''].filter(Boolean).join(' ') || undefined
   const vw = ref.current?.videoWidth || 1280
   const vh = ref.current?.videoHeight || 720
   // Na área de DON!!, deck e lixo não mostramos identificação (lá ficam DON!! e cartas viradas).
@@ -116,7 +192,8 @@ export function VideoView(p: Props) {
     <div className={`video ${className ?? ''}`}>
       <div ref={frameRef} className={`video-frame ${onPick ? 'pickable' : ''}`} onClick={onClick} onMouseLeave={() => setHover(null)}>
         {stream ? (
-          <div className="video-stage" style={{ transform, transformOrigin: `${origin.x * 100}% ${origin.y * 100}%` }}>
+          <div className={`video-stage ${frameOn ? 'framing' : ''}`} style={{ transform, transformOrigin: `${origin.x * 100}% ${origin.y * 100}%` }}>
+            <div className="video-rot" style={{ transform: inner }}>
             <video ref={ref} autoPlay playsInline muted={muted} />
             {showZones && (
               <svg className="overlay-svg zones-svg" viewBox={`0 0 ${vw} ${vh}`} preserveAspectRatio="xMidYMid meet">
@@ -161,6 +238,7 @@ export function VideoView(p: Props) {
                 ))}
               </svg>
             )}
+            </div>
           </div>
         ) : (
           <div className="video-empty">{placeholder ?? 'Sem vídeo'}</div>
@@ -184,7 +262,9 @@ export function VideoView(p: Props) {
         )}
       </div>
       <div className="video-bar">
-        <span className="video-label">{label}</span>
+        <span className="video-label" title={controls && onPick ? HINT : undefined}>
+          {label}
+        </span>
         {stream && (
           <span className="video-tools">
             <button className={showZones ? 'on' : ''} onClick={() => setShowZones((z) => !z)} title="Mostrar onde colocar cada carta">
@@ -195,16 +275,27 @@ export function VideoView(p: Props) {
                 🔎 Auto {auto ? `(${recognized.length})` : 'desligado'}
               </button>
             )}
+            {p.onFullscreen && (
+              <button onClick={p.onFullscreen} title="Tela cheia (Esc para sair)">
+                ⛶ Tela cheia
+              </button>
+            )}
             {controls && (
               <button onClick={() => setRotate((r) => !r)} title="Girar 180°">
                 ⟳ Girar
               </button>
             )}
+            {p.autoFrame && (
+              <button className={frameOn ? 'on' : ''} onClick={() => setFrameOn((a) => !a)} title="Aproximar automaticamente na área das cartas">
+                🎯 Enquadrar
+              </button>
+            )}
             {controls && [1, 1.5, 2, 3].map((z) => (
               <button
                 key={z}
-                className={zoom === z ? 'on' : ''}
+                className={!frameOn && zoom === z ? 'on' : ''}
                 onClick={() => {
+                  setFrameOn(false)
                   setZoom(z)
                   if (z === 1) setOrigin({ x: 0.5, y: 0.5 })
                 }}
@@ -217,7 +308,7 @@ export function VideoView(p: Props) {
       </div>
       {controls && onPick && stream && (
         <div className="hint">
-          Passe o mouse sobre uma carta destacada para ver a carta oficial. Clique para fixar ou corrigir; numa carta sem destaque, para buscar. O app aprende com as correções.
+          {HINT}
           {recognizing && busyMs > 0 ? ` (análise: ${busyMs} ms)` : ''}
         </div>
       )}

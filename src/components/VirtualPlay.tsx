@@ -71,7 +71,9 @@ export function VCardView({
   small,
   power,
   target,
+  drag,
 }: {
+  drag?: boolean
   c: VCard
   card?: Card
   selected?: boolean
@@ -81,7 +83,11 @@ export function VCardView({
   target?: boolean
 }) {
   return (
-    <button data-card-id={c.id} className={`vp-card ${c.rested ? 'rested' : ''} ${selected ? 'sel' : ''} ${small ? 'sm' : ''} ${target ? 'target' : ''}`} onClick={onClick} title={card ? `${card.name} · ${c.id}` : c.id}>
+    <button data-card-id={c.id} className={`vp-card ${c.rested ? 'rested' : ''} ${selected ? 'sel' : ''} ${small ? 'sm' : ''} ${target ? 'target' : ''}`} onClick={onClick}
+      title={card ? `${card.name} · ${c.id}` : c.id}
+      draggable={drag}
+      onDragStart={drag ? (e) => { e.dataTransfer.setData('text/x-uid', c.uid); e.dataTransfer.effectAllowed = 'move' } : undefined}
+    >
       <CardImg id={c.id} alt={card?.name ?? c.id} card={card} className="vc-img" />
       {!!c.don && <span className="vc-don">+{c.don} DON</span>}
       {power != null && <span className={`vc-pow ${power !== (card?.power ?? 0) ? 'mod' : ''}`}>{power}</span>}
@@ -112,6 +118,13 @@ export function CardBack({ n, label }: { n: number; label: string }) {
 export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDeckIdx, onOpenDecks, onFocus, onReveal, onUndo, turnNo, myTurn, effects, onAttack, attacking }: Props) {
   const [warn, setWarn] = useState<string | null>(null)
   const [sel, setSel] = useState<string | null>(null)
+  const [handMin, setHandMinState] = useState(() => localStorage.getItem('mesa.handMin') === '1')
+  const setHandMin = (f: (m: boolean) => boolean) =>
+    setHandMinState((m) => {
+      const n = f(m)
+      localStorage.setItem('mesa.handMin', n ? '1' : '0')
+      return n
+    })
   const [view, setView] = useState<'trash' | 'deck' | null>(null)
   /** Cartas do deck que estou olhando (busca no topo). null = deck inteiro. */
   const [looked, setLooked] = useState<string[] | null>(null)
@@ -179,8 +192,11 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
     life: 'na vida',
     leader: '',
   }
-  const move = (zone: Zone) => {
+  const move = (zone: Zone, uid: string | null = sel) => {
+    const selCard = uid ? findCard(s, uid) : null
+    const selZone = uid ? zoneOf(s, uid) : null
     if (!selCard || !selZone) return
+    if (selZone === zone) return
     const from = selZone
     const hidden = (from === 'hand' || from === 'deck' || from === 'life') && (zone === 'hand' || zone === 'deckTop' || zone === 'deckBottom' || zone === 'life')
     const n = name(selCard)
@@ -229,6 +245,22 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
     act(moveTo(s, selCard.uid, zone), { text, public: true })
     if (zone !== 'chars' && zone !== 'stage') setSel(null)
   }
+  // Arrastar e soltar: a carta vai para a zona onde for solta (mesmas regras do clique).
+  const drop = (zone: Zone) => ({
+    onDragOver: (e: React.DragEvent) => {
+      if (e.dataTransfer.types.includes('text/x-uid')) {
+        e.preventDefault()
+        e.currentTarget.classList.add('drop-hot')
+      }
+    },
+    onDragLeave: (e: React.DragEvent) => e.currentTarget.classList.remove('drop-hot'),
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault()
+      e.currentTarget.classList.remove('drop-hot')
+      const uid = e.dataTransfer.getData('text/x-uid')
+      if (uid) move(zone, uid)
+    },
+  })
   const toggleRest = () => {
     if (!selCard) return
     act(
@@ -280,6 +312,16 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
     setSel(null)
   }
 
+  const restToTrash = () => {
+    const rest = viewing.map((c) => c.uid)
+    if (!rest.length) return
+    const keep = s.deck.filter((c) => !rest.includes(c.uid))
+    const names = viewing.map((c) => byId.get(c.id)?.name ?? c.id).join(', ')
+    act({ ...s, deck: keep, trash: [...s.trash, ...viewing.map((c) => ({ uid: c.uid, id: c.id }))] }, { text: `mandou ${rest.length} carta${rest.length > 1 ? 's' : ''} do topo do deck para o lixo: ${names}.`, public: true })
+    setView(null)
+    setSel(null)
+  }
+
   return (
     <div className="panel vplay">
 
@@ -303,7 +345,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
       )}
 
       <div className="mat mine">
-        <div className="area a-life">
+        <div className="area a-life" {...drop('life')}>
           <span className="a-label">Vida · {s.life.length}</span>
           <LifeStack n={s.life.length} />
           <div className="a-btns">
@@ -318,11 +360,11 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
             </button>
           </div>
         </div>
-        <div className="area a-chars">
+        <div className="area a-chars" {...drop('chars')}>
           <span className="a-label">Personagens · {s.chars.length}/5</span>
           <div className="a-cards">
             {s.chars.map((c) => (
-              <VCardView key={c.uid} c={c} card={byId.get(c.id)} selected={sel === c.uid} onClick={() => pick(c)} power={powerOf(c, byId.get(c.id), myTurn)} />
+              <VCardView key={c.uid} drag c={c} card={byId.get(c.id)} selected={sel === c.uid} onClick={() => pick(c)} power={powerOf(c, byId.get(c.id), myTurn)} />
             ))}
           </div>
         </div>
@@ -330,11 +372,11 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
           <span className="a-label">Líder</span>
           {s.leader && <VCardView c={s.leader} card={leaderCard} selected={sel === s.leader.uid} onClick={() => pick(s.leader!)} power={powerOf(s.leader, leaderCard, myTurn)} />}
         </div>
-        <div className="area a-stage">
+        <div className="area a-stage" {...drop('stage')}>
           <span className="a-label">Palco</span>
-          {s.stage ? <VCardView c={s.stage} card={byId.get(s.stage.id)} selected={sel === s.stage.uid} onClick={() => pick(s.stage!)} /> : <div className="vempty" />}
+          {s.stage ? <VCardView drag c={s.stage} card={byId.get(s.stage.id)} selected={sel === s.stage.uid} onClick={() => pick(s.stage!)} /> : <div className="vempty" />}
         </div>
-        <div className="area a-deck">
+        <div className="area a-deck" {...drop('deckTop')}>
           <span className="a-label">Deck</span>
           <CardBack n={s.deck.length} label="cartas" />
           <div className="a-btns">
@@ -404,7 +446,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
             </button>
           </div>
         </div>
-        <div className="area a-trash">
+        <div className="area a-trash" {...drop('trash')}>
           <span className="a-label">Lixo · {s.trash.length}</span>
           {s.trash.length ? (
             <VCardView c={s.trash[s.trash.length - 1]} card={byId.get(s.trash[s.trash.length - 1].id)} onClick={() => setView(view === 'trash' ? null : 'trash')} />
@@ -454,9 +496,14 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
               {view === 'deck' ? 'Fechar e embaralhar' : 'Fechar'}
             </button>
             {view === 'deck' && looked && viewing.length > 0 && (
-              <button className="small-btn" onClick={restToBottom}>
-                Restantes → fundo do deck
-              </button>
+              <>
+                <button className="small-btn" onClick={restToBottom} title="As cartas que ainda estão aqui vão para o fundo do deck">
+                  Todas → fundo do deck
+                </button>
+                <button className="small-btn" onClick={restToTrash} title="As cartas que ainda estão aqui vão para o lixo">
+                  Todas → lixo
+                </button>
+              </>
             )}
             {view === 'deck' && (
               <button className="small-btn" onClick={() => setView(null)}>
@@ -544,17 +591,20 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
         </div>
       )}
 
-      <div className="vhand">
+      <div className={`vhand ${handMin ? 'min' : ''}`} {...drop('hand')}>
         <span className="hand-label">
           Mão · {s.hand.length}
           <small>só você vê</small>
         </span>
         <div className="vz-cards">
           {s.hand.map((c) => (
-            <VCardView key={c.uid} c={c} card={byId.get(c.id)} selected={sel === c.uid} onClick={() => pick(c)} />
+            <VCardView key={c.uid} drag c={c} card={byId.get(c.id)} selected={sel === c.uid} onClick={() => pick(c)} />
           ))}
         </div>
         <div className="hand-tools">
+          <button onClick={() => setHandMin((m) => !m)} title={handMin ? 'Mostrar as cartas da mão' : 'Minimizar a mão para ver mais do campo'}>
+            {handMin ? '▲ Mostrar mão' : '▼ Minimizar'}
+          </button>
           {onUndo && (
             <button onClick={onUndo} title="Desfaz a última ação">
               ↶ Desfazer

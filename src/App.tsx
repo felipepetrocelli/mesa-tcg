@@ -17,7 +17,7 @@ import { setPreferredCards, type Tracked } from './lib/useRecognition'
 import { loadCatalog, loadDetail, type Card } from './lib/cards'
 import { BattlePanel } from './components/BattlePanel'
 import { hasKeyword, powerOf, type AttackMsg } from './lib/rules'
-import { listCameras, openCamera, stopStream, voiceOnlyStream, voiceOnlyStreams, type CamDevice } from './lib/media'
+import { listCameras, openCamera, stopStream, voiceOnlyStream, type CamDevice } from './lib/media'
 import { Room, newRoomCode, type RoomStatus } from './lib/room'
 import { initialState, type LogEntry, type Msg, type PlayerState } from './lib/types'
 
@@ -400,6 +400,7 @@ export default function App() {
   const myTurn = !!room && !!turn && turn.activeIsHost === room.isHost
 
   // Como ver o oponente que joga com câmera: vídeo, vídeo com cartas digitais por cima ou só o tabuleiro digital.
+  const oppCamRef = useRef<HTMLDivElement>(null)
   const [oppView, setOppView] = useState<'cam' | 'overlay' | 'digital'>(() => (localStorage.getItem('mesa.oppView') as 'cam' | 'overlay' | 'digital' | null) ?? 'overlay')
   const chooseOppView = (v: 'cam' | 'overlay' | 'digital') => {
     setOppView(v)
@@ -650,9 +651,8 @@ export default function App() {
   const isFile = location.protocol === 'file:'
   const shareUrl = isFile ? room.code : `${location.origin}${location.pathname}?sala=${room.code}`
 
-  return (
-    <div className="table">
-      <header className="topbar">
+  const topContent = (
+    <>
         <strong>Mesa TCG</strong>
         <span className={`status ${status}`}>
           {STATUS_TEXT[status]}
@@ -722,11 +722,16 @@ export default function App() {
         <button onClick={() => setShowDecks(true)} title="Meus decks">🗂️ Decks</button>
         <button onClick={() => setMicOn((m) => !m)}>{micOn ? '🎙️ Mic' : '🔇 Mudo'}</button>
         <button onClick={leave}>Sair</button>
-      </header>
+    </>
+  )
+
+  return (
+    <div className="table">
+      {!panels.side && <header className="topbar">{topContent}</header>}
 
       <main className={`board2 ${panels.side ? '' : 'no-side'}`}>
         <RemoteAudio stream={remote} />
-        <section className="play">
+        <section className={`play ${oppBoard ? '' : 'split'}`}>
           <div className={`half opp-half ${oppBoard ? 'is-virtual' : 'is-cam'}`}>
             <div className={`half-head ${oppBoard ? 'inline' : ''}`}>
               <h2>{opp?.name ?? 'Oponente'}</h2>
@@ -751,7 +756,7 @@ export default function App() {
             {oppBoard ? (
               <OppBoardView b={oppBoard} byId={byId} onFocus={focusCard} onTarget={picking ? chooseTarget : undefined} />
             ) : (
-              <div className={`opp-cam view-${oppView}`}>
+              <div ref={oppCamRef} className={`opp-cam view-${oppView}`}>
                 <VideoView
                   stream={remote}
                   muted
@@ -765,6 +770,12 @@ export default function App() {
                       : 'Aguardando vídeo do oponente'
                   }
                   controls
+                  autoFrame
+                  rotateKey="mesa.oppRotate"
+                  onFullscreen={() => {
+                    if (document.fullscreenElement) void document.exitFullscreen()
+                    else void oppCamRef.current?.requestFullscreen?.()
+                  }}
                   className={oppView === 'digital' ? 'big pip' : 'big'}
                   onPick={(cropImg, teach) => {
                     teachRef.current = teach
@@ -858,6 +869,7 @@ export default function App() {
 
         {panels.side && (
           <aside className="side2">
+            <div className="side-top">{topContent}</div>
             <div className="player-head">
               <h2>{me.name}</h2>
               {!vs?.started && <Counters state={me} editable={!vs} onChange={updateMe} />}
@@ -883,11 +895,6 @@ export default function App() {
             {oppBoard && (
               <Fold title="Câmera do oponente" open={panels.oppCam} onToggle={() => togglePanel('oppCam')}>
                 <VideoView stream={remote} muted label="" className="small" />
-              </Fold>
-            )}
-            {mode === 'virtual' && !(local && voiceOnlyStreams.has(local)) && (
-              <Fold title="Sua câmera" open={panels.myCam} onToggle={() => togglePanel('myCam')}>
-                <VideoView stream={local} muted label="" className="small"/>
               </Fold>
             )}
             <Fold title="Registro e chat" open={panels.log} onToggle={() => togglePanel('log')} grow>
