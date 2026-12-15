@@ -812,6 +812,7 @@ export default function App() {
           )}
           {mode === 'virtual' && (
             <div className={`half my-half ${vs ? '' : 'idle'}`}>
+              <div className="float-stack">
               {picking && (
                 <div className="battle-bar">
                   ⚔️ Escolha o alvo de <strong>{byId.get(picking.id)?.name}</strong>: clique no Líder do oponente ou num Personagem descansado.
@@ -845,6 +846,7 @@ export default function App() {
                   <button onClick={() => setTriggers((l) => l.slice(1))}>Deixar na mão</button>
                 </div>
               )}
+              </div>
               <VirtualPlay
                 state={vs}
                 act={act}

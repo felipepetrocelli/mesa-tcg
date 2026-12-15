@@ -537,3 +537,13 @@ button.mini, .a-btns .mini { font-size: 0.78rem; padding: 2px 8px; }
 .side-top select { max-width: 100%; flex: 1 1 120px; }
 .side-top .turnbar .primary { flex: 1; }
 .hover-preview { z-index: 100; }
+/* Opções do jogador em janelas flutuantes */
+.float-stack { position: fixed; z-index: 70; top: 12px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; width: min(760px, 94vw); pointer-events: none; }
+.float-stack > * { pointer-events: auto; box-shadow: 0 10px 34px rgba(0, 0, 0, 0.65); }
+.float-stack:empty { display: none; }
+.float-stack .battle { max-height: 80vh; overflow: auto; border-radius: 12px; padding: 12px; }
+.vplay-setup { position: fixed !important; z-index: 65; top: 12px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 94vw; box-shadow: 0 10px 34px rgba(0, 0, 0, 0.65); border-radius: 12px; padding: 10px 14px; }
+.vactions { position: fixed !important; z-index: 66; left: 50%; transform: translateX(-50%); bottom: calc(var(--cw) * 1.4 + 40px) !important; width: max-content; max-width: min(760px, 94vw); justify-content: center; border-radius: 12px; padding: 10px 12px; box-shadow: 0 10px 34px rgba(0, 0, 0, 0.65); }
+.vplay:has(.vhand.min) .vactions { bottom: 70px !important; }
+.vplay:has(> .vviewer) .vactions { bottom: 14vh !important; z-index: 61; }
+.rule-warn { position: fixed; z-index: 67; top: 70px; left: 50%; transform: translateX(-50%); max-width: min(640px, 92vw); box-shadow: 0 10px 34px rgba(0, 0, 0, 0.65); padding: 10px 14px; border-radius: 10px; }
