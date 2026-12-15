@@ -203,7 +203,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
   const ZONE_NAME: Record<Zone, string> = {
     hand: 'para a mão',
     chars: 'como Personagem',
-    stage: 'no Palco',
+    stage: 'no Estágio',
     trash: 'no lixo',
     deckTop: 'no topo do deck',
     deckBottom: 'no fundo do deck',
@@ -247,7 +247,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
         return
       }
       if (zone === 'chars' && cat !== 'Character') return setWarn(`${n} não é um Personagem.`)
-      if (zone === 'stage' && cat !== 'Stage') return setWarn(`${n} não é um Palco.`)
+      if (zone === 'stage' && cat !== 'Stage') return setWarn(`${n} não é um Estágio.`)
       const counterEvent = cat === 'Event' && hasKeyword(effects.get(selCard.id), 'Counter')
       if (!myTurn && !counterEvent) return setWarn('Você só pode jogar cartas no seu turno (no turno do oponente, só eventos [Counter]).')
       if (zone === 'chars' && s.chars.length >= MAX_CHARS) return setWarn(`Você já tem ${MAX_CHARS} personagens. Mande um para o lixo antes de jogar outro.`)
@@ -399,7 +399,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
           {s.leader && <VCardView c={s.leader} card={leaderCard} selected={sel === s.leader.uid} onClick={() => pick(s.leader!)} power={powerOf(s.leader, leaderCard, myTurn)} />}
         </div>
         <div className="area a-stage" {...drop('stage')}>
-          <span className="a-label">Palco</span>
+          <span className="a-label">Estágio</span>
           {s.stage ? <VCardView drag c={s.stage} card={byId.get(s.stage.id)} selected={sel === s.stage.uid} onClick={() => pick(s.stage!)} /> : <div className="vempty" />}
         </div>
         <div className="area a-deck" {...drop('deckTop')}>
@@ -591,7 +591,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
           {selZone !== 'leader' && (
             <>
               {selZone !== 'chars' && <button onClick={() => move('chars')}>Personagem</button>}
-              {selZone !== 'stage' && <button onClick={() => move('stage')}>Palco</button>}
+              {selZone !== 'stage' && <button onClick={() => move('stage')}>Estágio</button>}
               {selZone !== 'hand' && <button onClick={() => move('hand')}>Mão</button>}
               {selZone !== 'trash' && (
                 <button onClick={() => move('trash')}>
@@ -706,7 +706,7 @@ export function OppBoardView({
           )}
         </div>
         <div className="area a-stage">
-          <span className="a-label">Palco</span>
+          <span className="a-label">Estágio</span>
           {b.stage ? <VCardView c={b.stage} card={byId.get(b.stage.id)} onClick={() => f(b.stage!)} /> : <div className="vempty" />}
         </div>
         <div className="area a-deck">

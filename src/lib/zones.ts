@@ -9,7 +9,7 @@ export const ZONES: Zone[] = [
   { id: 'characters', label: 'Personagens (até 5)', x: 0.17, y: 0.04, w: 0.66, h: 0.4 },
   { id: 'life', label: 'Vida', x: 0.02, y: 0.04, w: 0.13, h: 0.58 },
   { id: 'leader', label: 'Líder', x: 0.3, y: 0.48, w: 0.18, h: 0.3 },
-  { id: 'stage', label: 'Palco', x: 0.51, y: 0.48, w: 0.16, h: 0.3 },
+  { id: 'stage', label: 'Estágio', x: 0.51, y: 0.48, w: 0.16, h: 0.3 },
   { id: 'deck', label: 'Deck', x: 0.85, y: 0.3, w: 0.13, h: 0.32 },
   { id: 'trash', label: 'Lixo', x: 0.85, y: 0.66, w: 0.13, h: 0.3 },
   { id: 'donDeck', label: 'DON!! deck', x: 0.02, y: 0.66, w: 0.13, h: 0.3 },
