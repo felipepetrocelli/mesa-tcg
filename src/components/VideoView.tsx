@@ -62,6 +62,11 @@ export function VideoView(p: Props) {
     })
   const [manualZoom, setZoom] = useState(1)
   const [manualOrigin, setOrigin] = useState({ x: 0.5, y: 0.5 })
+  const [barHidden, setBarHiddenState] = useState(() => localStorage.getItem('mesa.videoBarHidden') === '1')
+  const setBarHidden = (v: boolean) => {
+    localStorage.setItem('mesa.videoBarHidden', v ? '1' : '0')
+    setBarHiddenState(v)
+  }
   const [frameOn, setFrameOn] = useState(!!p.autoFrame)
   const seen = useRef<{ x: number; y: number; at: number; key: number }[]>([])
   const [fit, setFit] = useState<{ s: number; x: number; y: number } | null>(null)
@@ -265,7 +270,17 @@ export function VideoView(p: Props) {
           </div>
         )}
       </div>
+      {p.autoFrame && barHidden ? (
+        <button className="video-bar-show" onClick={() => setBarHidden(false)} title="Mostrar os controles do vídeo">
+          ☰
+        </button>
+      ) : (
       <div className="video-bar">
+        {p.autoFrame && (
+          <button className="video-bar-hide" onClick={() => setBarHidden(true)} title="Esconder os controles">
+            ✕
+          </button>
+        )}
         <span className="video-label" title={controls && onPick ? HINT : undefined}>
           {label}
         </span>
@@ -310,6 +325,7 @@ export function VideoView(p: Props) {
           </span>
         )}
       </div>
+      )}
       {controls && onPick && stream && (
         <div className="hint">
           {HINT}

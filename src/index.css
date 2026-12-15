@@ -576,3 +576,8 @@ button.mini, .a-btns .mini { font-size: 0.78rem; padding: 2px 8px; }
 .float-stack.movable { align-items: stretch; }
 .float-stack.movable .movable-body { flex-direction: column; align-items: stretch; flex-wrap: nowrap; }
 .float-stack.movable { pointer-events: auto; background: rgba(12, 18, 32, 0.6); border-radius: 12px; padding: 6px; }
+/* Controles do vídeo do oponente no topo, com opção de esconder */
+.opp-cam .video:not(.pip) .video-bar { top: 8px; bottom: auto; }
+.video-bar-hide { padding: 1px 7px; font-size: 0.8rem; }
+.video-bar-show { position: absolute; top: 8px; right: 8px; z-index: 3; padding: 2px 9px; opacity: 0.7; background: rgba(8, 13, 24, 0.78); }
+.video-bar-show:hover { opacity: 1; }
