@@ -6,6 +6,7 @@ export const CHIP_COLORS = ['#e74c3c', '#3498db', '#2ecc71', '#f1c40f', '#9b59b6
 
 /** Caixa única de marcadores: escolhe o marcador e depois clica em qualquer uma das mesas (a sua ou a do oponente). */
 export function TokenBox(p: {
+  compact?: boolean
   tool: TokenTool | null
   setTool: (t: TokenTool | null) => void
   myCount: number
@@ -19,7 +20,7 @@ export function TokenBox(p: {
   const sel = (t: TokenTool) => (p.tool && JSON.stringify(p.tool) === JSON.stringify(t) ? 'sel' : '')
   const pick = (t: TokenTool) => p.setTool(sel(t) ? null : t)
   return (
-    <div className="token-box">
+    <div className={`token-box ${p.compact ? 'compact' : ''}`}>
       <div className="tb-row">
         {[1000, 2000, 3000, -1000, -2000, -3000].map((v) => (
           <button key={v} className={`tk-power ${v < 0 ? 'neg' : ''} ${sel({ kind: 'power', value: v })}`} onClick={() => pick({ kind: 'power', value: v })}>
@@ -80,7 +81,7 @@ export function TokenBox(p: {
           </button>
         )}
       </div>
-      <div className="tb-hint muted small">
+      <div className="tb-hint muted small" hidden={p.compact && !p.tool}>
         {p.tool ? '👉 Clique numa carta digital (poder muda o valor; texto e fichas viram etiqueta) ou na câmera. Shift: vários. Esc cancela.' : 'Escolha um marcador e clique numa carta (sua ou do oponente) ou na câmera. Clique numa etiqueta da carta para tirar.'}
       </div>
       {(p.myCount > 0 || p.oppCount > 0) && (

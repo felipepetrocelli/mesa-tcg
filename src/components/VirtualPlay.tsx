@@ -61,6 +61,8 @@ type Props = {
   effects: Map<string, string | null>
   onAttack: (attacker: VCard) => void
   attacking: boolean
+  /** Controles extras à direita da mão (turno e marcadores). */
+  handExtra?: React.ReactNode
 }
 
 type HandSort = 'orig' | 'custo' | 'tipo'
@@ -137,7 +139,7 @@ export function CardBack({ n, label }: { n: number; label: string }) {
   )
 }
 
-export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDeckIdx, onOpenDecks, onFocus, onReveal, onUndo, turnNo, myTurn, effects, onAttack, attacking }: Props) {
+export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDeckIdx, onOpenDecks, onFocus, onReveal, onUndo, turnNo, myTurn, effects, onAttack, attacking, handExtra }: Props) {
   const [warn, setWarn] = useState<string | null>(null)
   const [sel, setSel] = useState<string | null>(null)
   // Avisos somem sozinhos depois de alguns segundos.
@@ -703,6 +705,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
             Nova partida
           </button>
         </div>
+        {handExtra}
       </div>
     </div>
   )

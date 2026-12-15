@@ -821,12 +821,17 @@ export default function App() {
       else {
         roomRef.current?.send({ type: 'vmod', uid, mod })
         addLog('eu', `pôs ${modText(mod)} em ${nm} (do oponente).`)
+        // Se o tabuleiro do oponente não mudar, o app dele está desatualizado.
+        const before = JSON.stringify(ob)
+        setTimeout(() => {
+          if (JSON.stringify(oppBoardRef.current) === before) notify('O marcador não chegou: o oponente precisa recarregar o site (ou abrir o arquivo novo).')
+        }, 3000)
       }
       if (!e.shiftKey) setTokTool(null)
     }
     document.addEventListener('click', onClick, true)
     return () => document.removeEventListener('click', onClick, true)
-  }, [addLog])
+  }, [addLog, notify])
 
   // Passar turno pede confirmação quando ainda sobra DON!! ativo ou carta que pode atacar.
   const [confirmEnd, setConfirmEnd] = useState(false)
@@ -966,18 +971,10 @@ export default function App() {
   const isFile = location.protocol === 'file:'
   const shareUrl = isFile ? room.code : `${location.origin}${location.pathname}?sala=${room.code}`
 
-  const topContent = (
+  // Partida virtual em andamento: turno e marcadores ficam ao lado da mão.
+  const turnInHand = mode === 'virtual' && !!vs && !!turn
+  const turnInner = (
     <>
-        <strong>Mesa TCG</strong>
-        <span className={`status ${status}`}>
-          {STATUS_TEXT[status]}
-          {statusDetail ? `: ${statusDetail}` : ''}
-        </span>
-        <span className="room">
-          Sala <code>{room.code}</code>
-          <button onClick={() => navigator.clipboard.writeText(shareUrl)}>{isFile ? 'Copiar código' : 'Copiar link'}</button>
-        </span>
-        <span className="turnbar">
           {turn ? (
             <>
               <span>
@@ -1033,7 +1030,38 @@ export default function App() {
               </button>
             </>
           )}
+    </>
+  )
+  const tokenBoxEl = (compact?: boolean) => (
+    <TokenBox
+      compact={compact}
+      tool={tokTool}
+      setTool={setTokTool}
+      myCount={mode === 'fisico' ? myTokens.length : 0}
+      oppCount={oppBoard ? 0 : oppTokens.length}
+      onClearMine={() => {
+        setMyTokens([])
+        room?.send({ type: 'tokens', tokens: [], on: 'sender' })
+      }}
+      onClearOpp={() => {
+        setOppTokens([])
+        room?.send({ type: 'tokens', tokens: [], on: 'receiver' })
+      }}
+    />
+  )
+
+  const topContent = (
+    <>
+        <strong>Mesa TCG</strong>
+        <span className={`status ${status}`}>
+          {STATUS_TEXT[status]}
+          {statusDetail ? `: ${statusDetail}` : ''}
         </span>
+        <span className="room">
+          Sala <code>{room.code}</code>
+          <button onClick={() => navigator.clipboard.writeText(shareUrl)}>{isFile ? 'Copiar código' : 'Copiar link'}</button>
+        </span>
+        {!turnInHand && <span className="turnbar">{turnInner}</span>}
         <span className="spacer" />
         <button onClick={() => togglePanel('side')} title="Mostrar ou esconder o painel lateral">
           {panels.side ? '⇥ Painel' : '⇤ Painel'}
@@ -1226,6 +1254,14 @@ export default function App() {
                 effects={effects}
                 onAttack={startAttack}
                 attacking={!!battle || !!picking}
+                handExtra={
+                  turnInHand ? (
+                    <div className="hand-extra">
+                      <span className="turnbar hand-turn">{turnInner}</span>
+                      {tokenBoxEl(true)}
+                    </div>
+                  ) : null
+                }
               />
             </div>
           )}
@@ -1269,22 +1305,9 @@ export default function App() {
                 if (mine) notify('⏰ Seu tempo acabou!')
               }}
             />
-            {room && (
+            {room && !turnInHand && (
               <Fold title="Marcadores" open={panels.tokens} onToggle={() => togglePanel('tokens')}>
-                <TokenBox
-                  tool={tokTool}
-                  setTool={setTokTool}
-                  myCount={mode === 'fisico' ? myTokens.length : 0}
-                  oppCount={oppBoard ? 0 : oppTokens.length}
-                  onClearMine={() => {
-                    setMyTokens([])
-                    room?.send({ type: 'tokens', tokens: [], on: 'sender' })
-                  }}
-                  onClearOpp={() => {
-                    setOppTokens([])
-                    room?.send({ type: 'tokens', tokens: [], on: 'receiver' })
-                  }}
-                />
+                {tokenBoxEl()}
               </Fold>
             )}
             <Fold title="Carta" open={panels.card} onToggle={() => togglePanel('card')}>

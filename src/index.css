@@ -652,3 +652,22 @@ button.mini, .a-btns .mini { font-size: 0.78rem; padding: 2px 8px; }
 .vc-tag.cnt { background: #3498db; color: #fff; min-width: 16px; height: 16px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; border: 2px solid #fff; }
 .placing-cards .mat .vp-card { cursor: crosshair; }
 .placing-cards .mat .vp-card:hover { outline: 2px dashed #f5b13d; outline-offset: 2px; }
+/* DON!! com a imagem do card */
+.don-chip { background: #111 url('./assets/don.webp') center / cover no-repeat; border: 1px solid #000; color: transparent; font-size: 0 !important; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); }
+.don-chip.rested { opacity: 0.6; filter: grayscale(0.3) brightness(0.8); }
+button.don-chip:hover { outline: 2px solid #f5b13d; }
+.vc-don { display: inline-flex; align-items: center; gap: 3px; }
+.vc-don::before { content: ''; width: 10px; height: 14px; border-radius: 2px; background: url('./assets/don.webp') center / cover no-repeat; }
+/* Turno e marcadores à direita da mão (partida virtual) */
+.hand-extra { display: flex; gap: 10px; align-items: stretch; flex-shrink: 0; align-self: stretch; max-height: calc(var(--cw) * 1.4 + 12px); border-left: 1px solid #2c3a52; padding-left: 10px; }
+.hand-turn { display: flex; flex-direction: column; gap: 4px; justify-content: center; font-size: 0.85rem; min-width: 120px; max-width: 170px; }
+.hand-turn button { margin: 0; padding: 4px 10px; }
+.hand-turn .end-confirm { font-size: 0.75rem; padding: 4px 6px; gap: 3px; }
+.hand-turn .end-confirm .ec-btns button { padding: 2px 10px; }
+.token-box.compact { gap: 3px; width: 300px; overflow-y: auto; align-content: flex-start; flex-direction: row; flex-wrap: wrap; }
+.token-box.compact .tb-row { display: contents; }
+.token-box.compact .tb-row button { padding: 1px 6px; font-size: 0.72rem; }
+.token-box.compact .tk-chip { width: 18px; height: 18px; }
+.token-box.compact .tk-input { flex: 0 0 88px; min-width: 0; font-size: 0.72rem; padding: 1px 6px; }
+.token-box.compact .tb-hint { width: 100%; font-size: 0.68rem; }
+.vhand.min .hand-extra { max-height: none; }
