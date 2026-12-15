@@ -313,6 +313,11 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
     act(moveTo(s, selCard.uid, zone), { text, public: true })
     if (zone !== 'chars' && zone !== 'stage') setSel(null)
   }
+  /** Escolheu para onde a carta vai: faz o movimento e fecha a janela de ações. */
+  const moveAndClose = (zone: Zone) => {
+    move(zone)
+    setSel(null)
+  }
   // Arrastar e soltar: a carta vai para a zona onde for solta (mesmas regras do clique).
   const drop = (zone: Zone) => ({
     onDragOver: (e: React.DragEvent) => {
@@ -596,10 +601,13 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
       )}
       {selCard && selZone && (
         <Movable id="acoes" className="vactions">
+          <button className="va-x" title="Fechar (Esc)" onClick={() => setSel(null)}>
+            ✕
+          </button>
           <strong>{name(selCard)}</strong>
           {(selZone === 'chars' || selZone === 'stage' || selZone === 'leader') && (
             <>
-              <button onClick={toggleRest}>{selCard.rested ? 'Desvirar' : 'Descansar'}</button>
+              <button onClick={() => { toggleRest(); setSel(null) }}>{selCard.rested ? 'Desvirar' : 'Descansar'}</button>
               <button onClick={donOn} disabled={!s.donActive}>
                 +1 DON!!
               </button>
@@ -632,20 +640,19 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
           )}
           {selZone !== 'leader' && (
             <>
-              {selZone !== 'chars' && <button onClick={() => move('chars')}>Personagem</button>}
-              {selZone !== 'stage' && <button onClick={() => move('stage')}>Estágio</button>}
-              {selZone !== 'hand' && <button onClick={() => move('hand')}>Mão</button>}
+              {selZone !== 'chars' && <button onClick={() => moveAndClose('chars')}>Personagem</button>}
+              {selZone !== 'stage' && <button onClick={() => moveAndClose('stage')}>Estágio</button>}
+              {selZone !== 'hand' && <button onClick={() => moveAndClose('hand')}>Mão</button>}
               {selZone !== 'trash' && (
-                <button onClick={() => move('trash')}>
+                <button onClick={() => moveAndClose('trash')}>
                   {selZone === 'hand' ? (byId.get(selCard.id)?.category === 'Event' ? 'Usar evento' : 'Descartar') : 'Lixo'}
                 </button>
               )}
-              <button onClick={() => move('deckTop')}>Topo do deck</button>
-              <button onClick={() => move('deckBottom')}>Fundo do deck</button>
-              {selZone !== 'life' && <button onClick={() => move('life')}>Vida</button>}
+              <button onClick={() => moveAndClose('deckTop')}>Topo do deck</button>
+              <button onClick={() => moveAndClose('deckBottom')}>Fundo do deck</button>
+              {selZone !== 'life' && <button onClick={() => moveAndClose('life')}>Vida</button>}
             </>
           )}
-          <button onClick={() => setSel(null)}>✕</button>
         </Movable>
       )}
 
