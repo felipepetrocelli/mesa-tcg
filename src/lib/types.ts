@@ -6,6 +6,8 @@ export type PlayerState = {
   life: number
   don: number
   donActive: number
+  /** Último turno meu em que os DON!! já entraram (modo câmera). */
+  donTurn?: number
 }
 
 export type Msg =

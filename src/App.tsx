@@ -525,6 +525,22 @@ export default function App() {
     notify(`Sua vez! Turno ${turn.turn}`)
   }, [myTurnNow, turn, notify])
 
+  // Modo câmera: no começo do meu turno os DON!! entram sozinhos (+1 no 1º turno de quem começa, depois +2, até 10)
+  // e todos ficam ativos (desvirar).
+  useEffect(() => {
+    if (mode !== 'fisico' || !myTurnNow || !turn) return
+    const cur = meRef.current
+    if ((cur.donTurn ?? 0) === turn.turn) return
+    // turno menor que o último registrado = partida nova: recomeça do zero
+    const base = (cur.donTurn ?? 0) > turn.turn ? 0 : cur.don
+    const add = turn.turn === 1 ? 1 : 2
+    const don = Math.min(10, base + add)
+    const next = { ...cur, don, donActive: don, donTurn: turn.turn }
+    setMe(next)
+    room?.send({ type: 'state', state: next })
+    addLog('eu', `turno ${turn.turn}: +${don - base} DON!! (${don} no total, todos ativos).`)
+  }, [mode, myTurnNow, turn, room, addLog])
+
   // Guarda a partida a cada mudança.
   useEffect(() => {
     if (!room) return
