@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRecognition, type Tracked } from '../lib/useRecognition'
 import { englishImg, type Card } from '../lib/cards'
-import { CardImg } from './CardImg'
 import { FACELESS, ZONES, zoneAt } from '../lib/zones'
 
 /** Ensina ao app qual é a carta clicada; devolve false se não havia carta detectada ali. */
@@ -240,6 +239,7 @@ export function VideoView(p: Props) {
                     key={t.key}
                     className={`card-box ${t.confident ? 'sure' : 'maybe'} ${hover?.t.key === t.key ? 'hot' : ''}`}
                     points={t.quad.map((q) => `${q.x},${q.y}`).join(' ')}
+                    data-card-id={t.card?.id}
                     onMouseMove={(e) => moveHover(e, t)}
                     onMouseLeave={() => setHover(null)}
                     onClick={(e) => clickCard(e, t)}
@@ -253,20 +253,11 @@ export function VideoView(p: Props) {
           <div className="video-empty">{placeholder ?? 'Sem vídeo'}</div>
         )}
         {hover?.t.card && (
-          <div
-            className="hover-card"
-            style={{
-              left: hover.x > (frameRef.current?.clientWidth ?? 0) / 2 ? hover.x - 276 : hover.x + 16,
-              top: Math.max(8, Math.min(hover.y - 180, (frameRef.current?.clientHeight ?? 400) - 400)),
-            }}
-          >
-            <CardImg key={hover.t.card.id} id={hover.t.card.id} alt={hover.t.card.name} card={hover.t.card} />
-            <div className="hover-name">
-              {hover.t.card.name} <span className="muted">{hover.t.card.id}</span>
-              {!hover.t.confident && <span className="maybe-tag">provável</span>}
-              {hover.t.taught && <span className="maybe-tag">corrigida</span>}
-            </div>
-            <div className="hover-hint">Clique para fixar ou corrigir</div>
+          // A carta grande com efeito e detalhes vem da janela global (data-card-id); aqui só o estado e a dica.
+          <div className="hover-chip" style={{ left: hover.x + 12, top: hover.y + 16 }}>
+            {!hover.t.confident && <span className="maybe-tag">provável</span>}
+            {hover.t.taught && <span className="maybe-tag">corrigida</span>}
+            Clique para fixar ou corrigir
           </div>
         )}
       </div>
