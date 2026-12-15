@@ -568,3 +568,4 @@ button.mini, .a-btns .mini { font-size: 0.78rem; padding: 2px 8px; }
 .drag-handle { cursor: move; user-select: none; position: relative; padding-right: 36px; }
 .win-x { position: absolute; top: -2px; right: 0; padding: 2px 9px; font-size: 1rem; line-height: 1.2; }
 .battle-reopen { position: fixed; z-index: 75; bottom: 18px; left: 50%; transform: translateX(-50%); box-shadow: 0 10px 34px rgba(0, 0, 0, 0.6); animation: toast-in 0.25s ease-out; }
+.hover-preview { z-index: 300 !important; }
