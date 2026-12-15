@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { loadCatalog, type Card } from '../lib/cards'
+import { loadCatalog, loadDetail, type Card, type CardDetail } from '../lib/cards'
 import { CardImg } from './CardImg'
 
 /**
@@ -9,6 +9,19 @@ import { CardImg } from './CardImg'
 export function HoverPreview() {
   const [byId, setById] = useState<Map<string, Card> | null>(null)
   const [hover, setHover] = useState<{ id: string; x: number; y: number } | null>(null)
+  const [detail, setDetail] = useState<CardDetail | null>(null)
+  const hid = hover?.id
+  // Texto do efeito da carta (carregado uma vez por carta).
+  useEffect(() => {
+    setDetail(null)
+    const c = hid ? byId?.get(hid) : undefined
+    if (!c) return
+    let live = true
+    void loadDetail(c).then((d) => live && setDetail(d))
+    return () => {
+      live = false
+    }
+  }, [hid, byId])
 
   useEffect(() => {
     loadCatalog()
@@ -31,17 +44,42 @@ export function HoverPreview() {
   }, [])
 
   if (!hover) return null
-  const W = 300
-  const H = Math.round((W * 838) / 600)
+  const IW = 300
+  const TW = 260
+  const W = IW + TW
+  const H = Math.round((IW * 838) / 600)
   const vw = window.innerWidth
   const vh = window.innerHeight
   // Abre do lado com mais espaço, sem cobrir o cursor.
   const left = hover.x + 24 + W < vw ? hover.x + 24 : Math.max(8, hover.x - 24 - W)
   const top = Math.min(Math.max(8, hover.y - H / 2), vh - H - 8)
   const card = byId?.get(hover.id)
+  const d = detail?.id === hover.id ? detail : null
   return (
-    <div className="hover-preview" style={{ left, top, width: W }}>
-      <CardImg key={hover.id} id={hover.id} alt={card?.name ?? hover.id} card={card} />
+    <div className="hover-preview with-text" style={{ left, top, width: W }}>
+      <div className="hp-img" style={{ width: IW }}>
+        <CardImg key={hover.id} id={hover.id} alt={card?.name ?? hover.id} card={card} />
+      </div>
+      {card && (
+        <div className="hp-text" style={{ width: TW, maxHeight: H }}>
+          <strong>{card.name}</strong>
+          <span className="muted small">
+            {card.id} · {card.category} · {card.colors.join('/')}
+          </span>
+          <span className="small">
+            {card.cost != null && <>{card.category === 'Leader' ? 'Vida' : 'Custo'} {card.cost} · </>}
+            {card.power != null && <>Poder {card.power}</>}
+            {card.counter ? <> · Counter +{card.counter}</> : null}
+          </span>
+          {card.types.length > 0 && <span className="muted small">{card.types.join(' / ')}</span>}
+          <p>{d ? (d.effect || 'Sem efeito.') : 'Carregando o texto…'}</p>
+          {d?.trigger && (
+            <p>
+              <b>[Trigger]</b> {d.trigger}
+            </p>
+          )}
+        </div>
+      )}
     </div>
   )
 }

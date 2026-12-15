@@ -581,3 +581,9 @@ button.mini, .a-btns .mini { font-size: 0.78rem; padding: 2px 8px; }
 .video-bar-hide { padding: 1px 7px; font-size: 0.8rem; }
 .video-bar-show { position: absolute; top: 8px; right: 8px; z-index: 3; padding: 2px 9px; opacity: 0.7; background: rgba(8, 13, 24, 0.78); }
 .video-bar-show:hover { opacity: 1; }
+/* Carta ampliada com o texto ao lado */
+.hover-preview.with-text { display: flex; gap: 0; background: #101828; border: 1px solid #3a4a6e; }
+.hover-preview.with-text .hp-img { flex-shrink: 0; }
+.hp-text { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; overflow: auto; font-size: 0.86rem; line-height: 1.35; }
+.hp-text strong { font-size: 1.05rem; }
+.hp-text p { margin: 0; white-space: pre-wrap; }
