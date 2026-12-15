@@ -10,6 +10,7 @@ import { DeckBuilder } from './components/DeckBuilder'
 import { AccountBox } from './components/AccountBox'
 import { CardImg } from './components/CardImg'
 import { HoverPreview } from './components/HoverPreview'
+import { Movable } from './components/Movable'
 import { AuthError, fetchCloudDecks, forgetSession, loadSession, mergeDecks, pushCloudDecks, signIn, signOut, type Session } from './lib/account'
 import { OppBoardView, VirtualPlay, type Act } from './components/VirtualPlay'
 import { loadDecks, saveDecks, type Deck } from './lib/decks'
@@ -904,7 +905,8 @@ export default function App() {
           )}
           {mode === 'virtual' && (
             <div className={`half my-half ${vs ? '' : 'idle'}`}>
-              <div className="float-stack">
+              {(picking || battle?.role === 'attacker' || (triggers.length > 0 && vs)) && (
+              <Movable id="avisos" className="float-stack">
               {picking && (
                 <div className="battle-bar">
                   ⚔️ Escolha o alvo de <strong>{byId.get(picking.id)?.name}</strong>: clique no Líder do oponente ou num Personagem descansado.
@@ -938,7 +940,8 @@ export default function App() {
                   <button onClick={() => setTriggers((l) => l.slice(1))}>Deixar na mão</button>
                 </div>
               )}
-              </div>
+              </Movable>
+              )}
               {battle?.role === 'defender' && vs &&
                 (battleHidden ? (
                   <button className="battle-reopen primary" onClick={() => setBattleHidden(false)}>

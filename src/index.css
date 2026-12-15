@@ -569,3 +569,10 @@ button.mini, .a-btns .mini { font-size: 0.78rem; padding: 2px 8px; }
 .win-x { position: absolute; top: -2px; right: 0; padding: 2px 9px; font-size: 1rem; line-height: 1.2; }
 .battle-reopen { position: fixed; z-index: 75; bottom: 18px; left: 50%; transform: translateX(-50%); box-shadow: 0 10px 34px rgba(0, 0, 0, 0.6); animation: toast-in 0.25s ease-out; }
 .hover-preview { z-index: 300 !important; }
+/* Janelas de aviso arrastáveis */
+.movable { display: flex !important; flex-direction: row !important; align-items: stretch; gap: 8px; touch-action: none; cursor: move; }
+.movable .grip { display: flex; align-items: center; color: #9aa6c4; font-size: 1.1rem; padding: 0 2px; user-select: none; }
+.movable-body { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex: 1; min-width: 0; cursor: default; }
+.float-stack.movable { align-items: stretch; }
+.float-stack.movable .movable-body { flex-direction: column; align-items: stretch; flex-wrap: nowrap; }
+.float-stack.movable { pointer-events: auto; background: rgba(12, 18, 32, 0.6); border-radius: 12px; padding: 6px; }

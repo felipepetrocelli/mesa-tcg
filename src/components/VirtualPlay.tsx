@@ -18,6 +18,7 @@ import {
   type Zone,
 } from '../lib/virtual'
 import { CardImg } from './CardImg'
+import { Movable } from './Movable'
 import { MAX_CHARS, hasKeyword, powerOf, validateDeck } from '../lib/rules'
 
 type Where = 'hand' | 'chars' | 'stage' | 'leader' | 'trash' | 'deck' | 'life'
@@ -351,7 +352,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
     <div className="panel vplay">
 
       {!s.started && (
-        <div className="vplay-setup">
+        <Movable id="avisos" className="vplay-setup">
           <span>Mão inicial ({s.hand.length} cartas).</span>
           <button
             disabled={s.mulliganUsed}
@@ -366,7 +367,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
           >
             Manter mão e colocar {leaderLife} vidas
           </button>
-        </div>
+        </Movable>
       )}
 
       <div className="mat mine">
@@ -547,12 +548,12 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
       )}
 
       {warn && (
-        <div className="rule-warn" onClick={() => setWarn(null)}>
+        <Movable id="aviso-regra" className="rule-warn" onClick={() => setWarn(null)}>
           ⚠️ {warn} <span className="muted small">(clique para fechar)</span>
-        </div>
+        </Movable>
       )}
       {selCard && selZone && (
-        <div className="vactions">
+        <Movable id="acoes" className="vactions">
           <strong>{name(selCard)}</strong>
           {(selZone === 'chars' || selZone === 'stage' || selZone === 'leader') && (
             <>
@@ -603,7 +604,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
             </>
           )}
           <button onClick={() => setSel(null)}>✕</button>
-        </div>
+        </Movable>
       )}
 
       <div className={`vhand ${handMin ? 'min' : ''}`} {...drop('hand')}>
