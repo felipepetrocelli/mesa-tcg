@@ -601,3 +601,11 @@ button.mini, .a-btns .mini { font-size: 0.78rem; padding: 2px 8px; }
 .tokens-svg .tok { pointer-events: auto; }
 .tokens-svg .tok.editable { cursor: grab; }
 .tk-num { width: 92px; }
+.token-box { display: flex; flex-direction: column; gap: 6px; }
+.token-box .tb-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.token-box .tb-row button { margin: 0; padding: 3px 8px; font-size: 0.8rem; }
+.token-box .tk-chip { width: 22px; height: 22px; padding: 0 !important; border-radius: 50%; }
+.token-box button.sel { outline: 2px solid #fff; outline-offset: 1px; box-shadow: 0 0 8px #fff8; }
+.token-box .tk-input { flex: 1; min-width: 80px; }
+.token-box .tk-num { flex: 0 0 96px; }
+.token-box .tb-hint { line-height: 1.3; }

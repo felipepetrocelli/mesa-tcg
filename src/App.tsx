@@ -10,6 +10,7 @@ import { DeckBuilder } from './components/DeckBuilder'
 import { AccountBox } from './components/AccountBox'
 import { CardImg } from './components/CardImg'
 import { HoverPreview } from './components/HoverPreview'
+import { TokenBox, type TokenTool } from './components/TokenBox'
 import { Movable } from './components/Movable'
 import { AuthError, fetchCloudDecks, forgetSession, loadSession, mergeDecks, pushCloudDecks, signIn, signOut, type Session } from './lib/account'
 import { OppBoardView, VirtualPlay, type Act } from './components/VirtualPlay'
@@ -23,8 +24,8 @@ import { listCameras, openCamera, stopStream, voiceOnlyStream, type CamDevice } 
 import { Room, newRoomCode, normalizeCode, type RoomStatus } from './lib/room'
 import { initialState, type LogEntry, type Msg, type PlayerState, type Token } from './lib/types'
 
-type Panels = { side: boolean; card: boolean; log: boolean; myCam: boolean; oppCam: boolean; oppRecog: boolean }
-const DEFAULT_PANELS: Panels = { side: true, card: true, log: true, myCam: true, oppCam: false, oppRecog: true }
+type Panels = { side: boolean; card: boolean; log: boolean; myCam: boolean; oppCam: boolean; oppRecog: boolean; tokens: boolean }
+const DEFAULT_PANELS: Panels = { side: true, card: true, log: true, myCam: true, oppCam: false, oppRecog: true, tokens: true }
 
 /** Seção do painel lateral que abre e fecha. */
 function Fold({ title, open, onToggle, grow, children }: { title: string; open: boolean; onToggle: () => void; grow?: boolean; children: React.ReactNode }) {
@@ -481,6 +482,15 @@ export default function App() {
     localStorage.setItem('mesa.oppView', v)
   }
 
+  // Marcador escolhido na caixa lateral (vale para a minha mesa e para a do oponente).
+  const [tokTool, setTokTool] = useState<TokenTool | null>(null)
+  useEffect(() => {
+    if (!tokTool) return
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && setTokTool(null)
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [tokTool])
+
   // Painéis que o jogador pode esconder (lembrados no navegador).
   const [panels, setPanels] = useState<Panels>(() => ({ ...DEFAULT_PANELS, ...JSON.parse(localStorage.getItem('mesa.panels') ?? '{}') }))
   const togglePanel = (k: keyof Panels) =>
@@ -900,6 +910,8 @@ export default function App() {
                     setOppTokens(t)
                     room?.send({ type: 'tokens', tokens: t, on: 'receiver' })
                   }}
+                  tool={tokTool}
+                  onToolUsed={() => setTokTool(null)}
                   rotateKey="mesa.oppRotate"
                   onFullscreen={() => {
                     if (document.fullscreenElement) void document.exitFullscreen()
@@ -943,6 +955,8 @@ export default function App() {
                 className="big"
                 zones
                 tokens={myTokens}
+                tool={tokTool}
+                onToolUsed={() => setTokTool(null)}
                 onTokens={(t) => {
                   setMyTokens(t)
                   room?.send({ type: 'tokens', tokens: t, on: 'sender' })
@@ -1026,6 +1040,24 @@ export default function App() {
               <h2>{me.name}</h2>
               {!vs?.started && <Counters state={me} editable={!vs} onChange={updateMe} />}
             </div>
+            {room && (mode === 'fisico' || !oppBoard) && (
+              <Fold title="Marcadores" open={panels.tokens} onToggle={() => togglePanel('tokens')}>
+                <TokenBox
+                  tool={tokTool}
+                  setTool={setTokTool}
+                  myCount={mode === 'fisico' ? myTokens.length : 0}
+                  oppCount={oppBoard ? 0 : oppTokens.length}
+                  onClearMine={() => {
+                    setMyTokens([])
+                    room?.send({ type: 'tokens', tokens: [], on: 'sender' })
+                  }}
+                  onClearOpp={() => {
+                    setOppTokens([])
+                    room?.send({ type: 'tokens', tokens: [], on: 'receiver' })
+                  }}
+                />
+              </Fold>
+            )}
             <Fold title="Carta" open={panels.card} onToggle={() => togglePanel('card')}>
               <CardPanel
                 focus={focus}

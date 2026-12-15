@@ -36,10 +36,11 @@ type Props = {
   tokens?: Token[]
   /** Se presente, o jogador pode colocar, mover e apagar marcadores. */
   onTokens?: (t: Token[]) => void
+  /** Marcador escolhido na caixa lateral; clique no vídeo coloca. */
+  tool?: Omit<Token, 'id' | 'x' | 'y'> | null
+  onToolUsed?: () => void
 }
 
-type Tool = Omit<Token, 'id' | 'x' | 'y'>
-const CHIP_COLORS = ['#e74c3c', '#3498db', '#2ecc71', '#f1c40f', '#9b59b6', '#ecf0f1']
 
 /** Posição de uma carta digital sobre o quadrilátero reconhecido (centro, tamanho e ângulo). */
 function cardPlacement(q: { x: number; y: number }[]) {
@@ -167,15 +168,7 @@ export function VideoView(p: Props) {
   }
 
   // ---- Marcadores ----
-  const [tool, setTool] = useState<Tool | null>(null)
-  const [tokPow, setTokPow] = useState('')
-  const [tokText, setTokText] = useState('')
-  useEffect(() => {
-    if (!tool) return
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && setTool(null)
-    window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
-  }, [tool])
+  const tool = p.tool ?? null
   const tokens = p.tokens ?? []
   const editTokens = p.onTokens
   /** Ponto da tela → posição relativa (0..1) no quadro do vídeo. */
@@ -224,7 +217,7 @@ export function VideoView(p: Props) {
     if (tool && editTokens) {
       const n = toNorm(e)
       if (n) editTokens([...tokens, { ...tool, id: Math.random().toString(36).slice(2, 9), ...n }])
-      if (!e.shiftKey) setTool(null)
+      if (!e.shiftKey) p.onToolUsed?.()
       return
     }
     if (!controls || !v) return
@@ -421,69 +414,6 @@ export function VideoView(p: Props) {
           </span>
         )}
       </div>
-      )}
-      {editTokens && stream && (
-        <div className="token-bar">
-          <span className="muted small">Marcadores:</span>
-          {[1000, 2000, 3000, -1000, -2000, -3000].map((v) => (
-            <button key={v} className={`tk-power ${v < 0 ? 'neg' : ''}`} onClick={() => setTool({ kind: 'power', value: v })}>
-              {v > 0 ? '+' : '−'}
-              {Math.abs(v)}
-            </button>
-          ))}
-          <input
-            className="tk-input tk-num"
-            type="number"
-            step={1000}
-            placeholder="Poder ±…"
-            title="Qualquer valor de poder, ex.: -3000 ou 4000. Enter para colocar."
-            value={tokPow}
-            onChange={(e) => setTokPow(e.target.value)}
-            onKeyDown={(e) => {
-              const v = Math.round(Number(tokPow))
-              if (e.key === 'Enter' && v) setTool({ kind: 'power', value: v })
-            }}
-          />
-          {Math.round(Number(tokPow)) !== 0 && tokPow !== '' && (
-            <button className="tk-power" onClick={() => setTool({ kind: 'power', value: Math.round(Number(tokPow)) })}>
-              Colocar {Number(tokPow) > 0 ? '+' : '−'}{Math.abs(Math.round(Number(tokPow)))}
-            </button>
-          )}
-          <button onClick={() => setTool({ kind: 'count', value: 1, color: '#3498db' })} title="Contador: clique nele para somar (Shift para diminuir)">
-            🔢 Contador
-          </button>
-          {CHIP_COLORS.map((c) => (
-            <button key={c} className="tk-chip" style={{ background: c }} title="Ficha" onClick={() => setTool({ kind: 'chip', color: c })} />
-          ))}
-          {['Bloqueador', 'Rush', 'Não ataca', 'Congelado'].map((t) => (
-            <button key={t} className="tk-label" onClick={() => setTool({ kind: 'label', text: t })}>
-              {t}
-            </button>
-          ))}
-          <input
-            className="tk-input"
-            placeholder="✏️ Texto…"
-            maxLength={24}
-            value={tokText}
-            onChange={(e) => setTokText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && tokText.trim()) setTool({ kind: 'label', text: tokText.trim() })
-            }}
-          />
-          {tokText.trim() && (
-            <button className="tk-label" onClick={() => setTool({ kind: 'label', text: tokText.trim() })}>
-              Colocar
-            </button>
-          )}
-          {tokens.length > 0 && (
-            <button onClick={() => editTokens([])} title="Tira todos os marcadores">
-              🧹 Limpar
-            </button>
-          )}
-          <span className="muted small">
-            {tool ? '👉 Clique na mesa para colocar (Shift: vários). Esc cancela.' : 'Arraste para mover; duplo clique apaga.'}
-          </span>
-        </div>
       )}
       {controls && onPick && stream && (
         <div className="hint">
