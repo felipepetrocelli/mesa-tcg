@@ -12,7 +12,7 @@ export type Prompt = { key: string; uid: string; id: string; timing: Timing; seg
 
 /** Efeito que um jogador aplica no tabuleiro do outro (mensagem 'vact'). */
 export type VAct = {
-  op: 'ko' | 'rest' | 'bounce' | 'bottom' | 'power' | 'label' | 'restAll' | 'lifeTrash' | 'lifeToHand' | 'cost' | 'trash' | 'toLife' | 'restDon' | 'returnDon' | 'handTrash'
+  op: 'ko' | 'rest' | 'bounce' | 'bottom' | 'power' | 'label' | 'restAll' | 'lifeTrash' | 'lifeToHand' | 'cost' | 'trash' | 'toLife' | 'restDon' | 'returnDon' | 'handTrash' | 'negOnPlay' | 'choose' | 'draw'
   uids?: string[]
   value?: number
   label?: string
@@ -22,8 +22,10 @@ export type VAct = {
   turn?: number
   /** Custo: vale até o fim deste turno (turn) ou do próximo (turn + 1). */
   until?: number
-  /** Quantos DON!! (restDon/returnDon). */
+  /** Quantos DON!! (restDon/returnDon), cartas (draw, handTrash) ou, em 'choose', quantas compra quem usou. */
   n?: number
+  /** 'choose': quantas o oponente descarta se escolher descartar. */
+  trash?: number
 }
 
 let pk = 0
@@ -43,8 +45,9 @@ export function detectEffects(prev: VState | null, next: VState, logText: string
   const onField = new Set([prev.stage, ...prev.chars].filter(Boolean).map((c) => c!.uid))
   const wasTrash = new Set(prev.trash.map((c) => c.uid))
   const push = (p: Prompt | null) => p && out.push(p)
-  // Jogou da mão para o campo: [On Play].
-  for (const c of [next.stage, ...next.chars]) if (c && (inHand.has(c.uid) || wasTrash.has(c.uid))) push(promptFor(c, 'onPlay', effects))
+  // Jogou da mão para o campo: [On Play]. Negados pelo próprio Líder ("Your [On Play] effects are negated") ou por efeito do oponente.
+  const negated = /(?:^|\. )Your \[On Play\] effects are negated/.test(effects.get(next.leader?.id ?? '') ?? '') || (next.noOnPlay != null && next.lastTurnDone <= next.noOnPlay)
+  if (!negated) for (const c of [next.stage, ...next.chars]) if (c && (inHand.has(c.uid) || wasTrash.has(c.uid))) push(promptFor(c, 'onPlay', effects))
   for (const c of next.trash) {
     if (wasTrash.has(c.uid)) continue
     // Personagem que saiu do campo para o lixo: [On K.O.].
@@ -119,6 +122,15 @@ export function applyVact(s: VState, a: VAct, byId: Map<string, Card>): { next: 
       const nm2 = pick.map((u) => byId.get(s.hand.find((h) => h.uid === u)?.id ?? '')?.name ?? '?').join(', ')
       return { next: n, text: `descartou ${pick.length} da mão (${nm2})${src}.` }
     }
+    case 'negOnPlay':
+      return { next: { ...n, noOnPlay: a.until ?? a.turn }, text: `seus [On Play] ficam negados até o fim do seu próximo turno${src}.` }
+    case 'draw': {
+      const k = Math.min(a.n ?? 1, n.deck.length)
+      return { next: { ...n, deck: n.deck.slice(k), hand: [...n.hand, ...n.deck.slice(0, k)] }, text: `comprou ${k} carta${k === 1 ? '' : 's'}${src}.` }
+    }
+    case 'choose':
+      // Quem recebe decide na tela (App/Prática); aqui não muda nada.
+      return { next: n, text: `precisa escolher${src}.` }
     case 'returnDon': {
       let k = a.n ?? 1
       const fromA = Math.min(k, n.donActive)

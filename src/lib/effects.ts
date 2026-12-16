@@ -84,9 +84,33 @@ export type Action =
   | { kind: 'trashSelf' }
   /** Mão → topo/fundo do deck ("place 1 card from your hand at the bottom of your deck"). */
   | { kind: 'handToDeck'; n: number; where: 'top' | 'bottom' }
+  /** Troca o poder base entre 2 Personagens (ou o Líder e 1 Personagem) até o fim do turno/batalha (Law). */
+  | { kind: 'swapBase'; filter?: string; leader?: boolean }
+  /** O poder base desta carta vira o poder de um Personagem do oponente escolhido (Mr.2). */
+  | { kind: 'copyPower' }
+  /** Todos os seus Personagens, menos esta carta, para o fundo do deck. */
+  | { kind: 'bottomAllMine' }
+  /** Joga um turno extra depois deste. */
+  | { kind: 'extraTurn' }
+  /** Os [On Play] do oponente ficam negados até o fim do próximo turno dele (Teach). */
+  | { kind: 'negOppOnPlay' }
+  /** "Then, if you do not have N Characters with a cost of X or more, place this Character at the bottom of the owner's deck." */
+  | { kind: 'selfBottomUnless'; n: number; minCost: number }
+  /** Revela uma carta da mão e usa o [Trigger] dela (Spandam). */
+  | { kind: 'triggerFromHand'; filter: string }
+  /** Custo: todas as suas vidas para o lixo (Buster Call). */
+  | { kind: 'trashAllLife' }
+  /** Todos os Personagens (dos dois lados) para o lixo. */
+  | { kind: 'trashAllChars' }
+  /** Jogar do deck e/ou do lixo, até n cartas com nomes diferentes, depois embaralhar o deck. */
+  | { kind: 'playMulti'; n: number; filter: string }
+  /** "Your opponent chooses one: draw N / they trash N from their hand." */
+  | { kind: 'oppChoice'; draw: number; trash: number }
+  /** Custo: N cartas do seu lixo para o fundo do deck. */
+  | { kind: 'trashToDeck'; n: number }
 
 /** don: só vale com N DON!! anexados ([DON!! xN] antes do momento). */
-export type Segment = { timing: Timing; text: string; actions: Action[]; don?: number }
+export type Segment = { timing: Timing; text: string; actions: Action[]; don?: number; src?: { uid: string; id: string } }
 
 const TAGS: [RegExp, Timing][] = [
   [/\[On Play\]/, 'onPlay'],
@@ -162,6 +186,31 @@ function lim(w: string | undefined): { maxCost?: number; maxPower?: number; maxB
 /** Reconhece as ações de uma parte do efeito, na ordem em que aparecem. */
 export function parseActions(t: string, timing: Timing): Action[] {
   const found: { at: number; a: Action }[] = []
+  // "up to 1 X with A and up to 1 Y with B <verbo>": vira duas frases, uma para cada alvo (Killingham, Mr.4).
+  t = t.replace(
+    /(\b[Pp]lace )?([Uu]p to \d+ (?:of your opponent's )?Characters? with (?:\[[^\]]*\]|[^.[])*?) and (up to \d+ (?:of your opponent's )?Characters? with (?:\[[^\]]*\]|[^.[])*?) ((?:cannot attack|at the bottom of the owner's deck)(?:\[[^\]]*\]|[^.[])*)\./g,
+    (_m, pre: string | undefined, a: string, b: string, verb: string) => `${pre ?? ''}${a} ${verb}. ${pre ?? ''}${pre ? b : b.charAt(0).toUpperCase() + b.slice(1)} ${verb}.`,
+  )
+  // Trechos que viram uma ação só e não podem ser lidos de novo pelas outras regras: apaga mantendo as posições.
+  const claim = (re: RegExp, f: (m: RegExpExecArray) => Action) => {
+    const m = re.exec(t)
+    if (!m) return
+    found.push({ at: m.index, a: f(m) })
+    t = t.slice(0, m.index) + ' '.repeat(m[0].length) + t.slice(m.index + m[0].length)
+  }
+  claim(/[Yy]our opponent chooses one: • [Dd]raw (\d+) cards?\. • [Yy]our opponent trashes (\d+) cards? from their hand\.?/, (m) => ({ kind: 'oppChoice', draw: Number(m[1]), trash: Number(m[2]) }))
+  claim(/Select 2 of your ((?:\{[^}]+\}|[^.{])*?)Characters\. Swap the base power of the selected Characters with each other[^.]*\./, (m) => ({ kind: 'swapBase', filter: m[1].trim() }))
+  claim(/Select your Leader and 1 Character\. Swap the base power of the selected cards with each other[^.]*\./, () => ({ kind: 'swapBase', leader: true }))
+  claim(/Select up to 1 of your opponent's Characters\. This Character's base power becomes the same as the selected Character's power[^.]*\./, () => ({ kind: 'copyPower' }))
+  claim(/Place all of your Characters except this Character at the bottom of your deck[^.]*\./, () => ({ kind: 'bottomAllMine' }))
+  claim(/take an extra turn after this one\.?/, () => ({ kind: 'extraTurn' }))
+  claim(/[Yy]our opponent's \[On Play\] effects are negated until the end of your opponent's next turn\.?/, () => ({ kind: 'negOppOnPlay' }))
+  claim(/Then, if you do not have (\d+) Characters with a cost of (\d+) or more, place this Character at the bottom of the owner's deck\.?/, (m) => ({ kind: 'selfBottomUnless', n: Number(m[1]), minCost: Number(m[2]) }))
+  claim(/reveal up to 1 card with (a type including "[^"]+"(?: other than \[[^\]]+\])?) from your hand\. Activate the \[Trigger\] effect of the revealed card\.?/, (m) => ({ kind: 'triggerFromHand', filter: m[1] }))
+  claim(/[Yy]ou may trash all of your Life cards/, () => ({ kind: 'trashAllLife' }))
+  claim(/\btrash all Characters\b/, () => ({ kind: 'trashAllChars' }))
+  claim(/play up to a total of (\d+) ((?:\{[^}]+\} type )?Character cards) with different card names from your deck or trash\. Then, shuffle your deck\.?/, (m) => ({ kind: 'playMulti', n: Number(m[1]), filter: m[2] }))
+  claim(/place (\d+) cards? from your trash at the bottom of your deck(?: in any order)?/, (m) => ({ kind: 'trashToDeck', n: Number(m[1]) }))
   const scan = (re: RegExp, f: (m: RegExpExecArray) => Action | null) => {
     const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g')
     let m: RegExpExecArray | null
@@ -413,8 +462,11 @@ export function parseActions(t: string, timing: Timing): Action[] {
 /** Filtro de carta em português curto ("{Alabasta} type card" → "Alabasta"). */
 function filterName(f: string): string {
   return f
-    .replace(/^with an? /, '')
+    .replace(/^(?:with )?an? /, '')
     .replace(/\{([^}]+)\} type/g, '$1')
+    .replace(/\{([^}]+)\}/g, '$1')
+    .replace(/ other than /g, ' exceto ')
+    .replace(/ or /g, ' ou ')
     .replace(/type including "([^"]+)"/g, 'tipo com "$1"')
     .replace(/\b(cards?|card)\b/g, '')
     .replace(/\bCharacter\b/g, 'Personagem')
@@ -434,6 +486,30 @@ export function actionLabel(a: Action): string {
       return `Descartar ${a.n} da mão${a.filter ? ` (${filterName(a.filter)})` : ''}`
     case 'leaderBase':
       return `Poder base do seu Líder vira ${a.value}`
+    case 'swapBase':
+      return a.leader ? 'Trocar o poder base do Líder com 1 Personagem' : `Trocar o poder base de 2 Personagens${a.filter ? ` (${filterName(a.filter)})` : ''}`
+    case 'copyPower':
+      return 'Poder base desta carta = poder de 1 Personagem do oponente'
+    case 'bottomAllMine':
+      return 'Seus outros Personagens → fundo do deck'
+    case 'extraTurn':
+      return 'Turno extra depois deste'
+    case 'negOppOnPlay':
+      return 'Negar os [On Play] do oponente até o fim do próximo turno dele'
+    case 'selfBottomUnless':
+      return `Se não tiver ${a.n} Personagens de custo ≥ ${a.minCost}, esta carta → fundo do deck`
+    case 'triggerFromHand':
+      return `Revelar da mão (${filterName(a.filter)}) e usar o [Trigger] dela`
+    case 'trashAllLife':
+      return 'Todas as suas vidas → lixo (custo)'
+    case 'trashAllChars':
+      return 'Todos os Personagens → lixo'
+    case 'playMulti':
+      return `Jogar até ${a.n} do deck ou do lixo (${filterName(a.filter)}, nomes diferentes)`
+    case 'oppChoice':
+      return `Oponente escolhe: você compra ${a.draw} ou ele descarta ${a.trash}`
+    case 'trashToDeck':
+      return `${a.n} do lixo → fundo do deck (custo)`
     case 'revealIf':
       return `Revelar o topo: se for ${filterName(a.filter)}, comprar ${a.draw}`
     case 'look':

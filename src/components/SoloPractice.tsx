@@ -19,6 +19,7 @@ import { LogText } from './LogText'
 import { OppBoardView, VirtualPlay } from './VirtualPlay'
 import { ReplacePrompt } from './ReplacePrompt'
 import { HandTrashPrompt } from './HandTrashPrompt'
+import { botChoosesTrash, ChoicePrompt } from './ChoicePrompt'
 import { REMOVE_OPS, applyReplace, botPicksReplace, replaceOptions, type RepOpt } from '../lib/replace'
 
 type Side = 0 | 1
@@ -163,12 +164,23 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
   }
   const actMine: typeof act = (next, log) => actSide(gRef.current.side)(next, log)
   const [handAsk, setHandAsk] = useState<{ side: Side; act: VAct } | null>(null)
+  const [chooseAsk, setChooseAsk] = useState<{ side: Side; from: Side; act: VAct } | null>(null)
   const [repAsk, setRepAsk] = useState<{ side: Side; act: VAct; opts: RepOpt[]; uid: string } | null>(null)
   /** Aplica o efeito no outro lado; se uma carta dele puder ficar em campo pagando um custo ("instead"), o dono decide. */
-  const applyOppFrom = (sd: Side) => (a: VAct) => {
+  const applyOppFrom = (sd: Side) => (a: VAct): void => {
     const os: Side = sd === 0 ? 1 : 0
     const st = gRef.current.p[os]
     if (!st) return
+    if (a.op === 'choose') {
+      if (isBot(os)) {
+        if (botChoosesTrash(st.hand.length, a.trash ?? 1)) return applyOppFrom(sd)({ op: 'handTrash', n: a.trash, src: a.src })
+        const me = gRef.current.p[sd]
+        if (me) actSide(sd)(applyVact(me, { op: 'draw', n: a.n, src: a.src }, byId).next, { text: `${NAMES[os]} escolheu: compra ${a.n ?? 1} (efeito de ${a.src ?? '?'}).` })
+        return
+      }
+      setChooseAsk({ side: os, from: sd, act: a })
+      return
+    }
     if (a.op === 'handTrash' && !isBot(os) && st.hand.length) {
       setHandAsk({ side: os, act: a })
       return
@@ -269,7 +281,8 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
 
   const passTurn = () =>
     commit((cur) => {
-      const nextSide: Side = cur.active === 0 ? 1 : 0
+      const extra = !!cur.p[cur.active]?.extraTurn
+      const nextSide: Side = extra ? cur.active : cur.active === 0 ? 1 : 0
       const turn = cur.turn + 1
       const clear = (st: VState | null) => {
         if (!st) return st
@@ -278,6 +291,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
         return { ...e, leader: c(e.leader), stage: c(e.stage), chars: e.chars.map((v) => c(v)!) }
       }
       const p: Snap['p'] = [clear(cur.p[0]), clear(cur.p[1])]
+      if (extra) p[cur.active] = { ...p[cur.active]!, extraTurn: undefined }
       const st = p[nextSide]!
       if (st.deck.length === 0) {
         return { ...cur, p, winner: cur.active, log: [...cur.log, { side: null, text: `${NAMES[nextSide]} não tinha cartas para comprar: ${NAMES[cur.active]} venceu.` }] }
@@ -290,7 +304,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
         active: nextSide,
         side: bot ? 0 : nextSide,
         turn,
-        log: [...cur.log, { side: null, text: `Turno ${turn}: ${NAMES[nextSide]} desvirou tudo, comprou 1 e recebeu +${add} DON!!.` }],
+        log: [...cur.log, { side: null, text: `Turno ${turn}${extra ? ' (turno extra)' : ''}: ${NAMES[nextSide]} desvirou tudo, comprou 1 e recebeu +${add} DON!!.` }],
       }
     })
 
@@ -590,6 +604,22 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
                 who={NAMES[prompts[0].side]}
                 auto={isBot(prompts[0].side)}
                 onDone={() => setPrompts((l) => l.slice(1))}
+              />
+            )}
+            {chooseAsk && (
+              <ChoicePrompt
+                title={`${NAMES[chooseAsk.side]}: escolha uma opção`}
+                src={chooseAsk.act.src}
+                options={[`O oponente compra ${chooseAsk.act.n ?? 1}`, `Descartar ${chooseAsk.act.trash ?? 1} da mão`]}
+                onPick={(i) => {
+                  const c = chooseAsk
+                  setChooseAsk(null)
+                  if (i === 1) applyOppFrom(c.from)({ op: 'handTrash', n: c.act.trash, src: c.act.src })
+                  else {
+                    const me = gRef.current.p[c.from]
+                    if (me) actSide(c.from)(applyVact(me, { op: 'draw', n: c.act.n, src: c.act.src }, byId).next, { text: `${NAMES[c.side]} escolheu: compra ${c.act.n ?? 1}.` })
+                  }
+                }}
               />
             )}
             {handAsk && g.p[handAsk.side] && (

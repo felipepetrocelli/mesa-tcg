@@ -29,6 +29,10 @@ export type VState = {
   mulliganUsed: boolean
   started: boolean
   lastTurnDone: number
+  /** Joga um turno extra quando passar o turno (Luffy OP05-119). */
+  extraTurn?: boolean
+  /** Seus [On Play] ficam negados até o fim deste turno (efeito do oponente, Teach). */
+  noOnPlay?: number
 }
 
 /** O que o oponente pode ver. */

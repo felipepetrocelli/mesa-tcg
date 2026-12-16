@@ -38,6 +38,7 @@ import { applyVact, detectEffects, promptFor, withCont, type Prompt, type VAct }
 import { diffMine, diffOpp, reactionPrompts, type RxEvent } from './lib/reactions'
 import { loadHistory, pushFrame, saveMatch, type Match } from './lib/history'
 import { HistoryView } from './components/HistoryView'
+import { ChoicePrompt } from './components/ChoicePrompt'
 import { reportFromRoom } from './lib/tourney'
 import { SpectatorView } from './components/SpectatorView'
 import { hasKw, powerOf, type AttackMsg } from './lib/rules'
@@ -360,6 +361,11 @@ export default function App() {
         case 'vact': {
           const cur = vsRef.current
           if (!cur) break
+          if (m.act.op === 'choose') {
+            setChooseAsk(m.act)
+            notify(`Efeito do oponente: escolha uma opção (${m.act.src ?? 'efeito'}).`)
+            break
+          }
           if (m.act.op === 'handTrash' && cur.hand.length) {
             setHandAsk(m.act)
             notify(`Efeito do oponente: escolha ${m.act.n ?? 1} carta(s) da sua mão para descartar.`)
@@ -724,6 +730,7 @@ export default function App() {
   )
   const [asks, setAsks] = useState<{ id: number; text: string }[]>([])
   const [handAsk, setHandAsk] = useState<VAct | null>(null)
+  const [chooseAsk, setChooseAsk] = useState<VAct | null>(null)
   const [repAsk, setRepAsk] = useState<{ act: VAct; uid: string; opts: RepOpt[] } | null>(null)
   const answerRep = (o: RepOpt | null) => {
     const r = repAsk
@@ -1108,6 +1115,14 @@ export default function App() {
     const t = turnRef.current
     if (!t || !room) return
     setConfirmEnd(false)
+    const cur = vsRef.current
+    if (cur?.extraTurn) {
+      // Turno extra (efeito de carta): continuo jogando.
+      actRef.current?.({ ...cur, extraTurn: undefined }, { text: 'começa o turno extra.', public: true })
+      setTurnAndSend({ activeIsHost: room.isHost, turn: t.turn + 1 })
+      addLog('sistema', `${meRef.current.name} joga um turno extra.`)
+      return
+    }
     setTurnAndSend({ activeIsHost: !room.isHost, turn: t.turn + 1 })
     addLog('sistema', `${meRef.current.name} passou o turno.`)
   }
@@ -1710,6 +1725,21 @@ export default function App() {
       )}
       {toast && <div className="toast">{toast}</div>}
       <OppAskBox asks={asks} onDone={answerAsk} />
+      {chooseAsk && vs && (
+        <ChoicePrompt
+          title="Escolha uma opção"
+          src={chooseAsk.src}
+          options={[`O oponente compra ${chooseAsk.n ?? 1} carta${(chooseAsk.n ?? 1) > 1 ? 's' : ''}`, `Eu descarto ${chooseAsk.trash ?? 1} da mão`]}
+          onPick={(i) => {
+            const a = chooseAsk
+            setChooseAsk(null)
+            if (i === 0) {
+              room?.send({ type: 'vact', act: { op: 'draw', n: a.n ?? 1, src: a.src } })
+              addLog('sistema', `${meRef.current.name} escolheu: o oponente compra ${a.n ?? 1} (efeito de ${a.src ?? '?'}).`)
+            } else if (vsRef.current?.hand.length) setHandAsk({ op: 'handTrash', n: a.trash ?? 1, src: a.src })
+          }}
+        />
+      )}
       {handAsk && vs && (
         <HandTrashPrompt
           hand={vs.hand}

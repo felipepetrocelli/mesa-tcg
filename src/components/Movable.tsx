@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 
 /**
  * Janela flutuante que o jogador arrasta para onde quiser (pela alça ⠿ ou por qualquer parte que não seja botão).
@@ -40,9 +40,25 @@ export function Movable({ id, className, children, onClick }: { id: string; clas
   }
   // Tela menor (celular) que a da posição salva: mantém a janela dentro da tela.
   const px = Math.max(-innerWidth / 2 + 40, Math.min(innerWidth / 2 - 40, pos.x))
-  const py = Math.max(-innerHeight / 2, Math.min(innerHeight - 120, pos.y))
+  const py0 = Math.max(-innerHeight / 2, Math.min(innerHeight - 120, pos.y))
+  // A mão fica fixa embaixo no celular: a janela nunca fica atrás dela (sobe o que for preciso).
+  const ref = useRef<HTMLDivElement | null>(null)
+  const [lift, setLift] = useState(0)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const hand = document.querySelector('.vhand') as HTMLElement | null
+    const fixed = !!hand && getComputedStyle(hand).position === 'fixed'
+    const limit = fixed ? hand!.getBoundingClientRect().top - 6 : innerHeight - 6
+    const r = el.getBoundingClientRect()
+    const bottom = r.bottom + lift
+    const need = Math.max(0, Math.min(bottom - limit, r.top + lift - 8))
+    if (Math.abs(need - lift) > 1) setLift(need)
+  })
+  const py = py0 - lift
   return (
     <div
+      ref={ref}
       className={`movable ${className}`}
       style={{ transform: `translate(calc(-50% + ${px}px), ${py}px)` }}
       onPointerDown={down}
