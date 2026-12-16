@@ -18,6 +18,8 @@ export type Card = {
   types: string[]
   /** Atributos (<Slash>, <Wisdom>…). */
   attributes?: string[]
+  /** Palavras-chave do texto ([Blocker], [Rush], [Trigger], [Counter]…). */
+  keywords?: string[]
   packId: string
   img: string
 }
@@ -35,6 +37,7 @@ type RawCard = {
   rarity?: string
   types?: string[]
   attributes?: string[]
+  keywords?: string[]
   pack_id: string
   img_url: string
 }
@@ -61,6 +64,7 @@ export function loadCatalog(): Promise<Card[]> {
           rarity: c.rarity ?? '',
           types: c.types ?? [],
           attributes: c.attributes ?? [],
+          keywords: c.keywords ?? [],
           packId: c.pack_id,
           img: c.img_url,
         })),

@@ -15,48 +15,173 @@ type Props = {
 
 const empty = (): Deck => ({ name: 'Novo deck', leader: null, cards: {}, updated: Date.now() })
 
+const COLORS: [string, string][] = [
+  ['Red', 'Vermelho'],
+  ['Green', 'Verde'],
+  ['Blue', 'Azul'],
+  ['Purple', 'Roxo'],
+  ['Black', 'Preto'],
+  ['Yellow', 'Amarelo'],
+]
+const CATS: [string, string][] = [
+  ['Leader', 'Líder'],
+  ['Character', 'Personagem'],
+  ['Event', 'Evento'],
+  ['Stage', 'Estágio'],
+]
+const KEYWORDS: [string, string][] = [
+  ['Blocker', '[Blocker]'],
+  ['Rush', '[Rush]'],
+  ['Trigger', '[Trigger]'],
+  ['Counter', 'Evento [Counter]'],
+  ['Double Attack', '[Double Attack]'],
+  ['Banish', '[Banish]'],
+  ['On Play', '[On Play]'],
+  ['When Attacking', '[When Attacking]'],
+  ['On K.O.', '[On K.O.]'],
+  ['Activate: Main', '[Activate: Main]'],
+  ["On Your Opponent's Attack", "[On Your Opponent's Attack]"],
+  ['Unblockable', '[Unblockable]'],
+]
+const POWER: [string, string, number, number][] = [
+  ['', 'Qualquer poder', -1, 1e9],
+  ['0-3', 'até 3000', 0, 3000],
+  ['4-5', '4000–5000', 4000, 5000],
+  ['6-7', '6000–7000', 6000, 7000],
+  ['8+', '8000 ou mais', 8000, 1e9],
+]
+const PT_COLOR = Object.fromEntries(COLORS)
+const PT_CAT = Object.fromEntries(CATS)
+
+type Filters = {
+  cat: string
+  colors: string[]
+  leaderColors: boolean
+  costs: number[]
+  counter: string
+  power: string
+  type: string
+  attr: string
+  kw: string
+  set: string
+}
+const NO_FILTERS: Filters = { cat: '', colors: [], leaderColors: true, costs: [], counter: '', power: '', type: '', attr: '', kw: '', set: '' }
+
+/** Tela de montar deck: busca com filtros à esquerda, deck agrupado com estatísticas à direita. */
 export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: Props) {
   const [all, setAll] = useState<Card[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [editIdx, setEditIdx] = useState<number | null>(decks.length ? 0 : null)
   const [draft, setDraft] = useState<Deck>(() => (decks[0] ? structuredClone(decks[0]) : empty()))
   const [q, setQ] = useState('')
+  const [f, setF] = useState<Filters>(() => ({ ...NO_FILTERS, cat: decks[0]?.leader ? '' : 'Leader' }))
+  const [more, setMore] = useState(false)
+  const [shown, setShown] = useState(80)
+  const [panel, setPanel] = useState<'io' | 'account' | null>(null)
   const [importText, setImportText] = useState('')
   const [importMsg, setImportMsg] = useState<string | null>(null)
   const [dirty, setDirty] = useState(false)
   const [presetIdx, setPresetIdx] = useState<number | null>(null)
+  const [flash, setFlash] = useState<string | null>(null)
 
   useEffect(() => {
     loadCatalog()
       .then(setAll)
       .catch((e) => setErr(`Não consegui baixar a lista de cartas (${e.message}).`))
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+  }, [])
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (panel) setPanel(null)
+      else onClose()
+    }
     window.addEventListener('keydown', esc)
     return () => window.removeEventListener('keydown', esc)
-  }, [onClose])
+  }, [onClose, panel])
 
+  const base = useMemo(() => (all ?? []).filter((c) => c.id === c.baseId), [all])
   const byId = useMemo(() => new Map((all ?? []).map((c) => [c.id, c])), [all])
-  const results = useMemo(() => (all ? searchCards(all, q, 60) : []), [all, q])
   const leader = draft.leader ? byId.get(draft.leader) : undefined
+
+  // Listas para os filtros.
+  const allTypes = useMemo(() => [...new Set(base.flatMap((c) => c.types))].sort(), [base])
+  const allAttrs = useMemo(() => [...new Set(base.flatMap((c) => c.attributes ?? []))].sort(), [base])
+  const allSets = useMemo(() => {
+    const s = [...new Set(base.map((c) => c.id.split('-')[0]))]
+    const rank = (x: string) => (x.startsWith('OP') ? 0 : x.startsWith('EB') ? 1 : x.startsWith('PRB') ? 2 : x.startsWith('ST') ? 3 : 4)
+    return s.sort((a, b) => rank(a) - rank(b) || b.localeCompare(a, undefined, { numeric: true }))
+  }, [base])
+
+  const passes = (c: Card) => {
+    if (f.cat && c.category !== f.cat) return false
+    if (!f.cat && c.category === 'Leader' && leader) return false
+    if (f.colors.length && !c.colors.some((x) => f.colors.includes(x))) return false
+    if (f.leaderColors && leader && c.category !== 'Leader' && !c.colors.some((x) => leader.colors.includes(x))) return false
+    if (f.costs.length) {
+      const k = Math.min(c.cost ?? 0, 10)
+      if (!f.costs.includes(k)) return false
+    }
+    if (f.counter === '0' && (c.counter ?? 0) !== 0) return false
+    if (f.counter === '1000' && c.counter !== 1000) return false
+    if (f.counter === '2000' && c.counter !== 2000) return false
+    if (f.power) {
+      const r = POWER.find((p) => p[0] === f.power)
+      if (r && (c.power == null || c.power < r[2] || c.power > r[3])) return false
+    }
+    if (f.type && !c.types.some((t) => t.toLowerCase().includes(f.type.toLowerCase()))) return false
+    if (f.attr && !(c.attributes ?? []).includes(f.attr)) return false
+    if (f.kw) {
+      if (f.kw === 'Counter' ? !(c.category === 'Event' && c.keywords?.includes('Counter')) : !c.keywords?.includes(f.kw)) return false
+    }
+    if (f.set && c.id.split('-')[0] !== f.set) return false
+    return true
+  }
+  const results = useMemo(() => {
+    if (!all) return []
+    const pool = q.trim() ? searchCards(base, q, 400) : base
+    const out = pool.filter(passes)
+    if (!q.trim()) out.sort((a, b) => (a.cost ?? 0) - (b.cost ?? 0) || a.id.localeCompare(b.id, undefined, { numeric: true }))
+    return out
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [all, base, q, f, leader])
+  const activeFilters = [f.cat, f.colors.length, f.costs.length, f.counter, f.power, f.type, f.attr, f.kw, f.set].filter(Boolean).length
+  const setFilter = (p: Partial<Filters>) => {
+    setF((x) => ({ ...x, ...p }))
+    setShown(80)
+  }
+  const toggle = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v])
 
   const change = (d: Deck) => {
     setDraft(d)
     setDirty(true)
   }
   const add = (c: Card, n = 1) => {
-    if (c.category === 'Leader') return change({ ...draft, leader: c.id })
+    if (c.category === 'Leader') {
+      if (n < 0) return
+      change({ ...draft, leader: c.id, name: !draft.leader && draft.name === 'Novo deck' ? c.name : draft.name })
+      if (f.cat === 'Leader') setFilter({ cat: '' })
+      return
+    }
     const cur = draft.cards[c.id] ?? 0
+    if (n > 0 && cur >= 4) return note(`Máximo de 4 cópias de ${c.name}.`)
+    if (n > 0 && deckSize(draft) >= 50) return note('O deck já tem 50 cartas.')
     const next = { ...draft.cards, [c.id]: Math.max(0, cur + n) }
     if (!next[c.id]) delete next[c.id]
     change({ ...draft, cards: next })
+  }
+  const note = (t: string) => {
+    setFlash(t)
+    window.setTimeout(() => setFlash((x) => (x === t ? null : x)), 2200)
   }
 
   const open = (i: number | null) => {
     setPresetIdx(null)
     setEditIdx(i)
-    setDraft(i == null ? empty() : structuredClone(decks[i]))
+    const d = i == null ? empty() : structuredClone(decks[i])
+    setDraft(d)
     setDirty(false)
     setImportMsg(null)
+    setFilter({ cat: d.leader ? '' : 'Leader' })
   }
   // Deck pronto: abre uma cópia; salvar cria um deck novo nos decks do jogador.
   const openPreset = (i: number) => {
@@ -66,11 +191,13 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: P
     setDraft({ name: `${p.name} (minha cópia)`, leader: p.leader, cards: { ...p.cards }, updated: Date.now() })
     setDirty(true)
     setImportMsg(null)
+    setFilter({ cat: '' })
   }
-  const save = () => {
+  const save = (asNew = false) => {
     const d = { ...draft, name: draft.name.trim() || 'Sem nome', updated: Date.now() }
     const list = decks.slice()
-    if (editIdx == null) {
+    if (editIdx == null || asNew) {
+      if (asNew && editIdx != null && d.name === decks[editIdx].name) d.name = `${d.name} (2)`
       list.unshift(d)
       setEditIdx(0)
     } else list[editIdx] = d
@@ -78,6 +205,7 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: P
     setDraft(d)
     setDirty(false)
     setPresetIdx(null)
+    note(asNew ? 'Salvo como deck novo.' : 'Deck salvo.')
   }
   const remove = () => {
     if (editIdx == null) return
@@ -85,6 +213,10 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: P
     const list = decks.filter((_, i) => i !== editIdx)
     onSave(list)
     open(list.length ? 0 : null)
+  }
+  const clearAll = () => {
+    if (!deckSize(draft) || !confirm('Tirar todas as cartas do deck (o líder fica)?')) return
+    change({ ...draft, cards: {} })
   }
   const doImport = (text = importText) => {
     if (!all) return
@@ -98,12 +230,12 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: P
     const leaderName = deck.leader ? byId.get(deck.leader)?.name : undefined
     const name = deckSize(draft) === 0 && !draft.leader && leaderName ? leaderName : draft.name
     change({ ...draft, name, leader: deck.leader ?? draft.leader, cards: deck.cards })
-    setImportMsg(
-      `Importado${fromCode ? ' do código' : ''}: ${n} cartas${deck.leader ? ' + líder' : ''}. Clique em Salvar.${unknown.length ? ` Não reconheci: ${unknown.join(', ')}` : ''}`,
-    )
+    setFilter({ cat: '' })
+    setImportMsg(`Importado${fromCode ? ' do código' : ''}: ${n} cartas${deck.leader ? ' + líder' : ''}. Clique em Salvar.${unknown.length ? ` Não reconheci: ${unknown.join(', ')}` : ''}`)
     setImportText('')
   }
   const importImage = async (file: Blob) => {
+    setPanel('io')
     setImportMsg('Lendo o QR code da imagem…')
     try {
       const data = await readQrFromImage(file)
@@ -113,10 +245,10 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: P
       setImportMsg(`Não consegui abrir a imagem (${(e as Error).message}).`)
     }
   }
-  // Colar imagem (Ctrl+V) em qualquer lugar da janela de decks.
+  // Colar imagem (Ctrl+V) em qualquer lugar da tela de decks.
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
-      const img = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'))
+      const img = [...(e.clipboardData?.files ?? [])].find((x) => x.type.startsWith('image/'))
       if (img) {
         e.preventDefault()
         void importImage(img)
@@ -132,165 +264,429 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: P
     setTimeout(() => setCopied(null), 1500)
   }
 
+  // Deck e estatísticas.
   const size = deckSize(draft)
   const entries = Object.entries(draft.cards)
     .map(([id, n]) => ({ id, n, c: byId.get(id) }))
-    .sort((a, b) => (a.c?.cost ?? 99) - (b.c?.cost ?? 99) || a.id.localeCompare(b.id))
-  const over4 = entries.filter((e) => e.n > 4).length
+    .sort((a, b) => (a.c?.cost ?? 99) - (b.c?.cost ?? 99) || a.id.localeCompare(b.id, undefined, { numeric: true }))
+  const groups = CATS.slice(1).map(([cat, label]) => ({ cat, label, items: entries.filter((e) => (e.c?.category ?? 'Character') === cat) }))
+  const curve = Array.from({ length: 11 }, (_, k) => entries.filter((e) => Math.min(e.c?.cost ?? 0, 10) === k).reduce((t, e) => t + e.n, 0))
+  const curveMax = Math.max(1, ...curve)
+  const avgCost = size ? entries.reduce((t, e) => t + (e.c?.cost ?? 0) * e.n, 0) / size : 0
+  const colorCount = COLORS.map(([c]) => [c, entries.filter((e) => e.c?.colors.includes(c)).reduce((t, e) => t + e.n, 0)] as const).filter((x) => x[1])
+  const counters = {
+    c1000: entries.filter((e) => e.c?.counter === 1000).reduce((t, e) => t + e.n, 0),
+    c2000: entries.filter((e) => e.c?.counter === 2000).reduce((t, e) => t + e.n, 0),
+  }
+  const typeCount = new Map<string, number>()
+  for (const e of entries) for (const t of e.c?.types ?? []) typeCount.set(t, (typeCount.get(t) ?? 0) + e.n)
+  const topTypes = [...typeCount].sort((a, b) => b[1] - a[1]).slice(0, 4)
+
+  // Checagem do deck.
+  const problems: string[] = []
+  if (!leader) problems.push('Falta o líder')
+  if (size !== 50) problems.push(size < 50 ? `Faltam ${50 - size} cartas` : `${size - 50} cartas a mais`)
+  const over4 = entries.filter((e) => e.n > 4)
+  if (over4.length) problems.push(`Mais de 4 cópias: ${over4.map((e) => e.c?.name ?? e.id).join(', ')}`)
+  const offColor = leader ? entries.filter((e) => e.c && !e.c.colors.some((x) => leader.colors.includes(x))) : []
+  if (offColor.length) problems.push(`Fora das cores do líder: ${offColor.map((e) => e.c?.name ?? e.id).join(', ')}`)
+
+  const deckValue = presetIdx != null ? `p:${presetIdx}` : editIdx != null ? `m:${editIdx}` : 'new'
 
   return (
-    <div className="overlay" onClick={onClose}>
-      <div className="dialog deck-dialog" onClick={(e) => e.stopPropagation()}>
-        <div className="dialog-head">
-          <h2>Meus decks</h2>
-          <button onClick={onClose}>Fechar</button>
-        </div>
-        {err && <div className="error">{err}</div>}
-        <div className="deck-layout">
-          <aside className="deck-list">
-            {account}
-            <button className="primary" onClick={() => open(null)}>
-              + Novo deck
-            </button>
-            {decks.map((d, i) => (
-              <button key={i} className={`deck-item ${i === editIdx ? 'on' : ''}`} onClick={() => open(i)}>
-                <strong>{d.name}</strong>
-                <span className="muted small">
-                  {d.leader ?? 'sem líder'} · {deckSize(d)} cartas
-                </span>
-              </button>
-            ))}
-            {presets.length > 0 && (
-              <>
-                <div className="deck-list-sep">Decks prontos</div>
-                {presets.map((d, i) => (
-                  <button key={`p${i}`} className={`deck-item preset ${i === presetIdx ? 'on' : ''}`} onClick={() => openPreset(i)}>
-                    <strong>{d.name}</strong>
-                    <span className="muted small">
-                      {d.leader} · {deckSize(d)} cartas
-                    </span>
-                  </button>
-                ))}
-              </>
-            )}
-          </aside>
+    <div className="db" onClick={(e) => e.target === e.currentTarget && setPanel(null)}>
+      <header className="db-head">
+        <h2>🗂️ Montar deck</h2>
+        <select
+          className="db-pick"
+          value={deckValue}
+          onChange={(e) => {
+            const v = e.target.value
+            if (dirty && !confirm('Trocar de deck sem salvar as mudanças?')) return
+            if (v === 'new') open(null)
+            else if (v.startsWith('m:')) open(Number(v.slice(2)))
+            else openPreset(Number(v.slice(2)))
+          }}
+        >
+          <option value="new">+ Novo deck</option>
+          {decks.length > 0 && (
+            <optgroup label="Meus decks">
+              {decks.map((d, i) => (
+                <option key={i} value={`m:${i}`}>
+                  {d.name} ({deckSize(d)})
+                </option>
+              ))}
+            </optgroup>
+          )}
+          {presets.length > 0 && (
+            <optgroup label="Decks prontos">
+              {presets.map((d, i) => (
+                <option key={i} value={`p:${i}`}>
+                  ★ {d.name}
+                </option>
+              ))}
+            </optgroup>
+          )}
+        </select>
+        <input className="db-name" value={draft.name} onChange={(e) => change({ ...draft, name: e.target.value })} maxLength={40} title="Nome do deck" />
+        <span className={`db-count ${size === 50 ? 'ok' : size > 50 ? 'bad' : ''}`}>{size}/50</span>
+        <span className={`db-valid ${problems.length ? 'bad' : 'ok'}`} title={problems.join('\n')}>
+          {problems.length ? `⚠️ ${problems[0]}${problems.length > 1 ? ` (+${problems.length - 1})` : ''}` : '✓ Deck válido'}
+        </span>
+        <span className="spacer" />
+        <button className="primary" onClick={() => save()} disabled={!dirty}>
+          {presetIdx != null || editIdx == null ? 'Salvar nos meus decks' : 'Salvar'}
+        </button>
+        {editIdx != null && (
+          <button onClick={() => save(true)} title="Guarda uma cópia com as mudanças e mantém o deck original">
+            Salvar como novo
+          </button>
+        )}
+        <button className={panel === 'io' ? 'on' : ''} onClick={() => setPanel(panel === 'io' ? null : 'io')}>
+          ⇅ Importar / Exportar
+        </button>
+        {account && (
+          <button className={panel === 'account' ? 'on' : ''} onClick={() => setPanel(panel === 'account' ? null : 'account')}>
+            ☁️ Conta
+          </button>
+        )}
+        {editIdx != null && (
+          <button className="db-del" onClick={remove}>
+            Apagar
+          </button>
+        )}
+        <button onClick={onClose}>Fechar</button>
+      </header>
+      {err && <div className="error">{err}</div>}
+      {presetIdx != null && <p className="db-note">★ Deck pronto: dá para jogar com ele direto, ou mudar aqui e clicar em "Salvar nos meus decks" para guardar uma cópia sua.</p>}
+      {flash && <div className="db-flash">{flash}</div>}
 
-          <section className="deck-edit">
-            <div className="row">
-              <input className="deck-name" value={draft.name} onChange={(e) => change({ ...draft, name: e.target.value })} maxLength={40} />
-              <span className={`deck-count ${size === 50 ? 'ok' : ''}`}>{size}/50</span>
-              <button className="primary" onClick={save} disabled={!dirty}>
-                {presetIdx != null ? 'Salvar nos meus decks' : 'Salvar'}
-              </button>
-              {editIdx != null && <button onClick={remove}>Apagar</button>}
-            </div>
-            {presetIdx != null && (
-              <p className="muted small preset-note">
-                Deck pronto: você pode jogar com ele direto (escolha em "Deck que vou usar") ou editar aqui e clicar em "Salvar nos meus decks" para guardar uma cópia sua.
-              </p>
-            )}
-            {(over4 > 0 || !draft.leader) && (
-              <p className="muted small">
-                {!draft.leader && 'Falta escolher o líder (busque e clique nele). '}
-                {over4 > 0 && 'Tem carta com mais de 4 cópias. '}
-              </p>
-            )}
-
-            <div className="deck-cols">
-              <div className="deck-cards">
-                <div className="deck-leader" data-card-id={leader?.id}>
-                  {leader ? (
-                    <>
-                      <CardImg id={leader.id} alt={leader.name} card={leader} className="dc-img" />
-                      <div>
-                        <div className="muted small">Líder</div>
-                        <strong>{leader.name}</strong>
-                        <div className="muted small">Vida {leader.cost ?? '?'}</div>
-                      </div>
-                    </>
-                  ) : (
-                    <span className="muted">Sem líder</span>
-                  )}
-                </div>
-                {entries.map(({ id, n, c }) => (
-                  <div key={id} className="deck-row" data-card-id={id}>
-                    <span className="dr-n">{n}x</span>
-                    <span className="dr-name">
-                      {c?.name ?? id} <span className="muted small">{id}</span>
-                    </span>
-                    {c && <span className="muted small">{c.cost ?? ''}</span>}
-                    <button className="step" onClick={() => c && add(c, -1)}>
-                      −
-                    </button>
-                    <button className="step" onClick={() => c && add(c, 1)}>
-                      +
-                    </button>
-                  </div>
-                ))}
-                <details className="deck-import" open={size === 0 && !draft.leader}>
-                  <summary>Importar / Exportar</summary>
-                  <div className="ie-label">Código do deck</div>
-                  <div className="row">
-                    <input readOnly className="ie-code" value={size || draft.leader ? deckToCode(draft) : ''} onFocus={(e) => e.target.select()} />
-                    <button className="small-btn" disabled={!size && !draft.leader} onClick={() => copy('code', deckToCode(draft))}>
-                      {copied === 'code' ? 'Copiado!' : 'Copiar'}
-                    </button>
-                    <button className="small-btn" disabled={!size && !draft.leader} onClick={() => copy('list', deckToText(draft))}>
-                      {copied === 'list' ? 'Copiado!' : 'Copiar lista'}
-                    </button>
-                  </div>
-                  <p className="muted small">O código e a lista também funcionam no OPlayTCG.</p>
-                  <div className="ie-label">Importar</div>
-                  <textarea
-                    value={importText}
-                    rows={5}
-                    placeholder={'Cole um código de deck, um link de deck ou uma lista (ex.: 4xOP13-086)…\nOu cole/abra a imagem do deck com QR code.'}
-                    onChange={(e) => setImportText(e.target.value)}
+      {panel && (
+        <div className="db-pop">
+          {panel === 'account' ? (
+            account
+          ) : (
+            <>
+              <div className="ie-label">Código do deck</div>
+              <div className="row">
+                <input readOnly className="ie-code" value={size || draft.leader ? deckToCode(draft) : ''} onFocus={(e) => e.target.select()} />
+                <button className="small-btn" disabled={!size && !draft.leader} onClick={() => copy('code', deckToCode(draft))}>
+                  {copied === 'code' ? 'Copiado!' : 'Copiar código'}
+                </button>
+                <button className="small-btn" disabled={!size && !draft.leader} onClick={() => copy('list', deckToText(draft))}>
+                  {copied === 'list' ? 'Copiado!' : 'Copiar lista'}
+                </button>
+              </div>
+              <p className="muted small">O código e a lista também funcionam no OPlayTCG.</p>
+              <div className="ie-label">Importar</div>
+              <textarea
+                value={importText}
+                rows={4}
+                placeholder={'Cole um código de deck, um link de deck ou uma lista (ex.: 4xOP13-086)…\nOu cole (Ctrl+V) a imagem do deck com QR code.'}
+                onChange={(e) => setImportText(e.target.value)}
+              />
+              <div className="row">
+                <button className="primary" onClick={() => doImport()} disabled={!all || !importText.trim()}>
+                  Carregar deck
+                </button>
+                <label className="file-btn">
+                  Abrir imagem do deck
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0]
+                      if (file) void importImage(file)
+                      e.target.value = ''
+                    }}
                   />
-                  <div className="row">
-                    <button onClick={() => doImport()} disabled={!all || !importText.trim()}>
-                      Carregar deck
-                    </button>
-                    <label className="file-btn">
-                      Abrir imagem do deck
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) => {
-                          const f = e.target.files?.[0]
-                          if (f) void importImage(f)
-                          e.target.value = ''
-                        }}
-                      />
-                    </label>
-                  </div>
-                </details>
-                {importMsg && <p className="muted small import-msg">{importMsg}</p>}
+                </label>
               </div>
+              {importMsg && <p className="muted small import-msg">{importMsg}</p>}
+            </>
+          )}
+        </div>
+      )}
 
-              <div className="deck-search">
-                <input value={q} placeholder="Buscar carta por nome, código (OP01-016) ou tipo" onChange={(e) => setQ(e.target.value)} />
-                {!all && !err && <p className="muted small">Carregando cartas…</p>}
-                <div className="deck-results">
-                  {results.map((c) => (
-                    <button key={c.id} data-card-id={c.id} className="result" onClick={() => add(c)} title={`Adicionar ${c.name}`}>
-                      <CardImg id={c.id} alt={c.name} card={c} />
-                      <span className="small">
-                        {c.name}
-                        <br />
-                        <span className="muted">
-                          {c.id}
-                          {draft.cards[c.id] ? ` · ${draft.cards[c.id]}x` : ''}
-                          {draft.leader === c.id ? ' · líder' : ''}
-                        </span>
-                      </span>
-                    </button>
-                  ))}
+      <div className="db-body">
+        {/* ——— Busca ——— */}
+        <section className="db-search">
+          <div className="db-leader">
+            {leader ? (
+              <>
+                <span className="db-leader-img" data-card-id={leader.id}>
+                  <CardImg id={leader.id} alt={leader.name} card={leader} />
+                </span>
+                <div className="db-leader-txt">
+                  <span className="muted small">Líder</span>
+                  <strong>{leader.name}</strong>
+                  <span className="db-dots">
+                    {leader.colors.map((c) => (
+                      <i key={c} className={`dot c-${c.toLowerCase()}`} title={PT_COLOR[c]} />
+                    ))}
+                    <span className="muted small">
+                      {leader.colors.map((c) => PT_COLOR[c] ?? c).join(' / ')} · vida {leader.cost ?? '?'} · {leader.power}
+                    </span>
+                  </span>
                 </div>
+                <button className="small-btn" onClick={() => setFilter({ cat: 'Leader' })}>
+                  Trocar líder
+                </button>
+              </>
+            ) : (
+              <span className="db-leader-empty">👑 Comece escolhendo o <strong>líder</strong>: clique num líder da lista abaixo.</span>
+            )}
+          </div>
+
+          <input className="db-q" value={q} placeholder="🔎 Buscar por nome, código (OP01-016) ou tipo…" onChange={(e) => {
+              setQ(e.target.value)
+              setShown(80)
+            }} />
+
+          <div className="db-filters">
+            <div className="db-frow">
+              {CATS.map(([c, label]) => (
+                <button key={c} className={`chip ${f.cat === c ? 'on' : ''}`} onClick={() => setFilter({ cat: f.cat === c ? '' : c })}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="db-frow">
+              {COLORS.map(([c, label]) => (
+                <button key={c} className={`chip color ${f.colors.includes(c) ? 'on' : ''}`} title={label} onClick={() => setFilter({ colors: toggle(f.colors, c) })}>
+                  <i className={`dot c-${c.toLowerCase()}`} />
+                  {label}
+                </button>
+              ))}
+              {leader && (
+                <label className="chip check" title="Mostrar só cartas que combinam com as cores do líder">
+                  <input type="checkbox" checked={f.leaderColors} onChange={(e) => setFilter({ leaderColors: e.target.checked })} /> Só cores do líder
+                </label>
+              )}
+            </div>
+            <div className="db-frow">
+              <span className="db-flabel">Custo</span>
+              {Array.from({ length: 11 }, (_, k) => (
+                <button key={k} className={`chip num ${f.costs.includes(k) ? 'on' : ''}`} onClick={() => setFilter({ costs: toggle(f.costs, k) })}>
+                  {k === 10 ? '10+' : k}
+                </button>
+              ))}
+            </div>
+            <div className="db-frow">
+              <span className="db-flabel">Counter</span>
+              {[
+                ['0', 'Sem'],
+                ['1000', '+1000'],
+                ['2000', '+2000'],
+              ].map(([v, label]) => (
+                <button key={v} className={`chip ${f.counter === v ? 'on' : ''}`} onClick={() => setFilter({ counter: f.counter === v ? '' : v })}>
+                  {label}
+                </button>
+              ))}
+              <select value={f.power} onChange={(e) => setFilter({ power: e.target.value })}>
+                {POWER.map(([v, label]) => (
+                  <option key={v} value={v}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <button className={`chip ${more ? 'on' : ''}`} onClick={() => setMore(!more)}>
+                {more ? '▴ Menos filtros' : '▾ Mais filtros'}
+              </button>
+            </div>
+            {more && (
+              <div className="db-frow">
+                <input list="db-types" className="db-type" value={f.type} placeholder="Tipo (ex.: Straw Hat Crew)" onChange={(e) => setFilter({ type: e.target.value })} />
+                <datalist id="db-types">
+                  {(leader ? [...leader.types, ...allTypes.filter((t) => !leader.types.includes(t))] : allTypes).map((t) => (
+                    <option key={t} value={t} />
+                  ))}
+                </datalist>
+                <select value={f.kw} onChange={(e) => setFilter({ kw: e.target.value })}>
+                  <option value="">Palavra-chave</option>
+                  {KEYWORDS.map(([v, label]) => (
+                    <option key={v} value={v}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                <select value={f.attr} onChange={(e) => setFilter({ attr: e.target.value })}>
+                  <option value="">Atributo</option>
+                  {allAttrs.map((a) => (
+                    <option key={a} value={a}>
+                      {a}
+                    </option>
+                  ))}
+                </select>
+                <select value={f.set} onChange={(e) => setFilter({ set: e.target.value })}>
+                  <option value="">Coleção</option>
+                  {allSets.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+                {leader && leader.types.length > 0 && (
+                  <button className="chip" onClick={() => setFilter({ type: leader.types[0] })} title="Filtrar pelo tipo do líder">
+                    Tipo do líder
+                  </button>
+                )}
+              </div>
+            )}
+            <div className="db-frow db-fsum">
+              <span className="muted small">{all ? `${results.length} cartas` : 'Carregando cartas…'}</span>
+              {(activeFilters > 0 || q) && (
+                <button
+                  className="link-btn"
+                  onClick={() => {
+                    setQ('')
+                    setFilter({ ...NO_FILTERS, leaderColors: f.leaderColors, cat: leader ? '' : 'Leader' })
+                  }}
+                >
+                  Limpar filtros{activeFilters ? ` (${activeFilters})` : ''}
+                </button>
+              )}
+              <span className="muted small db-tip">Clique adiciona · botão direito tira</span>
+            </div>
+          </div>
+
+          <div className="db-results">
+            {results.slice(0, shown).map((c) => {
+              const n = c.category === 'Leader' ? (draft.leader === c.id ? 1 : 0) : (draft.cards[c.id] ?? 0)
+              return (
+                <button
+                  key={c.id}
+                  data-card-id={c.id}
+                  className={`db-card ${n ? 'in' : ''}`}
+                  onClick={() => add(c)}
+                  onContextMenu={(e) => {
+                    e.preventDefault()
+                    add(c, -1)
+                  }}
+                  title={`${c.name} · ${c.id}${c.category === 'Leader' ? ' (clique para usar como líder)' : ''}`}
+                >
+                  <CardImg id={c.id} alt={c.name} card={c} />
+                  {n > 0 && <span className="db-n">{c.category === 'Leader' ? 'Líder' : `×${n}`}</span>}
+                  <span className="db-cap">{c.name}</span>
+                </button>
+              )
+            })}
+            {results.length > shown && (
+              <button className="db-more" onClick={() => setShown(shown + 120)}>
+                Mostrar mais ({results.length - shown})
+              </button>
+            )}
+            {all && !results.length && <p className="muted">Nenhuma carta com esses filtros.</p>}
+          </div>
+        </section>
+
+        {/* ——— Deck ——— */}
+        <section className="db-deck">
+          <div className="db-stats">
+            <div className="st-block">
+              <span className="st-title">Curva de custo · média {avgCost.toFixed(1)}</span>
+              <div className="st-curve">
+                {curve.map((n, k) => (
+                  <div key={k} className="st-bar" title={`Custo ${k === 10 ? '10+' : k}: ${n} cartas`}>
+                    <span className="st-n">{n || ''}</span>
+                    <i style={{ height: `${(n / curveMax) * 100}%` }} />
+                    <span className="st-k">{k === 10 ? '10+' : k}</span>
+                  </div>
+                ))}
               </div>
             </div>
-          </section>
-        </div>
+            <div className="st-block">
+              <span className="st-title">Tipos de carta</span>
+              {groups.map((g) => (
+                <span key={g.cat} className="st-line">
+                  <b>{g.items.reduce((t, e) => t + e.n, 0)}</b> {PT_CAT[g.cat]}
+                </span>
+              ))}
+            </div>
+            <div className="st-block">
+              <span className="st-title">Counter</span>
+              <span className="st-line">
+                <b>{counters.c1000}</b> +1000
+              </span>
+              <span className="st-line">
+                <b>{counters.c2000}</b> +2000
+              </span>
+              <span className="st-line">
+                <b>{size - counters.c1000 - counters.c2000}</b> sem
+              </span>
+            </div>
+            <div className="st-block">
+              <span className="st-title">Cores</span>
+              {colorCount.map(([c, n]) => (
+                <span key={c} className="st-line">
+                  <i className={`dot c-${c.toLowerCase()}`} /> <b>{n}</b> {PT_COLOR[c]}
+                </span>
+              ))}
+            </div>
+            <div className="st-block">
+              <span className="st-title">Tipos mais usados</span>
+              {topTypes.map(([t, n]) => (
+                <span key={t} className="st-line" title={t}>
+                  <b>{n}</b> {t}
+                </span>
+              ))}
+            </div>
+          </div>
+          {problems.length > 1 && (
+            <ul className="db-problems">
+              {problems.map((p) => (
+                <li key={p}>⚠️ {p}</li>
+              ))}
+            </ul>
+          )}
+
+          <div className="db-groups">
+            <div className="db-group">
+              <span className="db-gtitle">Líder</span>
+              <div className="db-gcards">
+                {leader ? (
+                  <div className="db-dcard leader" data-card-id={leader.id}>
+                    <CardImg id={leader.id} alt={leader.name} card={leader} />
+                  </div>
+                ) : (
+                  <div className="db-dcard empty">Sem líder</div>
+                )}
+              </div>
+            </div>
+            {groups.map(
+              (g) =>
+                (g.items.length > 0 || g.cat === 'Character') && (
+                  <div key={g.cat} className="db-group">
+                    <span className="db-gtitle">
+                      {g.label === 'Personagem' ? 'Personagens' : g.label === 'Evento' ? 'Eventos' : 'Estágios'} · {g.items.reduce((t, e) => t + e.n, 0)}
+                    </span>
+                    <div className="db-gcards">
+                      {g.items.map(({ id, n, c }) => (
+                        <div key={id} className={`db-dcard ${n > 4 || (leader && c && !c.colors.some((x) => leader.colors.includes(x))) ? 'warn' : ''}`} data-card-id={id}>
+                          {c ? <CardImg id={id} alt={c.name} card={c} /> : <span className="small">{id}</span>}
+                          <span className="db-n">×{n}</span>
+                          <span className="db-ctl">
+                            <button onClick={() => c && add(c, -1)} title="Tirar 1">
+                              −
+                            </button>
+                            <button onClick={() => c && add(c, 1)} title="Pôr mais 1" disabled={n >= 4 || size >= 50}>
+                              +
+                            </button>
+                          </span>
+                        </div>
+                      ))}
+                      {g.cat === 'Character' && !g.items.length && <span className="muted small db-hint">Clique nas cartas da esquerda para adicionar.</span>}
+                    </div>
+                  </div>
+                ),
+            )}
+          </div>
+          {size > 0 && (
+            <button className="link-btn db-clear" onClick={clearAll}>
+              Tirar todas as cartas
+            </button>
+          )}
+        </section>
       </div>
     </div>
   )
