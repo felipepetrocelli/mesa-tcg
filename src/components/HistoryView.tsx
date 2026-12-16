@@ -1,3 +1,4 @@
+import { StatsView } from './StatsView'
 import { useEffect, useMemo, useState } from 'react'
 import type { Card } from '../lib/cards'
 import { deleteMatch, loadHistory, type Match } from '../lib/history'
@@ -12,15 +13,27 @@ const fmt = (t: number) => new Date(t).toLocaleString('pt-BR', { day: '2-digit',
 export function HistoryView({ byId, onClose }: { byId: Map<string, Card>; onClose: () => void }) {
   const [list, setList] = useState(loadHistory)
   const [open, setOpen] = useState<Match | null>(null)
+  const [tab, setTab] = useState<'hist' | 'stats'>('hist')
   if (open) return <Replay m={open} byId={byId} onBack={() => setOpen(null)} onClose={onClose} />
   const name = (id?: string) => (id ? (byId.get(id)?.name ?? id) : '?')
   return (
     <div className="overlay" onClick={onClose}>
       <div className="dialog history" onClick={(e) => e.stopPropagation()}>
         <div className="dialog-head">
-          <strong>📜 Histórico de partidas</strong>
+          <strong>{tab === 'hist' ? '📜 Histórico de partidas' : '📊 Estatísticas'}</strong>
+          <div className="seg">
+            <button className={tab === 'hist' ? 'on' : ''} onClick={() => setTab('hist')}>
+              📜 Partidas
+            </button>
+            <button className={tab === 'stats' ? 'on' : ''} onClick={() => setTab('stats')}>
+              📊 Estatísticas
+            </button>
+          </div>
           <button onClick={onClose}>Fechar</button>
         </div>
+        {tab === 'stats' && <StatsView byId={byId} />}
+        {tab === 'hist' && (
+        <>
         <p className="muted small">As últimas {12} partidas ficam guardadas neste navegador. Clique numa para rever jogada a jogada.</p>
         {!list.length && <p className="muted">Nenhuma partida ainda. Jogue uma partida online, na Prática solo ou contra o robô.</p>}
         <div className="hist-list">
@@ -48,6 +61,8 @@ export function HistoryView({ byId, onClose }: { byId: Map<string, Card>; onClos
             </div>
           ))}
         </div>
+        </>
+        )}
       </div>
     </div>
   )

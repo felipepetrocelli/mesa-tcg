@@ -1,5 +1,6 @@
 /** Histórico de partidas: cada mudança do tabuleiro vira um quadro, para rever a partida jogada a jogada. */
 import type { PublicBoard } from './virtual'
+import { recordResult } from './stats'
 
 /** Um momento da partida: meu tabuleiro (com a mão), o do oponente e quantas linhas do registro já existiam. */
 export type Frame = { t: number; a: PublicBoard | null; h: string[]; b: PublicBoard | null; n: number }
@@ -33,6 +34,7 @@ export function loadHistory(): Match[] {
 
 /** Grava (ou atualiza) uma partida. Sem espaço, apaga as mais antigas até caber. */
 export function saveMatch(m: Match) {
+  recordResult(m)
   const trimmed: Match = { ...m, upd: Date.now(), frames: m.frames.slice(-MAX_FRAMES), log: m.log.slice(-600) }
   let list = [trimmed, ...loadHistory().filter((x) => x.id !== m.id)].slice(0, MAX_MATCHES)
   for (;;) {

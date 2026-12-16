@@ -1064,3 +1064,14 @@ body:has(.lobby) {
 .quick-box span:nth-child(2) { flex: 1; }
 .quick-spin { display: inline-block; animation: quick-spin 1.2s linear infinite; }
 @keyframes quick-spin { to { transform: rotate(360deg); } }
+
+/* Estatísticas */
+.stats-filters { margin-bottom: 8px; }
+.stats-table { width: 100%; border-collapse: collapse; font-size: .85rem; margin-bottom: 10px; }
+.stats-table th, .stats-table td { padding: 5px 8px; text-align: left; border-bottom: 1px solid var(--border); }
+.stats-table th { color: var(--muted); font-weight: 600; font-size: .75rem; text-transform: uppercase; }
+.stats-bar { display: inline-block; width: 70px; height: 8px; border-radius: 4px; background: #2a334c; overflow: hidden; vertical-align: middle; }
+.stats-bar span { display: block; height: 100%; }
+.stats-bar .good { background: var(--ok); }
+.stats-bar .bad { background: var(--accent); }
+.history .dialog-head { gap: 8px; flex-wrap: wrap; }

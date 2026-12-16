@@ -252,7 +252,7 @@ export function Lobby(p: Props) {
                   <button onClick={p.onHistory} title="Reveja suas partidas jogada a jogada">
                     <span>
                       <strong>📜 Histórico</strong>
-                      <small>Reveja partidas jogada a jogada</small>
+                      <small>Reveja partidas e veja estatísticas por deck e líder</small>
                     </span>
                   </button>
                 )}
