@@ -88,7 +88,8 @@ for (const { leader, name, count } of leaders) {
 }
 // Dois líderes com o mesmo nome: acrescenta as cores.
 for (const d of decks) {
-  if (/\(/.test(d.name) || decks.filter((x) => x.name === d.name).length < 2) continue
+  const baseName = (n) => n.replace(/ \(.*\)$/, '')
+  if (/\(/.test(d.name) || decks.filter((x) => baseName(x.name) === d.name).length < 2) continue
   names ??= await getJson(CARDS_URL).catch(() => ({}))
   const colors = names[d.leader]?.colors ?? names[d.leader]?.color ?? []
   const pt = (Array.isArray(colors) ? colors : String(colors).split(/[/ ]+/)).map((c) => COLOR_PT[c] ?? c).join('/')
