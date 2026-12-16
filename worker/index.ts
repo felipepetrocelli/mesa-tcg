@@ -51,6 +51,78 @@ async function sessionUser(env: Env, req: Request) {
   return env.DB.get(`session:${m[1]}`)
 }
 
+const DECK_SITES = [
+  'limitlesstcg.com',
+  'egmanevents.com',
+  'onepiecetopdecks.com',
+  'gumgum.gg',
+  'onepiece.gg',
+  'dotgg.gg',
+  'tcgstacked.com',
+  'oplaytcg.com',
+  'optcgsim.com',
+  'onepiecetcgdb.com',
+  'tcgplayer.com',
+]
+
+/** Tira as tags do HTML, mantendo uma linha por bloco. */
+function htmlToText(html: string) {
+  return html
+    .replace(/<(script|style|noscript|svg)[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<(br|\/div|\/li|\/tr|\/p|\/h\d|\/a)\b[^>]*>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;|&#160;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;|&#34;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/[ \t]+/g, ' ')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .join('\n')
+}
+
+async function deckUrl(u: string): Promise<Response> {
+  let url: URL
+  try {
+    url = new URL(u)
+  } catch {
+    return fail('Link inválido.')
+  }
+  const host = url.hostname.toLowerCase()
+  if (url.protocol !== 'https:' || !DECK_SITES.some((d) => host === d || host.endsWith('.' + d)))
+    return fail(`Ainda não leio links de ${host}. Use o botão de copiar/exportar lista do site e cole o texto aqui.`)
+  let html: string
+  try {
+    const r = await fetch(url.toString(), { headers: { 'user-agent': 'Mozilla/5.0 (PlaymatLive deck import)', accept: 'text/html,*/*' }, redirect: 'follow' })
+    if (!r.ok) return fail(`O site respondeu ${r.status}.`, 502)
+    html = (await r.text()).slice(0, 3_000_000)
+  } catch {
+    return fail('Não consegui abrir esse link.', 502)
+  }
+  const ID = '[A-Z]{1,4}\\d{0,2}-\\d{3}'
+  // Lista no formato do simulador já embutida na página ("4xOP01-016").
+  const sim = [...html.matchAll(new RegExp('(?<![\\w-])(\\d{1,2})x(' + ID + ')(?![\\w-])', 'g'))]
+  const simTotal = sim.reduce((a, m) => a + Number(m[1]), 0)
+  if (simTotal >= 40 && simTotal <= 60) return json({ text: sim.map((m) => `${m[1]}x${m[2]}`).join('\n'), how: 'sim' })
+  const text = htmlToText(html)
+  // Linhas com quantidade e código; se o nome e a quantidade vierem em linhas separadas, junta.
+  const lines = text.split('\n')
+  const out: string[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i]
+    if (new RegExp(ID).test(l) && /^\d{1,2}\b/.test(l)) out.push(l)
+    else if (/^\d{1,2}$/.test(l) && i + 1 < lines.length) {
+      const near = lines.slice(i + 1, i + 4).join(' ')
+      if (new RegExp(ID).test(near)) out.push(`${l} ${near}`)
+    }
+  }
+  if (out.length < 3) return fail('Não achei a lista de cartas nessa página. Use o botão de copiar/exportar lista do site e cole o texto aqui.', 422)
+  return json({ text: out.join('\n'), how: 'lines' })
+}
+
 async function api(req: Request, env: Env, path: string): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors })
 
@@ -59,6 +131,10 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
     const stub = env.MATCH.get(env.MATCH.idFromName('fila'))
     return stub.fetch(req)
   }
+
+  // Importar deck de um link de outro site: busca a página aqui (o navegador não pode, por CORS)
+  // e devolve só o texto da lista de cartas.
+  if (path === '/api/deckurl' && req.method === 'GET') return deckUrl(new URL(req.url).searchParams.get('u') ?? '')
 
   if ((path === '/api/register' || path === '/api/login') && req.method === 'POST') {
     const body = (await req.json().catch(() => ({}))) as { user?: string; pass?: string }

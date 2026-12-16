@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type React from 'react'
 import { loadCatalog, searchCards, type Card } from '../lib/cards'
-import { deckSize, deckToCode, deckToText, importDeck, type Deck } from '../lib/decks'
+import { deckSize, deckToCode, deckToText, fetchDeckUrl, importDeck, isDeckPageUrl, type Deck } from '../lib/decks'
 import { readQrFromImage } from '../lib/qr'
 import { CardImg } from './CardImg'
 import { cardIssue, formatIssues, getFormat, setFormat, FORMAT_NAME, RULES_DATE, type Format } from '../lib/formats'
@@ -224,7 +224,15 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: P
   }
   const doImport = (text = importText) => {
     if (!all) return
-    const { deck, unknown, fromCode } = importDeck(text, byId)
+    if (isDeckPageUrl(text)) {
+      setImportMsg('Abrindo o link…')
+      fetchDeckUrl(text).then(
+        (list) => doImport(list),
+        (e: Error) => setImportMsg(e.message),
+      )
+      return
+    }
+    const { deck, unknown, guessed, fromCode } = importDeck(text, byId)
     const n = deckSize(deck)
     if (!n && !deck.leader) {
       setImportMsg('Não achei cartas. Cole um código de deck, um link de deck ou uma lista com linhas como "4xOP01-016".')
@@ -235,7 +243,7 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: P
     const name = deckSize(draft) === 0 && !draft.leader && leaderName ? leaderName : draft.name
     change({ ...draft, name, leader: deck.leader ?? draft.leader, cards: deck.cards })
     setFilter({ cat: '' })
-    setImportMsg(`Importado${fromCode ? ' do código' : ''}: ${n} cartas${deck.leader ? ' + líder' : ''}. Clique em Salvar.${unknown.length ? ` Não reconheci: ${unknown.join(', ')}` : ''}`)
+    setImportMsg(`Importado${fromCode ? ' do código' : ''}: ${n} cartas${deck.leader ? ' + líder' : ''}. Clique em Salvar.${unknown.length ? ` Não reconheci: ${unknown.join(', ')}.` : ''}${guessed?.length ? ` Pelo nome, escolhi: ${guessed.join('; ')} (confira).` : ''}`)
     setImportText('')
   }
   const importImage = async (file: Blob) => {
@@ -398,12 +406,12 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: P
                   {copied === 'list' ? 'Copiado!' : 'Copiar lista'}
                 </button>
               </div>
-              <p className="muted small">O código e a lista também funcionam no OPlayTCG.</p>
+              <p className="muted small">O código e a lista também funcionam no OPlayTCG e no OPTCGSim.</p>
               <div className="ie-label">Importar</div>
               <textarea
                 value={importText}
                 rows={4}
-                placeholder={'Cole um código de deck, um link de deck ou uma lista (ex.: 4xOP13-086)…\nOu cole (Ctrl+V) a imagem do deck com QR code.'}
+                placeholder={'Cole um código de deck, um link (Limitless, Egman, OnePieceTopDecks…) ou uma lista de qualquer site (4xOP13-086, 4 Nami (EB02-017), 4 Nami…).\nOu cole (Ctrl+V) a imagem do deck com QR code.'}
                 onChange={(e) => setImportText(e.target.value)}
               />
               <div className="row">
