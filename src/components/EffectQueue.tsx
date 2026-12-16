@@ -5,6 +5,7 @@ import type { Prompt, VAct } from '../lib/effectRun'
 import { costOf, hasKeyword, MAX_CHARS, powerOf } from '../lib/rules'
 import { applyMod, draw, findField, mapCard, moveTo, shuffle, takeLife, type PublicBoard, type VCard, type VState } from '../lib/virtual'
 import { checkCond } from '../lib/contFx'
+import { isProtected } from '../lib/replace'
 import { CardImg } from './CardImg'
 import { Movable } from './Movable'
 import { sfx } from '../lib/sfx'
@@ -117,6 +118,12 @@ export function EffectQueue(p: Props) {
     if (a.maxPower != null && powerOf(c, cd, mine ? p.myTurn : !p.myTurn) > a.maxPower) return false
     if (a.maxBase != null && (cd?.power ?? 0) > a.maxBase) return false
     if (a.rested && !c.rested) return false
+    // Proteção: "cannot be removed from the field / K.O.'d by your opponent's effects".
+    if (!mine && p.oppBoard) {
+      const ob = p.oppBoard
+      const obDon = ob.donActive + ob.donRested + [ob.leader, ob.stage, ...ob.chars].reduce((t, x) => t + (x?.don ?? 0), 0)
+      if (isProtected(effects.get(c.id), a.op, ob.trash.length, obDon)) return false
+    }
     // Tipo, nome, cor, [Blocker]… pedidos pelo texto.
     if (a.filter && cd && cd.category !== 'Leader') {
       if (/\[Blocker\]/.test(a.filter) && !hasKeyword(effects.get(c.id), 'Blocker')) return false
@@ -156,6 +163,14 @@ export function EffectQueue(p: Props) {
       case 'mill': {
         const top = st.deck.slice(0, a.n)
         act({ ...st, deck: st.deck.slice(a.n), trash: [...st.trash, ...top] }, { text: `mandou ${top.length} carta${top.length === 1 ? '' : 's'} do topo do deck para o lixo${tag}.`, public: true })
+        return fin()
+      }
+      case 'leaderBase': {
+        const L = st.leader
+        if (!L) return alertWarn('Sem Líder.')
+        const base = byId.get(L.id)?.power ?? 0
+        const v = a.value - base
+        act(applyMod(st, L.uid, { kind: 'power', value: v, until: a.long ? p.turnNo + 1 : undefined }), { text: `poder base do Líder virou ${a.value}${a.long ? ' até o fim do próximo turno do oponente' : ''}${tag}.`, public: true })
         return fin()
       }
       case 'selfPower': {
@@ -246,6 +261,12 @@ export function EffectQueue(p: Props) {
       case 'handToLife':
         return setChoosing({ idx, a, cands: st.hand.map((c) => ({ c, side: 'mine', where: 'hand' })), max: a.n, picked: [] })
       case 'oppTrashHand':
+        if (p.oppBoard && p.applyOpp) {
+          // Oponente com deck virtual: ele escolhe as cartas na tela dele (o robô escolhe sozinho).
+          p.applyOpp({ op: 'handTrash', n: a.n, src: name })
+          act(st, { text: `oponente descarta ${a.n} da mão${tag}.`, public: false })
+          return fin()
+        }
         p.askOpp?.(`Descarte ${a.n} carta${a.n > 1 ? 's' : ''} da sua mão${tag}`)
         act(st, { text: `pediu ao oponente para descartar ${a.n} da mão${tag}.`, public: false })
         return fin()
@@ -256,8 +277,21 @@ export function EffectQueue(p: Props) {
         })
         return setChoosing({ idx, a, cands: cands.map((c) => ({ c, side: 'mine', where: 'trash' })), max: a.n, picked: [] })
       }
-      case 'trashHand':
+      case 'trashHand': {
+        const ok = (c: VCard) => !a.filter || (!!byId.get(c.id) && matchesFilter(byId.get(c.id)!, effects.has(`trigger:${c.id}`), a.filter))
+        if (st.hand.filter(ok).length < a.n) return alertWarn(`Você não tem ${a.n} carta${a.n > 1 ? 's' : ''} na mão que sirva${a.n > 1 ? 'm' : ''} para esse custo.`)
         return setChoosing({ idx, a, cands: st.hand.map((c) => ({ c, side: 'mine', where: 'hand' })), max: a.n, exact: true, picked: [] })
+      }
+      case 'revealIf': {
+        const top = st.deck[0]
+        if (!top) return alertWarn('Seu deck está vazio.')
+        const cd = byId.get(top.id)
+        const hit = !!cd && matchesFilter(cd, effects.has(`trigger:${top.id}`), a.filter)
+        const drawn = hit ? st.deck.slice(0, a.draw) : []
+        if (cd) p.onReveal?.(cd)
+        act(hit ? { ...st, deck: st.deck.slice(a.draw), hand: [...st.hand, ...drawn] } : st, { text: `revelou ${cd?.name ?? top.id} do topo do deck${hit ? ` e comprou ${drawn.length}` : ': não combina, não comprou'}${tag}.`, public: true })
+        return fin()
+      }
       case 'look':
         return setChoosing({ idx, a, cands: st.deck.slice(0, a.n).map((c) => ({ c, side: 'mine', where: 'deck' })), max: a.take, picked: [] })
       case 'giveDon':
@@ -351,7 +385,7 @@ export function EffectQueue(p: Props) {
       }
     } else if (a.kind === 'giveDon') {
       // "each": 1 DON!! para cada carta escolhida; senão, todos os DON!! (até n) vão para a única carta escolhida.
-      const per = a.each ? 1 : a.n
+      const per = a.each ? (a.per ?? 1) : a.n
       let given = 0
       for (const x of pickedC) {
         const k2 = Math.min(per, st.donRested)
@@ -410,15 +444,27 @@ export function EffectQueue(p: Props) {
     })
 
   const matchLook = (c: VCard) => {
-    if (choosing?.a.kind !== 'look') return true
+    const a = choosing?.a
+    if (!a || (a.kind !== 'look' && !(a.kind === 'trashHand' && a.filter))) return true
     const cd = byId.get(c.id)
-    return !!cd && matchesFilter(cd, effects.has(`trigger:${c.id}`), choosing.a.filter)
+    return !!cd && matchesFilter(cd, effects.has(`trigger:${c.id}`), a.filter ?? '')
   }
 
   function finish() {
     // [Once Per Turn]: usou → não oferece de novo neste turno.
     if (done.length && prompt.segs.some((g) => /\[Once Per Turn\]/.test(g.text))) act(mapCard(sRef.current, prompt.uid, (c) => ({ ...c, opt: p.turnNo })))
     p.onDone()
+  }
+
+  /** Condição "If …," que vale para a parte toda: true/false, ou null quando não sei conferir (fica com o jogador). */
+  const condOf = (seg: Segment): { text: string; ok: boolean | null } | null => {
+    const m = /(?:^|: |\] )If ((?:\[[^\]]*\]|[^,.[])+),/.exec(seg.text)
+    if (!m) return null
+    const st = sRef.current
+    const me = findField(st, prompt.uid) ?? { uid: prompt.uid, id: prompt.id }
+    const ob = p.oppBoard
+    const ok = checkCond(m[1], me, card, { s: st, opp: ob ? { life: ob.lifeCount, hand: ob.handCount, don: ob.donActive + ob.donRested, chars: ob.chars, leader: ob.leader } : null, myTurn: p.myTurn, byId, effects })
+    return { text: m[1], ok }
   }
 
   // ---- Robô: roda as partes do efeito em ordem, escolhe as cartas e conclui. ----
@@ -431,15 +477,12 @@ export function EffectQueue(p: Props) {
     const st = sRef.current
     if (seg.actions.some((a) => a.kind === 'donMinus' || a.kind === 'trashSelf' || a.kind === 'selfBounce')) return true
     const th = seg.actions.find((a) => a.kind === 'trashHand')
-    if (th && th.kind === 'trashHand' && st.hand.length <= th.n) return true
-    if (seg.actions.some((a) => a.kind === 'restSelf') && findField(st, prompt.uid)?.rested) return true
-    const cond = /\bIf ([^,.]+),/.exec(seg.text)?.[1]
-    if (cond) {
-      const me = findField(st, prompt.uid) ?? { uid: prompt.uid, id: prompt.id }
-      const ob = p.oppBoard
-      const ok = checkCond(cond, me, card, { s: st, opp: ob ? { life: ob.lifeCount, hand: ob.handCount, don: ob.donActive + ob.donRested, chars: ob.chars, leader: ob.leader } : null, myTurn: p.myTurn, byId, effects })
-      if (ok === false) return true
+    if (th && th.kind === 'trashHand') {
+      const okN = st.hand.filter((c) => !th.filter || (!!byId.get(c.id) && matchesFilter(byId.get(c.id)!, effects.has(`trigger:${c.id}`), th.filter))).length
+      if (st.hand.length <= th.n || okN < th.n) return true
     }
+    if (seg.actions.some((a) => a.kind === 'restSelf') && findField(st, prompt.uid)?.rested) return true
+    if (condOf(seg)?.ok === false) return true
     return false
   }
   /** Cartas que o robô escolhe para cada tipo de efeito. */
@@ -460,7 +503,7 @@ export function EffectQueue(p: Props) {
         order = [...mine.filter((x) => x.c.uid === first), ...hi(mine.filter((x) => x.c.uid !== first))]
       } else if (opp.length) order = hi(opp)
       else order = lo(mine)
-    } else if (a.kind === 'trashHand' || a.kind === 'handToDeck' || a.kind === 'handToLife') order = lo(ch.cands)
+    } else if (a.kind === 'trashHand' || a.kind === 'handToDeck' || a.kind === 'handToLife') order = lo(ch.cands.filter((x) => matchLook(x.c)))
     else if (a.kind === 'look') order = hi(ch.cands.filter((x) => matchLook(x.c)))
     else if (a.kind === 'giveDon') order = [...ch.cands.filter((x) => x.c.uid === s.leader?.uid), ...hi(ch.cands.filter((x) => x.c.uid !== s.leader?.uid))]
     else order = hi(ch.cands)
@@ -543,13 +586,18 @@ export function EffectQueue(p: Props) {
           <div className="eq-text">
             <span className="eq-timing">{TIMING_NAME[seg.timing]}</span> {seg.text}
           </div>
-          {isOptional(seg) && <div className="eq-opt">Você escolhe se usa: confira a condição e o custo.</div>}
+          {(() => {
+            const c = condOf(seg)
+            if (c?.ok === false) return <div className="eq-warn">✗ Condição não cumprida agora: “If {c.text}”. Essa parte não pode ser usada.</div>
+            if (c?.ok === true) return <div className="eq-opt">✓ Condição cumprida. {isOptional(seg) ? 'Você escolhe se usa.' : ''}</div>
+            return isOptional(seg) ? <div className="eq-opt">Você escolhe se usa: confira a condição e o custo.</div> : null
+          })()}
           <div className="eq-actions">
             {flat
               .map((f, idx) => ({ ...f, idx }))
               .filter((f) => f.si === si)
               .map((f) => (
-                <button key={f.key} className={done.includes(f.key) ? 'done' : ''} disabled={done.includes(f.key) || !!choosing || !!overflow} onClick={() => run(f.idx, f.key, f.a)}>
+                <button key={f.key} className={done.includes(f.key) ? 'done' : ''} disabled={done.includes(f.key) || !!choosing || !!overflow || condOf(seg)?.ok === false} onClick={() => run(f.idx, f.key, f.a)}>
                   {done.includes(f.key) ? '✓ ' : ''}
                   {actionLabel(f.a)}
                   {f.a.kind === 'oppTrashHand' || (!p.oppBoard && ((f.a.kind === 'target' && f.a.who !== 'mine') || f.a.kind === 'restAllOpp' || f.a.kind === 'oppLifeTrash' || f.a.kind === 'oppLifeToHand')) ? ' (pedir ao oponente)' : ''}

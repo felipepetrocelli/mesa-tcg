@@ -1,3 +1,6 @@
+import { ReplacePrompt } from './components/ReplacePrompt'
+import { HandTrashPrompt } from './components/HandTrashPrompt'
+import { REMOVE_OPS, applyReplace, replaceOptions, type RepOpt } from './lib/replace'
 import { useMemo, useCallback, useEffect, useRef, useState } from 'react'
 import type React from 'react'
 import { Lobby } from './components/Lobby'
@@ -355,6 +358,23 @@ export default function App() {
         case 'vact': {
           const cur = vsRef.current
           if (!cur) break
+          if (m.act.op === 'handTrash' && cur.hand.length) {
+            setHandAsk(m.act)
+            notify(`Efeito do oponente: escolha ${m.act.n ?? 1} carta(s) da sua mão para descartar.`)
+            break
+          }
+          // Uma carta minha pode ficar em campo pagando um custo ("… instead")? Eu decido antes.
+          if (REMOVE_OPS.includes(m.act.op)) {
+            const t = turnRef.current
+            const r = roomRef.current
+            const mine = !!t && !!r && t.activeIsHost === r.isHost
+            const u = (m.act.uids ?? []).find((x) => replaceOptions(cur, x, m.act.op, 'effect', mine, t?.turn ?? 0, byIdRef.current, effectsRef.current).length)
+            if (u) {
+              setRepAsk({ act: m.act, uid: u, opts: replaceOptions(cur, u, m.act.op, 'effect', mine, t?.turn ?? 0, byIdRef.current, effectsRef.current) })
+              notify('Efeito do oponente: uma carta sua pode ficar em campo. Decida na janela.')
+              break
+            }
+          }
           const { next, text } = applyVact(cur, m.act, byIdRef.current)
           actRef.current?.(next, { text: `${oppNameRef.current}: ${text}`, public: false })
           notify(`Efeito do oponente: ${text}`)
@@ -701,6 +721,28 @@ export default function App() {
     [oppBoard],
   )
   const [asks, setAsks] = useState<{ id: number; text: string }[]>([])
+  const [handAsk, setHandAsk] = useState<VAct | null>(null)
+  const [repAsk, setRepAsk] = useState<{ act: VAct; uid: string; opts: RepOpt[] } | null>(null)
+  const answerRep = (o: RepOpt | null) => {
+    const r = repAsk
+    setRepAsk(null)
+    let cur = vsRef.current
+    if (!r || !cur) return
+    const nm = byIdRef.current.get(cur.chars.find((c) => c.uid === r.uid)?.id ?? '')?.name ?? '?'
+    const texts: string[] = []
+    let rest = r.act
+    if (o) {
+      cur = applyReplace(cur, o, turnRef.current?.turn ?? 0)
+      rest = { ...r.act, uids: (r.act.uids ?? []).filter((x) => x !== r.uid) }
+      texts.push(`${nm} ficou em campo em vez de sair (${o.label}).`)
+    }
+    if (rest.uids?.length) {
+      const x = applyVact(cur, rest, byIdRef.current)
+      cur = x.next
+      texts.push(x.text)
+    }
+    actRef.current?.(cur, { text: `${oppNameRef.current}: ${texts.join(' ')}`, public: true })
+  }
   const vsShown = useMemo(() => (vs ? withCont(vs, effects, byId, myTurn, oppSeen) : vs), [vs, effects, byId, myTurn, oppSeen])
   const sendVact = (a: VAct) => {
     room?.send({ type: 'vact', act: a })
@@ -1656,6 +1698,30 @@ export default function App() {
       )}
       {toast && <div className="toast">{toast}</div>}
       <OppAskBox asks={asks} onDone={answerAsk} />
+      {handAsk && vs && (
+        <HandTrashPrompt
+          hand={vs.hand}
+          n={handAsk.n ?? 1}
+          src={handAsk.src}
+          byId={byId}
+          onDone={(uids) => {
+            const a = handAsk
+            setHandAsk(null)
+            const cur = vsRef.current
+            if (!cur) return
+            const { next, text } = applyVact(cur, { ...a, uids }, byIdRef.current)
+            actRef.current?.(next, { text: `${oppNameRef.current}: ${text}`, public: true })
+          }}
+        />
+      )}
+      {repAsk && (
+        <ReplacePrompt
+          targetName={byId.get(vs?.chars.find((c) => c.uid === repAsk.uid)?.id ?? '')?.name ?? '?'}
+          how="Efeito do oponente"
+          opts={repAsk.opts}
+          onPick={answerRep}
+        />
+      )}
       {dice && !dice.hidden && !turn && (
         <DiceRoll
           rounds={dice.rounds}

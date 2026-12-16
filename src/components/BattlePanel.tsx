@@ -6,6 +6,8 @@ import type { Card } from '../lib/cards'
 import { costOf, hasKw, powerOf, type AttackMsg, type BattleResult } from '../lib/rules'
 import { parseEffect } from '../lib/effects'
 import { mapCard, moveTo, type VCard, type VState } from '../lib/virtual'
+import { applyReplace, botPicksReplace, replaceOptions } from '../lib/replace'
+import { handCounter } from '../lib/handCounter'
 import { CardImg } from './CardImg'
 
 type Props = {
@@ -67,7 +69,8 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
   const name = (c: VCard | null | undefined) => (c ? (byId.get(c.id)?.name ?? c.id) : '')
   // [Unblockable] no atacante: ninguém bloqueia.
   const blockers = attack.unblockable ? [] : s.chars.filter((c) => !c.rested && c.uid !== attack.target.uid && hasKw(c, effects.get(c.id), 'Blocker', 'Bloqueador') && blockAllowed(c))
-  const counterCards0 = s.hand.filter((c) => (byId.get(c.id)?.counter ?? 0) > 0)
+  const hcv = (c: VCard | undefined) => (c ? handCounter(c, s, byId, effects) : 0)
+  const counterCards0 = s.hand.filter((c) => handCounter(c, s, byId, effects) > 0)
   // Eventos [Counter] da mão: pagam o custo em DON!! e somam o poder do texto.
   const counterEvents = s.hand
     .filter((c) => byId.get(c.id)?.category === 'Event')
@@ -95,7 +98,13 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
   const targetUid = blocker ?? attack.target.uid
   const target = s.leader?.uid === targetUid ? s.leader : s.chars.find((c) => c.uid === targetUid)
   const targetIsLeader = s.leader?.uid === targetUid
-  const counterTotal = counters.reduce((a, uid) => a + (byId.get(s.hand.find((h) => h.uid === uid)?.id ?? '')?.counter ?? 0), 0)
+  /** "If this Character would be K.O.'d, you may … instead": formas de ficar em campo se perder a batalha. */
+  const repOpts = target && !targetIsLeader ? replaceOptions(s, target.uid, 'ko', 'battle', false, -1, byId, effects) : []
+  const [useRep, setUseRep] = useState(true)
+  /** "If you would take damage, you may trash this Character instead" (Gloriosa). */
+  const dmgRep = targetIsLeader ? s.chars.find((c) => /If you would take damage, you may trash this Character instead/.test(effects.get(c.id) ?? '')) : undefined
+  const [useDmgRep, setUseDmgRep] = useState(false)
+  const counterTotal = counters.reduce((a, uid) => a + hcv(s.hand.find((h) => h.uid === uid)), 0)
   const defPower = target ? powerOf(target, byId.get(target.id), false) + counterTotal + evPower + extra : 0
   const hit = attack.power >= defPower
 
@@ -115,7 +124,7 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
         target: info(tgt),
         blockers: blockers.map(info),
         counters: [
-          ...counterCards.map((c) => ({ uid: c.uid, value: byId.get(c.id)?.counter ?? 0, cost: 0 })),
+          ...counterCards.map((c) => ({ uid: c.uid, value: hcv(c), cost: 0 })),
           ...counterEvents.filter((e) => e.value > 0 && e.payTrash <= s.hand.length - 1 && e.payDon <= s.donActive + s.donRested).map((e) => ({ uid: e.c.uid, value: e.value, cost: e.cost })),
         ],
         don: s.donActive,
@@ -125,7 +134,7 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
       setCounters(pl.use.filter((u) => counterCards.some((c) => c.uid === u)))
       // Paga os descartes dos eventos com as cartas que sobraram (as de menor counter).
       const evs = pl.use.filter((u) => counterEvents.some((e) => e.c.uid === u))
-      const free = s.hand.filter((h) => !pl.use.includes(h.uid)).sort((a, b) => (byId.get(a.id)?.counter ?? 0) - (byId.get(b.id)?.counter ?? 0))
+      const free = s.hand.filter((h) => !pl.use.includes(h.uid)).sort((a, b) => hcv(a) - hcv(b))
       const pay: Record<string, string[]> = {}
       const okEv: string[] = []
       for (const u of evs) {
@@ -159,7 +168,7 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
     for (const uid of counters) {
       const c = s.hand.find((h) => h.uid === uid)
       n = moveTo(n, uid, 'trash')
-      if (c) parts.push(`counter ${name(c)} (+${byId.get(c.id)?.counter ?? 0})`)
+      if (c) parts.push(`counter ${name(c)} (+${hcv(c)})`)
     }
     for (const uid of events) {
       const e = counterEvents.find((x) => x.c.uid === uid)
@@ -180,7 +189,10 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
     let defeated = false
     let outcome: string
     if (!hit) outcome = `${name(target)} resistiu (${defPower} contra ${attack.power}).`
-    else if (targetIsLeader) {
+    else if (targetIsLeader && dmgRep && (auto ? n.life.length <= 2 : useDmgRep) && n.chars.some((c) => c.uid === dmgRep.uid)) {
+      n = moveTo(n, dmgRep.uid, 'trash')
+      outcome = `o Líder não levou dano: ${name(dmgRep)} foi para o lixo no lugar (efeito da carta).`
+    } else if (targetIsLeader) {
       const dmg = attack.doubleAttack ? 2 : 1
       let taken = 0
       for (let i = 0; i < dmg; i++) {
@@ -199,14 +211,20 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
     } else if (hasKw(target, effects.get(target.id), 'Não é KO em batalha')) {
       outcome = `${name(target)} não pode ser nocauteado em batalha (efeito da carta).`
     } else {
-      n = moveTo(n, target.uid, 'trash')
-      outcome = `${name(target)} foi nocauteado (KO).`
+      const ro = repOpts.length ? (auto ? botPicksReplace(n, repOpts) : useRep ? repOpts[0] : null) : null
+      if (ro) {
+        n = applyReplace(n, ro, -1)
+        outcome = `${name(target)} seria nocauteado, mas ficou em campo (${ro.label}).`
+      } else {
+        n = moveTo(n, target.uid, 'trash')
+        outcome = `${name(target)} foi nocauteado (KO).`
+      }
     }
     const text = `defendeu ${attack.attackerName} (${attack.power})${parts.length ? ': ' + parts.join(', ') : ''}. ${hit ? 'Ataque passou:' : ''} ${outcome}`
     if (blocker) sfx('block')
     if (counters.length || events.length) sfx('counter')
     const used = [
-      ...counters.map((u) => ({ id: s.hand.find((h) => h.uid === u)?.id ?? '', v: byId.get(s.hand.find((h) => h.uid === u)?.id ?? '')?.counter ?? 0, kind: 'counter' as const })),
+      ...counters.map((u) => ({ id: s.hand.find((h) => h.uid === u)?.id ?? '', v: hcv(s.hand.find((h) => h.uid === u)), kind: 'counter' as const })),
       ...events.map((u) => ({ id: s.hand.find((h) => h.uid === u)?.id ?? '', v: counterEvents.find((e) => e.c.uid === u)?.value ?? 0, kind: 'event' as const })),
     ].filter((x) => x.id)
     const blockerId = blocker ? s.chars.find((c) => c.uid === blocker)?.id : undefined
@@ -274,6 +292,16 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
           {createPortal(<BlockButtons uids={blockers.map((c) => c.uid)} onPick={(u) => { setBlocker(u); setStep('counter') }} />, document.body)}
         </div>
       )}
+      {!auto && curStep === 'counter' && dmgRep && (
+        <label className="small battle-rep">
+          <input type="checkbox" checked={useDmgRep} onChange={(e) => setUseDmgRep(e.target.checked)} /> Se o ataque passar, mandar {name(dmgRep)} para o lixo em vez de levar dano
+        </label>
+      )}
+      {!auto && curStep === 'counter' && repOpts.length > 0 && (
+        <label className="small battle-rep">
+          <input type="checkbox" checked={useRep} onChange={(e) => setUseRep(e.target.checked)} /> Se {name(target)} for nocauteado, ficar em campo: {repOpts[0].label}
+        </label>
+      )}
       {!auto && curStep === 'counter' && (
       <div className="battle-body">
         {blockers.length > 0 && (
@@ -300,7 +328,7 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
                 onClick={() => setCounters((l) => (l.includes(c.uid) ? l.filter((x) => x !== c.uid) : [...l, c.uid]))}
               >
                 <CardImg id={c.id} alt={name(c)} card={byId.get(c.id)} />
-                <span className="pick-tag">+{byId.get(c.id)?.counter}</span>
+                <span className="pick-tag">+{hcv(c)}</span>
               </button>
             ))}
           </div>

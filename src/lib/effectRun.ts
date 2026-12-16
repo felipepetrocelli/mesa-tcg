@@ -12,7 +12,7 @@ export type Prompt = { key: string; uid: string; id: string; timing: Timing; seg
 
 /** Efeito que um jogador aplica no tabuleiro do outro (mensagem 'vact'). */
 export type VAct = {
-  op: 'ko' | 'rest' | 'bounce' | 'bottom' | 'power' | 'label' | 'restAll' | 'lifeTrash' | 'lifeToHand' | 'cost' | 'trash' | 'toLife' | 'restDon' | 'returnDon'
+  op: 'ko' | 'rest' | 'bounce' | 'bottom' | 'power' | 'label' | 'restAll' | 'lifeTrash' | 'lifeToHand' | 'cost' | 'trash' | 'toLife' | 'restDon' | 'returnDon' | 'handTrash'
   uids?: string[]
   value?: number
   label?: string
@@ -53,6 +53,12 @@ export function detectEffects(prev: VState | null, next: VState, logText: string
     if (inHand.has(c.uid) && byId.get(c.id)?.category === 'Event' && logText?.startsWith('usou o evento')) push(promptFor(c, ['main', 'counter'], effects))
   }
   return out
+}
+
+/** As k cartas da mão que menos fazem falta (menor counter, depois menor custo). */
+export function cheapest(hand: VCard[], k: number, byId: Map<string, Card>): string[] {
+  const v = (c: VCard) => (byId.get(c.id)?.counter ?? 0) * 10 + (byId.get(c.id)?.cost ?? 0)
+  return [...hand].sort((a, b) => v(a) - v(b)).slice(0, k).map((c) => c.uid)
 }
 
 /** Recebeu um efeito do oponente: aplica no meu estado. Devolve o novo estado e o texto do registro. */
@@ -104,6 +110,14 @@ export function applyVact(s: VState, a: VAct, byId: Map<string, Card>): { next: 
     case 'restDon': {
       const k = Math.min(a.n ?? 1, n.donActive)
       return { next: { ...n, donActive: n.donActive - k, donRested: n.donRested + k }, text: `descansou ${k} DON!! seu${src}.` }
+    }
+    case 'handTrash': {
+      // Quem descarta escolhe; sem escolha (robô), vão as de menor counter e custo. a.uids = escolhidas.
+      const k = Math.min(a.n ?? 1, n.hand.length)
+      const pick = a.uids?.length ? a.uids.slice(0, k) : cheapest(n.hand, k, byId)
+      for (const u of pick) n = moveTo(n, u, 'trash')
+      const nm2 = pick.map((u) => byId.get(s.hand.find((h) => h.uid === u)?.id ?? '')?.name ?? '?').join(', ')
+      return { next: n, text: `descartou ${pick.length} da mão (${nm2})${src}.` }
     }
     case 'returnDon': {
       let k = a.n ?? 1

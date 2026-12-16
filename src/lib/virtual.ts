@@ -1,4 +1,5 @@
 /** Partida com deck virtual. Sem checar regras: só move cartas e automatiza as fases do turno. */
+import { donDeckSize } from './handCounter'
 import type { Deck } from './decks'
 
 /** playedTurn: turno em que entrou em campo; boost: bônus de poder de efeitos até o fim do turno. */
@@ -7,7 +8,7 @@ import type { Deck } from './decks'
 /** cm: mudança de custo por efeito (−4 custo…), vale até o fim do turno cmUntil. */
 /** lb: poder que dura mais de um turno ("until the end of your opponent's next turn"), até o turno lbUntil. opt: turno em que usou o efeito [Once Per Turn]. */
 export type CardTag = { t?: string; c?: string; fx?: number }
-export type VCard = { uid: string; id: string; rested?: boolean; don?: number; playedTurn?: number; boost?: number; tags?: CardTag[]; cnt?: number; cb?: number; cm?: number; cmUntil?: number; cc?: number; ck?: string[]; lb?: number; lbUntil?: number; opt?: number }
+export type VCard = { uid: string; id: string; rested?: boolean; don?: number; playedTurn?: number; boost?: number; tags?: CardTag[]; cnt?: number; cb?: number; cm?: number; cmUntil?: number; cc?: number; ck?: string[]; lb?: number; lbUntil?: number; opt?: number; ropt?: number }
 
 /** Efeito contínuo que um jogador aplica nos Personagens do outro ("give all of your opponent's Characters −1 cost"). */
 export type Aura = { power: number; cost: number }
@@ -78,7 +79,7 @@ export function newGame(deck: Deck): VState {
     hand,
     deck: rest,
     trash: [],
-    donDeck: 10,
+    donDeck: donDeckSize(deck.leader),
     donActive: 0,
     donRested: 0,
     mulliganUsed: false,

@@ -2,7 +2,8 @@ import { DeckOptions } from './DeckOptions'
 import { Logo } from './Logo'
 import { APP_NAME, TAGLINE } from '../lib/brand'
 import { LOBBY_STEPS, Tutorial, tutSeen } from './Tutorial'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { canInstall, isIOS, isStandalone, onInstallChange, promptInstall } from '../lib/pwa'
 import type React from 'react'
 import type { Deck } from '../lib/decks'
 import type { CamDevice } from '../lib/media'
@@ -40,6 +41,10 @@ export function Lobby(p: Props) {
   const [code, setCode] = useState(p.initialCode)
   const ready = (!!p.preview || p.mode === 'virtual') && p.name.trim().length > 0
   const [tut, setTut] = useState(() => !tutSeen('lobby'))
+  const [installable, setInstallable] = useState(canInstall)
+  const [iosTip, setIosTip] = useState(false)
+  useEffect(() => onInstallChange(() => setInstallable(canInstall())), [])
+  const showIos = !installable && isIOS() && !isStandalone() && location.protocol === 'https:'
 
   const solo = (bot: '0' | '1') => {
     localStorage.setItem('mesa.soloBot', bot)
@@ -82,10 +87,23 @@ export function Lobby(p: Props) {
           </h1>
           <p>{TAGLINE}</p>
         </div>
-        <button className="tut-open" onClick={() => setTut(true)}>
-          ❓ Como jogar
-        </button>
+        <div className="hero-btns">
+          {installable && (
+            <button className="install-btn" onClick={() => void promptInstall()} title="Instale o Playmat Live como app no celular ou no computador">
+              📲 Instalar app
+            </button>
+          )}
+          {showIos && (
+            <button className="install-btn" onClick={() => setIosTip((v) => !v)}>
+              📲 Instalar app
+            </button>
+          )}
+          <button className="tut-open" onClick={() => setTut(true)}>
+            ❓ Como jogar
+          </button>
+        </div>
       </header>
+      {iosTip && <div className="resume-bar small">No iPhone/iPad: toque em Compartilhar (□↑) no Safari e depois em “Adicionar à Tela de Início”.</div>}
       {tut && <Tutorial id="lobby" steps={LOBBY_STEPS} onClose={() => setTut(false)} />}
 
       {p.resume && (

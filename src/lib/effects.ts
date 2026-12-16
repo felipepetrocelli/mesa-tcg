@@ -26,7 +26,9 @@ export type Who = 'opp' | 'mine' | 'any'
 
 export type Action =
   | { kind: 'draw'; n: number }
-  | { kind: 'trashHand'; n: number }
+  | { kind: 'trashHand'; n: number; filter?: string }
+  /** Revela o topo do deck; se combinar com o filtro, compra N ("If the revealed card's type includes X, draw 2"). */
+  | { kind: 'revealIf'; filter: string; draw: number }
   | { kind: 'look'; n: number; take: number; filter: string; rest: 'bottom' | 'trash' | 'manual'; to?: 'hand' | 'play' }
   | { kind: 'lifeFromDeck'; n: number }
   | { kind: 'oppLifeTrash' }
@@ -56,7 +58,9 @@ export type Action =
     }
   | { kind: 'restAllOpp' }
   | { kind: 'play'; from: 'hand' | 'trash' | 'deck'; n: number; maxCost?: number; filter: string; rested?: boolean; totalCost?: number }
-  | { kind: 'giveDon'; n: number; each?: boolean }
+  | { kind: 'giveDon'; n: number; each?: boolean; per?: number }
+  /** "Your Leader's base power becomes N" (Yamato, Newgate…): o Líder passa a ter N de poder base. */
+  | { kind: 'leaderBase'; value: number; long?: boolean }
   | { kind: 'donActive'; n: number }
   | { kind: 'donAdd'; n?: number; rested?: boolean }
   | { kind: 'donMinus'; n: number }
@@ -101,8 +105,16 @@ const SPLIT = /(?<=^|[.)\]]\s*|\n)(\[(?:On Play|When Attacking|On K\.O\.|Activat
 export function parseEffect(effect: string | null | undefined, trigger?: string | null): Segment[] {
   const out: Segment[] = []
   const add = (timing: Timing, text: string, don?: number) => {
-    const t = text.trim()
+    let t = text.trim()
     if (!t) return
+    // Frase contínua depois do efeito ("… [Once Per Turn] When …", "… If X would be removed … instead."): é outra parte.
+    if (timing !== 'continuous') {
+      const cut = /\.\s+(?=(?:\[(?:Once Per Turn|Your Turn|Opponent's Turn)\] )+(?:When|If)\b|If [^.]*? would be [^.]*? instead)/.exec(t)
+      if (cut) {
+        add('continuous', t.slice(cut.index + 1))
+        t = t.slice(0, cut.index + 1)
+      }
+    }
     out.push({ timing, text: t, actions: parseActions(t, timing), ...(don ? { don } : {}) })
   }
   if (effect) {
@@ -164,7 +176,12 @@ export function parseActions(t: string, timing: Timing): Action[] {
   // Comprar / descartar
   scan(/\bdraw (\d+) cards?/i, (m) => ({ kind: 'draw', n: Number(m[1]) }))
   scan(/\bdraw a card/i, () => ({ kind: 'draw', n: 1 }))
-  scan(/trash (\d+) cards?(?: with [^:.]*?)? from your hand/i, (m) => ({ kind: 'trashHand', n: Number(m[1]) }))
+  scan(/trash (\d+) ((?:\{[^}]+\} type |[Cc]haracter |Event |Stage |[a-z]+ )*)cards?((?: with (?:\[[^\]]*\]|[^:.[])*?)?) from your hand/i, (m) => {
+    const f = (m[2] + (m[3] ?? '')).trim()
+    return { kind: 'trashHand', n: Number(m[1]), ...(f ? { filter: f } : {}) }
+  })
+  // Revelar o topo e comprar se combinar (Rocks.D.Xebec).
+  scan(/Reveal 1 card from the top of your deck\. If the revealed card(?:'s type includes "([^"]+)"| is an? ([^,]+)), draw (\d+) cards?/, (m) => ({ kind: 'revealIf', filter: m[1] ? `type including "${m[1]}"` : m[2], draw: Number(m[3]) }))
   // Olhar o topo
   scan(/Look at (\d+) cards? from the top of your deck;? ?((?:\[[^\]]*\]|[^.[])*)\.(?: Then, ((?:\[[^\]]*\]|[^.[])*)\.)?/i, (m) => {
     const body = m[2] ?? ''
@@ -207,7 +224,7 @@ export function parseActions(t: string, timing: Timing): Action[] {
     maxCost: num(m[3]),
     maxPower: num(m[4]),
   }))
-  scan(/K\.O\. or rest up to (\d+) of your opponent's Characters with a cost of (\d+) or less/i, (m) => ({ kind: 'target', op: 'rest', who: 'opp', n: Number(m[1]), maxCost: Number(m[2]) }))
+  scan(/K\.O\. or rest up to (\d+) of your opponent's Characters with a cost of (\d+) or less/i, (m) => ({ kind: 'target', op: 'ko', who: 'opp', n: Number(m[1]), maxCost: Number(m[2]) }))
   // Poder
   scan(/give up to (\d+) of your opponent's (Leader or )?Characters?(?: cards)? [−-](\d+) power/i, (m) => ({
     kind: 'target',
@@ -218,7 +235,7 @@ export function parseActions(t: string, timing: Timing): Action[] {
     value: -Number(m[3]),
   }))
   scan(/give up to (\d+) of your opponent's (Leader or )?Character cards? [−-](\d+) power/i, (m) => ({ kind: 'target', op: 'power', who: 'opp', n: Number(m[1]), leader: !!m[2], value: -Number(m[3]) }))
-  scan(/[Uu]p to (\d+) of your (?:\[[^\]]+\] )?(Leader or Characters?(?: cards)?|Leader or Character cards|Characters?|Leader)[^.]*? gains? \+(\d+) power/, (m) => ({
+  scan(/[Uu]p to (\d+) of your (?:\[[^\]]+\] )?(Leader or Characters?(?: cards)?|Leader or Character cards|Characters?|Leader)(?:\[[^\]]*\]|[^.[])*? gains? \+(\d+) power/, (m) => ({
     kind: 'target',
     op: 'power',
     who: 'mine',
@@ -245,7 +262,7 @@ export function parseActions(t: string, timing: Timing): Action[] {
     maxCost: num(m[2]),
     label: 'Não ataca',
   }))
-  scan(/[Uu]p to (\d+) of your [^.]*? gains \[(Unblockable|Rush|Rush: Character|Blocker|Double Attack|Banish)\]/, (m) => ({ kind: 'target', op: 'label', who: 'mine', n: Number(m[1]), label: m[2] }))
+  scan(/[Uu]p to (\d+) of your (?:\[[^\]]*\]|[^.[])*? gains \[(Unblockable|Rush|Rush: Character|Blocker|Double Attack|Banish)\]/, (m) => ({ kind: 'target', op: 'label', who: 'mine', n: Number(m[1]), label: m[2] }))
   scan(/Set up to (\d+) of your (?![^.]*DON)[^.]*? as active/i, (m) => ({ kind: 'target', op: 'active', who: 'mine', n: Number(m[1]) }))
   // Jogar cartas
   scan(/[Pp]lay up to (\d+) ((?:\[[^\]]*\]|[^.[])*?)from your (hand|trash)( rested)?/, (m) => ({
@@ -257,7 +274,7 @@ export function parseActions(t: string, timing: Timing): Action[] {
     rested: !!m[4],
     totalCost: num(/total cost of (\d+) or less/.exec(m[2])?.[1]),
   }))
-  scan(/[Uu]p to (\d+) of your (?!opponent)[^.]*? gains? \+(\d+) power/, (m) => ({ kind: 'target', op: 'power', who: 'mine', n: Number(m[1]), leader: true, value: Number(m[2]) }))
+  scan(/[Uu]p to (\d+) of your (?!opponent)(?:\[[^\]]*\]|[^.[])*? gains? \+(\d+) power/, (m) => ({ kind: 'target', op: 'power', who: 'mine', n: Number(m[1]), leader: true, value: Number(m[2]) }))
   scan(/[Aa]dd up to (\d+) ((?:\[[^\]]*\]|[^.[])*?) from your trash to your hand/, (m) => ({ kind: 'fromTrash', n: Number(m[1]), filter: m[2] }))
   scan(/they trash (\d+) cards? from their hand/i, (m) => ({ kind: 'oppTrashHand', n: Number(m[1]) }))
   scan(/[Yy]our opponent trashes (\d+) cards? from their hand/, (m) => ({ kind: 'oppTrashHand', n: Number(m[1]) }))
@@ -284,12 +301,13 @@ export function parseActions(t: string, timing: Timing): Action[] {
   scan(/Select up to (\d+) ((?:\[[^\]]*\]|[^.[])*?) from your trash and play it/, (m) => ({ kind: 'play', from: 'trash', n: Number(m[1]), maxCost: num(/cost of (\d+) or less/.exec(m[2])?.[1]), filter: m[2] }))
   // DON!!
   scan(/Give up to (\d+) rested DON!! cards?/i, (m) => ({ kind: 'giveDon', n: Number(m[1]) }))
-  scan(/give (?:up to a total of (\d+) of your Leader or Characters |your Leader and all of your Characters )?(?:up to )?1 rested DON!! [Cc]ard each/i, (m) => ({ kind: 'giveDon', n: Number(m[1] ?? 6), each: true }))
+  scan(/give (?:up to a total of (\d+) of your Leader or Characters |your Leader and all of your Characters )?(?:up to )?(\d+) rested DON!! [Cc]ards? each/i, (m) => ({ kind: 'giveDon', n: Number(m[1] ?? 6), each: true, ...(m[2] !== '1' ? { per: Number(m[2]) } : {}) }))
   scan(/Set up to (\d+) of your DON!! cards as active/i, (m) => ({ kind: 'donActive', n: Number(m[1]) }))
-  scan(/add up to 1 DON!! card (?:as rested )?from your DON!! deck/i, () => ({ kind: 'donAdd' }))
+  scan(/add up to (\d+) DON!! cards? (?:as (rested|active) )?from your DON!! deck( and rest)?/i, (m) => ({ kind: 'donAdd', n: Number(m[1]), ...(m[2] === 'rested' || m[3] ? { rested: true } : {}) }))
+  scan(/add up to (\d+) additional DON!! cards? and rest (?:it|them)/i, (m) => ({ kind: 'donAdd', n: Number(m[1]), rested: true }))
   // ——— Mais padrões (análise de todas as cartas) ———
   // Custo: "give up to 1 of your opponent's Characters −4 cost", "+2 cost until the end of your opponent's next turn".
-  scan(/give (up to (\d+)|all) of your opponent's ((?:\[[^\]]*\]|[^.[])*?)Characters? ((?:with [^.]*?)?)[−\-－](\d+) cost/i, (m) => ({
+  scan(/give (up to (\d+)|all) of your opponent's ((?:\[[^\]]*\]|[^.[])*?)Characters? ((?:with [^.]*?)?)[−\-－–](\d+) cost/i, (m) => ({
     kind: 'target',
     op: 'cost',
     who: 'opp',
@@ -309,7 +327,7 @@ export function parseActions(t: string, timing: Timing): Action[] {
   scan(/Return up to (\d+) (of your opponent's |of your )?((?:\[[^\]]*\]|[^.[])*?)Characters?((?: with| other than)[^.]*?)? to the owner's hand/, (m) => ({ kind: 'target', op: 'bounce', who: m[2] === 'of your ' ? 'mine' : m[2] ? 'opp' : 'any', n: Number(m[1]), filter: m[3] + (m[4] ?? ''), ...lim(m[4]) }))
   scan(/[Pp]lace up to (\d+) (of your opponent's )?Characters?((?: with)[^.]*?)? at the bottom of the owner's deck/, (m) => ({ kind: 'target', op: 'bottom', who: m[2] ? 'opp' : 'any', n: Number(m[1]), ...lim(m[3]) }))
   scan(/Return up to (\d+) Characters? with a cost of (\d+) or less to the bottom of the owner's deck/, (m) => ({ kind: 'target', op: 'bottom', who: 'any', n: Number(m[1]), maxCost: Number(m[2]) }))
-  scan(/Return this Character to the owner's hand/, () => ({ kind: 'selfBounce' }))
+  scan(/[Rr]eturn this Character to the owner's hand/, () => ({ kind: 'selfBounce' }))
   // Personagem do oponente para a vida dele (virada para cima).
   scan(/(?:[Aa]dd|[Pp]lace) up to (\d+) (of your opponent's |of your )?((?:\[[^\]]*\]|[^.[])*?)Characters?((?: with| other than)[^.]*?)? (?:to|at) the top(?: or bottom)? of (?:your opponent's|the owner's) Life cards/, (m) => ({ kind: 'target', op: 'toLife', who: m[2] === 'of your ' ? 'mine' : m[2] ? 'opp' : 'any', n: Number(m[1]), filter: m[3] + (m[4] ?? ''), ...lim(m[4]) }))
   // Poder na própria carta.
@@ -352,6 +370,14 @@ export function parseActions(t: string, timing: Timing): Action[] {
   // Custos comuns.
   scan(/(?:[Yy]ou may|[Yy]ou can) rest this (?:Character|Stage|Leader|card)\b/, () => ({ kind: 'restSelf' }))
   scan(/(?:[Yy]ou may|[Yy]ou can) trash this (?:Character|Stage|card)\b/, () => ({ kind: 'trashSelf' }))
+  scan(/^(?:\[[^\]]*\] )*[Yy]ou may [^:]*?\band trash this (?:Character|Stage)\b[^:]*:/, () => ({ kind: 'trashSelf' }))
+  scan(/^(?:\[[^\]]*\] )*[Yy]ou may rest [^:]*?\band (?:rest )?this (?:Character|Stage|Leader)\b[^:]*:/, () => ({ kind: 'restSelf' }))
+  scan(/[Yy]ou may rest (\d+) of your cards/, (m) => ({ kind: 'restDon', n: Number(m[1]) }))
+  scan(/[Yy]ou may K\.O\. (\d+) of your ((?:\[[^\]]*\]|[^.[:])*?)Characters?((?: with)[^:]*?)?:/, (m) => ({ kind: 'target', op: 'ko', who: 'mine', n: Number(m[1]), filter: m[2] + (m[3] ?? ''), ...lim(m[3]) }))
+  scan(/if that Character has a cost of (\d+) or less, K\.O\. it/, (m) => ({ kind: 'target', op: 'ko', who: 'opp', n: 1, maxCost: Number(m[1]) }))
+  scan(/(?:[Yy]our (?:monocolored )?Leader's base power|[Tt]he base power of your Leader(?: with [^.]*?)?) becomes (\d+)/, (m) => ({ kind: 'leaderBase', value: Number(m[1]) }))
+  scan(/[Uu]p to (\d+) of your opponent's Characters' base power becomes 0/, (m) => ({ kind: 'target', op: 'power', who: 'opp', n: Number(m[1]), zero: true }))
+  scan(/Rest up to a total of (\d+) of your opponent's Characters or DON!! cards/, (m) => ({ kind: 'target', op: 'rest', who: 'opp', n: Number(m[1]) }))
   scan(/([①②③④⑤⑥⑦⑧⑨⑩➀➁➂➃➄➅➆➇➈➉])\s*\(You may rest the specified number of DON!! cards/, (m) => ({ kind: 'restDon', n: '①②③④⑤⑥⑦⑧⑨⑩'.includes(m[1]) ? '①②③④⑤⑥⑦⑧⑨⑩'.indexOf(m[1]) + 1 : '➀➁➂➃➄➅➆➇➈➉'.indexOf(m[1]) + 1 }))
   scan(/place (\d+) cards? from your hand at the (top|bottom) of your deck/i, (m) => ({ kind: 'handToDeck', n: Number(m[1]), where: m[2] as 'top' | 'bottom' }))
   scan(/[Yy]ou may return (\d+) of your ((?:\[[^\]]*\]|[^.[:])*?)Characters?((?: with)[^:]*?)? to the owner's hand/, (m) => ({ kind: 'target', op: 'bounce', who: 'mine', n: Number(m[1]), filter: m[2] + (m[3] ?? ''), ...lim(m[3]) }))
@@ -359,11 +385,15 @@ export function parseActions(t: string, timing: Timing): Action[] {
   scan(/[Aa]dd 1 DON!! card from your DON!! deck and set it as active/, () => ({ kind: 'donAdd', n: 1 }))
   scan(/[Ss]et all of your ((?:\[[^\]]*\]|[^.[])*?)Characters((?: with)[^.]*?)? as active/, (m) => ({ kind: 'target', op: 'active', who: 'mine', n: 5, all: true, filter: m[1] + (m[2] ?? ''), ...lim(m[2]) }))
   if (timing === 'trigger' && /Play this card/i.test(t)) found.push({ at: t.search(/Play this card/i), a: { kind: 'playSelf' } })
+  if (found.some((f) => f.a.kind === 'revealIf')) {
+    const r = found.find((f) => f.a.kind === 'revealIf')!
+    for (let i = found.length - 1; i >= 0; i--) if (found[i].a.kind === 'draw' && found[i].at > r.at) found.splice(i, 1)
+  }
   found.sort((x, y) => x.at - y.at)
   // Duração: "until the end of your opponent's next turn/End Phase" ou "until the start of your next turn" = vale também no turno do oponente.
   for (const f of found) {
     const a = f.a
-    if (a.kind !== 'selfPower' && !(a.kind === 'target' && (a.op === 'power' || a.op === 'cost'))) continue
+    if (a.kind !== 'selfPower' && a.kind !== 'leaderBase' && !(a.kind === 'target' && (a.op === 'power' || a.op === 'cost'))) continue
     const end = t.indexOf('.', f.at)
     const sent = t.slice(f.at, end < 0 ? undefined : end)
     if (/until the (?:end of your opponent's next (?:turn|End Phase)|start of your next turn)/.test(sent)) a.long = true
@@ -380,13 +410,32 @@ export function parseActions(t: string, timing: Timing): Action[] {
     .map((f) => f.a)
 }
 
+/** Filtro de carta em português curto ("{Alabasta} type card" → "Alabasta"). */
+function filterName(f: string): string {
+  return f
+    .replace(/^with an? /, '')
+    .replace(/\{([^}]+)\} type/g, '$1')
+    .replace(/type including "([^"]+)"/g, 'tipo com "$1"')
+    .replace(/\b(cards?|card)\b/g, '')
+    .replace(/\bCharacter\b/g, 'Personagem')
+    .replace(/with (\d+) power or less/, 'poder ≤ $1')
+    .replace(/with (\d+) power or more/, 'poder ≥ $1')
+    .replace(/with a \[Trigger\]/, 'com [Trigger]')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 /** Texto curto do botão de cada ação. */
 export function actionLabel(a: Action): string {
   switch (a.kind) {
     case 'draw':
       return `Comprar ${a.n}`
     case 'trashHand':
-      return `Descartar ${a.n} da mão`
+      return `Descartar ${a.n} da mão${a.filter ? ` (${filterName(a.filter)})` : ''}`
+    case 'leaderBase':
+      return `Poder base do seu Líder vira ${a.value}`
+    case 'revealIf':
+      return `Revelar o topo: se for ${filterName(a.filter)}, comprar ${a.draw}`
     case 'look':
       return `${a.to === 'play' ? 'Revelar' : 'Olhar'} ${a.n} do topo${a.to === 'play' ? ' e jogar' : ''}`
     case 'lifeFromDeck':
@@ -400,7 +449,7 @@ export function actionLabel(a: Action): string {
     case 'play':
       return `Jogar d${a.from === 'hand' ? 'a mão' : a.from === 'deck' ? 'o deck' : 'a lixeira'}${a.maxCost != null ? ` (custo ≤ ${a.maxCost})` : ''}`
     case 'giveDon':
-      return a.each ? `Dar 1 DON!! descansado a cada (até ${a.n} cartas)` : `Dar até ${a.n} DON!! descansado${a.n > 1 ? 's' : ''} a 1 carta`
+      return a.each ? `Dar ${a.per ?? 1} DON!! descansado${(a.per ?? 1) > 1 ? 's' : ''} a cada (até ${a.n} cartas)` : `Dar até ${a.n} DON!! descansado${a.n > 1 ? 's' : ''} a 1 carta`
     case 'donActive':
       return `Ativar ${a.n} DON!!`
     case 'donAdd':

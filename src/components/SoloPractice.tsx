@@ -17,6 +17,9 @@ import { GAME_STEPS, Tutorial, tutSeen } from './Tutorial'
 import { sfx } from '../lib/sfx'
 import { LogText } from './LogText'
 import { OppBoardView, VirtualPlay } from './VirtualPlay'
+import { ReplacePrompt } from './ReplacePrompt'
+import { HandTrashPrompt } from './HandTrashPrompt'
+import { REMOVE_OPS, applyReplace, botPicksReplace, replaceOptions, type RepOpt } from '../lib/replace'
 
 type Side = 0 | 1
 type Snap = {
@@ -159,12 +162,50 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
     })
   }
   const actMine: typeof act = (next, log) => actSide(gRef.current.side)(next, log)
+  const [handAsk, setHandAsk] = useState<{ side: Side; act: VAct } | null>(null)
+  const [repAsk, setRepAsk] = useState<{ side: Side; act: VAct; opts: RepOpt[]; uid: string } | null>(null)
+  /** Aplica o efeito no outro lado; se uma carta dele puder ficar em campo pagando um custo ("instead"), o dono decide. */
   const applyOppFrom = (sd: Side) => (a: VAct) => {
     const os: Side = sd === 0 ? 1 : 0
     const st = gRef.current.p[os]
     if (!st) return
+    if (a.op === 'handTrash' && !isBot(os) && st.hand.length) {
+      setHandAsk({ side: os, act: a })
+      return
+    }
+    if (REMOVE_OPS.includes(a.op)) {
+      for (const u of a.uids ?? []) {
+        const opts = replaceOptions(st, u, a.op, 'effect', gRef.current.active === os, gRef.current.turn, byId, effects)
+        if (!opts.length) continue
+        if (isBot(os)) {
+          const pick = botPicksReplace(st, opts)
+          if (pick) return finishRep(os, a, u, pick)
+          continue
+        }
+        setRepAsk({ side: os, act: a, opts, uid: u })
+        return
+      }
+    }
     const { next, text } = applyVact(st, a, byId)
     actSide(os)(next, { text })
+  }
+  const finishRep = (os: Side, a: VAct, u: string, pick: RepOpt | null) => {
+    let st = gRef.current.p[os]
+    if (!st) return
+    const nm = byId.get(st.chars.find((c) => c.uid === u)?.id ?? '')?.name ?? '?'
+    const texts: string[] = []
+    let rest = a
+    if (pick) {
+      st = applyReplace(st, pick, gRef.current.turn)
+      rest = { ...a, uids: (a.uids ?? []).filter((x) => x !== u) }
+      texts.push(`${nm} ficou em campo em vez de sair (${pick.label}).`)
+    }
+    if (rest.uids?.length) {
+      const r = applyVact(st, rest, byId)
+      st = r.next
+      texts.push(r.text)
+    }
+    actSide(os)(st, { text: texts.join(' ') })
   }
   const contOf = (sd: Side) => {
     const st = g.p[sd]
@@ -549,6 +590,34 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
                 who={NAMES[prompts[0].side]}
                 auto={isBot(prompts[0].side)}
                 onDone={() => setPrompts((l) => l.slice(1))}
+              />
+            )}
+            {handAsk && g.p[handAsk.side] && (
+              <HandTrashPrompt
+                hand={g.p[handAsk.side]!.hand}
+                n={handAsk.act.n ?? 1}
+                src={handAsk.act.src}
+                byId={byId}
+                onDone={(uids) => {
+                  const h = handAsk
+                  setHandAsk(null)
+                  const st2 = gRef.current.p[h.side]
+                  if (!st2) return
+                  const { next, text } = applyVact(st2, { ...h.act, uids }, byId)
+                  actSide(h.side)(next, { text })
+                }}
+              />
+            )}
+            {repAsk && (
+              <ReplacePrompt
+                targetName={byId.get(g.p[repAsk.side]?.chars.find((c) => c.uid === repAsk.uid)?.id ?? '')?.name ?? '?'}
+                how={`${NAMES[repAsk.side]}: efeito do oponente`}
+                opts={repAsk.opts}
+                onPick={(o) => {
+                  const r = repAsk
+                  setRepAsk(null)
+                  finishRep(r.side, r.act, r.uid, o)
+                }}
               />
             )}
             {picking && (

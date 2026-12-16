@@ -1007,7 +1007,8 @@ body:has(.lobby) {
 .hero-text { flex: 1; min-width: 0; }
 .hero .brand { font-size: 3rem; line-height: 1; margin: 0 0 6px; text-shadow: 0 3px 0 #0a1224, 0 0 24px rgba(242,177,52,.25); }
 .hero p { margin: 0; color: #c6d0e4; max-width: 620px; }
-.hero .tut-open { flex: none; align-self: flex-start; }
+.hero .hero-btns { flex: none; align-self: flex-start; display: flex; flex-direction: column; gap: 6px; }
+.install-btn { background: var(--accent-2); color: #1a1205; border-color: var(--accent-2); font-weight: 700; }
 .lobby-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
 .lp-col { display: flex; flex-direction: column; gap: 16px; }
 .lobby .panel { border-radius: 14px; padding: 16px 18px; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
@@ -1044,9 +1045,15 @@ body:has(.lobby) {
   .hero { flex-wrap: wrap; padding: 14px; gap: 12px; }
   .hero .logo { width: 52px; height: 52px; }
   .hero .brand { font-size: 2.3rem; }
-  .hero .tut-open { order: 3; width: 100%; }
+  .hero .hero-btns { order: 3; width: 100%; flex-direction: row; }
+  .hero .hero-btns button { flex: 1; }
   .lobby-grid { grid-template-columns: 1fr; }
   .join { flex-wrap: wrap; }
   .join input { flex: 1 1 100%; }
   .join button { flex: 1; }
 }
+
+/* Substituição ("em vez de sair do campo") */
+.battle-rep { display: flex; gap: 6px; align-items: center; margin: 4px 0; padding: 6px 8px; border: 1px dashed #6fb6ff; border-radius: 8px; background: rgba(111,182,255,.08); }
+.battle-rep input { width: auto; margin: 0; }
+.rep-win { z-index: 75; }
