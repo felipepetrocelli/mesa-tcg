@@ -1,4 +1,5 @@
 import { DeckOptions } from './DeckOptions'
+import { LOBBY_STEPS, Tutorial, tutSeen } from './Tutorial'
 import { useState } from 'react'
 import type React from 'react'
 import type { Deck } from '../lib/decks'
@@ -36,13 +37,18 @@ type Props = {
 export function Lobby(p: Props) {
   const [code, setCode] = useState(p.initialCode)
   const ready = (!!p.preview || p.mode === 'virtual') && p.name.trim().length > 0
+  const [tut, setTut] = useState(() => !tutSeen('lobby'))
 
   return (
     <div className="lobby">
       <header>
         <h1>Mesa TCG</h1>
         <p>Jogue com suas cartas físicas pela câmera. Começando por One Piece Card Game.</p>
+        <button className="tut-open" onClick={() => setTut(true)}>
+          ❓ Como jogar
+        </button>
       </header>
+      {tut && <Tutorial id="lobby" steps={LOBBY_STEPS} onClose={() => setTut(false)} />}
 
       {p.resume && (
         <div className="resume-bar">

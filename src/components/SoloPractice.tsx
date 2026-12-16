@@ -13,6 +13,7 @@ import { EffectQueue } from './EffectQueue'
 import type { OppView } from '../lib/contFx'
 import { applyVact, detectEffects, promptFor, withCont, type Prompt, type VAct } from '../lib/effectRun'
 import { SfxToggle, showDefense } from './FxLayer'
+import { GAME_STEPS, Tutorial, tutSeen } from './Tutorial'
 import { sfx } from '../lib/sfx'
 import { LogText } from './LogText'
 import { OppBoardView, VirtualPlay } from './VirtualPlay'
@@ -75,6 +76,12 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
   useEffect(() => {
     if (bot && !both && g.turn > 0 && g.active === 0 && g.winner == null) sfx('turn')
   }, [bot, both, g.turn, g.active, g.winner])
+  // Tutorial: abre sozinho na primeira partida (quando os dois decks estão na mesa).
+  const [tut, setTut] = useState(false)
+  useEffect(() => {
+    if (!tutSeen('game') && g.p[0] && g.p[1] && !both) setTut(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!g.p[0], !!g.p[1]])
   /** Fechou a janela de fim de partida (guarda o passo em que fechou). */
   const [endClosed, setEndClosed] = useState<number | null>(null)
   const rematch = () => {
@@ -637,6 +644,9 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
                 </button>
               )}
               <SfxToggle />
+              <button onClick={() => setTut(true)} title="Passo a passo de como jogar">
+                ❓
+              </button>
               <button onClick={onExit}>Sair</button>
             </span>
           </div>
@@ -679,6 +689,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
               ⏭
             </button>
           </div>
+          {tut && <Tutorial id="game" steps={GAME_STEPS} onClose={() => setTut(false)} />}
           {g.winner != null && endClosed !== hist.at && (
             <div className="overlay">
               <div className={`dialog gameover ${g.winner === 0 || !bot || both ? 'won' : 'lost'}`}>

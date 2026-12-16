@@ -38,10 +38,13 @@ export function Movable({ id, className, children, onClick }: { id: string; clas
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
   }
+  // Tela menor (celular) que a da posição salva: mantém a janela dentro da tela.
+  const px = Math.max(-innerWidth / 2 + 40, Math.min(innerWidth / 2 - 40, pos.x))
+  const py = Math.max(-innerHeight / 2, Math.min(innerHeight - 120, pos.y))
   return (
     <div
       className={`movable ${className}`}
-      style={{ transform: `translate(calc(-50% + ${pos.x}px), ${pos.y}px)` }}
+      style={{ transform: `translate(calc(-50% + ${px}px), ${py}px)` }}
       onPointerDown={down}
       onClick={() => {
         // um arrasto não conta como clique

@@ -11,6 +11,8 @@ import { AccountBox } from './components/AccountBox'
 import { CardImg } from './components/CardImg'
 import { HoverPreview } from './components/HoverPreview'
 import { FxLayer } from './components/FxLayer'
+import { MobileNav } from './components/MobileNav'
+import { GAME_STEPS, Tutorial } from './components/Tutorial'
 import { sfx } from './lib/sfx'
 import { SfxToggle, showDefense } from './components/FxLayer'
 import { TokenBox, type TokenTool } from './components/TokenBox'
@@ -842,6 +844,7 @@ export default function App() {
   }
   const [triggers, setTriggers] = useState<VCard[]>([])
   const [gameOver, setGameOver] = useState<{ won: boolean; text: string } | null>(null)
+  const [tut, setTut] = useState(false)
   useEffect(() => {
     if (gameOver) sfx(gameOver.won ? 'win' : 'lose')
   }, [gameOver])
@@ -1148,6 +1151,7 @@ export default function App() {
         {deckDialog}
         <HoverPreview />
         <FxLayer byId={byId} />
+        <MobileNav />
       </>
     )
   }
@@ -1293,6 +1297,9 @@ export default function App() {
         {!turnInHand && <span className="turnbar">{turnInner}</span>}
         <span className="spacer" />
         <SfxToggle />
+        <button onClick={() => setTut(true)} title="Passo a passo de como jogar">
+          ❓
+        </button>
         <button onClick={() => togglePanel('side')} title="Mostrar ou esconder o painel lateral">
           {panels.side ? '⇥ Painel' : '⇤ Painel'}
         </button>
@@ -1620,6 +1627,8 @@ export default function App() {
       {deckDialog}
       <HoverPreview />
       <FxLayer byId={byId} />
+      <MobileNav />
+      {tut && <Tutorial id="game" steps={GAME_STEPS} onClose={() => setTut(false)} />}
       {handPop.length > 0 && (
         <div className="hand-pop" onClick={() => setHandPop([])}>
           <div className="hand-pop-box" onClick={(e) => e.stopPropagation()}>

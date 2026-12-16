@@ -1,0 +1,73 @@
+import { useEffect, useState } from 'react'
+
+export type TutStep = { title: string; text: string; sel?: string }
+
+/** Passo a passo: uma caixa com o texto e a parte da tela destacada. */
+export function Tutorial({ steps, onClose, id }: { steps: TutStep[]; onClose: () => void; id: string }) {
+  const [i, setI] = useState(0)
+  const st = steps[i]
+  const [below, setBelow] = useState(true)
+  useEffect(() => {
+    const el = st.sel ? document.querySelector<HTMLElement>(st.sel) : null
+    if (!el) {
+      setBelow(true)
+      return
+    }
+    el.classList.add('tut-hi')
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    const r = el.getBoundingClientRect()
+    setBelow(r.top + r.height / 2 < innerHeight / 2)
+    return () => el.classList.remove('tut-hi')
+  }, [st.sel])
+  const close = () => {
+    localStorage.setItem(`mesa.tut.${id}`, '1')
+    onClose()
+  }
+  return (
+    <div className={`tut ${below ? 'bottom' : 'top'}`} role="dialog">
+      <div className="tut-n">
+        {i + 1} / {steps.length}
+      </div>
+      <strong className="tut-title">{st.title}</strong>
+      <p className="tut-text">{st.text}</p>
+      <div className="row tut-btns">
+        <button onClick={close}>Fechar</button>
+        <span className="spacer" />
+        <button disabled={i === 0} onClick={() => setI(i - 1)}>
+          ◀ Anterior
+        </button>
+        {i < steps.length - 1 ? (
+          <button className="primary" onClick={() => setI(i + 1)}>
+            Próximo ▶
+          </button>
+        ) : (
+          <button className="primary" onClick={close}>
+            Entendi, vamos jogar!
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+export const tutSeen = (id: string) => localStorage.getItem(`mesa.tut.${id}`) === '1'
+
+export const LOBBY_STEPS: TutStep[] = [
+  { title: 'Bem-vindo à Mesa TCG', text: 'Aqui você joga One Piece Card Game com outra pessoa pela internet: com as suas cartas físicas na câmera ou com um deck virtual na tela. Também dá para treinar sozinho contra o robô.' },
+  { title: 'Como você vai jogar', sel: '.mode-pick', text: '"Cartas físicas": aponte a câmera para o seu playmat e o app reconhece as cartas. "Deck virtual": as cartas ficam na tela e as regras e efeitos correm sozinhos.' },
+  { title: 'Seus decks', sel: '.lobby .deck-row, .lobby select', text: 'Escolha o deck aqui. Em "Meus decks" você monta o seu (com filtros, formato Standard ou Livre) ou cola o código de um deck. Os "Decks prontos" já estão na lista.' },
+  { title: 'Treinar', text: '"🧪 Prática solo" você joga pelos dois lados e pode voltar jogadas. "🤖 Contra o robô" o robô joga, usa efeitos e defende sozinho. Ótimo para aprender.' },
+  { title: 'Jogar com alguém', text: 'Digite seu nome e clique em "Criar sala". Mande o código (ou o link) para o seu amigo; ele digita o código e clica em "Entrar". Quem quiser só assistir usa "👁 Assistir".' },
+]
+
+export const GAME_STEPS: TutStep[] = [
+  { title: 'O tabuleiro', text: 'Em cima fica o oponente; embaixo, você. A sua mão fica na parte de baixo da tela e só você vê.' },
+  { title: 'Líder e vidas', sel: '.my-half .a-leader', text: 'O Líder é a sua carta principal. A cada ataque que passa no Líder, você perde 1 vida (a carta de vida vai para a mão). Sem vidas e levando mais um ataque, você perde.' },
+  { title: 'Personagens', sel: '.my-half .a-chars', text: 'Até 5 Personagens em campo. Com o campo cheio, solte a carta nova em cima de um Personagem para trocar (o antigo vai para o lixo).' },
+  { title: 'DON!!', sel: '.my-half .a-cost', text: 'DON!! paga o custo das cartas. Você ganha 2 por turno (1 no primeiro turno de quem começa). Dar um DON!! a uma carta (arraste ou "+1 DON!!") soma +1000 de poder no seu turno.' },
+  { title: 'Jogar uma carta', sel: '.my-half .vhand', text: 'Clique na carta da mão para ver o que dá para fazer, ou dê duplo clique para jogar. O app só mostra as jogadas permitidas e paga o DON!! sozinho.' },
+  { title: 'Atacar', sel: '.my-half .a-leader', text: 'Clique no Líder ou num Personagem ativo e em "⚔️ Atacar"; depois clique no alvo: o Líder do oponente ou um Personagem descansado. Ninguém ataca no primeiro turno de cada um.' },
+  { title: 'Defender', text: 'Quando o oponente ataca, a defesa tem 2 etapas: 1) bloquear com um [Blocker] (botão 🛡 Bloquear na carta) e 2) usar counters da mão e eventos [Counter]. O oponente vê em destaque o que você usou.' },
+  { title: 'Efeitos', text: 'Efeitos de [On Play], [When Attacking], [On K.O.] e outros abrem uma janela: o que é obrigatório acontece sozinho e o que é opcional ("you may", "up to") pergunta antes. Cartas com efeito para usar mostram o botão "⚡ Ativar".' },
+  { title: 'Passar o turno', sel: '.solo-turn, .turnbar', text: 'Quando terminar, clique em "Passar turno". No turno seguinte tudo desvira, você compra 1 carta e ganha DON!! automaticamente.' },
+  { title: 'Dicas', text: 'O registro mostra tudo o que aconteceu (passe o mouse no nome da carta para vê-la). Na Prática solo, ◀ volta jogadas. 🔊 liga e desliga os sons. No celular, ☰ abre o painel. Bom jogo!' },
+]

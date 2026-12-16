@@ -900,3 +900,66 @@ button.don-chip:hover { outline: 2px solid #f5b13d; }
 .battle-step span { padding: 2px 10px; border-radius: 999px; background: #222a40; color: #8d97b5; }
 .battle-step span.on { background: #3b4bd8; color: #fff; }
 .ev-pay { border: 1px dashed #f5c451; border-radius: 10px; padding: 8px; margin-top: 6px; }
+/* ——— Celular e telas pequenas ——— */
+.mob-nav, .mob-shade { display: none; }
+@media (max-width: 900px), (max-height: 560px) {
+  body { overscroll-behavior: none; }
+  .table, .table.solo { height: auto; min-height: 100dvh; overflow: visible; }
+  .board2, .board2.no-side { display: block; padding: 4px; }
+  .play { --cw: clamp(38px, min(12.5vw, 15vh), 74px) !important; gap: 6px; }
+  .opp-half.is-virtual, .my-half { --cw: clamp(36px, min(12vw, 14vh), 70px) !important; }
+  .half { overflow: visible; }
+  .mat { padding: 4px; gap: 3px; }
+  .area { padding: 2px; }
+  .a-label { font-size: 0.56rem; }
+  .a-chars .a-cards { gap: 3px; }
+  .a-cost .a-cards, .a-cost .don-row, .a-cost > div { flex-wrap: wrap; }
+  .a-btns .mini, .area > .mini, .vz-btns .small-btn { font-size: 0.62rem; padding: 1px 4px; }
+  /* painel lateral vira gaveta */
+  .side2 { position: fixed; top: 0; bottom: 0; right: calc(-1 * min(360px, 90vw) - 20px); width: min(360px, 90vw); z-index: 85; background: #0e1321; padding: 46px 10px 10px; box-shadow: -8px 0 30px rgba(0,0,0,.6); transition: right .25s ease; overflow-y: auto; }
+  body.mob-side-open .side2 { right: 0; }
+  .mob-nav { display: grid; place-items: center; position: fixed; top: 6px; right: 6px; z-index: 95; width: 40px; height: 40px; border-radius: 12px; font-size: 1.2rem; background: rgba(20,26,44,.92); border: 1px solid #4a5a8a; color: #fff; padding: 0; }
+  .mob-nav.on { background: #3b4bd8; }
+  .mob-shade { display: block; position: fixed; inset: 0; z-index: 84; background: rgba(0,0,0,.45); }
+  /* turno e Passar turno sempre à mão, fora da gaveta */
+  .solo-turn { position: fixed; top: 6px; right: 52px; z-index: 86; background: rgba(14,19,33,.94); border: 1px solid #33406a; border-radius: 12px; padding: 4px 8px; gap: 6px; font-size: .8rem; }
+  .solo-turn button { padding: 6px 10px; }
+  .topbar { flex-wrap: wrap; gap: 4px; padding: 4px 52px 4px 6px; font-size: .8rem; }
+  .vhand { position: sticky; bottom: 0; z-index: 20; }
+  .vhand .vz-cards { overflow-x: auto; flex-wrap: nowrap; }
+  .hand-tools { flex-direction: row; flex-wrap: wrap; gap: 3px; }
+  .hand-tools button { font-size: .66rem; padding: 2px 6px; }
+  /* janelas flutuantes cabem na tela */
+  .movable, .battle.float-win, .effect-queue, .swap-win, .dialog { max-width: 96vw; }
+  .battle.float-win { width: 96vw; max-height: 86dvh; overflow-y: auto; }
+  .effect-queue, .swap-win { top: 50px; max-height: 80dvh; }
+  .fx-layer { top: 54px; }
+  .fx-card { width: min(110px, 22vw); }
+  .card-btn { font-size: .72rem; padding: 3px 8px; }
+  .vc-fx { font-size: 9px; padding: 1px 6px; }
+  .hover-preview { transform: scale(.72); transform-origin: top left; }
+}
+@media (max-width: 900px) and (orientation: portrait) {
+  .play, .opp-half.is-virtual, .my-half { --cw: clamp(38px, min(15vw, 8vh), 74px) !important; }
+  .board2, .board2.no-side { padding-top: 50px; padding-bottom: calc(var(--cw, 56px) * 1.4 + 70px); }
+  .mat.mine { grid-template-columns: auto auto auto 1fr auto; grid-template-areas: 'chars chars chars chars chars' 'life leader stage . deck' 'dondeck cost cost cost trash'; }
+  .mat.theirs { grid-template-columns: auto 1fr auto auto auto; grid-template-areas: 'trash cost cost cost dondeck' 'deck . stage leader life' 'chars chars chars chars chars'; }
+  .life-stack, .life-card { width: calc(var(--cw) * 1.0); }
+  .vhand, .my-half .vhand { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; border-radius: 12px 12px 0 0; flex-wrap: wrap; gap: 4px; padding: 4px 6px; }
+  .vhand > .vz-label { writing-mode: horizontal-tb; transform: none; font-size: .6rem; order: 0; }
+  .vhand > .hand-tools { order: 1; margin-left: auto; flex-wrap: nowrap; overflow-x: auto; }
+  .vhand > .vz-cards { order: 2; flex: 1 1 100%; }
+  .rotate-tip { display: block; }
+}
+.rotate-tip { display: none; }
+/* Tutorial */
+.tut { position: fixed; left: 50%; transform: translateX(-50%); z-index: 120; width: min(460px, 94vw); background: #141b2e; border: 2px solid #f5c451; border-radius: 14px; padding: 12px 14px; box-shadow: 0 12px 40px rgba(0,0,0,.7); animation: fx-in .3s ease; }
+.tut.bottom { bottom: 16px; }
+.tut.top { top: 16px; }
+.tut-n { font-size: .72rem; color: #aab4cc; }
+.tut-title { font-size: 1.05rem; display: block; margin: 2px 0 4px; color: #f5c451; }
+.tut-text { margin: 0 0 10px; line-height: 1.4; }
+.tut-btns { gap: 6px; }
+.tut-hi { outline: 3px solid #f5c451 !important; outline-offset: 3px; border-radius: 10px; box-shadow: 0 0 0 9999px rgba(0,0,0,.35), 0 0 24px rgba(245,196,81,.8) !important; position: relative; z-index: 110; animation: tut-pulse 1.4s ease-in-out infinite; }
+@keyframes tut-pulse { 50% { outline-color: #fff3c4; } }
+.lobby header .tut-open { margin-top: 4px; }
