@@ -1,9 +1,37 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import RecogWorker from './recog.worker?worker&inline'
 import type { RecogResult } from './recog.worker'
 import type { Quad, Pt } from './vision'
 import { loadCatalog, englishImg, type Card } from './cards'
-import { indexIds } from './cardIndex'
+
+/** Carrega o worker de reconhecimento (com o índice de ~1,8 MB) só quando a câmera precisa dele.
+ *  No arquivo único ele vem embutido; no site é um arquivo separado baixado sob demanda. */
+class LazyWorker {
+  private w: Worker | null = null
+  private q: [unknown, Transferable[]][] = []
+  private ls: ((e: MessageEvent) => void)[] = []
+  constructor() {
+    const load = import.meta.env.MODE === 'arquivo' ? import('./recog.worker?worker&inline') : import('./recog.worker?worker')
+    load.then(({ default: W }) => {
+      const w = new W()
+      this.ls.forEach((l) => w.addEventListener('message', l))
+      this.q.forEach(([m, t]) => w.postMessage(m, t))
+      this.q = []
+      this.w = w
+    })
+  }
+  postMessage(m: unknown, t: Transferable[] = []) {
+    if (this.w) this.w.postMessage(m, t)
+    else this.q.push([m, t])
+  }
+  addEventListener(_: 'message', l: (e: MessageEvent) => void) {
+    if (this.w) this.w.addEventListener('message', l)
+    this.ls.push(l)
+  }
+  removeEventListener(_: 'message', l: (e: MessageEvent) => void) {
+    this.w?.removeEventListener('message', l)
+    this.ls = this.ls.filter((x) => x !== l)
+  }
+}
 
 export type Tracked = {
   key: number
@@ -44,10 +72,10 @@ const readExtra = (): ExtraCache => {
   }
 }
 
-let shared: Worker | null = null
+let shared: LazyWorker | null = null
 const getWorker = () => {
   if (!shared) {
-    const w = new RecogWorker()
+    const w = new LazyWorker()
     shared = w
     w.postMessage({ type: 'learned', entries: readLearned() })
     const cache = readExtra()
@@ -68,6 +96,7 @@ const getWorker = () => {
       dirty = false
     }
     w.addEventListener('message', (e) => {
+      if (e.data?.type === 'extending') pending = e.data.n
       if (e.data?.type !== 'extended') return
       cache[e.data.id] = e.data.feat ?? 0
       dirty = true
@@ -75,9 +104,7 @@ const getWorker = () => {
     })
     loadCatalog()
       .then((all) => {
-        const known = new Set(indexIds)
-        const items = all.filter((c) => !known.has(c.id) && !(c.id in cache)).map((c) => ({ id: c.id, url: englishImg(c.id) }))
-        pending = items.length
+        const items = all.filter((c) => !(c.id in cache)).map((c) => ({ id: c.id, url: englishImg(c.id) }))
         if (items.length) w.postMessage({ type: 'extend', items })
       })
       .catch(() => {})

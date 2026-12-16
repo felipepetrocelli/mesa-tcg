@@ -10,8 +10,7 @@ import type { Deck } from '../lib/decks'
 import type { CamDevice } from '../lib/media'
 import { normalizeCode } from '../lib/room'
 import { VideoView } from './VideoView'
-import { TourneyView } from './TourneyView'
-import { RankingView } from './RankingView'
+import { TourneyView, RankingView } from './lazy'
 
 type Props = {
   name: string

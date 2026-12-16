@@ -1,7 +1,7 @@
-import jsQR from 'jsqr'
 
 /** Lê o QR code de uma imagem (ex.: a imagem de compartilhar deck do OPlayTCG). */
 export async function readQrFromImage(file: Blob): Promise<string | null> {
+  const { default: jsQR } = await import('jsqr')
   const bmp = await createImageBitmap(file)
   try {
     // Tenta no tamanho original e reduzido (QR pequeno em imagem grande, ou o contrário).

@@ -198,7 +198,10 @@ self.onmessage = (e: MessageEvent<In>) => {
     return
   }
   if (m.type === 'extend') {
-    queue.push(...m.items)
+    const known = new Set(ids)
+    const todo = m.items.filter((it) => !known.has(it.id))
+    ;(self as unknown as Worker).postMessage({ type: 'extending', n: todo.length })
+    queue.push(...todo)
     pump()
     return
   }
