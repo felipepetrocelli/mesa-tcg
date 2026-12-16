@@ -4,6 +4,7 @@ import { loadCatalog, searchCards, type Card } from '../lib/cards'
 import { deckSize, deckToCode, deckToText, importDeck, type Deck } from '../lib/decks'
 import { readQrFromImage } from '../lib/qr'
 import { CardImg } from './CardImg'
+import { cardIssue, formatIssues, getFormat, setFormat, FORMAT_NAME, RULES_DATE, type Format } from '../lib/formats'
 
 type Props = {
   decks: Deck[]
@@ -64,8 +65,9 @@ type Filters = {
   attr: string
   kw: string
   set: string
+  legal: boolean
 }
-const NO_FILTERS: Filters = { cat: '', colors: [], leaderColors: true, costs: [], counter: '', power: '', type: '', attr: '', kw: '', set: '' }
+const NO_FILTERS: Filters = { cat: '', colors: [], leaderColors: true, costs: [], counter: '', power: '', type: '', attr: '', kw: '', set: '', legal: false }
 
 /** Tela de montar deck: busca com filtros à esquerda, deck agrupado com estatísticas à direita. */
 export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: Props) {
@@ -78,6 +80,7 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: P
   const [more, setMore] = useState(false)
   const [shown, setShown] = useState(80)
   const [panel, setPanel] = useState<'io' | 'account' | null>(null)
+  const [format, setFormat_] = useState<Format>(getFormat)
   const [importText, setImportText] = useState('')
   const [importMsg, setImportMsg] = useState<string | null>(null)
   const [dirty, setDirty] = useState(false)
@@ -113,6 +116,7 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: P
   }, [base])
 
   const passes = (c: Card) => {
+    if (f.legal && cardIssue(c.id, format)) return false
     if (f.cat && c.category !== f.cat) return false
     if (!f.cat && c.category === 'Leader' && leader) return false
     if (f.colors.length && !c.colors.some((x) => f.colors.includes(x))) return false
@@ -290,6 +294,7 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: P
   if (over4.length) problems.push(`Mais de 4 cópias: ${over4.map((e) => e.c?.name ?? e.id).join(', ')}`)
   const offColor = leader ? entries.filter((e) => e.c && !e.c.colors.some((x) => leader.colors.includes(x))) : []
   if (offColor.length) problems.push(`Fora das cores do líder: ${offColor.map((e) => e.c?.name ?? e.id).join(', ')}`)
+  problems.push(...formatIssues(draft, byId, format))
 
   const deckValue = presetIdx != null ? `p:${presetIdx}` : editIdx != null ? `m:${editIdx}` : 'new'
 
@@ -330,6 +335,22 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: P
         </select>
         <input className="db-name" value={draft.name} onChange={(e) => change({ ...draft, name: e.target.value })} maxLength={40} title="Nome do deck" />
         <span className={`db-count ${size === 50 ? 'ok' : size > 50 ? 'bad' : ''}`}>{size}/50</span>
+        <select
+          className="db-format"
+          value={format}
+          title={`Formato do deck. Standard: lista oficial de banidas de ${RULES_DATE} e só cartas do Bloco 2 em diante. Livre: sem restrições.`}
+          onChange={(e) => {
+            const v = e.target.value as Format
+            setFormat_(v)
+            setFormat(v)
+          }}
+        >
+          {(Object.keys(FORMAT_NAME) as Format[]).map((k) => (
+            <option key={k} value={k}>
+              {FORMAT_NAME[k]}
+            </option>
+          ))}
+        </select>
         <span className={`db-valid ${problems.length ? 'bad' : 'ok'}`} title={problems.join('\n')}>
           {problems.length ? `⚠️ ${problems[0]}${problems.length > 1 ? ` (+${problems.length - 1})` : ''}` : '✓ Deck válido'}
         </span>
@@ -463,6 +484,11 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: P
                   <input type="checkbox" checked={f.leaderColors} onChange={(e) => setFilter({ leaderColors: e.target.checked })} /> Só cores do líder
                 </label>
               )}
+              {format !== 'livre' && (
+                <label className="chip check" title="Esconder cartas proibidas ou que saíram do formato">
+                  <input type="checkbox" checked={f.legal} onChange={(e) => setFilter({ legal: e.target.checked })} /> Só válidas no {FORMAT_NAME[format]}
+                </label>
+              )}
             </div>
             <div className="db-frow">
               <span className="db-flabel">Custo</span>
@@ -553,19 +579,21 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: P
           <div className="db-results">
             {results.slice(0, shown).map((c) => {
               const n = c.category === 'Leader' ? (draft.leader === c.id ? 1 : 0) : (draft.cards[c.id] ?? 0)
+              const bad = cardIssue(c.id, format)
               return (
                 <button
                   key={c.id}
                   data-card-id={c.id}
-                  className={`db-card ${n ? 'in' : ''}`}
+                  className={`db-card ${n ? 'in' : ''} ${bad ? 'illegal' : ''}`}
                   onClick={() => add(c)}
                   onContextMenu={(e) => {
                     e.preventDefault()
                     add(c, -1)
                   }}
-                  title={`${c.name} · ${c.id}${c.category === 'Leader' ? ' (clique para usar como líder)' : ''}`}
+                  title={`${c.name} · ${c.id}${c.category === 'Leader' ? ' (clique para usar como líder)' : ''}${bad ? ` · ${bad}` : ''}`}
                 >
                   <CardImg id={c.id} alt={c.name} card={c} />
+                  {bad && <span className="db-ban">{bad === 'Proibida' ? '🚫 Proibida' : '⏳ Rotacionou'}</span>}
                   {n > 0 && <span className="db-n">{c.category === 'Leader' ? 'Líder' : `×${n}`}</span>}
                   <span className="db-cap">{c.name}</span>
                 </button>
@@ -645,8 +673,9 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: P
               <span className="db-gtitle">Líder</span>
               <div className="db-gcards">
                 {leader ? (
-                  <div className="db-dcard leader" data-card-id={leader.id}>
+                  <div className={`db-dcard leader ${cardIssue(leader.id, format) ? 'warn' : ''}`} data-card-id={leader.id}>
                     <CardImg id={leader.id} alt={leader.name} card={leader} />
+                    {cardIssue(leader.id, format) && <span className="db-ban">{cardIssue(leader.id, format) === 'Proibida' ? '🚫 Proibida' : '⏳ Rotacionou'}</span>}
                   </div>
                 ) : (
                   <div className="db-dcard empty">Sem líder</div>
@@ -662,8 +691,9 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: P
                     </span>
                     <div className="db-gcards">
                       {g.items.map(({ id, n, c }) => (
-                        <div key={id} className={`db-dcard ${n > 4 || (leader && c && !c.colors.some((x) => leader.colors.includes(x))) ? 'warn' : ''}`} data-card-id={id}>
+                        <div key={id} className={`db-dcard ${n > 4 || cardIssue(id, format) || (leader && c && !c.colors.some((x) => leader.colors.includes(x))) ? 'warn' : ''}`} data-card-id={id}>
                           {c ? <CardImg id={id} alt={c.name} card={c} /> : <span className="small">{id}</span>}
+                          {cardIssue(id, format) && <span className="db-ban">{cardIssue(id, format) === 'Proibida' ? '🚫 Proibida' : '⏳ Rotacionou'}</span>}
                           <span className="db-n">×{n}</span>
                           <span className="db-ctl">
                             <button onClick={() => c && add(c, -1)} title="Tirar 1">

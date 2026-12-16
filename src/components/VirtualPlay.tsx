@@ -20,6 +20,7 @@ import {
 } from '../lib/virtual'
 import { CardImg } from './CardImg'
 import { Movable } from './Movable'
+import { formatIssues, getFormat, FORMAT_NAME } from '../lib/formats'
 import { MAX_CHARS, hasKeyword, hasKw, hasTag, powerOf, validateDeck } from '../lib/rules'
 
 type Where = 'hand' | 'chars' | 'stage' | 'leader' | 'trash' | 'deck' | 'life'
@@ -234,6 +235,8 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
   if (!s) {
     const d = decks[deckIdx] ?? decks[0]
     const errs = d && byId.size ? validateDeck(d, byId) : []
+    const fmt = getFormat()
+    const fmtWarn = d && byId.size && !errs.length ? formatIssues(d, byId, fmt) : []
     return (
       <div className="panel vplay">
         <h2>Deck virtual</h2>
@@ -262,6 +265,16 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
               ))}
             </ul>
             <span className="muted small">Ajuste em "Meus decks".</span>
+          </div>
+        )}
+        {fmtWarn.length > 0 && (
+          <div className="vp-format-warn">
+            ⚠️ Fora do formato {FORMAT_NAME[fmt]} (dá para jogar se o oponente concordar):
+            <ul>
+              {fmtWarn.slice(0, 4).map((e) => (
+                <li key={e}>{e}</li>
+              ))}
+            </ul>
           </div>
         )}
         <button onClick={onOpenDecks}>Meus decks</button>
