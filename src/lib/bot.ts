@@ -3,6 +3,7 @@ import type { Card } from './cards'
 import { parseEffect, type Segment } from './effects'
 import { hasKw, hasTag, MAX_CHARS, powerOf } from './rules'
 import type { VCard, VState } from './virtual'
+import { playCost } from './contFx'
 
 export type BotMove = { kind: 'play'; c: VCard; cost: number; zone: 'chars' | 'stage' | 'trash' } | { kind: 'activate'; c: VCard } | { kind: 'don'; plan: { uid: string; n: number }[] } | { kind: 'attack'; a: VCard; t: VCard; target: 'leader' | 'char' } | { kind: 'end' }
 
@@ -60,7 +61,7 @@ export function botMove(me: VState, opp: VState, x: Ctx): BotMove {
     .map((c) => {
       const cd = card(c)
       if (!cd || x.tried.has(`play:${c.uid}`)) return null
-      const cost = cd.cost ?? 0
+      const cost = playCost(cd, me, x.byId, x.effects)
       if (cost > me.donActive) return null
       if (cd.category === 'Character') return me.chars.length < MAX_CHARS ? { c, cost, zone: 'chars' as const, pri: 2 } : null
       if (cd.category === 'Stage') return me.stage ? null : { c, cost, zone: 'stage' as const, pri: 1 }
@@ -112,6 +113,13 @@ export function botMove(me: VState, opp: VState, x: Ctx): BotMove {
     const ap = powerOf(a, card(a), true)
     const onlyChars = a !== me.leader && a.playedTurn === x.turn && !hasKw(a, x.effects.get(a.id), 'Rush') && hasKw(a, x.effects.get(a.id), 'Rush: Character')
     const hitsActive = hasKw(a, x.effects.get(a.id), 'Ataca ativos')
+    // Provocação (Captain John): só dá para atacar essa carta.
+    const taunt = opp.chars.find((c) => c.ck?.includes('Provocar'))
+    if (taunt) {
+      if (powerOf(taunt, card(taunt), false) <= ap) return { kind: 'attack', a, t: taunt, target: 'char' }
+      x.tried.add(`atk:${a.uid}`)
+      continue
+    }
     const chars = opp.chars.filter((c) => (c.rested || hitsActive) && powerOf(c, card(c), false) <= ap).sort((p, q) => (card(q)?.cost ?? 0) - (card(p)?.cost ?? 0))
     const lethal = opp.life.length === 0
     // Difícil: um [Blocker] fica em casa para defender, a não ser que o ataque possa ganhar o jogo.

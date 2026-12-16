@@ -156,6 +156,7 @@ function parseEff(t: string): Eff[] | null {
   } else if ((m = /^give this (?:Character|Leader) [−-](\d+) power/.exec(t))) out.push({ who: 'self', power: -n(m[1]) })
   else if ((m = /^((?:\[(?:Blocker|Rush|Double Attack|Banish|Unblockable|Rush: Character)\]\s*)+)\.?$/.exec(t))) out.push({ who: 'self', kw: kwOf(m[1]) })
   else if (/^this Character cannot be K\.O\.'d in battle\.?$/.test(t)) out.push({ who: 'self', kw: ['Não é KO em batalha'] })
+  else if (/^your opponent cannot attack any card other than the Character \[[^\]]+\]/.test(t)) out.push({ who: 'self', kw: ['Provocar'] })
   else if (/^this Character can (?:also )?attack (?:your opponent's )?active Characters/.test(t)) out.push({ who: 'self', kw: ['Ataca ativos'] })
   else if (/^this Character can attack Characters on the turn in which it is played/.test(t)) out.push({ who: 'self', kw: ['Rush: Character'] })
   else if ((m = /^your Leader and all of your Characters gain \+(\d+) power/.exec(t))) out.push({ who: 'team', power: n(m[1]) })
@@ -253,4 +254,19 @@ export function computeCont(c: ContCtx2): { mine: Map<string, ContOut>; oppPower
     }
   }
   return { mine, oppPower, oppCost }
+}
+
+/** Custo para jogar da mão, com reduções de cartas em campo ("the cost of playing {X} type Character cards … will be reduced by 1"). */
+export function playCost(cd: Card, s: VState, byId: Map<string, Card>, effects: Map<string, string | null>): number {
+  let cost = cd.cost ?? 0
+  for (const src of [s.leader, s.stage, ...s.chars]) {
+    if (!src) continue
+    const m = /(?:If (.+?), )?the cost of playing ((?:\{[^}]+\}(?: or )?)+) type Character cards with a cost of (\d+) or more from your hand will be reduced by (\d+)/.exec(effects.get(src.id) ?? '')
+    if (!m || cd.category !== 'Character' || cost < Number(m[3])) continue
+    const types = [...m[2].matchAll(/\{([^}]+)\}/g)].map((x) => x[1])
+    if (!cd.types.some((t) => types.includes(t))) continue
+    if (m[1] && checkCond(m[1], src, byId.get(src.id), { s, opp: null, myTurn: true, byId, effects }) !== true) continue
+    cost = Math.max(0, cost - Number(m[4]))
+  }
+  return cost
 }

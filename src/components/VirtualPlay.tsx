@@ -1,4 +1,5 @@
 import { parseEffect } from '../lib/effects'
+import { playCost } from '../lib/contFx'
 import { DeckOptions } from './DeckOptions'
 import { useEffect, useRef, useState } from 'react'
 import type { Card } from '../lib/cards'
@@ -391,7 +392,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
       // Jogar da mão segue as regras: só no seu turno, paga o custo com DON!! ativos, até 5 personagens.
       const card = byId.get(selCard.id)
       const cat = card?.category
-      const cost = card?.cost ?? 0
+      const cost = card ? playCost(card, st, byId, effects) : 0
       if (zone === 'trash' && cat !== 'Event') {
         actX(moveTo(st, selCard.uid, 'trash'), { text: `descartou ${n}.`, public: true })
         setSel(null)
@@ -769,7 +770,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
           {(() => {
             const card = byId.get(selCard.id)
             const cat = card?.category
-            const cost = card?.cost ?? 0
+            const cost = card ? playCost(card, s, byId, effects) : 0
             const onField = selZone === 'chars' || selZone === 'stage' || selZone === 'leader'
             const btns: React.ReactNode[] = []
             let hint = ''
@@ -920,6 +921,9 @@ export function OppBoardView({
   }
   const top = b.trash[b.trash.length - 1]
   const attached = [b.leader, b.stage, ...b.chars].reduce((a, c) => a + (c?.don ?? 0), 0)
+  // Provocação: com essa carta em campo, só ela pode ser atacada.
+  const taunt = b.chars.find((c) => c.ck?.includes('Provocar'))
+  const canHit = (c: VCard) => (taunt ? c.uid === taunt.uid : !!c.rested || !!attackActive)
   return (
     <div className="panel vplay opp">
       <div className="opp-hand">
@@ -945,8 +949,8 @@ export function OppBoardView({
                 c={c}
                 card={byId.get(c.id)}
                 power={powerOf(c, byId.get(c.id), false)}
-                target={!!onTarget && (!!c.rested || !!attackActive)}
-                onClick={() => (onTarget && (c.rested || attackActive) ? onTarget(c, 'char') : (f(c), onCardMenu?.(c, 'char')))}
+                target={!!onTarget && canHit(c)}
+                onClick={() => (onTarget && canHit(c) ? onTarget(c, 'char') : (f(c), onCardMenu?.(c, 'char')))}
               />
             ))}
           </div>
@@ -958,8 +962,8 @@ export function OppBoardView({
               c={b.leader}
               card={byId.get(b.leader.id)}
               power={powerOf(b.leader, byId.get(b.leader.id), false)}
-              target={!!onTarget}
-              onClick={() => (onTarget ? onTarget(b.leader!, 'leader') : (f(b.leader!), onCardMenu?.(b.leader!, 'leader')))}
+              target={!!onTarget && !taunt}
+              onClick={() => (onTarget && !taunt ? onTarget(b.leader!, 'leader') : (f(b.leader!), onCardMenu?.(b.leader!, 'leader')))}
             />
           )}
         </div>
