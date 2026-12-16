@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useRecognition, type Tracked } from '../lib/useRecognition'
+import { setEmptyMat, useRecognition, type Tracked } from '../lib/useRecognition'
 import { englishImg, type Card } from '../lib/cards'
 import { FACELESS, ZONES, zoneAt } from '../lib/zones'
 import type { Token } from '../lib/types'
@@ -86,6 +86,7 @@ export function VideoView(p: Props) {
   const seen = useRef<{ x: number; y: number; at: number; key: number }[]>([])
   const [fit, setFit] = useState<{ s: number; x: number; y: number } | null>(null)
   const [auto, setAuto] = useState(true)
+  const [emptyMat, setEmptyMat_] = useState(false)
   const [hover, setHover] = useState<{ t: Tracked; x: number; y: number } | null>(null)
   const [showZones, setShowZones] = useState(!!p.zones)
   const recognizing = !!p.recognize && auto && !!stream
@@ -388,6 +389,23 @@ export function VideoView(p: Props) {
             {p.recognize && (
               <button className={auto ? 'on' : ''} onClick={() => setAuto((a) => !a)} title="Reconhecer cartas automaticamente">
                 🔎 Auto {auto ? `(${recognized.length})` : 'desligado'}
+              </button>
+            )}
+            {p.recognize && (
+              <button
+                className={emptyMat ? 'on' : ''}
+                onClick={() => {
+                  if (emptyMat) {
+                    void setEmptyMat(null)
+                    setEmptyMat_(false)
+                  } else {
+                    void setEmptyMat(ref.current)
+                    setEmptyMat_(true)
+                  }
+                }}
+                title={emptyMat ? 'Esquecer a foto do playmat vazio' : 'Playmat ilustrado: com o playmat VAZIO na câmera, clique para fotografar. Depois o app acha as cartas pelo que mudou em relação à foto. Não mexa a câmera depois.'}
+              >
+                📸 {emptyMat ? 'Playmat vazio ✓' : 'Fotografar playmat vazio'}
               </button>
             )}
             {p.onFullscreen && (

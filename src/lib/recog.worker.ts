@@ -142,6 +142,10 @@ type In =
   | { type: 'extra'; entries: { id: string; feat: number[] }[] }
   | { type: 'extend'; items: { id: string; url: string }[] }
   | { type: 'prefer'; ids: string[] }
+  | { type: 'bgref'; bmp: ImageBitmap | null }
+
+/** Foto do playmat vazio (mesmo tamanho do quadro reduzido), para playmats ilustrados. */
+let bgRef: Img | null = null
 
 const queue: { id: string; url: string }[] = []
 let running = 0
@@ -184,6 +188,15 @@ self.onmessage = (e: MessageEvent<In>) => {
     prefer = new Set(m.ids.map(baseOf))
     return
   }
+  if (m.type === 'bgref') {
+    if (!m.bmp) bgRef = null
+    else {
+      const sw = Math.min(1280, m.bmp.width)
+      bgRef = pixels(m.bmp, sw, Math.round((m.bmp.height * sw) / m.bmp.width))
+      m.bmp.close()
+    }
+    return
+  }
   if (m.type === 'extend') {
     queue.push(...m.items)
     pump()
@@ -197,7 +210,7 @@ self.onmessage = (e: MessageEvent<In>) => {
   bmp.close()
   const sc = full.width / small.width
   const out: RecogResult[] = []
-  for (const d of detectCards(small)) {
+  for (const d of detectCards(small, undefined, bgRef)) {
     const q = d.quad.map((p) => ({ x: p.x * sc, y: p.y * sc })) as Quad
     const cands = d.landscape ? [rotQuad(q), flipQuad(rotQuad(q)), q, flipQuad(q)] : [q, flipQuad(q)]
     let best: Match[] | null = null

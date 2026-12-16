@@ -85,6 +85,14 @@ const getWorker = () => {
   return shared
 }
 
+/** Guarda uma foto do playmat vazio (vídeo atual) para achar cartas em playmat ilustrado. null = esquece a foto. */
+export async function setEmptyMat(video: HTMLVideoElement | null) {
+  if (!video) return getWorker().postMessage({ type: 'bgref', bmp: null })
+  if (!video.videoWidth) return
+  const bmp = await createImageBitmap(video)
+  getWorker().postMessage({ type: 'bgref', bmp }, [bmp])
+}
+
 /** Dá prioridade às cartas do deck do oponente (lista enviada por ele). Lista vazia = sem prioridade. */
 export function setPreferredCards(ids: string[]) {
   getWorker().postMessage({ type: 'prefer', ids })

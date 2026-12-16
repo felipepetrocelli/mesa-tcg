@@ -126,9 +126,11 @@ export type Detection = { quad: Quad; landscape: boolean; area: number }
  * Ideia: estima a cor do fundo, marca o que é diferente, preenche buracos,
  * separa em componentes e encaixa um retângulo mínimo em cada um.
  */
-export function detectCards(frame: Img, dbg?: { mask?: Uint8Array; rects?: unknown[] }): Detection[] {
+export function detectCards(frame: Img, dbg?: { mask?: Uint8Array; rects?: unknown[] }, ref?: Img | null): Detection[] {
   const W = frame.width, H = frame.height, N = W * H
   const d = frame.data
+  // Foto do playmat vazio (playmat ilustrado): carta = o que mudou em relação a ela.
+  const useRef = !!ref && ref.width === W && ref.height === H
   // Cor do fundo: mediana por canal numa amostra.
   const sample = (c: number) => {
     const vals: number[] = []
@@ -155,7 +157,23 @@ export function detectCards(frame: Img, dbg?: { mask?: Uint8Array; rects?: unkno
       grad[i] = Math.sqrt(gx * gx + gy * gy) / 4
     }
   let mask = new Uint8Array(N)
-  for (let i = 0; i < N; i++) mask[i] = dist[i] > Math.max(35, T) || grad[i] > 28 ? 1 : 0
+  if (useRef) {
+    const rd = ref!.data
+    // Compensa a câmera que clareia ou escurece sozinha: compara depois de igualar o brilho médio.
+    let a = 0, b = 0
+    for (let i = 0; i < N; i += 5) {
+      a += d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]
+      b += rd[i * 4] + rd[i * 4 + 1] + rd[i * 4 + 2]
+    }
+    const k = b ? a / b : 1
+    const diff = new Float32Array(N)
+    for (let i = 0; i < N; i++) {
+      const r = d[i * 4] - rd[i * 4] * k, g = d[i * 4 + 1] - rd[i * 4 + 1] * k, bl = d[i * 4 + 2] - rd[i * 4 + 2] * k
+      diff[i] = Math.sqrt(r * r + g * g + bl * bl)
+    }
+    const T2 = Math.max(40, otsu(diff))
+    for (let i = 0; i < N; i++) mask[i] = diff[i] > T2 ? 1 : 0
+  } else for (let i = 0; i < N; i++) mask[i] = dist[i] > Math.max(35, T) || grad[i] > 28 ? 1 : 0
   const r = Math.max(2, Math.round(W / 320))
   mask = erode(mask, W, H, 1) // tira ruído fino do playmat
   mask = dilate(mask, W, H, r + 1)
