@@ -17,6 +17,8 @@ type Ctx = {
   turn: number
   tried: Set<string>
   level?: BotLevel
+  /** Experimental: escolher a melhor combinação de cartas fora do lethal. */
+  planAll?: boolean
 }
 
 /** Mão inicial ruim? (poucos Personagens baratos para os primeiros turnos). */
@@ -51,6 +53,79 @@ export function botCanAttack(c: VCard, isLeader: boolean, x: Ctx): boolean {
   return true
 }
 
+type Play = { c: VCard; cost: number; zone: 'chars' | 'stage' | 'trash'; pri: number }
+
+/**
+ * Difícil: planeja o turno inteiro antes de jogar.
+ * 1) Se dá para ganhar atacando (ataques que alcançam o Líder ≥ vidas + bloqueadores + 1), guarda os DON!! para os ataques.
+ * 2) Senão, escolhe o melhor conjunto de cartas que cabe nos DON!! (todas as combinações), deixando DON!! para o Líder alcançar o do oponente.
+ */
+function planTurn(me: VState, opp: VState, x: Ctx, plays: Play[]): Set<string> {
+  const card = (c: VCard) => x.byId.get(c.id)
+  const oppLeader = opp.leader
+  const lp = oppLeader ? powerOf(oppLeader, card(oppLeader), false) : Infinity
+  const attackers = [me.leader, ...me.chars].filter((c): c is VCard => !!c && botCanAttack(c, c === me.leader, x))
+  const blockers = opp.chars.filter((c) => !c.rested && hasKw(c, x.effects.get(c.id), 'Blocker')).length
+  // Quantos atacantes alcançam o Líder com os DON!! que tenho.
+  let don = me.donActive
+  const gaps = attackers.map((c) => Math.max(0, Math.ceil((lp - powerOf(c, card(c), true)) / 1000))).sort((a, b) => a - b)
+  let reach = 0
+  for (const g of gaps) {
+    if (g > don) break
+    don -= g
+    reach++
+  }
+  const dmg = (c: VCard) => (hasKw(c, x.effects.get(c.id), 'Double Attack') ? 2 : 1)
+  const lethal = x.turn > 2 && attackers.length > 0 && reach >= opp.life.length + 1 + blockers && reach * Math.max(1, ...attackers.map(dmg)) >= opp.life.length + 1
+  if (lethal) return new Set(plays.filter((p) => p.cost === 0).map((p) => p.c.uid))
+  // Sem vitória à vista: joga como o normal (testado: escolher combinações perdia mais).
+  if (!x.planAll) return new Set(plays.map((p) => p.c.uid))
+  // Reserva: DON!! para o Líder alcançar o Líder do oponente (até 2).
+  const leaderGap = me.leader && x.turn > 2 && botCanAttack(me.leader, true, x) ? Math.max(0, Math.ceil((lp - powerOf(me.leader, card(me.leader), true)) / 1000)) : 0
+  const reserve = leaderGap <= 2 ? leaderGap : 0
+  const budget = Math.max(0, me.donActive - reserve)
+  const value = (p: Play) => {
+    const cd = card(p.c)
+    if (!cd) return 0
+    const segs = parseEffect(x.effects.get(p.c.id))
+    const onPlay = segs.some((g) => (g.timing === 'onPlay' || g.timing === 'main') && g.actions.length)
+    const removal = segs.some((g) => g.actions.some((a) => a.kind === 'target' && a.who !== 'mine' && ['ko', 'bottom', 'bounce', 'trash', 'rest'].includes(a.op)))
+    let v = p.cost * 1000 + (cd.power ?? 0) / 2 + (onPlay ? 1500 : 0) + (removal && opp.chars.length ? 2000 : 0)
+    if (hasKw(p.c, x.effects.get(p.c.id), 'Blocker')) v += 600
+    if (hasKw(p.c, x.effects.get(p.c.id), 'Rush')) v += x.turn > 2 ? 1500 : 0
+    // Guardar counters altos para a defesa.
+    v -= (cd.counter ?? 0) * 0.6
+    if (p.zone === 'trash' && !removal) v -= 800
+    return v
+  }
+  const slots = MAX_CHARS - me.chars.length
+  let best: Play[] = []
+  let bestV = 0
+  const list = plays.slice(0, 12)
+  for (let mask = 1; mask < 1 << list.length; mask++) {
+    let cost = 0
+    let chars = 0
+    let stages = 0
+    let v = 0
+    const pick: Play[] = []
+    for (let i = 0; i < list.length; i++) {
+      if (!(mask & (1 << i))) continue
+      const p = list[i]
+      cost += p.cost
+      if (p.zone === 'chars') chars++
+      if (p.zone === 'stage') stages++
+      v += value(p)
+      pick.push(p)
+    }
+    if (cost > budget || chars > slots || stages > 1) continue
+    if (v > bestV) {
+      bestV = v
+      best = pick
+    }
+  }
+  return new Set(best.map((p) => p.c.uid))
+}
+
 export function botMove(me: VState, opp: VState, x: Ctx): BotMove {
   const card = (c: VCard) => x.byId.get(c.id)
   const level = x.level ?? 'normal'
@@ -74,6 +149,10 @@ export function botMove(me: VState, opp: VState, x: Ctx): BotMove {
     })
     .filter((p): p is NonNullable<typeof p> => !!p)
     .sort((a, b) => score(b) - score(a))
+  if (level === 'hard' && playable.length) {
+    const plan = planTurn(me, opp, x, playable)
+    for (let i = playable.length - 1; i >= 0; i--) if (!plan.has(playable[i].c.uid)) playable.splice(i, 1)
+  }
   if (playable[0])
     return {
       kind: 'play',

@@ -474,7 +474,9 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
       if (!raw || !me || !opp) return
       if (botTried.current.turn !== cur.turn) botTried.current = { turn: cur.turn, set: new Set() }
       const tried = botTried.current.set
-      const mv = botMove(me, opp, { byId, effects, turn: cur.turn, tried, level: botLevel })
+      // Teste: nível diferente para o robô 1 (mesa.botLevel1).
+      const lv = (cur.active === 1 && (localStorage.getItem('mesa.botLevel1') as BotLevel | null)) || botLevel
+      const mv = botMove(me, opp, { byId, effects, turn: cur.turn, tried, level: lv })
       setBotTick((n) => n + 1)
       const nm = (c: VCard) => byId.get(c.id)?.name ?? c.id
       if (mv.kind === 'play') {
