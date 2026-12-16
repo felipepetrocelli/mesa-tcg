@@ -1,8 +1,12 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   champion,
+  clientId,
   createRemote,
-  createTourney,
+  joinLobby,
+  newLobby,
+  removePlayer,
+  startTourney,
   finished,
   FORMAT_HELP,
   FORMAT_LABEL,
@@ -30,6 +34,8 @@ type Props = {
   /** Abre a sala da partida: quem está à esquerda cria, o outro entra. */
   onPlay: (room: string, host: boolean) => void
   onClose: () => void
+  /** O nome digitado no torneio vale também para a tela inicial. */
+  onName?: (name: string) => void
 }
 
 const meKey = (code: string) => `mesa.tme.${code}`
@@ -42,6 +48,12 @@ export function TourneyView(p: Props) {
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
   const [me, setMe] = useState<number>(-1)
+  const [myName, setMyNameRaw] = useState(p.myName.trim())
+  const setMyName = (n: string) => {
+    setMyNameRaw(n)
+    p.onName?.(n)
+  }
+  const cid = clientId()
 
   const load = useCallback(
     async (c: string, quiet = false) => {
@@ -50,8 +62,10 @@ export function TourneyView(p: Props) {
         setT(st.data)
         setErr(null)
         rememberTourney(c, st.data.name)
+        const pi = st.data.pids?.indexOf(cid) ?? -1
         const saved = localStorage.getItem(meKey(c))
-        if (saved !== null) setMe(Number(saved))
+        if (pi >= 0) setMe(pi)
+        else if (saved !== null) setMe(Number(saved))
         else {
           const i = st.data.players.findIndex((n) => n.trim().toLowerCase() === p.myName.trim().toLowerCase())
           setMe(i)
@@ -60,7 +74,7 @@ export function TourneyView(p: Props) {
         if (!quiet) setErr((e as Error).message)
       }
     },
-    [p.myName],
+    [p.myName, cid],
   )
 
   useEffect(() => {
@@ -70,6 +84,34 @@ export function TourneyView(p: Props) {
     const id = setInterval(() => void load(code, true), 5000)
     return () => clearInterval(id)
   }, [code, load])
+
+  // Sala de espera: entra sozinho com o seu nome (o nome de quem entra aparece para todos).
+  const joining = useRef(false)
+  useEffect(() => {
+    if (!code || !t || t.status !== 'lobby' || !myName.trim() || joining.current) return
+    const i = t.pids?.indexOf(cid) ?? -1
+    if (i >= 0 && t.players[i] === myName.trim()) return
+    joining.current = true
+    updateRemote(code, (x) => joinLobby(x, myName, cid))
+      .then((st) => {
+        setT(st.data)
+        setMe(st.data.pids?.indexOf(cid) ?? -1)
+      })
+      .catch((e: Error) => setErr(e.message))
+      .finally(() => (joining.current = false))
+  }, [code, t, myName, cid])
+
+  const change = async (fn: (x: Tourney) => Tourney) => {
+    if (!code) return
+    setBusy(true)
+    try {
+      const st = await updateRemote(code, fn)
+      setT(st.data)
+    } catch (e) {
+      setErr((e as Error).message)
+    }
+    setBusy(false)
+  }
 
   const report = async (r: number, m: number, w: number | null) => {
     if (!code) return
@@ -133,9 +175,23 @@ export function TourneyView(p: Props) {
           <button onClick={close}>Fechar</button>
         </div>
         {err && <p className="tn-err">{err}</p>}
-        {!code && <Start myName={p.myName} onOpen={(c) => setCode(c)} />}
+        {!code && <Start myName={myName} setMyName={setMyName} onOpen={(c) => setCode(c)} />}
         {code && !t && !err && <p className="muted">Carregando o torneio…</p>}
-        {code && t && (
+        {code && t && t.status === 'lobby' && (
+          <Lobby
+            t={t}
+            code={code}
+            cid={cid}
+            myName={myName}
+            setMyName={setMyName}
+            busy={busy}
+            invite={invite}
+            copied={copied}
+            onRemove={(i) => void change((x) => removePlayer(x, i))}
+            onStart={() => void change(startTourney)}
+          />
+        )}
+        {code && t && t.status !== 'lobby' && (
           <Board
             t={t}
             code={code}
@@ -161,22 +217,19 @@ export function TourneyView(p: Props) {
   )
 }
 
-function Start({ myName, onOpen }: { myName: string; onOpen: (code: string) => void }) {
+function Start({ myName, setMyName, onOpen }: { myName: string; setMyName: (n: string) => void; onOpen: (code: string) => void }) {
   const [name, setName] = useState(() => `Torneio de ${new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`)
-  const [players, setPlayers] = useState(myName.trim() ? myName.trim() + '\n' : '')
   const [format, setFormat] = useState<TFormat>('swiss')
   const [join, setJoin] = useState('')
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [list, setList] = useState(myTourneys)
-  const names = [...new Set(players.split(/\r?\n|,/).map((s) => s.trim().slice(0, 24)).filter(Boolean))]
   const create = async () => {
-    if (names.length < 2) return setErr('Coloque pelo menos 2 jogadores.')
-    if (names.length > 64) return setErr('No máximo 64 jogadores.')
+    if (!myName.trim()) return setErr('Digite o seu nome.')
     setBusy(true)
     setErr(null)
     try {
-      const t = createTourney(name.trim() || 'Torneio', names, format)
+      const t = newLobby(name.trim() || 'Torneio', format, myName.trim())
       const code = await createRemote(t)
       rememberTourney(code, t.name)
       onOpen(code)
@@ -190,12 +243,12 @@ function Start({ myName, onOpen }: { myName: string; onOpen: (code: string) => v
       <section className="panel">
         <h3>Criar torneio</h3>
         <label>
-          Nome
+          Nome do torneio
           <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
         </label>
         <label>
-          Jogadores (um por linha) · {names.length}
-          <textarea rows={6} value={players} placeholder={'Felipe\nAna\nBruno\nCarla'} onChange={(e) => setPlayers(e.target.value)} />
+          Seu nome
+          <input value={myName} maxLength={24} placeholder="Ex.: Felipe" onChange={(e) => setMyName(e.target.value)} />
         </label>
         <label>
           Formato
@@ -208,11 +261,12 @@ function Start({ myName, onOpen }: { myName: string; onOpen: (code: string) => v
           </select>
         </label>
         <p className="muted small">{FORMAT_HELP[format]}</p>
+        <p className="muted small">Depois de criar, mande o link ou o código para os amigos. O nome de cada um aparece na lista quando entra.</p>
         {err && <p className="tn-err">{err}</p>}
-        <button className="primary" disabled={busy || names.length < 2} onClick={() => void create()}>
-          {busy ? 'Criando…' : 'Criar e sortear a 1ª rodada'}
+        <button className="primary" disabled={busy || !myName.trim()} onClick={() => void create()}>
+          {busy ? 'Criando…' : 'Criar torneio'}
         </button>
-        {!tourneyOnline && <p className="muted small">No arquivo local o torneio fica só neste navegador. Para os amigos verem pelo celular, use o site publicado.</p>}
+        {!tourneyOnline && <p className="muted small">No arquivo local o torneio fica só neste navegador. Para os amigos entrarem, use o site publicado.</p>}
       </section>
       <section className="panel">
         <h3>Entrar num torneio</h3>
@@ -247,6 +301,100 @@ function Start({ myName, onOpen }: { myName: string; onOpen: (code: string) => v
           </>
         )}
       </section>
+    </div>
+  )
+}
+
+type LobbyProps = {
+  t: Tourney
+  code: string
+  cid: string
+  myName: string
+  setMyName: (n: string) => void
+  busy: boolean
+  invite: () => Promise<void>
+  copied: boolean
+  onRemove: (i: number) => void
+  onStart: () => void
+}
+
+/** Sala de espera do torneio: código, convite e a lista de quem já entrou. */
+function Lobby({ t, code, cid, myName, setMyName, busy, invite, copied, onRemove, onStart }: LobbyProps) {
+  const isOwner = t.owner === cid
+  const joined = (t.pids ?? []).includes(cid)
+  const [nameIn, setNameIn] = useState(myName)
+  const [copiedWhat, setCopiedWhat] = useState<string | null>(null)
+  const link = (() => {
+    const u = new URL(location.href)
+    u.search = ''
+    u.hash = ''
+    u.searchParams.set('torneio', code)
+    return u.toString()
+  })()
+  const copyText = async (text: string, what: string) => {
+    await navigator.clipboard.writeText(text).catch(() => {})
+    setCopiedWhat(what)
+    setTimeout(() => setCopiedWhat(null), 2000)
+  }
+  return (
+    <div className="tn-lobby">
+      <div className="row tn-meta">
+        <span className="tn-chip">{FORMAT_LABEL[t.format]}</span>
+        <span className="tn-chip">
+          Código <b>{code}</b>
+        </span>
+        <button className="primary" onClick={() => void invite()}>
+          {copied ? 'Copiado!' : '📨 Convidar amigos'}
+        </button>
+      </div>
+      {tourneyOnline && (
+        <div className="row tn-link">
+          <input readOnly value={link} onFocus={(e) => e.target.select()} />
+          <button onClick={() => void copyText(link, 'link')}>{copiedWhat === 'link' ? 'Copiado!' : 'Copiar link'}</button>
+          <button onClick={() => void copyText(code, 'code')}>{copiedWhat === 'code' ? 'Copiado!' : 'Copiar código'}</button>
+        </div>
+      )}
+      <p className="muted small">
+        {isOwner
+          ? 'Mande o link (botão acima) ou o código para os amigos. Cada um que entra aparece aqui. Quando todos estiverem na lista, clique em Começar.'
+          : 'Você está na sala de espera. Quando todos entrarem, quem criou o torneio começa e a 1ª rodada é sorteada.'}
+      </p>
+      {!joined && (
+        <div className="row tn-joinname">
+          <input value={nameIn} maxLength={24} placeholder="Seu nome" onChange={(e) => setNameIn(e.target.value)} />
+          <button className="primary" disabled={!nameIn.trim()} onClick={() => setMyName(nameIn.trim())}>
+            Entrar no torneio
+          </button>
+        </div>
+      )}
+      <h3>
+        Jogadores na sala · {t.players.length}
+        <span className="tn-live" title="Atualiza sozinho" />
+      </h3>
+      <ul className="tn-players">
+        {t.players.map((n, i) => (
+          <li key={i} className={t.pids?.[i] === cid ? 'me' : ''}>
+            <span className="tn-pn">{i + 1}</span>
+            <span>
+              {n}
+              {i === 0 && <span className="muted small"> · criou o torneio</span>}
+              {t.pids?.[i] === cid && <span className="muted small"> · você</span>}
+            </span>
+            {isOwner && i > 0 && (
+              <button className="small-btn" title="Tirar da sala" disabled={busy} onClick={() => onRemove(i)}>
+                ✕
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {isOwner ? (
+        <button className="primary tn-startbtn" disabled={busy || t.players.length < 2} onClick={onStart}>
+          {t.players.length < 2 ? 'Esperando pelo menos mais 1 jogador…' : `▶ Começar torneio com ${t.players.length} jogadores`}
+        </button>
+      ) : (
+        <p className="tn-wait">⏳ Esperando {t.players[0]} começar o torneio…</p>
+      )}
     </div>
   )
 }

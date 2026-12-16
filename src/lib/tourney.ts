@@ -15,6 +15,12 @@ export type Tourney = {
   rounds: TMatch[][]
   maxRounds: number
   created: number
+  /** 'lobby': esperando os amigos entrarem (sem rodadas ainda). Sem campo = já começou (torneios antigos). */
+  status?: 'lobby' | 'running'
+  /** Navegador de quem criou (só ele começa o torneio e tira jogadores da sala). */
+  owner?: string
+  /** Navegador de cada jogador, na mesma ordem de players (para reconhecer quem volta). */
+  pids?: string[]
 }
 
 export const FORMAT_LABEL: Record<TFormat, string> = {
@@ -76,6 +82,47 @@ export function createTourney(name: string, players: string[], format: TFormat):
     t.rounds = [round]
   }
   return t
+}
+
+/** Identidade deste navegador nos torneios. */
+export function clientId(): string {
+  let id = localStorage.getItem('mesa.cid')
+  if (!id) {
+    id = Math.random().toString(36).slice(2, 12)
+    localStorage.setItem('mesa.cid', id)
+  }
+  return id
+}
+
+/** Sala de espera: quem cria entra primeiro; os outros entram pelo link ou código. */
+export function newLobby(name: string, format: TFormat, ownerName: string): Tourney {
+  const cid = clientId()
+  return { name, format, players: [ownerName], pids: [cid], owner: cid, rounds: [], maxRounds: 0, created: Date.now(), status: 'lobby' }
+}
+
+/** Entra na sala de espera (ou só atualiza o nome, se já estava). */
+export function joinLobby(t: Tourney, name: string, cid: string): Tourney {
+  if (t.status !== 'lobby') return t
+  const pids = t.pids ?? t.players.map(() => '')
+  const i = pids.indexOf(cid)
+  const taken = new Set(t.players.filter((_, k) => k !== i).map((n) => n.toLowerCase()))
+  let nm = name.trim().slice(0, 24) || 'Jogador'
+  for (let k = 2; taken.has(nm.toLowerCase()); k++) nm = `${name.trim().slice(0, 21)} ${k}`
+  if (i >= 0) return t.players[i] === nm ? t : { ...t, players: t.players.map((x, k) => (k === i ? nm : x)) }
+  if (t.players.length >= 64) return t
+  return { ...t, players: [...t.players, nm], pids: [...pids, cid] }
+}
+
+export function removePlayer(t: Tourney, i: number): Tourney {
+  if (t.status !== 'lobby' || i <= 0) return t
+  return { ...t, players: t.players.filter((_, k) => k !== i), pids: (t.pids ?? []).filter((_, k) => k !== i) }
+}
+
+/** Fecha a sala de espera e sorteia a 1ª rodada (ou todas, no todos contra todos). */
+export function startTourney(t: Tourney): Tourney {
+  if (t.status !== 'lobby' || t.players.length < 2) return t
+  const made = createTourney(t.name, t.players, t.format)
+  return { ...t, rounds: made.rounds, maxRounds: made.maxRounds, status: 'running' }
 }
 
 export type Standing = { i: number; name: string; wins: number; losses: number; byes: number; played: number; tb: number; out: boolean }

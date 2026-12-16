@@ -291,6 +291,7 @@ export function Lobby(p: Props) {
             else p.onJoin(room)
           }}
           onClose={() => setTourney(null)}
+          onName={p.setName}
         />
       )}
 
