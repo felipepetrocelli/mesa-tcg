@@ -3,7 +3,7 @@ import data from './presetDecks.json'
 
 /**
  * Decks prontos: um por líder, os 20 líderes mais jogados do meta (OPlayTCG, ranqueadas dos últimos 30 dias).
- * presetDecks.json é atualizado sozinho todo mês por scripts/update-presets.mjs (GitHub Action "Decks prontos do meta").
+ * presetDecks.json é atualizado à mão quando o Felipe pede (scripts/presets-oplaytcg.js, no console do oplaytcg.com).
  * Formato das cartas: "ID xQtd" separados por espaço.
  */
 export const PRESETS_UPDATED: string = data.updated
