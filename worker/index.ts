@@ -8,7 +8,8 @@ type KV = {
   put(key: string, value: string, opts?: { expirationTtl?: number }): Promise<void>
   delete(key: string): Promise<void>
 }
-type Env = { DB: KV; ASSETS: { fetch(req: Request): Promise<Response> } }
+type DONamespace = { idFromName(name: string): unknown; get(id: unknown): { fetch(req: Request): Promise<Response> } }
+type Env = { DB: KV; ASSETS: { fetch(req: Request): Promise<Response> }; MATCH: DONamespace }
 type User = { name: string; salt: string; hash: string; created: number }
 
 const SESSION_TTL = 60 * 60 * 24 * 60 // 60 dias
@@ -16,7 +17,7 @@ const MAX_DECKS_BYTES = 400_000
 
 const cors = {
   'access-control-allow-origin': '*',
-  'access-control-allow-methods': 'GET, POST, PUT, OPTIONS',
+  'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
   'access-control-allow-headers': 'content-type, authorization',
 }
 const json = (data: unknown, status = 200) =>
@@ -52,6 +53,12 @@ async function sessionUser(env: Env, req: Request) {
 
 async function api(req: Request, env: Env, path: string): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors })
+
+  // Fila para achar oponente: um único Durable Object guarda quem está esperando.
+  if (path === '/api/queue') {
+    const stub = env.MATCH.get(env.MATCH.idFromName('fila'))
+    return stub.fetch(req)
+  }
 
   if ((path === '/api/register' || path === '/api/login') && req.method === 'POST') {
     const body = (await req.json().catch(() => ({}))) as { user?: string; pass?: string }
@@ -109,6 +116,44 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
     return json({ ok: true })
   }
   return fail('Não encontrado.', 404)
+}
+
+type Waiting = { id: string; name: string; mode: string; code: string; ts: number; matched?: { name: string } }
+/** Fila de partidas rápidas (em memória; quem não renova em 20 s sai da fila). */
+export class Matchmaker {
+  list = new Map<string, Waiting>()
+  async fetch(req: Request): Promise<Response> {
+    const now = Date.now()
+    for (const [k, w] of this.list) if (now - w.ts > 20_000) this.list.delete(k)
+    const url = new URL(req.url)
+    if (req.method === 'DELETE') {
+      this.list.delete(url.searchParams.get('id') ?? '')
+      return json({ ok: true })
+    }
+    if (req.method === 'GET') return json({ waiting: [...this.list.values()].filter((w) => !w.matched).length })
+    const b = (await req.json().catch(() => ({}))) as Partial<Waiting>
+    const id = String(b.id ?? '').slice(0, 40)
+    const name = String(b.name ?? 'Jogador').slice(0, 24)
+    const mode = b.mode === 'fisico' ? 'fisico' : 'virtual'
+    const code = String(b.code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8)
+    if (!id || code.length < 4) return fail('Pedido inválido.')
+    const me = this.list.get(id)
+    // Alguém me escolheu: eu crio a sala com o meu código.
+    if (me?.matched) {
+      this.list.delete(id)
+      return json({ status: 'matched', role: 'host', code: me.code, opp: me.matched.name })
+    }
+    // Tem alguém esperando no mesmo modo: entro na sala dele.
+    const other = [...this.list.values()].find((w) => w.id !== id && !w.matched && w.mode === mode)
+    if (other) {
+      other.matched = { name }
+      other.ts = now
+      this.list.delete(id)
+      return json({ status: 'matched', role: 'guest', code: other.code, opp: other.name })
+    }
+    this.list.set(id, { id, name, mode, code: me?.code ?? code, ts: now })
+    return json({ status: 'waiting', waiting: [...this.list.values()].filter((w) => !w.matched).length })
+  }
 }
 
 export default {

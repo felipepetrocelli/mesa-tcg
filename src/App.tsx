@@ -1,4 +1,5 @@
 import { ReplacePrompt } from './components/ReplacePrompt'
+import { shareInvite } from './lib/matchmaking'
 import { HandTrashPrompt } from './components/HandTrashPrompt'
 import { REMOVE_OPS, applyReplace, replaceOptions, type RepOpt } from './lib/replace'
 import { useMemo, useCallback, useEffect, useRef, useState } from 'react'
@@ -1222,6 +1223,7 @@ export default function App() {
         })()}
         onCreate={() => void startRoom(true, newRoomCode())}
         onJoin={(code) => void startRoom(false, code)}
+        onHost={(code) => void startRoom(true, code)}
         mode={mode}
         setMode={setMode}
         decks={playDecks}
@@ -1330,6 +1332,9 @@ export default function App() {
         <span className="room">
           Sala <code>{room.code}</code>
           <button onClick={() => navigator.clipboard.writeText(shareUrl)}>{isFile ? 'Copiar código' : 'Copiar link'}</button>
+          <button onClick={() => void shareInvite(shareUrl, room.code, isFile).then((r) => r === 'copied' && notify('Convite copiado: cole no WhatsApp ou onde quiser.'))} title="Mandar o convite da sala para um amigo">
+            📨 Convidar
+          </button>
           {room.isHost && (
             <label className="small spec-allow" title="Quem tiver o código pode assistir pelo botão 👁 Assistir do lobby, sem jogar">
               <input type="checkbox" defaultChecked={room.allowSpectators} onChange={(e) => (room.allowSpectators = e.target.checked)} /> 👁 {spectators ? `${spectators} assistindo` : 'Espectadores'}

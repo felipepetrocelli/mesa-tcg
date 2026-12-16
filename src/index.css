@@ -1057,3 +1057,10 @@ body:has(.lobby) {
 .battle-rep { display: flex; gap: 6px; align-items: center; margin: 4px 0; padding: 6px 8px; border: 1px dashed #6fb6ff; border-radius: 8px; background: rgba(111,182,255,.08); }
 .battle-rep input { width: auto; margin: 0; }
 .rep-win { z-index: 75; }
+
+/* Partida rápida e convite */
+.quick-btn { width: 100%; margin-top: 8px; padding: 10px; font-weight: 700; background: linear-gradient(90deg, #2b3f72, #3b4bd8); border-color: #5b6cf0; }
+.quick-box { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 10px; border-radius: 10px; background: rgba(59,75,216,.15); border: 1px solid #5b6cf0; font-size: .9rem; }
+.quick-box span:nth-child(2) { flex: 1; }
+.quick-spin { display: inline-block; animation: quick-spin 1.2s linear infinite; }
+@keyframes quick-spin { to { transform: rotate(360deg); } }

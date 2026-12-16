@@ -10,5 +10,8 @@
     "run_worker_first": ["/api/*"]
   },
   // Contas e decks salvos. Sem "id": o Wrangler cria o namespace KV sozinho no primeiro deploy.
-  "kv_namespaces": [{ "binding": "DB" }]
+  "kv_namespaces": [{ "binding": "DB" }],
+  // Fila para achar oponente (partida rápida).
+  "durable_objects": { "bindings": [{ "name": "MATCH", "class_name": "Matchmaker" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Matchmaker"] }]
 }

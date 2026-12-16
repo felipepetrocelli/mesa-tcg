@@ -2,7 +2,8 @@ import { DeckOptions } from './DeckOptions'
 import { Logo } from './Logo'
 import { APP_NAME, TAGLINE } from '../lib/brand'
 import { LOBBY_STEPS, Tutorial, tutSeen } from './Tutorial'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { findOpponent, quickAvailable } from '../lib/matchmaking'
 import { canInstall, isIOS, isStandalone, onInstallChange, promptInstall } from '../lib/pwa'
 import type React from 'react'
 import type { Deck } from '../lib/decks'
@@ -21,6 +22,8 @@ type Props = {
   initialCode: string
   onCreate: () => void
   onJoin: (code: string) => void
+  /** Partida rápida: cria a sala com o código combinado pela fila. */
+  onHost?: (code: string) => void
   /** Assistir a uma partida (espectador). */
   onWatch?: (code: string) => void
   mode: 'fisico' | 'virtual'
@@ -44,6 +47,22 @@ export function Lobby(p: Props) {
   const [installable, setInstallable] = useState(canInstall)
   const [iosTip, setIosTip] = useState(false)
   useEffect(() => onInstallChange(() => setInstallable(canInstall())), [])
+  const [quick, setQuick] = useState<{ waiting: number; found?: string; cancel: () => void } | null>(null)
+  const quickRef = useRef<(() => void) | null>(null)
+  useEffect(() => () => quickRef.current?.(), [])
+  const startQuick = () => {
+    const q = findOpponent(p.name.trim(), p.mode, (w) => setQuick((cur) => (cur ? { ...cur, waiting: w } : cur)))
+    quickRef.current = q.cancel
+    setQuick({ waiting: 0, cancel: q.cancel })
+    q.done
+      .then((m) => {
+        quickRef.current = null
+        setQuick((cur) => (cur ? { ...cur, found: m.opp, cancel: () => {} } : cur))
+        if (m.role === 'host') p.onHost?.(m.code)
+        else setTimeout(() => p.onJoin(m.code), 3000)
+      })
+      .catch(() => setQuick(null))
+  }
   const showIos = !installable && isIOS() && !isStandalone() && location.protocol === 'https:'
 
   const solo = (bot: '0' | '1') => {
@@ -162,6 +181,34 @@ export function Lobby(p: Props) {
             <button className="primary" disabled={!ready} onClick={p.onCreate}>
               Criar sala
             </button>
+            {quickAvailable && p.onHost && !quick && (
+              <button className="quick-btn" disabled={!ready} onClick={startQuick} title="Achar alguém para jogar agora, no mesmo modo (cartas físicas ou deck virtual)">
+                ⚡ Partida rápida
+              </button>
+            )}
+            {quick && (
+              <div className="quick-box">
+                {quick.found ? (
+                  <span>✅ Oponente encontrado: <b>{quick.found}</b>. Abrindo a sala…</span>
+                ) : (
+                  <>
+                    <span className="quick-spin">🔎</span>
+                    <span>
+                      Procurando oponente ({p.mode === 'virtual' ? 'deck virtual' : 'cartas físicas'})…
+                      {quick.waiting > 1 ? ` ${quick.waiting - 1} outra(s) pessoa(s) na fila.` : quick.waiting < 0 ? ' Sem conexão, tentando de novo.' : ''}
+                    </span>
+                    <button
+                      onClick={() => {
+                        quick.cancel()
+                        setQuick(null)
+                      }}
+                    >
+                      Cancelar
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
             <div className="or">ou use o código que seu amigo mandou</div>
             <div className="join">
               <input value={code} placeholder="Código da sala" maxLength={8} onChange={(e) => setCode(normalizeCode(e.target.value))} />

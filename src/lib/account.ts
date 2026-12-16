@@ -4,7 +4,7 @@ import type { Deck } from './decks'
  * Conta para guardar os decks na nuvem (API do próprio site, em worker/index.ts).
  * Aberto como arquivo local, usa o site publicado definido em VITE_API_BASE.
  */
-const BASE = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/$/, '') ?? (location.protocol === 'file:' ? null : '')
+export const BASE = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/$/, '') ?? (location.protocol === 'file:' ? null : '')
 const KEY = 'mesa.account.v1'
 
 export type Session = { user: string; token: string }
