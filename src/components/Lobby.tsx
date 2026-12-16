@@ -39,6 +39,8 @@ type Props = {
   /** Abre a prática solo (você joga pelos dois lados). */
   onSolo?: () => void
   onHistory?: () => void
+  /** Partida do torneio contra um robô. */
+  onTourneyBot?: (m: import('./TourneyView').BotMatch) => void
   /** Cartas (para os nomes dos líderes no perfil). */
   byId?: Map<string, import('../lib/cards').Card>
 }
@@ -306,6 +308,13 @@ export function Lobby(p: Props) {
           }}
           onClose={() => setTourney(null)}
           onName={p.setName}
+          onPlayBot={
+            p.onTourneyBot &&
+            ((m) => {
+              setTourney(null)
+              p.onTourneyBot!(m)
+            })
+          }
         />
       )}
 

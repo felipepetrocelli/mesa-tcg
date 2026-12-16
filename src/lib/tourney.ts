@@ -21,6 +21,52 @@ export type Tourney = {
   owner?: string
   /** Navegador de cada jogador, na mesma ordem de players (para reconhecer quem volta). */
   pids?: string[]
+  /** Robôs que completam o torneio, pelo pid ("bot:…"): deck (null = um deck pronto sorteado a cada partida) e nível. */
+  bots?: Record<string, TBot>
+}
+
+export type TBotLevel = 'easy' | 'normal' | 'hard'
+export type TBot = { deck: string | null; level: TBotLevel }
+const LEVEL_PT: Record<TBotLevel, string> = { easy: 'Fácil', normal: 'Normal', hard: 'Difícil' }
+
+/** Robô do jogador i (ou undefined se for gente). */
+export const botOf = (t: Tourney, i: number | null): TBot | undefined => (i == null ? undefined : t.bots?.[t.pids?.[i] ?? ''])
+
+/** Põe um robô na sala de espera. */
+export function addBot(t: Tourney, deck: string | null, level: TBotLevel): Tourney {
+  if (t.status !== 'lobby' || t.players.length >= 64) return t
+  const pid = 'bot:' + Math.random().toString(36).slice(2, 8)
+  const taken = t.players.join('|')
+  let k = 1
+  while (taken.includes(`🤖 Robô ${k} (`)) k++
+  return {
+    ...t,
+    players: [...t.players, `🤖 Robô ${k} (${LEVEL_PT[level]})`],
+    pids: [...(t.pids ?? t.players.map(() => '')), pid],
+    bots: { ...(t.bots ?? {}), [pid]: { deck, level } },
+  }
+}
+
+/** Partidas robô × robô: decididas na hora (o nível mais alto tem mais chance), para o torneio não parar. */
+function autoBots(t: Tourney): Tourney {
+  const w = (b: TBot) => (b.level === 'hard' ? 3 : b.level === 'normal' ? 2 : 1)
+  let cur = t
+  for (let guard = 0; guard < 2000; guard++) {
+    let hit: { r: number; m: number; a: number; b: number } | null = null
+    for (let r = 0; r < cur.rounds.length && !hit; r++)
+      for (let m = 0; m < cur.rounds[r].length; m++) {
+        const x = cur.rounds[r][m]
+        if (x.w === null && x.b !== null && botOf(cur, x.a) && botOf(cur, x.b)) {
+          hit = { r, m, a: x.a, b: x.b }
+          break
+        }
+      }
+    if (!hit) return cur
+    const pa = w(botOf(cur, hit.a)!)
+    const pb = w(botOf(cur, hit.b)!)
+    cur = setResultRaw(cur, hit.r, hit.m, Math.random() * (pa + pb) < pa ? hit.a : hit.b)
+  }
+  return cur
 }
 
 export const FORMAT_LABEL: Record<TFormat, string> = {
@@ -115,14 +161,17 @@ export function joinLobby(t: Tourney, name: string, cid: string): Tourney {
 
 export function removePlayer(t: Tourney, i: number): Tourney {
   if (t.status !== 'lobby' || i <= 0) return t
-  return { ...t, players: t.players.filter((_, k) => k !== i), pids: (t.pids ?? []).filter((_, k) => k !== i) }
+  const pid = t.pids?.[i]
+  const bots = { ...(t.bots ?? {}) }
+  if (pid) delete bots[pid]
+  return { ...t, players: t.players.filter((_, k) => k !== i), pids: (t.pids ?? []).filter((_, k) => k !== i), bots }
 }
 
 /** Fecha a sala de espera e sorteia a 1ª rodada (ou todas, no todos contra todos). */
 export function startTourney(t: Tourney): Tourney {
   if (t.status !== 'lobby' || t.players.length < 2) return t
   const made = createTourney(t.name, t.players, t.format)
-  return { ...t, rounds: made.rounds, maxRounds: made.maxRounds, status: 'running' }
+  return autoBots({ ...t, rounds: made.rounds, maxRounds: made.maxRounds, status: 'running' })
 }
 
 export type Standing = { i: number; name: string; wins: number; losses: number; byes: number; played: number; tb: number; out: boolean }
@@ -211,6 +260,10 @@ function nextRound(t: Tourney): TMatch[] | null {
 
 /** Registra (ou apaga, com w = null) o resultado e cria a próxima rodada quando for a hora. */
 export function setResult(t: Tourney, r: number, m: number, w: number | null): Tourney {
+  return autoBots(setResultRaw(t, r, m, w))
+}
+
+function setResultRaw(t: Tourney, r: number, m: number, w: number | null): Tourney {
   const rounds = t.rounds.map((round) => round.map((x) => ({ ...x })))
   const match = rounds[r]?.[m]
   if (!match || match.b === null) return t

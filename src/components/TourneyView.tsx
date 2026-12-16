@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { PRESET_DECKS } from '../data/presetDecks'
 import {
+  addBot,
+  botOf,
   champion,
   clientId,
   createRemote,
@@ -21,6 +24,8 @@ import {
   standings,
   tourneyOnline,
   updateRemote,
+  type TBot,
+  type TBotLevel,
   type TFormat,
   type Tourney,
 } from '../lib/tourney'
@@ -36,7 +41,12 @@ type Props = {
   onClose: () => void
   /** O nome digitado no torneio vale também para a tela inicial. */
   onName?: (name: string) => void
+  /** Partida contra um robô do torneio (na Prática solo). */
+  onPlayBot?: (m: BotMatch) => void
 }
+
+/** Partida do torneio contra um robô: o resultado volta sozinho para o torneio. */
+export type BotMatch = { code: string; r: number; m: number; me: number; bot: TBot; botName: string; myName: string }
 
 const meKey = (code: string) => `mesa.tme.${code}`
 
@@ -188,6 +198,7 @@ export function TourneyView(p: Props) {
             invite={invite}
             copied={copied}
             onRemove={(i) => void change((x) => removePlayer(x, i))}
+            onAddBot={(deck, level) => void change((x) => addBot(x, deck, level))}
             onStart={() => void change(startTourney)}
           />
         )}
@@ -210,6 +221,13 @@ export function TourneyView(p: Props) {
               setCurMatch({ code, r, m, room, me })
               p.onPlay(room, host)
             }}
+            onPlayBot={
+              p.onPlayBot &&
+              ((r, m, opp) => {
+                const bot = botOf(t, opp)
+                if (bot) p.onPlayBot!({ code, r, m, me, bot, botName: t.players[opp], myName: t.players[me] })
+              })
+            }
           />
         )}
       </div>
@@ -316,10 +334,13 @@ type LobbyProps = {
   copied: boolean
   onRemove: (i: number) => void
   onStart: () => void
+  onAddBot: (deck: string | null, level: TBotLevel) => void
 }
 
 /** Sala de espera do torneio: código, convite e a lista de quem já entrou. */
-function Lobby({ t, code, cid, myName, setMyName, busy, invite, copied, onRemove, onStart }: LobbyProps) {
+function Lobby({ t, code, cid, myName, setMyName, busy, invite, copied, onRemove, onStart, onAddBot }: LobbyProps) {
+  const [botDeck, setBotDeck] = useState('')
+  const [botLevel, setBotLevel] = useState<TBotLevel>('normal')
   const isOwner = t.owner === cid
   const joined = (t.pids ?? []).includes(cid)
   const [nameIn, setNameIn] = useState(myName)
@@ -377,6 +398,7 @@ function Lobby({ t, code, cid, myName, setMyName, busy, invite, copied, onRemove
             <span className="tn-pn">{i + 1}</span>
             <span>
               {n}
+              {botOf(t, i) && <span className="muted small"> · {botOf(t, i)!.deck ?? 'deck aleatório'}</span>}
               {i === 0 && <span className="muted small"> · criou o torneio</span>}
               {t.pids?.[i] === cid && <span className="muted small"> · você</span>}
             </span>
@@ -388,6 +410,34 @@ function Lobby({ t, code, cid, myName, setMyName, busy, invite, copied, onRemove
           </li>
         ))}
       </ul>
+      {isOwner && (
+        <div className="row tn-addbot">
+          <strong>🤖 Completar com robô</strong>
+          <label>
+            Deck
+            <select value={botDeck} onChange={(e) => setBotDeck(e.target.value)}>
+              <option value="">Aleatório</option>
+              {PRESET_DECKS.map((d) => (
+                <option key={d.name} value={d.name}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Dificuldade
+            <select value={botLevel} onChange={(e) => setBotLevel(e.target.value as TBotLevel)}>
+              <option value="easy">Fácil</option>
+              <option value="normal">Normal</option>
+              <option value="hard">Difícil</option>
+            </select>
+          </label>
+          <button disabled={busy || t.players.length >= 64} onClick={() => onAddBot(botDeck || null, botLevel)}>
+            ＋ Adicionar robô
+          </button>
+          <span className="muted small">Você joga contra o robô na Prática solo e o resultado entra sozinho. Robô contra robô é decidido na hora.</span>
+        </div>
+      )}
       {isOwner ? (
         <button className="primary tn-startbtn" disabled={busy || t.players.length < 2} onClick={onStart}>
           {t.players.length < 2 ? 'Esperando pelo menos mais 1 jogador…' : `▶ Começar torneio com ${t.players.length} jogadores`}
@@ -411,9 +461,10 @@ type BoardProps = {
   ready: boolean
   notReadyText: string
   onPlay: (r: number, m: number, host: boolean, room: string) => void
+  onPlayBot?: (r: number, m: number, opp: number) => void
 }
 
-function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notReadyText, onPlay }: BoardProps) {
+function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notReadyText, onPlay, onPlayBot }: BoardProps) {
   const st = standings(t)
   const champ = champion(t)
   const done = finished(t)
@@ -437,11 +488,13 @@ function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notRea
           Quem é você?
           <select value={me} onChange={(e) => setMe(Number(e.target.value))}>
             <option value={-1}>Só olhando</option>
-            {t.players.map((n, i) => (
-              <option key={i} value={i}>
-                {n}
-              </option>
-            ))}
+            {t.players.map((n, i) =>
+              botOf(t, i) ? null : (
+                <option key={i} value={i}>
+                  {n}
+                </option>
+              ),
+            )}
           </select>
         </label>
       </div>
@@ -475,6 +528,8 @@ function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notRea
                 const B = t.players[m.b]
                 const mine = me === m.a || me === m.b
                 const room = matchRoom(code, r, i)
+                const oppIdx = me === m.a ? m.b : m.a
+                const vsBot = mine && !!botOf(t, oppIdx)
                 return (
                   <div key={i} className={`tn-match${mine ? ' mine' : ''}`}>
                     <span className="tn-table">Mesa {t.rounds[r].slice(0, i).filter((x) => x.b !== null).length + 1}</span>
@@ -482,7 +537,12 @@ function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notRea
                     <span className="tn-vs">×</span>
                     <span className={`tn-p${m.w === m.b ? ' win' : m.w === m.a ? ' lose' : ''}`}>{B}</span>
                     <span className="tn-actions">
-                      {m.w === null && mine && (
+                      {m.w === null && vsBot && onPlayBot && (
+                        <button className="primary" onClick={() => onPlayBot(r, i, oppIdx)}>
+                          ▶ Jogar contra o robô
+                        </button>
+                      )}
+                      {m.w === null && mine && !vsBot && (
                         <button
                           className="primary"
                           disabled={!ready}
@@ -508,7 +568,8 @@ function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notRea
                         </button>
                       )}
                     </span>
-                    {m.w === null && mine && (
+                    {m.w === null && vsBot && <span className="muted small tn-hint">Partida na Prática solo contra o robô ({botOf(t, oppIdx)!.deck ?? 'deck sorteado'}). O resultado entra sozinho no fim.</span>}
+                    {m.w === null && mine && !vsBot && (
                       <span className="muted small tn-hint">
                         {!ready && <b>{notReadyText} </b>}
                         {me === m.a ? `Você cria a sala ${room}; ${B} entra nela.` : `${A} cria a sala ${room}; espere e entre.`} O resultado entra sozinho no fim da partida.

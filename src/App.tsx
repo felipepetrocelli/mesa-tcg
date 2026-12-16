@@ -37,7 +37,8 @@ import { applyVact, detectEffects, promptFor, withCont, type Prompt, type VAct }
 import { diffMine, diffOpp, reactionPrompts, type RxEvent } from './lib/reactions'
 import { loadHistory, pushFrame, saveMatch, type Match } from './lib/history'
 import { ChoicePrompt } from './components/ChoicePrompt'
-import { reportFromRoom } from './lib/tourney'
+import { reportFromRoom, setResult, updateRemote } from './lib/tourney'
+import type { BotMatch } from './components/TourneyView'
 import { hasKw, powerOf, type AttackMsg } from './lib/rules'
 import { listCameras, openCamera, stopStream, voiceOnlyStream, type CamDevice } from './lib/media'
 import { Room, newRoomCode, normalizeCode, type RoomStatus } from './lib/room'
@@ -154,6 +155,8 @@ export default function App() {
   }, [])
   const [showDecks, setShowDecks] = useState(false)
   const [solo, setSolo] = useState(false)
+  /** Partida do torneio contra um robô (Prática solo com o resultado indo para o torneio). */
+  const [tmatch, setTmatch] = useState<BotMatch | null>(null)
   const [showHistory, setShowHistory] = useState(false)
   const [watching, setWatching] = useState<string | null>(null)
   const [spectators, setSpectators] = useState(0)
@@ -1230,10 +1233,43 @@ export default function App() {
     )
   }
 
-  if (!room && solo) {
+  if (!room && (solo || tmatch)) {
+    const exit = () => {
+      if (tmatch) {
+        // Volta para o torneio.
+        const url = new URL(location.href)
+        url.searchParams.set('torneio', tmatch.code)
+        history.replaceState(null, '', url)
+      }
+      setTmatch(null)
+      setSolo(false)
+    }
     return (
       <>
-        <SoloPractice decks={playDecks} byId={byId} onOpenDecks={() => setShowDecks(true)} onExit={() => setSolo(false)} />
+        <SoloPractice
+          key={tmatch ? `t${tmatch.code}${tmatch.r}${tmatch.m}` : 'solo'}
+          decks={playDecks}
+          byId={byId}
+          onOpenDecks={() => setShowDecks(true)}
+          onExit={exit}
+          match={
+            tmatch
+              ? {
+                  bot: tmatch.bot,
+                  botName: tmatch.botName,
+                  myName: tmatch.myName,
+                  onResult: (won) => {
+                    const { code, r, m, me } = tmatch
+                    void updateRemote(code, (t) => {
+                      const x = t.rounds[r]?.[m]
+                      if (!x || x.b === null || x.w !== null) return t
+                      return setResult(t, r, m, won ? me : x.a === me ? x.b : x.a)
+                    }).catch(() => {})
+                  },
+                }
+              : undefined
+          }
+        />
         {deckDialog}
         <HoverPreview />
         <FxLayer byId={byId} />
@@ -1275,6 +1311,7 @@ export default function App() {
         onOpenDecks={() => setShowDecks(true)}
         account={accountBox}
         onSolo={() => setSolo(true)}
+        onTourneyBot={setTmatch}
         onHistory={() => setShowHistory(true)}
         byId={byId}
         onWatch={(c) => setWatching(normalizeCode(c))}
