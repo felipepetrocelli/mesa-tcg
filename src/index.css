@@ -1157,3 +1157,6 @@ body:has(.lobby) {
 .tn-addbot{flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0;padding:8px 10px;border:1px dashed var(--line,#334);border-radius:10px}
 .tn-addbot label{display:flex;gap:6px;align-items:center}
 .tn-addbot .muted{flex-basis:100%}
+.tn-clock{font-variant-numeric:tabular-nums;font-weight:600}
+.tn-clock.low{color:#ffb347}
+.tn-clock.over{color:#ff6b6b}

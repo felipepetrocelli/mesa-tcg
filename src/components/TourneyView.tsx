@@ -41,6 +41,8 @@ type Props = {
   onClose: () => void
   /** O nome digitado no torneio vale também para a tela inicial. */
   onName?: (name: string) => void
+  /** Assistir a uma mesa do torneio (espectador). */
+  onWatch?: (room: string, code: string) => void
   /** Partida contra um robô do torneio (na Prática solo). */
   onPlayBot?: (m: BotMatch) => void
 }
@@ -221,6 +223,7 @@ export function TourneyView(p: Props) {
               setCurMatch({ code, r, m, room, me })
               p.onPlay(room, host)
             }}
+            onWatch={p.onWatch && ((room) => p.onWatch!(room, code))}
             onPlayBot={
               p.onPlayBot &&
               ((r, m, opp) => {
@@ -238,6 +241,7 @@ export function TourneyView(p: Props) {
 function Start({ myName, setMyName, onOpen }: { myName: string; setMyName: (n: string) => void; onOpen: (code: string) => void }) {
   const [name, setName] = useState(() => `Torneio de ${new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`)
   const [format, setFormat] = useState<TFormat>('swiss')
+  const [roundMin, setRoundMin] = useState(0)
   const [join, setJoin] = useState('')
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -247,7 +251,7 @@ function Start({ myName, setMyName, onOpen }: { myName: string; setMyName: (n: s
     setBusy(true)
     setErr(null)
     try {
-      const t = newLobby(name.trim() || 'Torneio', format, myName.trim())
+      const t = newLobby(name.trim() || 'Torneio', format, myName.trim(), roundMin)
       const code = await createRemote(t)
       rememberTourney(code, t.name)
       onOpen(code)
@@ -279,6 +283,17 @@ function Start({ myName, setMyName, onOpen }: { myName: string; setMyName: (n: s
           </select>
         </label>
         <p className="muted small">{FORMAT_HELP[format]}</p>
+        <label>
+          Relógio de rodada
+          <select value={roundMin} onChange={(e) => setRoundMin(Number(e.target.value))}>
+            <option value={0}>Sem relógio</option>
+            {[20, 30, 40, 50, 60].map((m) => (
+              <option key={m} value={m}>
+                {m} minutos
+              </option>
+            ))}
+          </select>
+        </label>
         <p className="muted small">Depois de criar, mande o link ou o código para os amigos. O nome de cada um aparece na lista quando entra.</p>
         {err && <p className="tn-err">{err}</p>}
         <button className="primary" disabled={busy || !myName.trim()} onClick={() => void create()}>
@@ -462,9 +477,24 @@ type BoardProps = {
   notReadyText: string
   onPlay: (r: number, m: number, host: boolean, room: string) => void
   onPlayBot?: (r: number, m: number, opp: number) => void
+  onWatch?: (room: string) => void
 }
 
-function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notReadyText, onPlay, onPlayBot }: BoardProps) {
+/** Relógio da rodada: tempo que falta (atualiza a cada segundo). */
+function RoundClock({ start, min }: { start: number; min: number }) {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [])
+  const left = Math.round((start + min * 60000 - now) / 1000)
+  if (left <= 0) return <span className="tn-chip tn-clock over" title="Quem criou o torneio decide os resultados que faltam">⏱ Tempo esgotado</span>
+  const mm = Math.floor(left / 60)
+  const ss = String(left % 60).padStart(2, '0')
+  return <span className={`tn-chip tn-clock${left < 300 ? ' low' : ''}`} title={`Rodada de ${min} minutos`}>⏱ {mm}:{ss}</span>
+}
+
+function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notReadyText, onPlay, onPlayBot, onWatch }: BoardProps) {
   const st = standings(t)
   const champ = champion(t)
   const done = finished(t)
@@ -480,6 +510,7 @@ function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notRea
         <span className="tn-chip">
           Rodada {Math.min(curIdx + 1, t.maxRounds)} de {t.maxRounds}
         </span>
+        {!done && !!t.roundMin && t.roundStart?.[curIdx] && <RoundClock start={t.roundStart[curIdx]} min={t.roundMin} />}
         <span className="tn-chip">
           Código <b>{code}</b>
         </span>
@@ -537,6 +568,11 @@ function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notRea
                     <span className="tn-vs">×</span>
                     <span className={`tn-p${m.w === m.b ? ' win' : m.w === m.a ? ' lose' : ''}`}>{B}</span>
                     <span className="tn-actions">
+                      {m.w === null && !mine && onWatch && !botOf(t, m.a) && !botOf(t, m.b) && (
+                        <button title={`Assistir à mesa (sala ${room})`} onClick={() => onWatch(room)}>
+                          👁 Assistir
+                        </button>
+                      )}
                       {m.w === null && vsBot && onPlayBot && (
                         <button className="primary" onClick={() => onPlayBot(r, i, oppIdx)}>
                           ▶ Jogar contra o robô

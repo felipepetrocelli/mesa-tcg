@@ -23,6 +23,9 @@ export type Tourney = {
   pids?: string[]
   /** Robôs que completam o torneio, pelo pid ("bot:…"): deck (null = um deck pronto sorteado a cada partida) e nível. */
   bots?: Record<string, TBot>
+  /** Relógio de rodada em minutos (0/ausente = sem relógio) e hora de início de cada rodada. */
+  roundMin?: number
+  roundStart?: number[]
 }
 
 export type TBotLevel = 'easy' | 'normal' | 'hard'
@@ -141,9 +144,9 @@ export function clientId(): string {
 }
 
 /** Sala de espera: quem cria entra primeiro; os outros entram pelo link ou código. */
-export function newLobby(name: string, format: TFormat, ownerName: string): Tourney {
+export function newLobby(name: string, format: TFormat, ownerName: string, roundMin = 0): Tourney {
   const cid = clientId()
-  return { name, format, players: [ownerName], pids: [cid], owner: cid, rounds: [], maxRounds: 0, created: Date.now(), status: 'lobby' }
+  return { roundMin, name, format, players: [ownerName], pids: [cid], owner: cid, rounds: [], maxRounds: 0, created: Date.now(), status: 'lobby' }
 }
 
 /** Entra na sala de espera (ou só atualiza o nome, se já estava). */
@@ -171,7 +174,9 @@ export function removePlayer(t: Tourney, i: number): Tourney {
 export function startTourney(t: Tourney): Tourney {
   if (t.status !== 'lobby' || t.players.length < 2) return t
   const made = createTourney(t.name, t.players, t.format)
-  return autoBots({ ...t, rounds: made.rounds, maxRounds: made.maxRounds, status: 'running' })
+  const now = Date.now()
+  // No todos contra todos as rodadas já existem; o relógio de cada uma começa quando a anterior termina.
+  return autoBots({ ...t, rounds: made.rounds, maxRounds: made.maxRounds, status: 'running', roundStart: [now] })
 }
 
 export type Standing = { i: number; name: string; wins: number; losses: number; byes: number; played: number; tb: number; out: boolean }
@@ -272,7 +277,9 @@ function setResultRaw(t: Tourney, r: number, m: number, w: number | null): Tourn
   match.w = w
   let nt = { ...t, rounds }
   const nr = nextRound(nt)
-  if (nr) nt = { ...nt, rounds: [...nt.rounds, nr] }
+  if (nr) nt = { ...nt, rounds: [...nt.rounds, nr], roundStart: [...(nt.roundStart ?? []), Date.now()] }
+  // Todos contra todos: a rodada seguinte começa a contar quando esta termina.
+  if (t.format === 'rr' && roundDone(rounds[r]) && (nt.roundStart?.length ?? 0) === r + 1 && r + 1 < rounds.length) nt = { ...nt, roundStart: [...(nt.roundStart ?? []), Date.now()] }
   return nt
 }
 

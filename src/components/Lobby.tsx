@@ -308,6 +308,17 @@ export function Lobby(p: Props) {
           }}
           onClose={() => setTourney(null)}
           onName={p.setName}
+          onWatch={
+            p.onWatch &&
+            ((room, code) => {
+              // Ao sair de assistir, volta para o torneio.
+              setTourney(null)
+              const url = new URL(location.href)
+              url.searchParams.set('torneio', code)
+              history.replaceState(null, '', url)
+              p.onWatch!(room)
+            })
+          }
           onPlayBot={
             p.onTourneyBot &&
             ((m) => {
