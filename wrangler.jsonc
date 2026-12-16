@@ -13,5 +13,12 @@
   "kv_namespaces": [{ "binding": "DB" }],
   // Fila para achar oponente (partida rápida).
   "durable_objects": { "bindings": [{ "name": "MATCH", "class_name": "Matchmaker" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Matchmaker"] }]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Matchmaker"] }],
+  // Logs no painel da Cloudflare (pedido do Felipe).
+  "observability": {
+    "logs": {
+      "enabled": false,
+      "invocation_logs": true
+    }
+  }
 }
