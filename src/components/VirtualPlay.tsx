@@ -672,7 +672,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
             ✕
           </button>
           <strong>{name(selCard)}</strong>
-          {onEffect && (selZone === 'chars' || selZone === 'stage' || selZone === 'leader') && parseEffect(effects.get(selCard.id)).some((g) => g.timing !== 'continuous') && (
+          {onEffect && (selZone === 'chars' || selZone === 'stage' || selZone === 'leader') && parseEffect(effects.get(selCard.id)).some((g) => (FX_TIMINGS as readonly string[]).includes(g.timing)) && (
             <button
               className="effect-btn"
               title="Usar um efeito desta carta ([Activate: Main], [When Attacking]…)"

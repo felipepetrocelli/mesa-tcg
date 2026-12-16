@@ -1299,7 +1299,7 @@ export default function App() {
               )}
               <VirtualPlay
                 onActivate={(c) => pushPrompt(promptFor(c, ['activateMain', 'main', 'oppAttack'], effects))}
-                onEffect={(c) => pushPrompt(promptFor(c, ['activateMain', 'main', 'whenAttacking', 'onPlay', 'endOfTurn', 'oppAttack', 'counter', 'onKO'], effects))}
+                onEffect={(c) => pushPrompt(promptFor(c, ['activateMain', 'main', 'oppAttack'], effects))}
                 state={vsShown}
                 act={act}
                 reset={resetVs}
