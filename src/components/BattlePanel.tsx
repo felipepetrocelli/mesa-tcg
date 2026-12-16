@@ -121,6 +121,8 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
       outcome = defeated
         ? `o Líder foi atingido sem vidas: DERROTA.`
         : `o Líder levou ${taken} de dano (${attack.banish ? 'vida para o lixo, [Banish]' : 'vida para a mão'}; restam ${n.life.length}).`
+    } else if (hasKw(target, effects.get(target.id), 'Não é KO em batalha')) {
+      outcome = `${name(target)} não pode ser nocauteado em batalha (efeito da carta).`
     } else {
       n = moveTo(n, target.uid, 'trash')
       outcome = `${name(target)} foi nocauteado (KO).`

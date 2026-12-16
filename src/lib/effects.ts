@@ -68,7 +68,7 @@ export type Action =
   | { kind: 'setActive'; who: 'leader' | 'self' }
   | { kind: 'powerAll'; value: number; filter: string }
   | { kind: 'mill'; n: number }
-  | { kind: 'selfPower'; value: number; asOppLeader?: boolean }
+  | { kind: 'selfPower'; value: number; asOppLeader?: boolean; long?: boolean }
   | { kind: 'selfLabel'; label: string }
   | { kind: 'selfBounce' }
   | { kind: 'oppDon'; op: 'rest' | 'return'; n: number }
@@ -225,7 +225,7 @@ export function parseActions(t: string, timing: Timing): Action[] {
     leader: /Leader/.test(m[2]),
     value: Number(m[3]),
   }))
-  scan(/[Yy]our (?:\[[^\]]+\] |\{[^}]+\} type )?Leader gains \+(\d+) power/, (m) => ({ kind: 'target', op: 'power', who: 'mine', n: 1, leader: true, value: Number(m[1]) }))
+  scan(/(?<!of )[Yy]our (?:\[[^\]]+\] |\{[^}]+\} type )?Leader gains \+(\d+) power/, (m) => ({ kind: 'target', op: 'power', who: 'mine', n: 1, leader: true, value: Number(m[1]) }))
   // Tirar de campo
   scan(/Return up to (\d+) (?:of your opponent's )?Characters? with a cost of (\d+) or less to the owner's hand/i, (m) => ({ kind: 'target', op: 'bounce', who: 'any', n: Number(m[1]), maxCost: Number(m[2]) }))
   scan(/[Pp]lace up to (\d+) (?:of your opponent's )?Characters?(?: with a cost of (\d+) or less)? at the bottom of the owner's deck/, (m) => ({
@@ -359,6 +359,14 @@ export function parseActions(t: string, timing: Timing): Action[] {
   scan(/[Ss]et all of your ((?:\[[^\]]*\]|[^.[])*?)Characters((?: with)[^.]*?)? as active/, (m) => ({ kind: 'target', op: 'active', who: 'mine', n: 5, all: true, filter: m[1] + (m[2] ?? ''), ...lim(m[2]) }))
   if (timing === 'trigger' && /Play this card/i.test(t)) found.push({ at: t.search(/Play this card/i), a: { kind: 'playSelf' } })
   found.sort((x, y) => x.at - y.at)
+  // Duração: "until the end of your opponent's next turn/End Phase" ou "until the start of your next turn" = vale também no turno do oponente.
+  for (const f of found) {
+    const a = f.a
+    if (a.kind !== 'selfPower' && !(a.kind === 'target' && (a.op === 'power' || a.op === 'cost'))) continue
+    const end = t.indexOf('.', f.at)
+    const sent = t.slice(f.at, end < 0 ? undefined : end)
+    if (/until the (?:end of your opponent's next (?:turn|End Phase)|start of your next turn)/.test(sent)) a.long = true
+  }
   // Tira repetidos (duas regras pegando o mesmo trecho).
   const seen = new Set<string>()
   return found
@@ -485,9 +493,9 @@ export function matchesFilter(card: Card, hasTrigger: boolean, filterText: strin
 
 /** Custo efetivo: base + "This Character gains +N cost". */
 export function effCost(card: Card | undefined, effect: string | null | undefined): number {
-  const base = card?.cost ?? 0
-  const m = effect ? /This Character gains \+(\d+) cost/.exec(effect) : null
-  return base + (m ? Number(m[1]) : 0)
+  // O "+N cost" contínuo agora vem dos efeitos contínuos (VCard.cc, somado em costOf).
+  void effect
+  return card?.cost ?? 0
 }
 
 export type ContCtx = {

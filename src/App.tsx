@@ -26,7 +26,7 @@ import { loadCatalog, loadDetail, type Card } from './lib/cards'
 import { BattlePanel } from './components/BattlePanel'
 import { EffectQueue, OppAskBox } from './components/EffectQueue'
 import { applyVact, detectEffects, promptFor, withCont, type Prompt, type VAct } from './lib/effectRun'
-import { costOf, hasKeyword, hasKw, hasTag, powerOf, type AttackMsg } from './lib/rules'
+import { hasKeyword, hasKw, powerOf, type AttackMsg } from './lib/rules'
 import { listCameras, openCamera, stopStream, voiceOnlyStream, type CamDevice } from './lib/media'
 import { Room, newRoomCode, normalizeCode, type RoomStatus } from './lib/room'
 import { DiceRoll, rollDice } from './components/DiceRoll'
@@ -664,9 +664,22 @@ export default function App() {
   }, [room, me, vs, turn])
 
   // Bônus de poder contínuo (efeitos das cartas) calculado na hora, para mostrar e mandar ao oponente.
-  const oppCosts = useMemo(() => (oppBoard ? oppBoard.chars.map((c) => costOf(c, byId.get(c.id)?.cost ?? 0)) : []), [oppBoard, byId])
+  const oppSeen = useMemo(
+    () =>
+      oppBoard
+        ? {
+            life: oppBoard.lifeCount,
+            hand: oppBoard.handCount,
+            don: oppBoard.donActive + oppBoard.donRested + [oppBoard.leader, ...oppBoard.chars].reduce((t, c) => t + (c?.don ?? 0), 0),
+            chars: oppBoard.chars,
+            leader: oppBoard.leader,
+            aura: oppBoard.aura,
+          }
+        : null,
+    [oppBoard],
+  )
   const [asks, setAsks] = useState<{ id: number; text: string }[]>([])
-  const vsShown = useMemo(() => (vs ? withCont(vs, effects, byId, myTurn, oppCosts) : vs), [vs, effects, byId, myTurn, oppCosts])
+  const vsShown = useMemo(() => (vs ? withCont(vs, effects, byId, myTurn, oppSeen) : vs), [vs, effects, byId, myTurn, oppSeen])
   const sendVact = (a: VAct) => {
     room?.send({ type: 'vact', act: a })
   }
@@ -840,7 +853,7 @@ export default function App() {
       banish: hasKw(a, eff, 'Banish'),
       unblockable: hasKw(a, eff, 'Unblockable'),
     }
-    const wa = promptFor(a, 'whenAttacking', effects)
+    const wa = promptFor(a, 'whenAttacking', effects, turn?.turn)
     if (wa) attack.waitFx = true
     setPicking(null)
     act(mapCard(s, a.uid, (x) => ({ ...x, rested: true })), {
@@ -1239,7 +1252,7 @@ export default function App() {
                 byId={byId}
                 onFocus={focusCard}
                 onTarget={picking ? chooseTarget : undefined}
-                attackActive={!!picking && hasTag(picking, 'Ataca ativos')}
+                attackActive={!!picking && hasKw(picking, null, 'Ataca ativos')}
                 onCardMenu={mode !== 'virtual' ? (c, kind) => setOppMenu({ c, kind }) : undefined}
               />
             ) : (
@@ -1379,7 +1392,7 @@ export default function App() {
                   key={prompts[0].key}
                   prompt={prompts[0]}
                   pending={prompts.length}
-                  state={vs}
+                  state={vsShown ?? vs}
                   act={act}
                   byId={byId}
                   effects={effects}
@@ -1397,8 +1410,8 @@ export default function App() {
               )}
               <VirtualPlay
                 strict={!!oppBoard}
-                onActivate={(c) => pushPrompt(promptFor(c, ['activateMain', 'main', 'oppAttack'], effects))}
-                onEffect={(c) => pushPrompt(promptFor(c, ['activateMain', 'main', 'oppAttack'], effects))}
+                onActivate={(c) => pushPrompt(promptFor(c, ['activateMain', 'main', 'oppAttack'], effects, turn?.turn))}
+                onEffect={(c) => pushPrompt(promptFor(c, ['activateMain', 'main', 'oppAttack'], effects, turn?.turn))}
                 state={vsShown}
                 act={act}
                 reset={resetVs}

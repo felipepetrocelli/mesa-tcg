@@ -71,7 +71,7 @@ export function EffectQueue(p: Props) {
           st = { ...st, deck: st.deck.slice(a.n), trash: [...st.trash, ...st.deck.slice(0, a.n)] }
           msgs.push(`${a.n} carta${a.n > 1 ? 's' : ''} do topo do deck para o lixo`)
         } else if (a.kind === 'selfPower' && !a.asOppLeader) {
-          st = applyMod(st, prompt.uid, { kind: 'power', value: a.value })
+          st = applyMod(st, prompt.uid, { kind: 'power', value: a.value, until: a.long ? p.turnNo + 1 : undefined })
           msgs.push(`+${a.value} de poder em ${name}`)
         }
         ran.push(`${si}:${ai}`)
@@ -145,7 +145,7 @@ export function EffectQueue(p: Props) {
           if (!ol) return alertWarn('Não vejo o Líder do oponente (cartas físicas): ajuste o poder manualmente.')
           v = powerOf(ol, byId.get(ol.id), !p.myTurn) - (byId.get(prompt.id)?.power ?? 0)
         }
-        act(applyMod(st, prompt.uid, { kind: 'power', value: v }), { text: `${v >= 0 ? '+' : '−'}${Math.abs(v)} de poder em ${name}${tag}.`, public: true })
+        act(applyMod(st, prompt.uid, { kind: 'power', value: v, until: a.long ? p.turnNo + 1 : undefined }), { text: `${v >= 0 ? '+' : '−'}${Math.abs(v)} de poder em ${name}${a.long ? ' até o fim do próximo turno do oponente' : ''}${tag}.`, public: true })
         return fin()
       }
       case 'selfLabel':
@@ -358,7 +358,7 @@ export function EffectQueue(p: Props) {
       const oppP = pickedC.filter((x) => x.side === 'opp')
       for (const x of mineP) {
         const u = x.c.uid
-        if (a.op === 'power') st = applyMod(st, u, { kind: 'power', value: a.zero ? -powerOf(x.c, byId.get(x.c.id), p.myTurn) : a.value })
+        if (a.op === 'power') st = applyMod(st, u, { kind: 'power', value: a.zero ? -powerOf(x.c, byId.get(x.c.id), p.myTurn) : a.value, until: a.long ? p.turnNo + 1 : undefined })
         else if (a.op === 'cost') st = applyMod(st, u, { kind: 'cost', value: a.value, fx: p.turnNo + (a.long ? 1 : 0) })
         else if (a.op === 'trash') st = moveTo(st, u, 'trash')
         else if (a.op === 'toLife') st = moveTo(st, u, 'life')
@@ -492,7 +492,15 @@ export function EffectQueue(p: Props) {
         </div>
       )}
       <div className="row eq-foot">
-        <button className="primary" onClick={p.onDone} disabled={!!choosing}>
+        <button
+          className="primary"
+          onClick={() => {
+            // [Once Per Turn]: usou → não oferece de novo neste turno.
+            if (done.length && prompt.segs.some((g) => /\[Once Per Turn\]/.test(g.text))) act(mapCard(sRef.current, prompt.uid, (c) => ({ ...c, opt: p.turnNo })))
+            p.onDone()
+          }}
+          disabled={!!choosing}
+        >
           {done.length ? 'Concluir efeito' : 'Não usar / já resolvi'}
         </button>
       </div>

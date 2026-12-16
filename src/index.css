@@ -821,3 +821,4 @@ button.don-chip:hover { outline: 2px solid #f5b13d; }
 .db-clear { align-self: flex-end; }
 @media (max-width: 900px) { .db-body { grid-template-columns: 1fr; overflow-y: auto; } .db-search, .db-deck { min-height: 70vh; } }
 .db-hint { grid-column: 1 / -1; }
+.vc-tag.kw { background: #1d4f7a; color: #fff; padding: 1px 4px; border: 1px solid #5fa8e8; }

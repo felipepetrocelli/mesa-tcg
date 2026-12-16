@@ -3,9 +3,9 @@
  * detecta quando um efeito acontece, aplica efeitos no tabuleiro do oponente e calcula bônus contínuos.
  */
 import type { Card } from './cards'
-import { effCost, parseEffect, selfBonus, teamBonus, type Segment, type Timing } from './effects'
-import { applyMod, mapCard, moveTo, takeLife, type VCard, type VState } from './virtual'
-import { costOf } from './rules'
+import { parseEffect, type Segment, type Timing } from './effects'
+import { computeCont, type OppView } from './contFx'
+import { applyMod, mapCard, moveTo, takeLife, type Aura, type VCard, type VState } from './virtual'
 
 /** Um efeito esperando o jogador decidir (fila de efeitos). */
 export type Prompt = { key: string; uid: string; id: string; timing: Timing; segs: Segment[] }
@@ -28,9 +28,9 @@ export type VAct = {
 
 let pk = 0
 /** Partes do efeito da carta para um momento ([On Play], [On K.O.]…). Só as que têm algo para fazer. */
-export function promptFor(c: VCard, timing: Timing | Timing[], effects: Map<string, string | null>): Prompt | null {
+export function promptFor(c: VCard, timing: Timing | Timing[], effects: Map<string, string | null>, turn?: number): Prompt | null {
   const ts = Array.isArray(timing) ? timing : [timing]
-  const segs = parseEffect(effects.get(c.id), effects.get(`trigger:${c.id}`)).filter((s) => ts.includes(s.timing) && (!s.don || (c.don ?? 0) >= s.don))
+  const segs = parseEffect(effects.get(c.id), effects.get(`trigger:${c.id}`)).filter((s) => ts.includes(s.timing) && (!s.don || (c.don ?? 0) >= s.don) && !(turn != null && c.opt === turn && /\[Once Per Turn\]/.test(s.text)))
   if (!segs.length) return null
   return { key: `p${++pk}`, uid: c.uid, id: c.id, timing: ts[0], segs }
 }
@@ -78,7 +78,7 @@ export function applyVact(s: VState, a: VAct, byId: Map<string, Card>): { next: 
       for (const u of a.uids ?? []) n = moveTo(n, u, 'deckBottom')
       return { next: n, text: `mandou ${names} para o fundo do seu deck${src}.` }
     case 'power':
-      for (const u of a.uids ?? []) n = applyMod(n, u, { kind: 'power', value: a.value })
+      for (const u of a.uids ?? []) n = applyMod(n, u, { kind: 'power', value: a.value, until: a.until != null && a.turn != null && a.until > a.turn ? a.until : undefined })
       return { next: n, text: `${(a.value ?? 0) > 0 ? '+' : '−'}${Math.abs(a.value ?? 0)} de poder em ${names}${src}.` }
     case 'label':
       for (const u of a.uids ?? []) n = applyMod(n, u, { kind: 'label', text: a.label, fx: a.turn })
@@ -115,27 +115,23 @@ export function applyVact(s: VState, a: VAct, byId: Map<string, Card>): { next: 
   }
 }
 
-/** Calcula o bônus de poder contínuo (cb) de cada carta em campo. Sobrescreve sempre, para não ficar valor velho. */
-export function withCont(s: VState, effects: Map<string, string | null>, byId: Map<string, Card>, myTurn: boolean, oppCosts: number[] = []): VState {
-  const field = [s.leader, s.stage, ...s.chars].filter(Boolean) as VCard[]
-  const costs = s.chars.map((c) => costOf(c, effCost(byId.get(c.id), effects.get(c.id))))
-  const ctx = {
-    myTurn,
-    life: s.life.length,
-    maxCostMine: Math.max(0, ...costs),
-    maxCostAll: Math.max(0, ...costs, ...oppCosts),
-  }
-  let team = 0
-  for (const c of field) team += teamBonus(effects.get(c.id), c.don ?? 0, ctx)
+/** Calcula os efeitos contínuos de cada carta em campo: poder (cb), custo (cc) e palavras-chave (ck). Sobrescreve sempre, para não ficar valor velho. */
+export function withCont(s: VState, effects: Map<string, string | null>, byId: Map<string, Card>, myTurn: boolean, opp: (OppView & { aura?: Aura }) | null = null): VState {
+  const { mine, oppPower, oppCost } = computeCont({ s, opp, myTurn, byId, effects })
+  const inc = opp?.aura
   let changed = false
-  const set = (c: VCard | null) => {
+  const same = (a: string[] | undefined, b: string[]) => (a ?? []).join('|') === b.join('|')
+  const set = (c: VCard | null, isChar: boolean) => {
     if (!c) return c
-    const card = byId.get(c.id)
-    const cb = team + selfBonus(effects.get(c.id), card?.category, c.don ?? 0, ctx)
-    if ((c.cb ?? 0) === cb) return c
+    const o = mine.get(c.uid) ?? { power: 0, cost: 0, kw: [] }
+    const cb = o.power + (isChar && inc ? inc.power : 0)
+    const cc = o.cost + (isChar && inc ? inc.cost : 0)
+    if ((c.cb ?? 0) === cb && (c.cc ?? 0) === cc && same(c.ck, o.kw)) return c
     changed = true
-    return { ...c, cb: cb || undefined }
+    return { ...c, cb: cb || undefined, cc: cc || undefined, ck: o.kw.length ? o.kw : undefined }
   }
-  const next = { ...s, leader: set(s.leader), chars: s.chars.map((c) => set(c)!) }
+  const aura = oppPower || oppCost ? { power: oppPower, cost: oppCost } : undefined
+  if ((s.aura?.power ?? 0) !== (aura?.power ?? 0) || (s.aura?.cost ?? 0) !== (aura?.cost ?? 0)) changed = true
+  const next = { ...s, leader: set(s.leader, false), stage: set(s.stage, false), chars: s.chars.map((c) => set(c, true)!), aura }
   return changed ? next : s
 }

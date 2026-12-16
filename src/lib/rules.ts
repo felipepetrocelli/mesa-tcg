@@ -34,22 +34,29 @@ export function validateDeck(d: Pick<Deck, 'leader' | 'cards'>, byId: Map<string
 }
 
 /** Palavras-chave lidas do texto do efeito, ex.: [Blocker], [Rush], [Double Attack], [Banish]. */
-export const hasKeyword = (effect: string | null | undefined, kw: string) => !!effect && effect.toLowerCase().includes(`[${kw.toLowerCase()}]`)
+/** Só a palavra-chave própria da carta (no começo de uma frase); "gains [Rush]" com condição vem dos efeitos contínuos (VCard.ck). */
+export const hasKeyword = (effect: string | null | undefined, kw: string) => {
+  if (!effect) return false
+  const t = effect.replace(/\([^)]*\)/g, '')
+  const k = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`(?:^|(?<=[.\\]/]\\s*)|\\n)(?<!\\[(?:DON!! x\\d+|Your Turn|Opponent's Turn)\\]\\s*)\\[${k}\\]`, 'i').test(t)
+}
 
 /** Poder atual: base + bônus de efeitos (temporários e contínuos) + 1000 por DON!! anexado (só no turno do dono). */
 export function powerOf(v: VCard, card: Card | undefined, ownersTurn: boolean) {
-  return (card?.power ?? 0) + (v.boost ?? 0) + (v.cb ?? 0) + (ownersTurn ? (v.don ?? 0) * 1000 : 0)
+  return (card?.power ?? 0) + (v.boost ?? 0) + (v.lb ?? 0) + (v.cb ?? 0) + (ownersTurn ? (v.don ?? 0) * 1000 : 0)
 }
 
 /** Custo atual da carta em campo: custo impresso (ou com efeito contínuo) + mudanças de efeitos (−4 custo…), nunca abaixo de 0. */
-export function costOf(v: { cm?: number } | null | undefined, base: number): number {
-  return Math.max(0, base + (v?.cm ?? 0))
+export function costOf(v: { cm?: number; cc?: number } | null | undefined, base: number): number {
+  return Math.max(0, base + (v?.cm ?? 0) + (v?.cc ?? 0))
 }
 
 /** A carta tem a etiqueta (marcador ou efeito), ex.: "Não ataca", "Unblockable"? */
 export const hasTag = (v: VCard | null | undefined, t: string) => !!v?.tags?.some((x) => x.t && x.t.toLowerCase().split(' / ').includes(t.toLowerCase()))
 /** Palavra-chave no texto da carta ou ganha por efeito/marcador. */
-export const hasKw = (v: VCard | null | undefined, effect: string | null | undefined, kw: string, ...alias: string[]) => hasKeyword(effect, kw) || hasTag(v, kw) || alias.some((a) => hasTag(v, a))
+export const hasKw = (v: VCard | null | undefined, effect: string | null | undefined, kw: string, ...alias: string[]) =>
+  hasKeyword(effect, kw) || hasTag(v, kw) || alias.some((a) => hasTag(v, a)) || !!v?.ck?.some((k) => k === kw || alias.includes(k))
 
 export type AttackMsg = {
   attackerUid: string

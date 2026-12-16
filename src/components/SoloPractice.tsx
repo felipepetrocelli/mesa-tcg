@@ -2,11 +2,12 @@ import { DeckOptions } from './DeckOptions'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { loadDetail, type Card } from '../lib/cards'
 import type { Deck } from '../lib/decks'
-import { costOf, hasKw, hasTag, powerOf, type AttackMsg } from '../lib/rules'
-import { expireTags, mapCard, moveTo, newGame, startGame, startTurn, toPublic, type VCard, type VState } from '../lib/virtual'
+import { hasKw, powerOf, type AttackMsg } from '../lib/rules'
+import { expireTags, mapCard, moveTo, newGame, startGame, startTurn, toPublic, type Aura, type VCard, type VState } from '../lib/virtual'
 import { AttackArrow } from './AttackArrow'
 import { BattlePanel } from './BattlePanel'
 import { EffectQueue } from './EffectQueue'
+import type { OppView } from '../lib/contFx'
 import { applyVact, detectEffects, promptFor, withCont, type Prompt, type VAct } from '../lib/effectRun'
 import { LogText } from './LogText'
 import { OppBoardView, VirtualPlay } from './VirtualPlay'
@@ -120,7 +121,15 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
   const contOf = (sd: Side) => {
     const st = g.p[sd]
     const ot = g.p[sd === 0 ? 1 : 0]
-    return st ? withCont(st, effects, byId, g.turn > 0 && g.active === sd, ot ? ot.chars.map((c) => costOf(c, byId.get(c.id)?.cost ?? 0)) : []) : null
+    const view = (x: VState, mine: boolean): OppView & { aura?: Aura } => ({
+      life: x.life.length,
+      hand: x.hand.length,
+      don: x.donActive + x.donRested + [x.leader, ...x.chars].reduce((t, c) => t + (c?.don ?? 0), 0),
+      chars: x.chars,
+      leader: x.leader,
+      aura: mine ? undefined : withCont(x, effects, byId, g.turn > 0 && g.active !== sd, view(st!, true)).aura,
+    })
+    return st ? withCont(st, effects, byId, g.turn > 0 && g.active === sd, ot ? view(ot, false) : null) : null
   }
   const reset = (st: VState | null) =>
     commit((cur) => {
@@ -217,7 +226,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
       text: `atacou ${kind === 'leader' ? 'o Líder' : attack.target.name} com ${attack.attackerName} (${attack.power}).`,
     })
     setBattle({ attack, defender: cur.side === 0 ? 1 : 0 })
-    pushP(promptFor(a, 'whenAttacking', effects), cur.side)
+    pushP(promptFor(a, 'whenAttacking', effects, g.turn), cur.side)
   }
   const resolveDefense = (next: VState, result: { text: string; hit: boolean; defeated: boolean }, trig: VCard[]) => {
     const b = battle
@@ -301,7 +310,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
         <section className="play">
           <div className="half opp-half is-virtual">
             {o ? (
-              <OppBoardView b={toPublic(contOf(other) ?? o)} byId={byId} onFocus={() => {}} onTarget={picking ? chooseTarget : undefined} attackActive={!!picking && hasTag(picking, 'Ataca ativos')} />
+              <OppBoardView b={toPublic(contOf(other) ?? o)} byId={byId} onFocus={() => {}} onTarget={picking ? chooseTarget : undefined} attackActive={!!picking && hasKw(picking, null, 'Ataca ativos')} />
             ) : (
               <div className="panel solo-setup">
                 <strong>{NAMES[other]}</strong>
@@ -342,7 +351,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
                 key={prompts[0].key}
                 prompt={prompts[0]}
                 pending={prompts.length}
-                state={g.p[prompts[0].side]!}
+                state={contOf(prompts[0].side) ?? g.p[prompts[0].side]!}
                 act={actSide(prompts[0].side)}
                 byId={byId}
                 effects={effects}
@@ -369,8 +378,8 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
                 key={side}
                 state={contOf(side) ?? s}
                 act={actMine}
-                onActivate={(c) => pushP(promptFor(c, ['activateMain', 'main', 'oppAttack'], effects), side)}
-                onEffect={(c) => pushP(promptFor(c, ['activateMain', 'main', 'oppAttack'], effects), side)}
+                onActivate={(c) => pushP(promptFor(c, ['activateMain', 'main', 'oppAttack'], effects, g.turn), side)}
+                onEffect={(c) => pushP(promptFor(c, ['activateMain', 'main', 'oppAttack'], effects, g.turn), side)}
                 reset={reset}
                 byId={byId}
                 decks={decks}

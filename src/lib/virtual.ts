@@ -5,10 +5,15 @@ import type { Deck } from './decks'
 /** tags: etiquetas de texto ou fichas coloridas postas na carta (marcadores); cnt: contador. */
 /** fx: turno em que um efeito pôs a etiqueta (some 2 turnos depois). */
 /** cm: mudança de custo por efeito (−4 custo…), vale até o fim do turno cmUntil. */
+/** lb: poder que dura mais de um turno ("until the end of your opponent's next turn"), até o turno lbUntil. opt: turno em que usou o efeito [Once Per Turn]. */
 export type CardTag = { t?: string; c?: string; fx?: number }
-export type VCard = { uid: string; id: string; rested?: boolean; don?: number; playedTurn?: number; boost?: number; tags?: CardTag[]; cnt?: number; cb?: number; cm?: number; cmUntil?: number }
+export type VCard = { uid: string; id: string; rested?: boolean; don?: number; playedTurn?: number; boost?: number; tags?: CardTag[]; cnt?: number; cb?: number; cm?: number; cmUntil?: number; cc?: number; ck?: string[]; lb?: number; lbUntil?: number; opt?: number }
+
+/** Efeito contínuo que um jogador aplica nos Personagens do outro ("give all of your opponent's Characters −1 cost"). */
+export type Aura = { power: number; cost: number }
 
 export type VState = {
+  aura?: Aura
   deckName: string
   leader: VCard | null
   chars: VCard[]
@@ -41,6 +46,7 @@ export type PublicBoard = {
   revealed: VCard | null
   /** Já decidiu a mão (manteve ou fez mulligan). */
   started?: boolean
+  aura?: Aura
 }
 
 let uidN = 0
@@ -144,6 +150,7 @@ export function toPublic(s: VState, revealed: VCard | null = null): PublicBoard 
     donRested: s.donRested,
     revealed,
     started: s.started,
+    aura: s.aura,
   }
 }
 
@@ -219,9 +226,10 @@ export function takeLife(s: VState): VState {
 }
 
 /** Marcador da caixa lateral aplicado a uma carta digital: poder muda o valor, texto e fichas viram etiqueta. */
-export type CardMod = { kind: 'power' | 'count' | 'label' | 'chip' | 'cost'; value?: number; text?: string; color?: string; fx?: number }
+export type CardMod = { kind: 'power' | 'count' | 'label' | 'chip' | 'cost'; value?: number; text?: string; color?: string; fx?: number; until?: number }
 export function applyMod(s: VState, uidv: string, m: CardMod): VState {
   return mapCard(s, uidv, (c) => {
+    if (m.kind === 'power' && m.until != null) return { ...c, lb: (c.lb ?? 0) + (m.value ?? 0), lbUntil: Math.max(c.lbUntil ?? 0, m.until) }
     if (m.kind === 'power') return { ...c, boost: (c.boost ?? 0) + (m.value ?? 0) }
     if (m.kind === 'count') return { ...c, cnt: (c.cnt ?? 0) + 1 }
     if (m.kind === 'cost') return { ...c, cm: (c.cm ?? 0) + (m.value ?? 0), cmUntil: Math.max(c.cmUntil ?? 0, m.fx ?? 0) }
@@ -240,13 +248,18 @@ export function expireTags(s: VState, turn: number): VState {
     if (!c) return c
     const oldTags = !!c.tags?.some((t) => t.fx != null && turn >= t.fx + 2)
     const oldCost = c.cm != null && turn > (c.cmUntil ?? 0)
-    if (!oldTags && !oldCost) return c
+    const oldLb = c.lb != null && turn > (c.lbUntil ?? 0)
+    if (!oldTags && !oldCost && !oldLb) return c
     changed = true
     const n = { ...c }
     if (oldTags) n.tags = c.tags!.filter((t) => t.fx == null || turn < t.fx + 2)
     if (oldCost) {
       delete n.cm
       delete n.cmUntil
+    }
+    if (oldLb) {
+      delete n.lb
+      delete n.lbUntil
     }
     return n
   }

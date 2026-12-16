@@ -119,13 +119,18 @@ export function VCardView({
     >
       <CardImg id={c.id} alt={card?.name ?? c.id} card={card} className="vc-img" />
       {!!c.don && <span className="vc-don">+{c.don} DON</span>}
-      {!!c.cm && (
-        <span className={`vc-cost ${c.cm < 0 ? 'neg' : ''}`} title={`Custo ${c.cm > 0 ? '+' : '−'}${Math.abs(c.cm)} por efeito`}>
-          custo {Math.max(0, (card?.cost ?? 0) + c.cm)}
+      {!!((c.cm ?? 0) + (c.cc ?? 0)) && (
+        <span className={`vc-cost ${(c.cm ?? 0) + (c.cc ?? 0) < 0 ? 'neg' : ''}`} title="Custo mudado por efeito">
+          custo {Math.max(0, (card?.cost ?? 0) + (c.cm ?? 0) + (c.cc ?? 0))}
         </span>
       )}
-      {(!!c.tags?.length || !!c.cnt) && (
+      {(!!c.tags?.length || !!c.cnt || !!c.ck?.length) && (
         <span className="vc-tags">
+          {c.ck?.map((k) => (
+            <span key={k} className="vc-tag kw" title="Ganha por efeito contínuo da carta">
+              {k}
+            </span>
+          ))}
           {!!c.cnt && (
             <span className="vc-tag cnt" data-tag="-1" title="Contador (clique para diminuir)">
               {c.cnt}
@@ -431,7 +436,9 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
   /** Carta em campo com efeito que o jogador ativa ([Activate: Main], [Main] de Estágio, no ataque do oponente): botão ✨. */
   const fxFor = (c: VCard) => {
     if (!onActivate) return undefined
-    const segs = parseEffect(effects.get(c.id)).filter((g) => (FX_TIMINGS as readonly string[]).includes(g.timing))
+    const segs = parseEffect(effects.get(c.id)).filter(
+      (g) => (FX_TIMINGS as readonly string[]).includes(g.timing) && (!g.don || (c.don ?? 0) >= g.don) && !(c.opt === turnNo && /\[Once Per Turn\]/.test(g.text)),
+    )
     return segs.length ? () => onActivate(c) : undefined
   }
   const startDisabled = s.started
