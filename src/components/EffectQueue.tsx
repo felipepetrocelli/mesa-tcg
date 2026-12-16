@@ -324,7 +324,8 @@ export function EffectQueue(p: Props) {
       case 'lifeToHand': {
         let n2 = st
         for (let i = 0; i < a.n; i++) n2 = takeLife(n2)
-        act(n2, { text: `pegou ${a.n} carta da vida para a mão${tag}.`, public: true })
+        const got = st.life.length - n2.life.length
+        act(n2, { text: `pegou ${got} carta${got === 1 ? '' : 's'} da vida para a mão${tag}.`, public: true })
         return fin()
       }
       case 'powerAll': {

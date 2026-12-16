@@ -312,6 +312,9 @@ export function parseActions(t: string, timing: Timing): Action[] {
     label: 'Não ataca',
   }))
   scan(/[Uu]p to (\d+) of your (?:\[[^\]]*\]|[^.[])*? gains \[(Unblockable|Rush|Rush: Character|Blocker|Double Attack|Banish)\]/, (m) => ({ kind: 'target', op: 'label', who: 'mine', n: Number(m[1]), label: m[2] }))
+  // "Set up to 1 of your {Water Seven} type cards and up to 1 of your DON!! cards as active" (Robin OP18-031).
+  scan(/Set up to (\d+) of your ([^.]*?) cards and up to \d+ of your DON!! cards as active/, (m) => ({ kind: 'target', op: 'active', who: 'mine', n: Number(m[1]), leader: true, filter: m[2] }))
+  scan(/ and up to (\d+) of your DON!! cards as active/, (m) => ({ kind: 'donActive', n: Number(m[1]) }))
   scan(/Set up to (\d+) of your (?![^.]*DON)[^.]*? as active/i, (m) => ({ kind: 'target', op: 'active', who: 'mine', n: Number(m[1]) }))
   // Jogar cartas
   scan(/[Pp]lay up to (\d+) ((?:\[[^\]]*\]|[^.[])*?)from your (hand|trash)( rested)?/, (m) => ({
@@ -333,12 +336,16 @@ export function parseActions(t: string, timing: Timing): Action[] {
   scan(/All of your opponent's rested Characters(?: with a cost of (\d+) or less)? will not become active/, (m) => ({ kind: 'target', op: 'label', who: 'opp', n: 5, maxCost: num(m[1]), rested: true, label: 'Não desvira' }))
   scan(/[Yy]our (?:\[[^\]]+\] |\{[^}]+\} type )?Leader[^.]*? gains \[(Unblockable|Double Attack|Banish)\]/, (m) => ({ kind: 'target', op: 'label', who: 'mine', n: 1, leader: true, label: m[1] }))
   scan(/[Tt]his (?:Character|Leader) gains \[([^\]]+)\](?:, \[([^\]]+)\] or \[([^\]]+)\])?/, (m) => ({ kind: 'selfLabel', label: [m[1], m[2], m[3]].filter(Boolean).join(' / ') }))
+  // "give your opponent's Leader and all of their Characters −5000 power" (Vivi OP18-020) / só o Líder (EB05-044).
+  scan(/(?<=[Gg]ive your opponent's Leader and )all of their Characters [−-](\d+) power/, (m) => ({ kind: 'target', op: 'power', who: 'opp', n: 5, all: true, value: -Number(m[1]) }))
+  scan(/[Gg]ive your opponent's Leader (?:and all of their Characters )?[−-](\d+) power/, (m) => ({ kind: 'target', op: 'power', who: 'opp', n: 1, leader: true, value: -Number(m[1]) }))
   scan(/\bRest your opponent's Leader/, () => ({ kind: 'target', op: 'rest', who: 'opp', n: 1, leader: true }))
   scan(/\bRest up to (\d+) of your opponent's (?:\[[^\]]+\] )?(?:cards|\[Blocker\] Characters?)/i, (m) => ({ kind: 'target', op: 'rest', who: 'opp', n: Number(m[1]), leader: /cards/.test(m[0]) }))
   scan(/give up to (\d+) of your opponent's (Leader or )?Characters? with [^.]*?[−-](\d+) power/i, (m) => ({ kind: 'target', op: 'power', who: 'opp', n: Number(m[1]), leader: !!m[2], value: -Number(m[3]) }))
   scan(/deal (\d+) damage to your opponent/i, () => ({ kind: 'oppLifeToHand' }))
   // Vida ↔ mão
   scan(/[Aa]dd up to (\d+) cards? [^.]*?from your hand to the top(?: or bottom)? of your Life cards/, (m) => ({ kind: 'handToLife', n: Number(m[1]) }))
+  scan(/[Aa]dd all of your Life cards to your hand/, () => ({ kind: 'lifeToHand', n: 5 }))
   scan(/[Aa]dd (\d+) cards? from the top(?: or bottom)? of your Life cards to your hand/, (m) => ({ kind: 'lifeToHand', n: Number(m[1]) }))
   // Desvirar Líder / esta carta
   scan(/[Ss]et (?:your (?:\[[^\]]+\] )?Leader|this Leader) as active/, () => ({ kind: 'setActive', who: 'leader' }))
@@ -424,7 +431,7 @@ export function parseActions(t: string, timing: Timing): Action[] {
   scan(/[Yy]ou may rest (\d+) of your cards/, (m) => ({ kind: 'restDon', n: Number(m[1]) }))
   scan(/[Yy]ou may K\.O\. (\d+) of your ((?:\[[^\]]*\]|[^.[:])*?)Characters?((?: with)[^:]*?)?:/, (m) => ({ kind: 'target', op: 'ko', who: 'mine', n: Number(m[1]), filter: m[2] + (m[3] ?? ''), ...lim(m[3]) }))
   scan(/if that Character has a cost of (\d+) or less, K\.O\. it/, (m) => ({ kind: 'target', op: 'ko', who: 'opp', n: 1, maxCost: Number(m[1]) }))
-  scan(/(?:[Yy]our (?:monocolored )?Leader's base power|[Tt]he base power of your Leader(?: with [^.]*?)?) becomes (\d+)/, (m) => ({ kind: 'leaderBase', value: Number(m[1]) }))
+  scan(/(?:[Yy]our (?:monocolored |\[[^\]]+\] )?Leader's base power|[Tt]he base power of your Leader(?: with [^.]*?)?) becomes (\d+)/, (m) => ({ kind: 'leaderBase', value: Number(m[1]) }))
   scan(/[Uu]p to (\d+) of your opponent's Characters' base power becomes 0/, (m) => ({ kind: 'target', op: 'power', who: 'opp', n: Number(m[1]), zero: true }))
   scan(/Rest up to a total of (\d+) of your opponent's Characters or DON!! cards/, (m) => ({ kind: 'target', op: 'rest', who: 'opp', n: Number(m[1]) }))
   scan(/([①②③④⑤⑥⑦⑧⑨⑩➀➁➂➃➄➅➆➇➈➉])\s*\(You may rest the specified number of DON!! cards/, (m) => ({ kind: 'restDon', n: '①②③④⑤⑥⑦⑧⑨⑩'.includes(m[1]) ? '①②③④⑤⑥⑦⑧⑨⑩'.indexOf(m[1]) + 1 : '➀➁➂➃➄➅➆➇➈➉'.indexOf(m[1]) + 1 }))
@@ -443,7 +450,7 @@ export function parseActions(t: string, timing: Timing): Action[] {
   for (const f of found) {
     const a = f.a
     if (a.kind !== 'selfPower' && a.kind !== 'leaderBase' && !(a.kind === 'target' && (a.op === 'power' || a.op === 'cost'))) continue
-    const end = t.indexOf('.', f.at)
+    const end = t.indexOf('. ', f.at)
     const sent = t.slice(f.at, end < 0 ? undefined : end)
     if (/until the (?:end of your opponent's next (?:turn|End Phase)|start of your next turn)/.test(sent)) a.long = true
   }
