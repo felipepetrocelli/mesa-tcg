@@ -51,6 +51,8 @@ async function sessionUser(env: Env, req: Request) {
   return env.DB.get(`session:${m[1]}`)
 }
 
+import { extractDeckText } from './deckText'
+
 const DECK_SITES = [
   'limitlesstcg.com',
   'egmanevents.com',
@@ -64,25 +66,6 @@ const DECK_SITES = [
   'onepiecetcgdb.com',
   'tcgplayer.com',
 ]
-
-/** Tira as tags do HTML, mantendo uma linha por bloco. */
-function htmlToText(html: string) {
-  return html
-    .replace(/<(script|style|noscript|svg)[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<(br|\/div|\/li|\/tr|\/p|\/h\d|\/a)\b[^>]*>/gi, '\n')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;|&#160;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;|&#34;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/[ \t]+/g, ' ')
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean)
-    .join('\n')
-}
 
 async function deckUrl(u: string): Promise<Response> {
   let url: URL
@@ -102,25 +85,9 @@ async function deckUrl(u: string): Promise<Response> {
   } catch {
     return fail('Não consegui abrir esse link.', 502)
   }
-  const ID = '[A-Z]{1,4}\\d{0,2}-\\d{3}'
-  // Lista no formato do simulador já embutida na página ("4xOP01-016").
-  const sim = [...html.matchAll(new RegExp('(?<![\\w-])(\\d{1,2})x(' + ID + ')(?![\\w-])', 'g'))]
-  const simTotal = sim.reduce((a, m) => a + Number(m[1]), 0)
-  if (simTotal >= 40 && simTotal <= 60) return json({ text: sim.map((m) => `${m[1]}x${m[2]}`).join('\n'), how: 'sim' })
-  const text = htmlToText(html)
-  // Linhas com quantidade e código; se o nome e a quantidade vierem em linhas separadas, junta.
-  const lines = text.split('\n')
-  const out: string[] = []
-  for (let i = 0; i < lines.length; i++) {
-    const l = lines[i]
-    if (new RegExp(ID).test(l) && /^\d{1,2}\b/.test(l)) out.push(l)
-    else if (/^\d{1,2}$/.test(l) && i + 1 < lines.length) {
-      const near = lines.slice(i + 1, i + 4).join(' ')
-      if (new RegExp(ID).test(near)) out.push(`${l} ${near}`)
-    }
-  }
-  if (out.length < 3) return fail('Não achei a lista de cartas nessa página. Use o botão de copiar/exportar lista do site e cole o texto aqui.', 422)
-  return json({ text: out.join('\n'), how: 'lines' })
+  const text = extractDeckText(html)
+  if (!text) return fail('Não achei a lista de cartas nessa página. Use o botão de copiar/exportar lista do site e cole o texto aqui.', 422)
+  return json({ text })
 }
 
 async function api(req: Request, env: Env, path: string): Promise<Response> {
