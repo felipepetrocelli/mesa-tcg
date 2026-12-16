@@ -1280,7 +1280,7 @@ export default function App() {
 
   const topContent = (
     <>
-        <strong>Mesa TCG</strong>
+        <strong className="brand-mini">Playmat <span>Live</span></strong>
         <span className={`status ${status}`}>
           {STATUS_TEXT[status]}
           {statusDetail ? `: ${statusDetail}` : ''}

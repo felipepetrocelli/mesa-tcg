@@ -1,4 +1,6 @@
 import { DeckOptions } from './DeckOptions'
+import { Logo } from './Logo'
+import { APP_NAME, TAGLINE } from '../lib/brand'
 import { LOBBY_STEPS, Tutorial, tutSeen } from './Tutorial'
 import { useState } from 'react'
 import type React from 'react'
@@ -39,11 +41,47 @@ export function Lobby(p: Props) {
   const ready = (!!p.preview || p.mode === 'virtual') && p.name.trim().length > 0
   const [tut, setTut] = useState(() => !tutSeen('lobby'))
 
+  const solo = (bot: '0' | '1') => {
+    localStorage.setItem('mesa.soloBot', bot)
+    p.onSolo?.()
+  }
+
+  const camera = (
+    <div className="lp-cam-body">
+      <div>
+      <p className="muted small">Aponte a câmera de cima para o seu playmat, com boa luz e sem reflexo nos sleeves.</p>
+      <label>
+        Câmera
+        <select value={p.cameraId} onChange={(e) => p.setCameraId(e.target.value)}>
+          {p.cameras.length === 0 && <option value="">Padrão</option>}
+          {p.cameras.map((c) => (
+            <option key={c.deviceId} value={c.deviceId}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {p.camError && p.mode === 'fisico' && <div className="error">{p.camError}</div>}
+      {p.camError && p.mode === 'virtual' && <p className="muted small">Sem câmera: você entra só com voz e o tabuleiro virtual.</p>}
+      <p className="muted small">
+        Encaixe a câmera para que o playmat preencha a imagem e coloque cada carta na zona indicada. Isso monta o tabuleiro virtual que o oponente
+        vê.
+      </p>
+      </div>
+      <VideoView stream={p.preview} muted label="Prévia" placeholder="Permita o acesso à câmera" zones />
+    </div>
+  )
+
   return (
     <div className="lobby">
-      <header>
-        <h1>Mesa TCG</h1>
-        <p>Jogue com suas cartas físicas pela câmera. Começando por One Piece Card Game.</p>
+      <header className="hero">
+        <Logo size={72} />
+        <div className="hero-text">
+          <h1 className="brand">
+            Playmat <span>Live</span>
+          </h1>
+          <p>{TAGLINE}</p>
+        </div>
         <button className="tut-open" onClick={() => setTut(true)}>
           ❓ Como jogar
         </button>
@@ -59,114 +97,118 @@ export function Lobby(p: Props) {
         </div>
       )}
       <div className="lobby-grid">
-        <section className="panel">
-          <h2>Como você vai jogar?</h2>
+        <section className="panel lp-prep">
+          <h2>
+            <b className="lp-n">1</b> Seu nome
+          </h2>
+          <input value={p.name} maxLength={24} placeholder="Ex.: Felipe" onChange={(e) => p.setName(e.target.value)} />
+
+          <h2>
+            <b className="lp-n">2</b> Como você vai jogar?
+          </h2>
           <div className="mode-pick">
             <label className={p.mode === 'fisico' ? 'on' : ''}>
               <input type="radio" checked={p.mode === 'fisico'} onChange={() => p.setMode('fisico')} />
+              <span className="mp-ico">📷</span>
               <strong>Cartas físicas</strong>
               <span className="muted small">Câmera apontada para o seu playmat.</span>
             </label>
             <label className={p.mode === 'virtual' ? 'on' : ''}>
               <input type="radio" checked={p.mode === 'virtual'} onChange={() => p.setMode('virtual')} />
+              <span className="mp-ico">🃏</span>
               <strong>Deck virtual</strong>
-              <span className="muted small">Monte o deck aqui e jogue na tela. Câmera opcional; conversem por voz.</span>
+              <span className="muted small">Jogue na tela. Câmera opcional; conversem por voz.</span>
             </label>
           </div>
-          <label>
-            Deck que vou usar
-            <div className="row">
-              <select value={p.decks[p.deckIdx] ? p.deckIdx : -1} onChange={(e) => p.setDeckIdx(Number(e.target.value))}>
-                <option value={-1}>Nenhum</option>
-                <DeckOptions decks={p.decks} />
-              </select>
-              <button onClick={p.onOpenDecks}>🃏 Meus decks ({p.decks.filter((d) => !d.preset).length})</button>
-              {p.onHistory && (
-                <button onClick={p.onHistory} title="Reveja suas partidas jogada a jogada">
-                  📜 Histórico
-                </button>
-              )}
-              {p.onSolo && (
-                <button
-                  onClick={() => {
-                    localStorage.setItem('mesa.soloBot', '0')
-                    p.onSolo?.()
-                  }}
-                  title="Jogue pelos dois lados para testar decks e linhas de jogo, com voltar jogadas"
-                >
-                  🧪 Prática solo
-                </button>
-              )}
-              {p.onSolo && (
-                <button
-                  onClick={() => {
-                    localStorage.setItem('mesa.soloBot', '1')
-                    p.onSolo?.()
-                  }}
-                  title="Jogue contra um robô que joga cartas, usa efeitos, ataca e defende sozinho"
-                >
-                  🤖 Contra o robô
-                </button>
-              )}
-            </div>
-          </label>
+
+          <h2>
+            <b className="lp-n">3</b> Seu deck
+          </h2>
+          <div className="row lp-deck">
+            <select value={p.decks[p.deckIdx] ? p.deckIdx : -1} onChange={(e) => p.setDeckIdx(Number(e.target.value))}>
+              <option value={-1}>Nenhum</option>
+              <DeckOptions decks={p.decks} />
+            </select>
+            <button onClick={p.onOpenDecks}>🃏 Meus decks ({p.decks.filter((d) => !d.preset).length})</button>
+          </div>
           <p className="muted small">
             {p.mode === 'virtual'
               ? 'Você joga com esse deck na tela.'
               : 'Com cartas físicas, o oponente recebe a lista desse deck e o reconhecimento dele prioriza essas cartas.'}
           </p>
-          {p.account}
-
-          <h2>1. Sua câmera{p.mode === 'virtual' ? ' (opcional)' : ''}</h2>
-          <p className="muted">Aponte a câmera de cima para o seu playmat, com boa luz e sem reflexo nos sleeves. Você fica embaixo da imagem.</p>
-          <label>
-            Câmera
-            <select value={p.cameraId} onChange={(e) => p.setCameraId(e.target.value)}>
-              {p.cameras.length === 0 && <option value="">Padrão</option>}
-              {p.cameras.map((c) => (
-                <option key={c.deviceId} value={c.deviceId}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          {p.camError && p.mode === 'fisico' && <div className="error">{p.camError}</div>}
-          {p.camError && p.mode === 'virtual' && <p className="muted small">Sem câmera: você entra só com voz e o tabuleiro virtual.</p>}
-          <VideoView stream={p.preview} muted label="Prévia" placeholder="Permita o acesso à câmera" zones />
-          <p className="muted small">
-            Encaixe a câmera para que o playmat preencha a imagem e coloque cada carta na zona indicada. Isso monta o tabuleiro virtual que o
-            oponente vê.
-          </p>
         </section>
 
-        <section className="panel">
-          <h2>2. Seu nome</h2>
-          <input value={p.name} maxLength={24} placeholder="Ex.: Felipe" onChange={(e) => p.setName(e.target.value)} />
-
-          <h2>3. Jogar</h2>
-          <button className="primary" disabled={!ready} onClick={p.onCreate}>
-            Criar sala
-          </button>
-          <div className="or">ou entre com um código</div>
-          <div className="join">
-            <input
-              value={code}
-              placeholder="Código da sala"
-              maxLength={8}
-              onChange={(e) => setCode(normalizeCode(e.target.value))}
-            />
-            <button disabled={!ready || code.length < 4} onClick={() => p.onJoin(code)}>
-              Entrar
+        <div className="lp-col">
+          <section className="panel lp-online">
+            <h2>🌐 Jogar online</h2>
+            <button className="primary" disabled={!ready} onClick={p.onCreate}>
+              Criar sala
             </button>
-            {p.onWatch && (
-              <button disabled={code.length < 4} onClick={() => p.onWatch?.(code)} title="Só assistir a partida dessa sala, sem jogar">
-                👁 Assistir
+            <div className="or">ou use o código que seu amigo mandou</div>
+            <div className="join">
+              <input value={code} placeholder="Código da sala" maxLength={8} onChange={(e) => setCode(normalizeCode(e.target.value))} />
+              <button disabled={!ready || code.length < 4} onClick={() => p.onJoin(code)}>
+                Entrar
               </button>
+              {p.onWatch && (
+                <button disabled={code.length < 4} onClick={() => p.onWatch?.(code)} title="Só assistir a partida dessa sala, sem jogar">
+                  👁 Assistir
+                </button>
+              )}
+            </div>
+            {!ready && (
+              <p className="muted small lp-hint">
+                {p.mode === 'virtual' ? 'Digite seu nome para continuar.' : 'Libere a câmera e digite seu nome para continuar.'}
+              </p>
             )}
-          </div>
-          {!ready && <p className="muted small">{p.mode === 'virtual' ? 'Digite seu nome para continuar.' : 'Libere a câmera e digite seu nome para continuar.'}</p>}
-        </section>
+          </section>
+
+          {(p.onSolo || p.onHistory) && (
+            <section className="panel lp-train">
+              <h2>🎯 Treinar</h2>
+              <div className="lp-tiles">
+                {p.onSolo && (
+                  <button onClick={() => solo('1')} title="Jogue contra um robô que joga cartas, usa efeitos, ataca e defende sozinho">
+                    <span>
+                      <strong>🤖 Contra o robô</strong>
+                      <small>Partida completa contra o computador</small>
+                    </span>
+                  </button>
+                )}
+                {p.onSolo && (
+                  <button onClick={() => solo('0')} title="Jogue pelos dois lados para testar decks e linhas de jogo, com voltar jogadas">
+                    <span>
+                      <strong>🧪 Prática solo</strong>
+                      <small>Você joga pelos dois lados</small>
+                    </span>
+                  </button>
+                )}
+                {p.onHistory && (
+                  <button onClick={p.onHistory} title="Reveja suas partidas jogada a jogada">
+                    <span>
+                      <strong>📜 Histórico</strong>
+                      <small>Reveja partidas jogada a jogada</small>
+                    </span>
+                  </button>
+                )}
+              </div>
+            </section>
+          )}
+        </div>
       </div>
+
+      <details className="panel lp-cam" open={p.mode === 'fisico'} key={p.mode}>
+        <summary>
+          <h2>📷 Sua câmera{p.mode === 'virtual' ? ' (opcional)' : ''}</h2>
+        </summary>
+        {camera}
+      </details>
+
+      {p.account && <section className="panel lp-account">{p.account}</section>}
+
+      <footer className="lp-foot">
+        {APP_NAME} é um projeto de fãs, sem ligação com a Bandai. One Piece Card Game e suas cartas pertencem aos seus donos.
+      </footer>
     </div>
   )
 }

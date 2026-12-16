@@ -52,7 +52,7 @@ export function Tutorial({ steps, onClose, id }: { steps: TutStep[]; onClose: ()
 export const tutSeen = (id: string) => localStorage.getItem(`mesa.tut.${id}`) === '1'
 
 export const LOBBY_STEPS: TutStep[] = [
-  { title: 'Bem-vindo à Mesa TCG', text: 'Aqui você joga One Piece Card Game com outra pessoa pela internet: com as suas cartas físicas na câmera ou com um deck virtual na tela. Também dá para treinar sozinho contra o robô.' },
+  { title: 'Bem-vindo ao Playmat Live', text: 'Aqui você joga One Piece Card Game com outra pessoa pela internet: com as suas cartas físicas na câmera ou com um deck virtual na tela. Também dá para treinar sozinho contra o robô.' },
   { title: 'Como você vai jogar', sel: '.mode-pick', text: '"Cartas físicas": aponte a câmera para o seu playmat e o app reconhece as cartas. "Deck virtual": as cartas ficam na tela e as regras e efeitos correm sozinhos.' },
   { title: 'Seus decks', sel: '.lobby .deck-row, .lobby select', text: 'Escolha o deck aqui. Em "Meus decks" você monta o seu (com filtros, formato Standard ou Livre) ou cola o código de um deck. Os "Decks prontos" já estão na lista.' },
   { title: 'Treinar', text: '"🧪 Prática solo" você joga pelos dois lados e pode voltar jogadas. "🤖 Contra o robô" o robô joga, usa efeitos e defende sozinho. Ótimo para aprender.' },
