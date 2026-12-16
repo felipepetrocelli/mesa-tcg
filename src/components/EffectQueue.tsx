@@ -3,7 +3,7 @@ import type { Card } from '../lib/cards'
 import { actionLabel, effCost, matchesFilter, TIMING_NAME, type Action, type Segment } from '../lib/effects'
 import type { Prompt, VAct } from '../lib/effectRun'
 import { powerOf } from '../lib/rules'
-import { applyMod, draw, mapCard, moveTo, type PublicBoard, type VCard, type VState } from '../lib/virtual'
+import { applyMod, draw, mapCard, moveTo, takeLife, type PublicBoard, type VCard, type VState } from '../lib/virtual'
 import { CardImg } from './CardImg'
 import { Movable } from './Movable'
 
@@ -142,6 +142,35 @@ export function EffectQueue(p: Props) {
         act(st, { text: `${actionLabel(a)}${tag}.`, public: false })
         return fin()
       }
+      case 'setActive': {
+        const uid = a.who === 'leader' ? st.leader?.uid : prompt.uid
+        if (!uid) return fin()
+        act(mapCard(st, uid, (c) => ({ ...c, rested: false })), { text: `desvirou ${a.who === 'leader' ? 'o Líder' : name}${tag}.`, public: true })
+        return fin()
+      }
+      case 'lifeToHand': {
+        let n2 = st
+        for (let i = 0; i < a.n; i++) n2 = takeLife(n2)
+        act(n2, { text: `pegou ${a.n} carta da vida para a mão${tag}.`, public: true })
+        return fin()
+      }
+      case 'powerAll': {
+        const base = /(\d+) base power or less/.exec(a.filter)
+        let n2 = st
+        const hit: string[] = []
+        for (const c of st.chars) {
+          const cd = byId.get(c.id)
+          if (!cd) continue
+          if (base && (cd.power ?? 0) > Number(base[1])) continue
+          if (/\{[^}]+\} type/.test(a.filter) && !matchesFilter(cd, false, a.filter)) continue
+          n2 = applyMod(n2, c.uid, { kind: 'power', value: a.value })
+          hit.push(nm(c))
+        }
+        act(n2, { text: `+${a.value} de poder em ${hit.join(', ') || 'nenhum Personagem'}${tag}.`, public: true })
+        return fin()
+      }
+      case 'handToLife':
+        return setChoosing({ idx, a, cands: st.hand.map((c) => ({ c, side: 'mine', where: 'hand' })), max: a.n, picked: [] })
       case 'oppTrashHand':
         p.askOpp?.(`Descarte ${a.n} carta${a.n > 1 ? 's' : ''} da sua mão${tag}`)
         act(st, { text: `pediu ao oponente para descartar ${a.n} da mão${tag}.`, public: false })
@@ -215,6 +244,9 @@ export function EffectQueue(p: Props) {
         const cd = byId.get(x.c.id)
         if (cd) p.onReveal?.(cd)
       }
+    } else if (a.kind === 'handToLife') {
+      for (const x of pickedC) st = moveTo(st, x.c.uid, 'life')
+      act(st, { text: `colocou ${pickedC.length} carta da mão no topo da vida${tag}.`, public: true })
     } else if (a.kind === 'fromTrash') {
       for (const x of pickedC) st = moveTo(st, x.c.uid, 'hand')
       act(st, { text: `pegou ${names} do lixo para a mão${tag}.`, public: true })

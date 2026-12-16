@@ -41,6 +41,10 @@ export type Action =
   | { kind: 'playSelf' }
   | { kind: 'fromTrash'; n: number; filter: string }
   | { kind: 'oppTrashHand'; n: number }
+  | { kind: 'handToLife'; n: number }
+  | { kind: 'lifeToHand'; n: number }
+  | { kind: 'setActive'; who: 'leader' | 'self' }
+  | { kind: 'powerAll'; value: number; filter: string }
 
 export type Segment = { timing: Timing; text: string; actions: Action[] }
 
@@ -182,7 +186,7 @@ export function parseActions(t: string, timing: Timing): Action[] {
   scan(/[Uu]p to (\d+) of your [^.]*? gains \[(Unblockable|Rush|Rush: Character|Blocker|Double Attack|Banish)\]/, (m) => ({ kind: 'target', op: 'label', who: 'mine', n: Number(m[1]), label: m[2] }))
   scan(/Set up to (\d+) of your (?![^.]*DON)[^.]*? as active/i, (m) => ({ kind: 'target', op: 'active', who: 'mine', n: Number(m[1]) }))
   // Jogar cartas
-  scan(/[Pp]lay up to (\d+) ([^.]*?)from your (hand|trash)( rested)?/, (m) => ({
+  scan(/[Pp]lay up to (\d+) ((?:\[[^\]]*\]|[^.[])*?)from your (hand|trash)( rested)?/, (m) => ({
     kind: 'play',
     from: m[3] as 'hand' | 'trash',
     n: Number(m[1]),
@@ -194,6 +198,27 @@ export function parseActions(t: string, timing: Timing): Action[] {
   scan(/[Aa]dd up to (\d+) ([^.]*?) from your trash to your hand/, (m) => ({ kind: 'fromTrash', n: Number(m[1]), filter: m[2] }))
   scan(/they trash (\d+) cards? from their hand/i, (m) => ({ kind: 'oppTrashHand', n: Number(m[1]) }))
   scan(/[Yy]our opponent trashes (\d+) cards? from their hand/, (m) => ({ kind: 'oppTrashHand', n: Number(m[1]) }))
+  // Negar efeito, não desvirar, palavras-chave no próprio Líder/Personagem
+  scan(/negate the effect of up to (\d+) of your opponent's (Leader or )?(?:Leader|Characters?|Character cards)/i, (m) => ({ kind: 'target', op: 'label', who: 'opp', n: Number(m[1]), leader: !!m[2] || /Leader/.test(m[0]), label: 'Efeito negado' }))
+  scan(/[Uu]p to (\d+) of your opponent's rested Characters?(?: with a cost of (\d+) or less)? will not become active/, (m) => ({ kind: 'target', op: 'label', who: 'opp', n: Number(m[1]), maxCost: num(m[2]), rested: true, label: 'Não desvira' }))
+  scan(/All of your opponent's rested Characters(?: with a cost of (\d+) or less)? will not become active/, (m) => ({ kind: 'target', op: 'label', who: 'opp', n: 5, maxCost: num(m[1]), rested: true, label: 'Não desvira' }))
+  scan(/[Yy]our Leader[^.]*? gains \[(Unblockable|Double Attack|Banish)\]/, (m) => ({ kind: 'target', op: 'label', who: 'mine', n: 1, leader: true, label: m[1] }))
+  scan(/this Character gains \[([^\]]+)\](?:, \[([^\]]+)\] or \[([^\]]+)\])?/, (m) => ({ kind: 'target', op: 'label', who: 'mine', n: 1, label: [m[1], m[2], m[3]].filter(Boolean).join(' / ') }))
+  scan(/\bRest your opponent's Leader/, () => ({ kind: 'target', op: 'rest', who: 'opp', n: 1, leader: true }))
+  scan(/\bRest up to (\d+) of your opponent's (?:\[[^\]]+\] )?(?:cards|\[Blocker\] Characters?)/i, (m) => ({ kind: 'target', op: 'rest', who: 'opp', n: Number(m[1]), leader: /cards/.test(m[0]) }))
+  scan(/give up to (\d+) of your opponent's (Leader or )?Characters? with [^.]*?[−-](\d+) power/i, (m) => ({ kind: 'target', op: 'power', who: 'opp', n: Number(m[1]), leader: !!m[2], value: -Number(m[3]) }))
+  scan(/deal (\d+) damage to your opponent/i, () => ({ kind: 'oppLifeToHand' }))
+  // Vida ↔ mão
+  scan(/[Aa]dd up to (\d+) cards? [^.]*?from your hand to the top(?: or bottom)? of your Life cards/, (m) => ({ kind: 'handToLife', n: Number(m[1]) }))
+  scan(/[Aa]dd (\d+) cards? from the top(?: or bottom)? of your Life cards to your hand/, (m) => ({ kind: 'lifeToHand', n: Number(m[1]) }))
+  // Desvirar Líder / esta carta
+  scan(/[Ss]et (?:your (?:\[[^\]]+\] )?Leader|this Leader) as active/, () => ({ kind: 'setActive', who: 'leader' }))
+  scan(/[Ss]et this Character as active/, () => ({ kind: 'setActive', who: 'self' }))
+  // Todos os meus personagens ganham poder
+  scan(/All of your ((?:\{[^}]+\} type )?Characters[^.]*?) gain \+(\d+) power/, (m) => ({ kind: 'powerAll', value: Number(m[2]), filter: m[1] }))
+  // Jogar esta carta do lixo / escolher no lixo e jogar
+  scan(/Play this Character card from your trash/, () => ({ kind: 'playSelf' }))
+  scan(/Select up to (\d+) ((?:\[[^\]]*\]|[^.[])*?) from your trash and play it/, (m) => ({ kind: 'play', from: 'trash', n: Number(m[1]), maxCost: num(/cost of (\d+) or less/.exec(m[2])?.[1]), filter: m[2] }))
   // DON!!
   scan(/Give up to (\d+) rested DON!! cards?/i, (m) => ({ kind: 'giveDon', n: Number(m[1]) }))
   scan(/give (?:up to a total of \d+ of your Leader or Characters )?1 rested DON!! [Cc]ard each/i, () => ({ kind: 'giveDon', n: 4 }))
@@ -248,6 +273,14 @@ export function actionLabel(a: Action): string {
       return `Pegar ${a.n} do lixo para a mão`
     case 'oppTrashHand':
       return `Oponente descarta ${a.n} da mão`
+    case 'handToLife':
+      return `Mão → vida (${a.n})`
+    case 'lifeToHand':
+      return `Vida → mão (${a.n})`
+    case 'setActive':
+      return a.who === 'leader' ? 'Desvirar seu Líder' : 'Desvirar esta carta'
+    case 'powerAll':
+      return `+${a.value} em todos os seus Personagens`
     case 'target': {
       const lim = [a.maxCost != null ? `custo ≤ ${a.maxCost}` : '', a.maxPower != null ? `poder ≤ ${a.maxPower}` : '', a.rested ? 'descansado' : ''].filter(Boolean).join(', ')
       const whom = a.who === 'opp' ? ' do oponente' : a.who === 'mine' ? ' seu' : ''
