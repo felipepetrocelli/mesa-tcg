@@ -3,7 +3,8 @@ import type { Card } from '../lib/cards'
 import { actionLabel, effCost, matchesFilter, TIMING_NAME, type Action, type Segment } from '../lib/effects'
 import type { Prompt, VAct } from '../lib/effectRun'
 import { costOf, hasKeyword, MAX_CHARS, powerOf } from '../lib/rules'
-import { applyMod, draw, mapCard, moveTo, shuffle, takeLife, type PublicBoard, type VCard, type VState } from '../lib/virtual'
+import { applyMod, draw, findField, mapCard, moveTo, shuffle, takeLife, type PublicBoard, type VCard, type VState } from '../lib/virtual'
+import { checkCond } from '../lib/contFx'
 import { CardImg } from './CardImg'
 import { Movable } from './Movable'
 
@@ -28,10 +29,12 @@ type Props = {
   onDone: () => void
   /** Prática solo: de qual jogador é o efeito. */
   who?: string
+  /** Robô: resolve o efeito sozinho, um passo de cada vez. */
+  auto?: boolean
 }
 
 type Cand = { c: VCard; side: 'mine' | 'opp'; where: 'field' | 'hand' | 'trash' | 'deck' }
-type Choosing = { idx: number; a: Action; cands: Cand[]; max: number; exact?: boolean; picked: string[]; msg?: string }
+type Choosing = { idx: number; a: Action; cands: Cand[]; max: number; exact?: boolean; picked: string[]; msg?: string; auto?: boolean }
 
 /** Efeito opcional ("up to", "you may", custo antes de ":", condição "If")? Então o jogador escolhe se usa. */
 export const isOptional = (seg: Segment) => /\byou may\b|\bup to\b|:|\bIf\b|\bif\b/.test(seg.text) || seg.actions.some((a) => a.kind === 'donMinus' || a.kind === 'restDon' || a.kind === 'trashHand')
@@ -401,6 +404,106 @@ export function EffectQueue(p: Props) {
     return !!cd && matchesFilter(cd, effects.has(`trigger:${c.id}`), choosing.a.filter)
   }
 
+  function finish() {
+    // [Once Per Turn]: usou → não oferece de novo neste turno.
+    if (done.length && prompt.segs.some((g) => /\[Once Per Turn\]/.test(g.text))) act(mapCard(sRef.current, prompt.uid, (c) => ({ ...c, opt: p.turnNo })))
+    p.onDone()
+  }
+
+  // ---- Robô: roda as partes do efeito em ordem, escolhe as cartas e conclui. ----
+  const autoIdx = useRef(0)
+  const autoSeg = useRef(-1)
+  const failed = useRef(new Set<number>())
+  const [tick, setTick] = useState(0)
+  /** Pula partes que o robô não usa: custos caros, sem carta para descartar, condição "If" falsa. */
+  const skipSeg = (seg: Segment) => {
+    const st = sRef.current
+    if (seg.actions.some((a) => a.kind === 'donMinus' || a.kind === 'trashSelf' || a.kind === 'selfBounce')) return true
+    const th = seg.actions.find((a) => a.kind === 'trashHand')
+    if (th && th.kind === 'trashHand' && st.hand.length <= th.n) return true
+    if (seg.actions.some((a) => a.kind === 'restSelf') && findField(st, prompt.uid)?.rested) return true
+    const cond = /\bIf ([^,.]+),/.exec(seg.text)?.[1]
+    if (cond) {
+      const me = findField(st, prompt.uid) ?? { uid: prompt.uid, id: prompt.id }
+      const ob = p.oppBoard
+      const ok = checkCond(cond, me, card, { s: st, opp: ob ? { life: ob.lifeCount, hand: ob.handCount, don: ob.donActive + ob.donRested, chars: ob.chars, leader: ob.leader } : null, myTurn: p.myTurn, byId, effects })
+      if (ok === false) return true
+    }
+    return false
+  }
+  /** Cartas que o robô escolhe para cada tipo de efeito. */
+  const autoPick = (ch: Choosing): string[] => {
+    const a = ch.a
+    const cost = (x: Cand) => byId.get(x.c.id)?.cost ?? 0
+    const hi = (l: Cand[]) => [...l].sort((x, y) => cost(y) - cost(x) || powerOf(y.c, byId.get(y.c.id), false) - powerOf(x.c, byId.get(x.c.id), false))
+    const lo = (l: Cand[]) => [...l].sort((x, y) => cost(x) - cost(y))
+    let order: Cand[]
+    if (a.kind === 'target') {
+      if (a.all) return ch.picked
+      const good = a.op === 'active' || (a.op === 'power' && (a.value ?? 0) > 0 && !a.zero) || (a.op === 'cost' && (a.value ?? 0) > 0)
+      const opp = ch.cands.filter((x) => x.side === 'opp')
+      const mine = ch.cands.filter((x) => x.side === 'mine')
+      if (good) {
+        // [When Attacking]: o bônus vai no atacante; senão, no Líder.
+        const first = prompt.timing === 'whenAttacking' ? prompt.uid : s.leader?.uid
+        order = [...mine.filter((x) => x.c.uid === first), ...hi(mine.filter((x) => x.c.uid !== first))]
+      } else if (opp.length) order = hi(opp)
+      else order = lo(mine)
+    } else if (a.kind === 'trashHand' || a.kind === 'handToDeck' || a.kind === 'handToLife') order = lo(ch.cands)
+    else if (a.kind === 'look') order = hi(ch.cands.filter((x) => matchLook(x.c)))
+    else if (a.kind === 'giveDon') order = [...ch.cands.filter((x) => x.c.uid === s.leader?.uid), ...hi(ch.cands.filter((x) => x.c.uid !== s.leader?.uid))]
+    else order = hi(ch.cands)
+    const total = a.kind === 'target' || a.kind === 'play' ? a.totalCost : undefined
+    const out: string[] = []
+    let sum = 0
+    for (const x of order) {
+      if (out.length >= ch.max) break
+      if (total != null && sum + candCost(x) > total) continue
+      sum += candCost(x)
+      out.push(x.c.uid)
+    }
+    return out
+  }
+  useEffect(() => {
+    if (!p.auto) return
+    const t = setTimeout(() => {
+      if (choosing) {
+        if (!choosing.auto) {
+          setChoosing({ ...choosing, picked: autoPick(choosing), auto: true })
+          return
+        }
+        if (choosing.exact && choosing.picked.length !== Math.min(choosing.max, choosing.cands.length)) {
+          failed.current.add(autoSeg.current)
+          setChoosing(null)
+        } else confirm(choosing.a.kind === 'look' && choosing.a.rest === 'manual' ? 'bottom' : undefined)
+        return
+      }
+      if (warn) {
+        // A parte falhou (sem DON!!, sem espaço…): pula o resto dela.
+        failed.current.add(autoSeg.current)
+        setWarn(null)
+      }
+      while (autoIdx.current < flat.length) {
+        const i = autoIdx.current++
+        const f = flat[i]
+        if (done.includes(f.key) || failed.current.has(f.si)) continue
+        if (f.si !== autoSeg.current) {
+          autoSeg.current = f.si
+          if (skipSeg(f.seg)) {
+            failed.current.add(f.si)
+            continue
+          }
+        }
+        run(i, f.key, f.a)
+        setTick((n) => n + 1)
+        return
+      }
+      finish()
+    }, 700)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.auto, done, choosing, warn, tick])
+
   return (
     <Movable id="efeitos" className="effect-queue">
       <div className="eq-head">
@@ -492,15 +595,7 @@ export function EffectQueue(p: Props) {
         </div>
       )}
       <div className="row eq-foot">
-        <button
-          className="primary"
-          onClick={() => {
-            // [Once Per Turn]: usou → não oferece de novo neste turno.
-            if (done.length && prompt.segs.some((g) => /\[Once Per Turn\]/.test(g.text))) act(mapCard(sRef.current, prompt.uid, (c) => ({ ...c, opt: p.turnNo })))
-            p.onDone()
-          }}
-          disabled={!!choosing}
-        >
+        <button className="primary" onClick={finish} disabled={!!choosing || p.auto}>
           {done.length ? 'Concluir efeito' : 'Não usar / já resolvi'}
         </button>
       </div>

@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { botDefense } from '../lib/bot'
 import type { Card } from '../lib/cards'
 import { costOf, hasKw, powerOf, type AttackMsg, type BattleResult } from '../lib/rules'
 import { parseEffect } from '../lib/effects'
@@ -18,10 +19,12 @@ type Props = {
   attacker?: VCard | null
   /** O atacante ainda está resolvendo efeitos [When Attacking]: espera antes de concluir. */
   waiting?: string | null
+  /** Robô defende sozinho (Prática solo contra o robô). */
+  auto?: boolean
 }
 
 /** Defesa: bloqueador, counters da mão, bônus de efeitos; depois resolve o dano. */
-export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, onClose, attacker, waiting }: Props) {
+export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, onClose, attacker, waiting, auto }: Props) {
   // Poder e palavras-chave do atacante ao vivo (efeitos [When Attacking] mudam durante a batalha).
   const atkEff = effects.get(atk0.attackerId)
   const attack: AttackMsg = attacker
@@ -81,6 +84,42 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
   const defPower = target ? powerOf(target, byId.get(target.id), false) + counterTotal + evPower + extra : 0
   const hit = attack.power >= defPower
 
+  // Robô: escolhe bloqueador e counters, mostra a escolha e conclui.
+  const [planned, setPlanned] = useState(false)
+  useEffect(() => {
+    if (!auto || waiting || planned) return
+    const t = setTimeout(() => {
+      const tgt = s.leader?.uid === atk0.target.uid ? s.leader : s.chars.find((c) => c.uid === atk0.target.uid)
+      if (!tgt) return
+      const info = (c: VCard) => ({ uid: c.uid, power: powerOf(c, byId.get(c.id), false), cost: byId.get(c.id)?.cost ?? 0 })
+      const pl = botDefense({
+        atk: attack.power,
+        doubleAttack: !!attack.doubleAttack,
+        targetIsLeader: s.leader?.uid === tgt.uid,
+        life: s.life.length,
+        target: info(tgt),
+        blockers: blockers.map(info),
+        counters: [
+          ...counterCards.map((c) => ({ uid: c.uid, value: byId.get(c.id)?.counter ?? 0, cost: 0 })),
+          ...counterEvents.filter((e) => e.value > 0).map((e) => ({ uid: e.c.uid, value: e.value, cost: e.cost })),
+        ],
+        don: s.donActive,
+      })
+      setBlocker(pl.blocker)
+      setCounters(pl.use.filter((u) => counterCards.some((c) => c.uid === u)))
+      setEvents(pl.use.filter((u) => counterEvents.some((e) => e.c.uid === u)))
+      setPlanned(true)
+    }, 900)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auto, waiting, planned, attack.power])
+  useEffect(() => {
+    if (!planned) return
+    const t = setTimeout(() => resolveRef.current(), 1300)
+    return () => clearTimeout(t)
+  }, [planned])
+  const resolveRef = useRef(() => {})
+
   const resolve = () => {
     if (!target) return
     let n: VState = s
@@ -130,6 +169,9 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
     const text = `defendeu ${attack.attackerName} (${attack.power})${parts.length ? ': ' + parts.join(', ') : ''}. ${hit ? 'Ataque passou:' : ''} ${outcome}`
     onResolve(n, { text, hit, defeated }, triggers)
   }
+  useEffect(() => {
+    resolveRef.current = resolve
+  })
 
   return (
     <div className="battle float-win" style={{ transform: `translate(calc(-50% + ${pos.x}px), calc(-50% + ${pos.y}px))` }}>
@@ -150,6 +192,19 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
           </span>
         ))}
       </div>
+      {auto && (
+        <div className="battle-body">
+          {!planned ? (
+            <span className="muted">🤖 O robô está pensando na defesa…</span>
+          ) : (
+            <span>
+              🤖 {blocker ? `Bloqueou com ${name(s.chars.find((c) => c.uid === blocker))}` : 'Sem bloqueio'}
+              {counters.length + events.length ? ` · usou ${[...counters, ...events].map((u) => name(s.hand.find((h) => h.uid === u))).join(', ')}` : ' · sem counters'}
+            </span>
+          )}
+        </div>
+      )}
+      {!auto && (
       <div className="battle-body">
         <div className="battle-col">
           <span className="a-label">Bloquear ([Blocker] ativo)</span>
@@ -218,13 +273,14 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
           <span className="muted small">Some aqui bônus que o app não calculou.</span>
         </div>
       </div>
+      )}
       <div className="battle-foot">
         <span>
           Defesa: <b className="pow">{defPower}</b> × Ataque: <b className="pow">{attack.power}</b> →{' '}
           <strong className={hit ? 'bad' : 'good'}>{hit ? (targetIsLeader ? 'leva dano' : 'KO') : 'resiste'}</strong>
         </span>
         {waiting && <span className="eq-warn">⏳ {waiting}</span>}
-        <button className="primary" onClick={resolve} disabled={!!waiting}>
+        <button className="primary" onClick={resolve} disabled={!!waiting || auto}>
           Concluir defesa
         </button>
       </div>

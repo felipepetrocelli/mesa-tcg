@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { loadDetail, type Card } from '../lib/cards'
 import type { Deck } from '../lib/decks'
 import { hasKw, powerOf, type AttackMsg } from '../lib/rules'
+import { botMove } from '../lib/bot'
 import { expireTags, mapCard, moveTo, newGame, startGame, startTurn, toPublic, type Aura, type VCard, type VState } from '../lib/virtual'
 import { AttackArrow } from './AttackArrow'
 import { BattlePanel } from './BattlePanel'
@@ -25,12 +26,17 @@ type Snap = {
 }
 
 const START: Snap = { p: [null, null], side: 0, active: 0, turn: 0, log: [], winner: null }
-const NAMES = ['Jogador 1', 'Jogador 2']
+const DEFAULT_NAMES = ['Jogador 1', 'Jogador 2']
+/** Lado do robô quando a Prática solo é contra o robô. */
+const BOT: Side = 1
 
 /** Prática solo: você controla os dois lados, um de cada vez, e pode voltar qualquer jogada. */
 export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck[]; byId: Map<string, Card>; onOpenDecks: () => void; onExit: () => void }) {
   // Histórico completo: cada ação vira um passo. "at" é o passo que está na tela.
   const [hist, setHist] = useState<{ steps: Snap[]; at: number }>({ steps: [START], at: 0 })
+  // Contra o robô: você fica sempre embaixo (Jogador 1) e o robô joga o lado de cima.
+  const [bot, setBot] = useState(() => localStorage.getItem('mesa.soloBot') === '1')
+  const NAMES = bot ? ['Você', '🤖 Robô'] : DEFAULT_NAMES
   const g = hist.steps[hist.at]
   const gRef = useRef(g)
   gRef.current = g
@@ -169,7 +175,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
       }
       p[first] = startTurn(p[first]!, { first: true, turn: 1 })
       log.push({ side: null, text: `Turno 1: ${NAMES[first]} começa (+1 DON!!, sem compra).` })
-      return { ...cur, p, active: first, side: first, turn: 1, log }
+      return { ...cur, p, active: first, side: bot ? 0 : first, turn: 1, log }
     })
 
   const passTurn = () =>
@@ -193,7 +199,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
         ...cur,
         p,
         active: nextSide,
-        side: nextSide,
+        side: bot ? 0 : nextSide,
         turn,
         log: [...cur.log, { side: null, text: `Turno ${turn}: ${NAMES[nextSide]} desvirou tudo, comprou 1 e recebeu +${add} DON!!.` }],
       }
@@ -201,14 +207,20 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
 
   // Batalha: o lado do turno ataca; a defesa usa a mão do outro lado.
   const [picking, setPicking] = useState<VCard | null>(null)
-  const [battle, setBattle] = useState<{ attack: AttackMsg; defender: Side } | null>(null)
+  const [battle, setBattle] = useState<{ attack: AttackMsg; defender: Side; n: number } | null>(null)
+  const battleN = useRef(0)
   const [triggers, setTriggers] = useState<{ side: Side; cards: VCard[] } | null>(null)
   const onAttack = (a: VCard) => setPicking(a)
   const chooseTarget = (t: VCard, kind: 'leader' | 'char') => {
-    const a = picking
+    if (!picking) return
+    setPicking(null)
+    doAttack(gRef.current.side, picking, t, kind)
+  }
+  /** Ataque de um lado (você ou o robô): descansa o atacante, abre a defesa do outro lado e o [When Attacking]. */
+  const doAttack = (sd: Side, a: VCard, t: VCard, kind: 'leader' | 'char') => {
     const cur = gRef.current
-    const st = cur.p[cur.side]
-    if (!a || !st) return
+    const st = cur.p[sd]
+    if (!st) return
     const card = byId.get(a.id)
     const eff = effects.get(a.id)
     const attack: AttackMsg = {
@@ -221,12 +233,13 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
       banish: hasKw(a, eff, 'Banish'),
       unblockable: hasKw(a, eff, 'Unblockable'),
     }
-    setPicking(null)
-    act(mapCard(st, a.uid, (x) => ({ ...x, rested: true })), {
-      text: `atacou ${kind === 'leader' ? 'o Líder' : attack.target.name} com ${attack.attackerName} (${attack.power}).`,
+    commit((c) => {
+      const p: Snap['p'] = [...c.p]
+      p[sd] = mapCard(p[sd]!, a.uid, (x) => ({ ...x, rested: true }))
+      return { ...c, p, log: [...c.log, { side: sd, text: `atacou ${kind === 'leader' ? 'o Líder' : attack.target.name} com ${attack.attackerName} (${attack.power}).` }] }
     })
-    setBattle({ attack, defender: cur.side === 0 ? 1 : 0 })
-    pushP(promptFor(a, 'whenAttacking', effects, g.turn), cur.side)
+    setBattle({ attack, defender: sd === 0 ? 1 : 0, n: ++battleN.current })
+    pushP(promptFor(a, 'whenAttacking', effects, cur.turn), sd)
   }
   const resolveDefense = (next: VState, result: { text: string; hit: boolean; defeated: boolean }, trig: VCard[]) => {
     const b = battle
@@ -289,15 +302,80 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
     return m
   }, [g.p, byId])
 
-  const arrow = battle ? { from: `.my-half [data-uid="${battle.attack.attackerUid}"]`, to: `.opp-half [data-uid="${battle.attack.target.uid}"]` } : null
+  const atkHalf = battle && battle.defender === side ? '.opp-half' : '.my-half'
+  const defHalf = atkHalf === '.my-half' ? '.opp-half' : '.my-half'
+  const arrow = battle ? { from: `${atkHalf} [data-uid="${battle.attack.attackerUid}"]`, to: `${defHalf} [data-uid="${battle.attack.target.uid}"]` } : null
   const defender = battle ? g.p[battle.defender] : null
   const rewound = hist.at < hist.steps.length - 1
+
+  // ---- Robô: uma jogada por vez, com pausa para você acompanhar. ----
+  const botTried = useRef<{ turn: number; set: Set<string> }>({ turn: -1, set: new Set() })
+  const [botTick, setBotTick] = useState(0)
+  const botTurn = bot && g.turn > 0 && g.active === BOT && g.winner == null
+  useEffect(() => {
+    if (!botTurn || rewound || battle || picking || triggers || prompts.length || !effects.size) return
+    const t = setTimeout(() => {
+      const cur = gRef.current
+      const raw = cur.p[BOT]
+      const me = contOf(BOT)
+      const opp = contOf(0)
+      if (!raw || !me || !opp) return
+      if (botTried.current.turn !== cur.turn) botTried.current = { turn: cur.turn, set: new Set() }
+      const tried = botTried.current.set
+      const mv = botMove(me, opp, { byId, effects, turn: cur.turn, tried })
+      setBotTick((n) => n + 1)
+      const nm = (c: VCard) => byId.get(c.id)?.name ?? c.id
+      if (mv.kind === 'play') {
+        tried.add(`play:${mv.c.uid}`)
+        let next = moveTo({ ...raw, donActive: raw.donActive - mv.cost, donRested: raw.donRested + mv.cost }, mv.c.uid, mv.zone)
+        if (mv.zone !== 'trash') next = mapCard(next, mv.c.uid, (c) => ({ ...c, playedTurn: cur.turn }))
+        actSide(BOT)(next, { text: mv.zone === 'trash' ? `usou o evento ${nm(mv.c)} (pagou ${mv.cost} DON!!).` : `jogou ${nm(mv.c)} ${mv.zone === 'chars' ? 'como Personagem' : 'no Estágio'} (pagou ${mv.cost} DON!!).` })
+      } else if (mv.kind === 'activate') {
+        tried.add(`act:${mv.c.uid}`)
+        if (!mv.c.rested) tried.add(`act2:${mv.c.uid}`)
+        pushP(promptFor(mv.c, ['activateMain', 'main'], effects, cur.turn), BOT)
+      } else if (mv.kind === 'don') {
+        tried.add('don')
+        let next = raw
+        const parts: string[] = []
+        for (const { uid, n } of mv.plan) {
+          const c = [raw.leader, ...raw.chars].find((x) => x?.uid === uid)
+          if (!c || n > next.donActive) continue
+          next = { ...mapCard(next, uid, (x) => ({ ...x, don: (x.don ?? 0) + n })), donActive: next.donActive - n }
+          parts.push(`+${n} para ${nm(c)}`)
+        }
+        if (parts.length) actSide(BOT)(next, { text: `deu DON!!: ${parts.join(', ')}.` })
+      } else if (mv.kind === 'attack') {
+        tried.add(`atk:${mv.a.uid}`)
+        doAttack(BOT, mv.a, mv.t, mv.target)
+      } else passTurn()
+    }, 900)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [botTurn, g, rewound, battle, picking, triggers, prompts.length, effects, botTick])
+  // Robô com [Trigger] na vida: ativa quando o efeito tem algo para fazer.
+  useEffect(() => {
+    if (!bot || !triggers || triggers.side !== BOT) return
+    const t = setTimeout(() => {
+      const c = triggers.cards[0]
+      resolveTrigger(!!promptFor(c, 'trigger', effects)?.segs.some((x) => x.actions.length))
+    }, 1000)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bot, triggers])
+  const toggleBot = (on: boolean) => {
+    localStorage.setItem('mesa.soloBot', on ? '1' : '0')
+    setBot(on)
+    setPicking(null)
+    if (on) commit((cur) => (cur.side === 0 ? cur : { ...cur, side: 0 }))
+  }
 
   const guide = (() => {
     if (g.winner != null) return `${NAMES[g.winner]} venceu! Volte jogadas (◀) para testar outra linha, ou recomece.`
     if (!g.p[0] || !g.p[1]) return 'Escolha o deck de cada lado e clique em "Embaralhar".'
     if (g.turn === 0) return 'Veja as mãos (⇄ troca o lado), faça mulligan se quiser e escolha quem começa.'
-    if (battle) return `${NAMES[battle.defender]} defende: escolha bloqueador e counters.`
+    if (bot && g.active === BOT && !battle) return 'O robô está jogando. Acompanhe pelo registro.'
+    if (battle) return bot && battle.defender === BOT ? 'O robô está defendendo.' : `${NAMES[battle.defender]} defende: escolha bloqueador e counters.`
     if (picking) return 'Escolha o alvo no tabuleiro de cima. Esc cancela.'
     if (!myTurn) return `Você está vendo o lado de ${NAMES[side]}, mas o turno é de ${NAMES[g.active]}. Use ⇄ para voltar.`
     if (g.turn <= 2) return `${NAMES[side]}: primeiro turno, ninguém ataca. Duplo clique joga uma carta da mão.`
@@ -324,7 +402,8 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
           <div className="half my-half">
             {battle && defender && (
               <BattlePanel
-                key={battle.attack.attackerUid + hist.at}
+                key={battle.n}
+                auto={bot && battle.defender === BOT}
                 attack={battle.attack}
                 state={defender}
                 byId={byId}
@@ -363,6 +442,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
                 })()}
                 applyOpp={applyOppFrom(prompts[0].side)}
                 who={NAMES[prompts[0].side]}
+                auto={bot && prompts[0].side === BOT}
                 onDone={() => setPrompts((l) => l.slice(1))}
               />
             )}
@@ -413,14 +493,19 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
         <aside className="side2 solo-side">
           <div className="side-top">
             <strong>🧪 Prática solo</strong>
-            <span className="muted small">Você joga pelos dois lados. Nada é salvo.</span>
+            <span className="muted small">{bot ? 'Você contra o robô. Nada é salvo.' : 'Você joga pelos dois lados. Nada é salvo.'}</span>
             <span className="small">
               Embaixo: <strong>{NAMES[side]}</strong> · Em cima: <strong>{NAMES[other]}</strong>
             </span>
+            <label className="row small solo-bot" title="O robô joga o lado de cima sozinho: joga cartas, usa efeitos, dá DON!!, ataca e defende.">
+              <input type="checkbox" checked={bot} onChange={(e) => toggleBot(e.target.checked)} /> 🤖 Jogar contra o robô
+            </label>
             <span className="row">
-              <button onClick={swap} title="Mostrar e controlar o outro lado">
-                ⇄ Jogar como {NAMES[other]}
-              </button>
+              {!bot && (
+                <button onClick={swap} title="Mostrar e controlar o outro lado">
+                  ⇄ Jogar como {NAMES[other]}
+                </button>
+              )}
               <button onClick={onExit}>Sair</button>
             </span>
           </div>
@@ -440,7 +525,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
                 <span>
                   Turno {g.turn}: <strong className="my-turn">{NAMES[g.active]}</strong>
                 </span>
-                <button className="primary" disabled={!!battle || g.winner != null} onClick={passTurn}>
+                <button className="primary" disabled={!!battle || g.winner != null || (bot && g.active === BOT)} onClick={passTurn}>
                   Passar turno
                 </button>
               </>

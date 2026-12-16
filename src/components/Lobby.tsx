@@ -73,8 +73,25 @@ export function Lobby(p: Props) {
               </select>
               <button onClick={p.onOpenDecks}>🃏 Meus decks ({p.decks.filter((d) => !d.preset).length})</button>
               {p.onSolo && (
-                <button onClick={p.onSolo} title="Jogue pelos dois lados para testar decks e linhas de jogo, com voltar jogadas">
+                <button
+                  onClick={() => {
+                    localStorage.setItem('mesa.soloBot', '0')
+                    p.onSolo?.()
+                  }}
+                  title="Jogue pelos dois lados para testar decks e linhas de jogo, com voltar jogadas"
+                >
                   🧪 Prática solo
+                </button>
+              )}
+              {p.onSolo && (
+                <button
+                  onClick={() => {
+                    localStorage.setItem('mesa.soloBot', '1')
+                    p.onSolo?.()
+                  }}
+                  title="Jogue contra um robô que joga cartas, usa efeitos, ataca e defende sozinho"
+                >
+                  🤖 Contra o robô
                 </button>
               )}
             </div>
