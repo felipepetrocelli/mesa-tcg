@@ -5,7 +5,7 @@
  */
 import type { Card } from './cards'
 
-export type Timing = 'onPlay' | 'whenAttacking' | 'onKO' | 'activateMain' | 'main' | 'counter' | 'trigger' | 'endOfTurn' | 'oppAttack' | 'continuous'
+export type Timing = 'onPlay' | 'whenAttacking' | 'onKO' | 'activateMain' | 'main' | 'counter' | 'trigger' | 'endOfTurn' | 'oppAttack' | 'continuous' | 'reaction'
 
 export const TIMING_NAME: Record<Timing, string> = {
   onPlay: 'Ao jogar [On Play]',
@@ -18,6 +18,7 @@ export const TIMING_NAME: Record<Timing, string> = {
   endOfTurn: 'Fim do seu turno',
   oppAttack: 'No ataque do oponente',
   continuous: 'Contínuo',
+  reaction: 'Reação [When …]',
 }
 
 /** Alvo de uma ação: cartas do oponente, minhas, ou de qualquer lado. */

@@ -26,6 +26,7 @@ import { loadCatalog, loadDetail, type Card } from './lib/cards'
 import { BattlePanel } from './components/BattlePanel'
 import { EffectQueue, OppAskBox } from './components/EffectQueue'
 import { applyVact, detectEffects, promptFor, withCont, type Prompt, type VAct } from './lib/effectRun'
+import { diffMine, diffOpp, reactionPrompts, type RxEvent } from './lib/reactions'
 import { hasKeyword, hasKw, powerOf, type AttackMsg } from './lib/rules'
 import { listCameras, openCamera, stopStream, voiceOnlyStream, type CamDevice } from './lib/media'
 import { Room, newRoomCode, normalizeCode, type RoomStatus } from './lib/room'
@@ -382,6 +383,8 @@ export default function App() {
           addLog('sistema', `${m.by} identificou sua carta: ${m.name} (${m.cardId})`)
           break
         case 'vboard':
+          fireRxRef.current(diffOpp(oppBoardRef.current, m.board, cardsRef.current))
+          oppBoardRef.current = m.board
           setOppBoard(m.board)
           break
         case 'vlog':
@@ -396,6 +399,7 @@ export default function App() {
           // Mesmo ataque reenviado depois de uma queda: ignora.
           if (battleRef.current?.attack.attackerUid === m.attack.attackerUid && battleRef.current.role === 'defender') break
           setBattle({ role: 'defender', attack: m.attack })
+          if (m.attack.target.kind === 'leader' && vsRef.current?.leader) fireRxRef.current([{ kind: 'attacked', uid: vsRef.current.leader.uid }])
           setBattleHidden(false)
           notify('Você está sendo atacado!')
           addLog('oponente', `ataca ${m.attack.target.kind === 'leader' ? 'seu Líder' : m.attack.target.name} com ${m.attack.attackerName} (${m.attack.power}).`)
@@ -403,11 +407,20 @@ export default function App() {
         case 'atkready':
           setBattle((b) => (b && b.role === 'defender' ? { ...b, attack: { ...b.attack, waitFx: false } } : b))
           break
-        case 'battle':
+        case 'battle': {
+          const atk = battleRef.current?.role === 'attacker' ? battleRef.current.attack : null
+          if (atk) {
+            const ev: RxEvent[] = []
+            if (m.result.hit && atk.target.kind === 'leader') ev.push({ kind: 'damage', side: 'opp', attackerUid: atk.attackerUid })
+            if (/bloqueou com/.test(m.result.text)) ev.push({ kind: 'blocker', side: 'opp' })
+            if (/foi nocauteado/.test(m.result.text)) ev.push({ kind: 'battleKo', attackerUid: atk.attackerUid })
+            fireRxRef.current(ev)
+          }
           setBattle(null)
           addLog('oponente', m.result.text)
           if (m.result.defeated) setGameOver({ won: true, text: 'Você venceu! O Líder do oponente foi atingido sem vidas.' })
           break
+        }
         case 'gameover':
           setGameOver({ won: true, text: `Você venceu! ${m.reason}` })
           addLog('sistema', `Fim de jogo: ${m.reason}`)
@@ -597,11 +610,22 @@ export default function App() {
   const pushPrompt = useCallback((p: Prompt | null) => {
     if (p) setPrompts((l) => [...l, p])
   }, [])
+  /** Efeitos de reação ("When …") que um acontecimento dispara nas minhas cartas. */
+  const fireRx = (events: RxEvent[], st: VState | null = vsRef.current) => {
+    if (!st || !events.length) return
+    const t = turnRef.current
+    const r = roomRef.current
+    const found = reactionPrompts(st, events, cardsRef.current, effectsRef.current, !!t && !!r && t.activeIsHost === r.isHost, t?.turn)
+    if (found.length) setPrompts((l) => [...l, ...found])
+  }
+  const fireRxRef = useRef(fireRx)
+  fireRxRef.current = fireRx
   // Partida virtual: toda ação guarda o estado anterior (para desfazer) e avisa o oponente.
   const act: Act = useCallback(
     (next, log) => {
       const found = detectEffects(vsRef.current, next, log?.text, cardsRef.current, effectsRef.current)
       if (found.length) setPrompts((l) => [...l, ...found])
+      fireRxRef.current(diffMine(vsRef.current, next, cardsRef.current, log?.text), next)
       if (vsRef.current) undoStack.current = [...undoStack.current.slice(-39), vsRef.current]
       vsRef.current = next
       setVs(next)
@@ -872,9 +896,11 @@ export default function App() {
     room?.send({ type: 'attack', attack })
     setBattle({ role: 'attacker', attack })
     pushPrompt(wa)
+    fireRx([{ kind: 'attack', uid: a.uid, targetLeader: kind === 'leader' }])
   }
   const resolveDefense = (next: VState, result: { text: string; hit: boolean; defeated: boolean }, trig: VCard[]) => {
     act(next, { text: result.text })
+    if (result.hit && battle?.attack.target.kind === 'leader') fireRx([{ kind: 'damage', side: 'mine' }], next)
     room?.send({ type: 'battle', result })
     setBattle(null)
     if (trig.length) setTriggers(trig)
@@ -1370,6 +1396,7 @@ export default function App() {
                       act(moveTo(vsRef.current!, t.uid, 'trash'), { text: `ativou o [Trigger] de ${c?.name ?? t.id} (resolvam o efeito na voz).`, public: true })
                       if (c) reveal(c, true)
                       pushPrompt(promptFor(t, 'trigger', effects))
+                      fireRx([{ kind: 'trigger' }])
                       setTriggers((l) => l.slice(1))
                     }}
                   >

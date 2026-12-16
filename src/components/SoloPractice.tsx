@@ -4,6 +4,7 @@ import { loadDetail, type Card } from '../lib/cards'
 import type { Deck } from '../lib/decks'
 import { hasKw, powerOf, type AttackMsg } from '../lib/rules'
 import { botMove } from '../lib/bot'
+import { diffMine, diffOpp, reactionPrompts, type RxEvent } from '../lib/reactions'
 import { expireTags, mapCard, moveTo, newGame, startGame, startTurn, toPublic, type Aura, type VCard, type VState } from '../lib/virtual'
 import { AttackArrow } from './AttackArrow'
 import { BattlePanel } from './BattlePanel'
@@ -106,10 +107,20 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
     if (p) setPrompts((l) => [...l, { ...p, side: sd }])
   }
   /** Ação num lado específico (usada pela janela de efeitos e pelos efeitos no outro lado). */
+  /** Efeitos de reação ("When …") de um lado. */
+  const fireRx = (sd: Side, events: RxEvent[], st: VState | null = gRef.current.p[sd]) => {
+    const cur = gRef.current
+    if (!st || !events.length || !cur.turn) return
+    const found = reactionPrompts(st, events, byId, effects, cur.active === sd, cur.turn)
+    if (found.length) setPrompts((l) => [...l, ...found.map((f) => ({ ...f, side: sd }))])
+  }
   const actSide = (sd: Side) => (next: VState, log?: { text: string; public?: boolean }) => {
     const prev = gRef.current.p[sd]
     const found = detectEffects(prev, next, log?.text, byId, effects)
     if (found.length) setPrompts((l) => [...l, ...found.map((f) => ({ ...f, side: sd }))])
+    fireRx(sd, diffMine(prev, next, byId, log?.text), next)
+    const os: Side = sd === 0 ? 1 : 0
+    if (prev) fireRx(os, diffOpp(toPublic(prev), toPublic(next), byId))
     commit((cur) => {
       const p: Snap['p'] = [...cur.p]
       p[sd] = next
@@ -240,13 +251,24 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
     })
     setBattle({ attack, defender: sd === 0 ? 1 : 0, n: ++battleN.current })
     pushP(promptFor(a, 'whenAttacking', effects, cur.turn), sd)
+    fireRx(sd, [{ kind: 'attack', uid: a.uid, targetLeader: kind === 'leader' }, { kind: 'rested', uid: a.uid }])
+    if (kind === 'leader') fireRx(sd === 0 ? 1 : 0, [{ kind: 'attacked', uid: t.uid }])
   }
   const resolveDefense = (next: VState, result: { text: string; hit: boolean; defeated: boolean }, trig: VCard[]) => {
     const b = battle
     if (!b) return
     setBattle(null)
-    const found = detectEffects(gRef.current.p[b.defender], next, undefined, byId, effects)
+    const prevDef = gRef.current.p[b.defender]
+    const found = detectEffects(prevDef, next, undefined, byId, effects)
     if (found.length) setPrompts((l) => [...l, ...found.map((f) => ({ ...f, side: b.defender }))])
+    const atkSide: Side = b.defender === 0 ? 1 : 0
+    const leaderHit = result.hit && b.attack.target.kind === 'leader'
+    fireRx(b.defender, [...diffMine(prevDef, next, byId, result.text), ...(leaderHit ? [{ kind: 'damage', side: 'mine' } as RxEvent] : [])], next)
+    const atkEv: RxEvent[] = prevDef ? diffOpp(toPublic(prevDef), toPublic(next), byId) : []
+    if (leaderHit) atkEv.push({ kind: 'damage', side: 'opp', attackerUid: b.attack.attackerUid })
+    if (/bloqueou com/.test(result.text)) atkEv.push({ kind: 'blocker', side: 'opp' })
+    if (/foi nocauteado/.test(result.text)) atkEv.push({ kind: 'battleKo', attackerUid: b.attack.attackerUid })
+    fireRx(atkSide, atkEv)
     commit((cur) => {
       const p: Snap['p'] = [...cur.p]
       p[b.defender] = next
@@ -267,6 +289,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
         return { ...cur, p, log: [...cur.log, { side: t.side, text: `ativou o [Trigger] de ${byId.get(c.id)?.name ?? c.id}.` }] }
       })
       pushP(promptFor(c, 'trigger', effects), t.side)
+      fireRx(t.side, [{ kind: 'trigger' }])
     }
     setTriggers(t.cards.length > 1 ? { ...t, cards: t.cards.slice(1) } : null)
   }
