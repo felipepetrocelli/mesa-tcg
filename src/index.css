@@ -937,7 +937,7 @@ button.don-chip:hover { outline: 2px solid #f5b13d; }
 }
 @media (max-width: 900px) and (orientation: portrait) {
   .play, .opp-half.is-virtual, .my-half { --cw: clamp(38px, min(15vw, 8vh), 74px) !important; }
-  .board2, .board2.no-side { padding-top: 50px; padding-bottom: calc(var(--cw, 56px) * 1.4 + 70px); }
+  .board2, .board2.no-side { padding-top: 50px; padding-bottom: calc(var(--hand-h, calc(var(--cw, 56px) * 1.4 + 70px)) + 12px); }
   .mat.mine { grid-template-columns: auto auto auto 1fr auto; grid-template-areas: 'chars chars chars chars chars' 'life leader stage . deck' 'cost cost cost cost trash'; }
   .mat.theirs { grid-template-columns: auto 1fr auto auto auto; grid-template-areas: 'trash cost cost cost cost' 'deck . stage leader life' 'chars chars chars chars chars'; }
   .a-cost .a-label { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.15; }
@@ -1130,3 +1130,14 @@ body:has(.lobby) {
 .tn-joinname input { flex: 1; }
 .tn-lobby .primary, .tn-meta .primary { width: auto; }
 .tn-link input { flex: 1; min-width: 0; font-size: .85rem; }
+
+/* Celular em pé: mão minimizada vira uma faixa fina (só mostrar mão e passar turno). */
+@media (max-width: 900px) and (orientation: portrait) {
+  .vhand.min { flex-wrap: nowrap; }
+  .vhand.min .hand-tools > button:not(:nth-child(2)) { display: none; }
+  .vhand.min .hand-label small { display: none; }
+  .vhand.min .hand-turn { flex-direction: row; align-items: center; border-left: 0; padding: 0; gap: 6px; }
+  .vhand.min .hand-turn > span { display: none; }
+  .vhand.min .hand-turn button.primary { font-size: .85rem; padding: 6px 10px; }
+  .vhand .hand-turn button.primary { padding: 8px 12px; }
+}

@@ -1,6 +1,6 @@
 import { parseEffect } from '../lib/effects'
 import { DeckOptions } from './DeckOptions'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Card } from '../lib/cards'
 import type { Deck } from '../lib/decks'
 import {
@@ -219,6 +219,20 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  // Altura real da barra da mão (no celular ela fica fixa embaixo): a mesa ganha esse espaço para rolar até o fim.
+  const handRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    const el = handRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const set = () => document.documentElement.style.setProperty('--hand-h', `${Math.ceil(el.getBoundingClientRect().height)}px`)
+    set()
+    const ro = new ResizeObserver(set)
+    ro.observe(el)
+    return () => {
+      ro.disconnect()
+      document.documentElement.style.removeProperty('--hand-h')
+    }
   }, [])
   const [handMin, setHandMinState] = useState(() => localStorage.getItem('mesa.handMin') === '1')
   const setHandMin = (f: (m: boolean) => boolean) =>
@@ -832,7 +846,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
         </Movable>
       )}
 
-      <div className={`vhand ${handMin ? 'min' : ''}`} {...drop('hand')}>
+      <div ref={handRef} className={`vhand ${handMin ? 'min' : ''}`} {...drop('hand')}>
         <span className="hand-label">
           Mão · {s.hand.length}
           <small>só você vê</small>
