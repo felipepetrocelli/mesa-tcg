@@ -30,9 +30,9 @@ export type Action =
   | { kind: 'lifeFromDeck'; n: number }
   | { kind: 'oppLifeTrash' }
   | { kind: 'oppLifeToHand' }
-  | { kind: 'target'; op: 'ko' | 'rest' | 'bounce' | 'bottom' | 'power' | 'label' | 'active'; who: Who; n: number; maxCost?: number; maxPower?: number; rested?: boolean; leader?: boolean; value?: number; label?: string }
+  | { kind: 'target'; op: 'ko' | 'rest' | 'bounce' | 'bottom' | 'power' | 'label' | 'active'; who: Who; n: number; maxCost?: number; maxPower?: number; rested?: boolean; leader?: boolean; value?: number; label?: string; totalCost?: number }
   | { kind: 'restAllOpp' }
-  | { kind: 'play'; from: 'hand' | 'trash'; n: number; maxCost?: number; filter: string; rested?: boolean }
+  | { kind: 'play'; from: 'hand' | 'trash'; n: number; maxCost?: number; filter: string; rested?: boolean; totalCost?: number }
   | { kind: 'giveDon'; n: number; each?: boolean }
   | { kind: 'donActive'; n: number }
   | { kind: 'donAdd' }
@@ -133,7 +133,7 @@ export function parseActions(t: string, timing: Timing): Action[] {
     maxCost: num(m[3]),
     maxPower: num(m[4]),
   }))
-  scan(/K\.O\. your opponent's Characters with a total cost of (\d+) or less/i, (m) => ({ kind: 'target', op: 'ko', who: 'opp', n: 5, maxCost: Number(m[1]) }))
+  scan(/K\.O\. your opponent's Characters with a total cost of (\d+) or less/i, (m) => ({ kind: 'target', op: 'ko', who: 'opp', n: 5, maxCost: Number(m[1]), totalCost: Number(m[1]) }))
   // Descansar
   scan(/rest all of your opponent's Characters/i, () => ({ kind: 'restAllOpp' }))
   scan(/\brest up to (\d+) of your opponent's (Leader or )?Characters?(?: with (?:a cost of (\d+) or less|(\d+) power or less))?/i, (m) => ({
@@ -193,6 +193,7 @@ export function parseActions(t: string, timing: Timing): Action[] {
     maxCost: num(/cost of (\d+) or less/.exec(m[2])?.[1] ?? /total cost of (\d+) or less/.exec(m[2])?.[1]),
     filter: m[2],
     rested: !!m[4],
+    totalCost: num(/total cost of (\d+) or less/.exec(m[2])?.[1]),
   }))
   scan(/[Uu]p to (\d+) of your (?!opponent)[^.]*? gains? \+(\d+) power/, (m) => ({ kind: 'target', op: 'power', who: 'mine', n: Number(m[1]), leader: true, value: Number(m[2]) }))
   scan(/[Aa]dd up to (\d+) ([^.]*?) from your trash to your hand/, (m) => ({ kind: 'fromTrash', n: Number(m[1]), filter: m[2] }))
@@ -282,7 +283,7 @@ export function actionLabel(a: Action): string {
     case 'powerAll':
       return `+${a.value} em todos os seus Personagens`
     case 'target': {
-      const lim = [a.maxCost != null ? `custo ≤ ${a.maxCost}` : '', a.maxPower != null ? `poder ≤ ${a.maxPower}` : '', a.rested ? 'descansado' : ''].filter(Boolean).join(', ')
+      const lim = [a.totalCost != null ? `custo somado ≤ ${a.totalCost}` : a.maxCost != null ? `custo ≤ ${a.maxCost}` : '', a.maxPower != null ? `poder ≤ ${a.maxPower}` : '', a.rested ? 'descansado' : ''].filter(Boolean).join(', ')
       const whom = a.who === 'opp' ? ' do oponente' : a.who === 'mine' ? ' seu' : ''
       const base = {
         ko: `KO${whom}`,
@@ -293,7 +294,7 @@ export function actionLabel(a: Action): string {
         label: `${a.label}${whom}`,
         active: 'Desvirar seu personagem',
       }[a.op]
-      return `${base}${a.n > 1 ? ` (até ${a.n})` : ''}${lim ? ` · ${lim}` : ''}`
+      return `${base}${a.n > 1 && a.totalCost == null ? ` (até ${a.n})` : ''}${lim ? ` · ${lim}` : ''}`
     }
   }
 }

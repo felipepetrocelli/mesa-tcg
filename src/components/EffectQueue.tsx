@@ -29,7 +29,7 @@ type Props = {
 }
 
 type Cand = { c: VCard; side: 'mine' | 'opp'; where: 'field' | 'hand' | 'trash' | 'deck' }
-type Choosing = { idx: number; a: Action; cands: Cand[]; max: number; exact?: boolean; picked: string[] }
+type Choosing = { idx: number; a: Action; cands: Cand[]; max: number; exact?: boolean; picked: string[]; msg?: string }
 
 /** Efeito opcional ("up to", "you may", custo antes de ":", condição "If")? Então o jogador escolhe se usa. */
 export const isOptional = (seg: Segment) => /\byou may\b|\bup to\b|:|\bIf\b|\bif\b/.test(seg.text) || seg.actions.some((a) => a.kind === 'donMinus' || a.kind === 'restDon' || a.kind === 'trashHand')
@@ -295,10 +295,17 @@ export function EffectQueue(p: Props) {
     if (k) mark(k)
   }
 
+  const candCost = (x: Cand) => (x.side === 'mine' ? effCost(byId.get(x.c.id), effects.get(x.c.id)) : (byId.get(x.c.id)?.cost ?? 0))
   const togglePick = (uid: string) =>
     setChoosing((ch) => {
       if (!ch) return ch
-      if (ch.picked.includes(uid)) return { ...ch, picked: ch.picked.filter((u) => u !== uid) }
+      if (ch.picked.includes(uid)) return { ...ch, picked: ch.picked.filter((u) => u !== uid), msg: undefined }
+      // "total cost of N or less": a soma dos custos escolhidos não pode passar de N.
+      const total = ch.a.kind === 'target' || ch.a.kind === 'play' ? ch.a.totalCost : undefined
+      if (total != null) {
+        const sum = ch.cands.filter((x) => ch.picked.includes(x.c.uid) || x.c.uid === uid).reduce((t, x) => t + candCost(x), 0)
+        if (sum > total) return { ...ch, msg: `A soma dos custos passaria de ${total} (ficaria ${sum}).` }
+      }
       if (ch.picked.length >= ch.max) return ch.max === 1 ? { ...ch, picked: [uid] } : ch
       return { ...ch, picked: [...ch.picked, uid] }
     })
@@ -350,6 +357,12 @@ export function EffectQueue(p: Props) {
           <div className="small">
             {choosing.a.kind === 'look' ? `Escolha até ${choosing.max} para a mão (destacadas combinam com o efeito)` : choosing.exact ? `Escolha ${choosing.max}` : `Escolha até ${choosing.max}`} · {choosing.picked.length} escolhida{choosing.picked.length === 1 ? '' : 's'}
           </div>
+          {(choosing.a.kind === 'target' || choosing.a.kind === 'play') && choosing.a.totalCost != null && (
+            <div className="small">
+              Custo somado: {choosing.cands.filter((x) => choosing.picked.includes(x.c.uid)).reduce((t, x) => t + candCost(x), 0)} de no máximo {choosing.a.totalCost}
+            </div>
+          )}
+          {choosing.msg && <div className="eq-warn">⚠️ {choosing.msg}</div>}
           {!choosing.cands.length && <div className="muted small">Nenhuma carta serve para esse efeito.</div>}
           <div className="eq-cands">
             {choosing.cands.map((x) => (
