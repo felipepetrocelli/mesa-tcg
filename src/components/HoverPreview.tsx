@@ -27,16 +27,34 @@ export function HoverPreview() {
     loadCatalog()
       .then((all) => setById(new Map(all.map((c) => [c.id, c]))))
       .catch(() => {})
+    let dragging = false
     const over = (e: MouseEvent) => {
+      // Segurando o botão (arrastando uma carta): sem zoom.
+      if (dragging || e.buttons & 1) return setHover(null)
       const el = (e.target as HTMLElement | null)?.closest?.('[data-card-id]') as HTMLElement | null
       if (!el) return setHover(null)
       setHover({ id: el.dataset.cardId!, x: e.clientX, y: e.clientY })
     }
     const leave = () => setHover(null)
+    const dragOn = () => {
+      dragging = true
+      setHover(null)
+    }
+    const dragOff = () => {
+      dragging = false
+    }
+    document.addEventListener('mousedown', leave)
+    document.addEventListener('dragstart', dragOn, true)
+    document.addEventListener('dragend', dragOff, true)
+    document.addEventListener('drop', dragOff, true)
     document.addEventListener('mousemove', over)
     document.addEventListener('mouseleave', leave)
     window.addEventListener('scroll', leave, true)
     return () => {
+      document.removeEventListener('mousedown', leave)
+      document.removeEventListener('dragstart', dragOn, true)
+      document.removeEventListener('dragend', dragOff, true)
+      document.removeEventListener('drop', dragOff, true)
       document.removeEventListener('mousemove', over)
       document.removeEventListener('mouseleave', leave)
       window.removeEventListener('scroll', leave, true)

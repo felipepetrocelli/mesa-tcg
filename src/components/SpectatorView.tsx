@@ -104,7 +104,7 @@ export function SpectatorView({ code, byId, onExit }: { code: string; byId: Map<
           {active === w && <span className="my-turn">jogando</span>}
         </div>
         <div className="spec-row">
-          {s.board ? <OppBoardView b={s.board} byId={byId} onFocus={() => {}} /> : null}
+          {s.board ? <OppBoardView b={s.board} byId={byId} onFocus={() => {}} who={nm(w)} /> : null}
           {s.stream && !s.board && <Vid stream={s.stream} />}
           {!s.board && !s.stream && <span className="muted">Esperando o tabuleiro ou a câmera de {nm(w)}…</span>}
         </div>

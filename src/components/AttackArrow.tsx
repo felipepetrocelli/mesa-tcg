@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
+import { sfx } from '../lib/sfx'
 
 /** Seta do atacante até o alvo durante uma batalha (as duas pontas veem). */
 export function AttackArrow({ from, to }: { from: string; to: string }) {
   const [pts, setPts] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null)
+  useEffect(() => sfx('attack'), [from, to])
   useEffect(() => {
     let raf = 0
     let last = ''

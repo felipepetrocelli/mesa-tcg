@@ -16,6 +16,23 @@ export type ContCtx2 = {
   myTurn: boolean
   byId: Map<string, Card>
   effects: Map<string, string | null>
+  /** Custo extra contínuo já calculado das minhas cartas (uid → +custo), da 1ª passada. */
+  costMap?: Map<string, number>
+}
+
+/** "+N cost" fixo da própria carta (ex.: Ripley "This Character gains +12 cost"), sem condições. */
+function staticSelfCost(id: string, effects: Map<string, string | null>): number {
+  let t = 0
+  for (const r of contRules(effects.get(id))) if (!r.don && !r.turn && !r.conds.length) for (const e of r.effs) if (e.who === 'self') t += e.cost ?? 0
+  return t
+}
+
+/** Custo atual de uma carta em campo: base + mudanças temporárias + efeitos contínuos. */
+export function costNow(v: VCard, c: Pick<ContCtx2, 'byId' | 'effects' | 'costMap' | 's'>): number {
+  const base = c.byId.get(v.id)?.cost ?? 0
+  const mine = c.s.chars.some((x) => x.uid === v.uid) || c.s.leader?.uid === v.uid
+  const cont = mine && c.costMap ? (c.costMap.get(v.uid) ?? 0) : (v.cc ?? staticSelfCost(v.id, c.effects))
+  return Math.max(0, base + (v.cm ?? 0) + cont)
 }
 
 /** Resultado para uma carta: bônus de poder, de custo e palavras-chave ganhas. */
@@ -76,13 +93,14 @@ export function checkCond(cond: string, me: VCard, card: Card | undefined, c: Co
   if ((m = /^you have a total of (\d+) or more given DON!! cards$/.exec(t))) return [s.leader, ...s.chars].reduce((a, v) => a + (v?.don ?? 0), 0) >= n(m[1])
   if ((m = /^you have (\d+) or (less|more) Characters$/.exec(t))) return m[2] === 'less' ? s.chars.length <= n(m[1]) : s.chars.length >= n(m[1])
   if ((m = /^you have (\d+) or more rested Characters$/.exec(t))) return s.chars.filter((x) => x.rested).length >= n(m[1])
-  if ((m = /^you have (\d+) or more Characters with a (?:base )?cost of (\d+) or more$/.exec(t))) return count(s.chars, (x) => (x.cost ?? 0) >= n(m![2])) >= n(m[1])
-  if ((m = /^you have a Character with a cost of (\d+) or more$/.exec(t))) return count(s.chars, (x) => (x.cost ?? 0) >= n(m![1])) > 0
+  if ((m = /^you have (\d+) or more Characters with a base cost of (\d+) or more$/.exec(t))) return count(s.chars, (x) => (x.cost ?? 0) >= n(m![2])) >= n(m[1])
+  if ((m = /^you have (\d+) or more Characters with a cost of (\d+) or more$/.exec(t))) return s.chars.filter((v) => costNow(v, c) >= n(m![2])).length >= n(m[1])
+  if ((m = /^you have a Character with a cost of (\d+) or more$/.exec(t))) return s.chars.some((v) => costNow(v, c) >= n(m![1]))
   if ((m = /^there is a Character with a cost of (\d+) or more$/.exec(t))) {
     const all = [...s.chars, ...(opp?.chars ?? [])]
-    return all.some((v) => (byId.get(v.id)?.cost ?? 0) + (v.cm ?? 0) >= n(m![1]))
+    return all.some((v) => costNow(v, c) >= n(m![1]))
   }
-  if ((m = /^there is a Character with a cost of 0$/.exec(t))) return [...s.chars, ...(opp?.chars ?? [])].some((v) => (byId.get(v.id)?.cost ?? 0) + (v.cm ?? 0) <= 0)
+  if ((m = /^there is a Character with a cost of 0$/.exec(t))) return [...s.chars, ...(opp?.chars ?? [])].some((v) => costNow(v, c) <= 0)
   if ((m = /^your opponent has a Character with (\d+) (?:base )?power or more$/.exec(t))) return opp ? opp.chars.some((v) => (byId.get(v.id)?.power ?? 0) >= n(m![1])) : null
   if ((m = /^you have (?:a |an )?((?:\[[^\]]+\]|\{[^}]+\} type)(?: or (?:\[[^\]]+\]|\{[^}]+\} type))*) Characters?(?: other than \[[^\]]+\])?$/.exec(t))) {
     const filt = m[1] + (/other than \[[^\]]+\]/.exec(t)?.[0] ?? '')
@@ -100,13 +118,20 @@ export function checkCond(cond: string, me: VCard, card: Card | undefined, c: Co
   if ((m = /^you have (\d+) DON!! cards on your field$/.exec(t))) return donField === n(m[1])
   if ((m = /^you have (\d+) or (less|more) cards in your deck$/.exec(t))) return m[2] === 'less' ? s.deck.length <= n(m[1]) : s.deck.length >= n(m[1])
   if ((m = /^you have a \[([^\]]+)\] other than this Character$/.exec(t))) return s.chars.some((v) => v.uid !== me.uid && byId.get(v.id)?.name === m![1])
-  if (/^your opponent has a Character with a cost of 0$/.test(t)) return opp ? opp.chars.some((v) => (byId.get(v.id)?.cost ?? 0) + (v.cm ?? 0) <= 0) : null
+  if (/^your opponent has a Character with a cost of 0$/.test(t)) return opp ? opp.chars.some((v) => costNow(v, c) <= 0) : null
+  if ((m = /^your opponent has a Character with a cost of (\d+) or more$/.exec(t))) return opp ? opp.chars.some((v) => costNow(v, c) >= n(m![1])) : null
   if ((m = /^you have (?:a |an )?((?:red|green|blue|purple|black|yellow) [^,]*?) Characters?((?: other than \[[^\]]+\])?)$/.exec(t))) {
     const filt = m[1] + m[2]
     return s.chars.some((v) => v.uid !== me.uid && !!byId.get(v.id) && matchesFilter(byId.get(v.id)!, false, filt))
   }
   if ((m = /^you have \[([^\]]+)\]$/.exec(t))) return s.chars.some((v) => byId.get(v.id)?.name === m![1])
   if ((m = /^the only Characters on your field are \{([^}]+)\} type Characters$/.exec(t))) return s.chars.every((v) => byId.get(v.id)?.types.some((x) => x.includes(m![1])))
+  if ((m = /^you only have Characters with a cost of (\d+) or more$/.exec(t))) return s.chars.length > 0 && s.chars.every((v) => costNow(v, c) >= n(m![1]))
+  if ((m = /^there is a Character with a cost of 0 or with a cost of (\d+) or more$/.exec(t))) return [...s.chars, ...(opp?.chars ?? [])].some((v) => costNow(v, c) <= 0 || costNow(v, c) >= n(m![1]))
+  if ((m = /^your opponent has (\d+) or more Characters$/.exec(t))) return opp ? opp.chars.length >= n(m[1]) : null
+  if ((m = /^you have (\d+) or more (rested )?\{([^}]+)\} type Characters$/.exec(t))) return s.chars.filter((v) => (!m![2] || v.rested) && byId.get(v.id)?.types.some((x) => x.includes(m![3]))).length >= n(m[1])
+  if ((m = /^your Leader is \[([^\]]+)\] or \[([^\]]+)\]$/.exec(t))) return leader?.name === m[1] || leader?.name === m[2]
+  if ((m = /^you have (?:a )?\[([^\]]+)\](?: on your field)?$/.exec(t))) return [s.leader, s.stage, ...s.chars].some((v) => v && byId.get(v.id)?.name === m![1])
   if (/^this Character is rested$/.test(t)) return !!me.rested
   if (/^this Character is active$/.test(t)) return !me.rested
   if (/^it is your opponent's turn$/.test(t)) return !c.myTurn
@@ -182,6 +207,12 @@ export function contRules(effect: string | null | undefined): Rule[] {
 
 /** Calcula os efeitos contínuos de todas as cartas do meu campo. Chave: uid da carta. */
 export function computeCont(c: ContCtx2): { mine: Map<string, ContOut>; oppPower: number; oppCost: number } {
+  // Duas passadas: a 1ª acha os custos extras (ex.: Ripley +12), a 2ª confere condições "custo 12 ou mais" com eles.
+  if (!c.costMap) {
+    const first = computeCont({ ...c, costMap: new Map() })
+    const costMap = new Map([...first.mine].map(([uid, o]) => [uid, o.cost]))
+    return computeCont({ ...c, costMap })
+  }
   const { s, byId, effects } = c
   const field = [s.leader, s.stage, ...s.chars].filter(Boolean) as VCard[]
   const mine = new Map<string, ContOut>()

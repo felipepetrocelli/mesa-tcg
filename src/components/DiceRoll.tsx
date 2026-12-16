@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { sfx } from '../lib/sfx'
 
 /** Joga os dois dados (anfitrião, convidado) até não dar empate. */
 export function rollDice(): [number, number][] {
@@ -71,6 +72,7 @@ export function DiceRoll({
       if (!alive) return
       setRound(r)
       setRolling(true)
+      sfx('dice')
       spin = window.setInterval(() => setShown([1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)]), 80)
       t = window.setTimeout(() => {
         window.clearInterval(spin)

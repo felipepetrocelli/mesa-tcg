@@ -7,6 +7,8 @@ import { applyMod, draw, findField, mapCard, moveTo, shuffle, takeLife, type Pub
 import { checkCond } from '../lib/contFx'
 import { CardImg } from './CardImg'
 import { Movable } from './Movable'
+import { sfx } from '../lib/sfx'
+import { botMs } from '../lib/bot'
 
 type Act = (next: VState, log?: { text: string; public?: boolean }) => void
 
@@ -50,6 +52,20 @@ export function EffectQueue(p: Props) {
   const flat = prompt.segs.flatMap((seg, si) => seg.actions.map((a, ai) => ({ seg, si, a, key: `${si}:${ai}` })))
   const [done, setDone] = useState<string[]>([])
   const [choosing, setChoosing] = useState<Choosing | null>(null)
+  /** Campo cheio: o efeito pôs um 6º Personagem; o jogador escolhe quem vai para o lixo (regra do jogo). */
+  const [overflow, setOverflow] = useState<{ st: VState; text: string; need: number; exclude: string[]; picked: string[]; auto?: boolean } | null>(null)
+  const commitField = (st: VState, text: string, placed: string[]) => {
+    if (st.chars.length > MAX_CHARS) setOverflow({ st, text, need: st.chars.length - MAX_CHARS, exclude: placed, picked: [] })
+    else act(st, { text, public: true })
+  }
+  const confirmOverflow = (picked: string[]) => {
+    if (!overflow) return
+    let st = overflow.st
+    for (const u of picked) st = moveTo(st, u, 'trash')
+    const names = picked.map((u) => nm(overflow.st.chars.find((c) => c.uid === u)!)).join(', ')
+    act(st, { text: `${overflow.text.replace(/\.$/, '')}; campo cheio: mandou ${names} para o lixo.`, public: true })
+    setOverflow(null)
+  }
   const sRef = useRef(s)
   sRef.current = s
   const mark = (k: string) => setDone((d) => [...d, k])
@@ -61,6 +77,7 @@ export function EffectQueue(p: Props) {
   useEffect(() => {
     if (autoRan.current === prompt.key) return
     autoRan.current = prompt.key
+    sfx(prompt.timing === 'trigger' ? 'trigger' : 'effect')
     let st = sRef.current
     const ran: string[] = []
     const msgs: string[] = []
@@ -187,8 +204,7 @@ export function EffectQueue(p: Props) {
         return fin()
       }
       case 'playSelf': {
-        if (st.chars.length >= MAX_CHARS) return alertWarn(`Você já tem ${MAX_CHARS} Personagens: mande um para o lixo antes (clique nele › ⋯ Manual › Lixo).`)
-        act(mapCard(moveTo(st, prompt.uid, 'chars'), prompt.uid, (c) => ({ ...c, playedTurn: p.turnNo })), { text: `jogou ${name} pelo [Trigger].`, public: true })
+        commitField(mapCard(moveTo(st, prompt.uid, 'chars'), prompt.uid, (c) => ({ ...c, playedTurn: p.turnNo })), `jogou ${name} pelo [Trigger].`, [prompt.uid])
         return fin()
       }
       case 'restAllOpp':
@@ -261,11 +277,8 @@ export function EffectQueue(p: Props) {
           act({ ...st, deck: shuffle(st.deck) }, { text: `procurou no deck e não achou carta que sirva; embaralhou${tag}.`, public: true })
           return fin()
         }
-        // Regra: no máximo 5 Personagens em campo.
-        const free = MAX_CHARS - st.chars.length
-        const onlyChars = cands.every((x) => byId.get(x.c.id)?.category === 'Character')
-        if (onlyChars && free <= 0) return alertWarn(`Você já tem ${MAX_CHARS} Personagens: mande um para o lixo antes (clique nele › ⋯ Manual › Lixo).`)
-        return setChoosing({ idx, a, cands, max: onlyChars ? Math.min(a.n, free) : a.n, picked: [] })
+        // Regra: no máximo 5 Personagens; se passar, o jogador escolhe quem vai para o lixo depois.
+        return setChoosing({ idx, a, cands, max: a.n, picked: [] })
       }
       case 'target': {
         if (a.who === 'mine') {
@@ -310,7 +323,6 @@ export function EffectQueue(p: Props) {
         if (!toPlay) st = moveTo(st, x.c.uid, 'hand')
         else {
           const zone = byId.get(x.c.id)?.category === 'Stage' ? 'stage' : 'chars'
-          if (zone === 'chars' && st.chars.length >= MAX_CHARS) continue
           st = mapCard(moveTo(st, x.c.uid, zone), x.c.uid, (c) => ({ ...c, playedTurn: p.turnNo, rested: /rested/.test(a.filter) || undefined }))
         }
       }
@@ -319,7 +331,7 @@ export function EffectQueue(p: Props) {
       const keep = st.deck.filter((c) => !restIds.has(c.uid))
       const restC = rest.map((c) => ({ uid: c.uid, id: c.id }))
       st = dest === 'trash' ? { ...st, deck: keep, trash: [...st.trash, ...restC] } : dest === 'top' ? { ...st, deck: [...restC, ...keep] } : { ...st, deck: [...keep, ...restC] }
-      act(st, { text: `olhou ${cands.length} do topo${tag}: ${pickedC.length ? (toPlay ? `jogou ${names}` : `pegou ${names} para a mão (revelada)`) : 'não pegou nenhuma'}; ${rest.length} no ${dest === 'trash' ? 'lixo' : dest === 'top' ? 'topo do deck' : 'fundo do deck'}.`, public: true })
+      commitField(st, `olhou ${cands.length} do topo${tag}: ${pickedC.length ? (toPlay ? `jogou ${names}` : `pegou ${names} para a mão (revelada)`) : 'não pegou nenhuma'}; ${rest.length} no ${dest === 'trash' ? 'lixo' : dest === 'top' ? 'topo do deck' : 'fundo do deck'}.`, toPlay ? pickedC.map((x) => x.c.uid) : [])
       if (!toPlay) for (const x of pickedC) {
         const cd = byId.get(x.c.id)
         if (cd) p.onReveal?.(cd)
@@ -351,11 +363,10 @@ export function EffectQueue(p: Props) {
     } else if (a.kind === 'play') {
       for (const x of pickedC) {
         const zone = byId.get(x.c.id)?.category === 'Stage' ? 'stage' : 'chars'
-        if (zone === 'chars' && st.chars.length >= MAX_CHARS) break
         st = mapCard(moveTo(st, x.c.uid, zone), x.c.uid, (c) => ({ ...c, playedTurn: p.turnNo, rested: a.rested || undefined }))
       }
       if (a.from === 'deck') st = { ...st, deck: shuffle(st.deck) }
-      act(st, { text: `jogou ${names} d${a.from === 'hand' ? 'a mão' : a.from === 'deck' ? 'o deck (e embaralhou)' : 'a lixeira'}${tag}.`, public: true })
+      commitField(st, `jogou ${names} d${a.from === 'hand' ? 'a mão' : a.from === 'deck' ? 'o deck (e embaralhou)' : 'a lixeira'}${tag}.`, pickedC.map((x) => x.c.uid))
     } else if (a.kind === 'target') {
       const mineP = pickedC.filter((x) => x.side === 'mine')
       const oppP = pickedC.filter((x) => x.side === 'opp')
@@ -467,6 +478,13 @@ export function EffectQueue(p: Props) {
   useEffect(() => {
     if (!p.auto) return
     const t = setTimeout(() => {
+      if (overflow) {
+        // Robô: manda para o lixo os Personagens mais fracos.
+        const pool = overflow.st.chars.filter((c) => !overflow.exclude.includes(c.uid))
+        const weak = [...pool].sort((x, y) => (byId.get(x.id)?.cost ?? 0) - (byId.get(y.id)?.cost ?? 0) || powerOf(x, byId.get(x.id), true) - powerOf(y, byId.get(y.id), true))
+        confirmOverflow(weak.slice(0, overflow.need).map((c) => c.uid))
+        return
+      }
       if (choosing) {
         if (!choosing.auto) {
           setChoosing({ ...choosing, picked: autoPick(choosing), auto: true })
@@ -499,10 +517,10 @@ export function EffectQueue(p: Props) {
         return
       }
       finish()
-    }, 700)
+    }, botMs(700))
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p.auto, done, choosing, warn, tick])
+  }, [p.auto, done, choosing, warn, tick, overflow])
 
   return (
     <Movable id="efeitos" className={`effect-queue ${p.auto ? 'auto' : ''}`}>
@@ -531,7 +549,7 @@ export function EffectQueue(p: Props) {
               .map((f, idx) => ({ ...f, idx }))
               .filter((f) => f.si === si)
               .map((f) => (
-                <button key={f.key} className={done.includes(f.key) ? 'done' : ''} disabled={done.includes(f.key) || !!choosing} onClick={() => run(f.idx, f.key, f.a)}>
+                <button key={f.key} className={done.includes(f.key) ? 'done' : ''} disabled={done.includes(f.key) || !!choosing || !!overflow} onClick={() => run(f.idx, f.key, f.a)}>
                   {done.includes(f.key) ? '✓ ' : ''}
                   {actionLabel(f.a)}
                   {f.a.kind === 'oppTrashHand' || (!p.oppBoard && ((f.a.kind === 'target' && f.a.who !== 'mine') || f.a.kind === 'restAllOpp' || f.a.kind === 'oppLifeTrash' || f.a.kind === 'oppLifeToHand')) ? ' (pedir ao oponente)' : ''}
@@ -589,13 +607,44 @@ export function EffectQueue(p: Props) {
           </div>
         </div>
       )}
+      {overflow && (
+        <div className="eq-choose eq-overflow">
+          <div className="small">
+            <b>Campo cheio</b> (máximo {MAX_CHARS} Personagens): escolha {overflow.need === 1 ? '1 Personagem' : `${overflow.need} Personagens`} para ir para o lixo.
+          </div>
+          <div className="eq-cands">
+            {overflow.st.chars
+              .filter((c) => !overflow.exclude.includes(c.uid))
+              .map((c) => (
+                <button
+                  key={c.uid}
+                  data-card-id={c.id}
+                  className={`eq-cand ${overflow.picked.includes(c.uid) ? 'on' : ''} mine`}
+                  onClick={() =>
+                    setOverflow((o) =>
+                      !o ? o : o.picked.includes(c.uid) ? { ...o, picked: o.picked.filter((u) => u !== c.uid) } : { ...o, picked: o.need === 1 ? [c.uid] : [...o.picked, c.uid].slice(0, o.need) },
+                    )
+                  }
+                >
+                  <CardImg id={c.id} alt={nm(c)} card={byId.get(c.id)} />
+                  <span className="small">{nm(c)}</span>
+                </button>
+              ))}
+          </div>
+          <div className="row">
+            <button className="primary" disabled={overflow.picked.length !== overflow.need} onClick={() => confirmOverflow(overflow.picked)}>
+              Mandar para o lixo
+            </button>
+          </div>
+        </div>
+      )}
       {warn && (
         <div className="eq-warn" onClick={() => setWarn(null)}>
           ⚠️ {warn}
         </div>
       )}
       <div className="row eq-foot">
-        <button className="primary" onClick={finish} disabled={!!choosing || p.auto}>
+        <button className="primary" onClick={finish} disabled={!!choosing || !!overflow || p.auto}>
           {done.length ? 'Concluir efeito' : 'Não usar / já resolvi'}
         </button>
       </div>

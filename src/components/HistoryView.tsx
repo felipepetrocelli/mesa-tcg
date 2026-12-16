@@ -109,7 +109,7 @@ function Replay({ m, byId, onBack, onClose }: { m: Match; byId: Map<string, Card
             {f?.b && (
               <div className="replay-side theirs-side">
                 <span className="a-label">{m.opp.name}</span>
-                <OppBoardView b={f.b} byId={byId} onFocus={() => {}} />
+                <OppBoardView b={f.b} byId={byId} onFocus={() => {}} who={m.opp.name} fxKey={m.id} />
               </div>
             )}
             {f?.a && (
@@ -123,7 +123,7 @@ function Replay({ m, byId, onBack, onClose }: { m: Match; byId: Map<string, Card
                     </span>
                   ))}
                 </div>
-                <OppBoardView b={f.a} byId={byId} onFocus={() => {}} />
+                <OppBoardView b={f.a} byId={byId} onFocus={() => {}} who={m.me.name} fxKey={m.id} />
               </div>
             )}
           </div>

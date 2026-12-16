@@ -2,9 +2,9 @@ import { DeckOptions } from './DeckOptions'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { loadDetail, type Card } from '../lib/cards'
 import type { Deck } from '../lib/decks'
-import { hasKw, powerOf, type AttackMsg } from '../lib/rules'
+import { hasKw, powerOf, type AttackMsg, type BattleResult } from '../lib/rules'
 import { pushFrame, saveMatch, type Frame, type Match } from '../lib/history'
-import { BOT_LEVEL_NAME, botMove, botWantsMulligan, type BotLevel } from '../lib/bot'
+import { BOT_LEVEL_NAME, botMove, botMs, botWantsMulligan, type BotLevel } from '../lib/bot'
 import { diffMine, diffOpp, reactionPrompts, type RxEvent } from '../lib/reactions'
 import { expireTags, mapCard, moveTo, mulligan, newGame, startGame, startTurn, toPublic, type Aura, type VCard, type VState } from '../lib/virtual'
 import { AttackArrow } from './AttackArrow'
@@ -12,6 +12,8 @@ import { BattlePanel } from './BattlePanel'
 import { EffectQueue } from './EffectQueue'
 import type { OppView } from '../lib/contFx'
 import { applyVact, detectEffects, promptFor, withCont, type Prompt, type VAct } from '../lib/effectRun'
+import { SfxToggle, showDefense } from './FxLayer'
+import { sfx } from '../lib/sfx'
 import { LogText } from './LogText'
 import { OppBoardView, VirtualPlay } from './VirtualPlay'
 
@@ -37,10 +39,14 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
   // Histórico completo: cada ação vira um passo. "at" é o passo que está na tela.
   const [hist, setHist] = useState<{ steps: Snap[]; at: number }>({ steps: [START], at: 0 })
   // Contra o robô: você fica sempre embaixo (Jogador 1) e o robô joga o lado de cima.
-  const [bot, setBot] = useState(() => localStorage.getItem('mesa.soloBot') === '1')
-  const NAMES = bot ? ['Você', '🤖 Robô'] : DEFAULT_NAMES
+  const [bot, setBot] = useState(() => ['1', '2'].includes(localStorage.getItem('mesa.soloBot') ?? ''))
+  /** Robô contra robô: os dois lados jogam sozinhos (para assistir ou testar). */
+  const [both, setBoth] = useState(() => localStorage.getItem('mesa.soloBot') === '2')
+  const isBot = (sd: Side) => bot && (both || sd === BOT)
+  const NAMES = bot ? (both ? ['🤖 Robô 1', '🤖 Robô 2'] : ['Você', '🤖 Robô']) : DEFAULT_NAMES
   const [botLevel, setBotLevel] = useState<BotLevel>(() => (localStorage.getItem('mesa.botLevel') as BotLevel) || 'normal')
   const g = hist.steps[hist.at]
+  ;(window as unknown as { __solo?: unknown }).__solo = g
   const gRef = useRef(g)
   gRef.current = g
   const commit = useCallback((f: (s: Snap) => Snap) => {
@@ -62,6 +68,22 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
   }
 
   const [deckIdx, setDeckIdx] = useState<[number, number]>([0, 0])
+  // Sons: fim de partida e começo do seu turno contra o robô.
+  useEffect(() => {
+    if (g.winner != null) sfx(!bot || both || g.winner === 0 ? 'win' : 'lose')
+  }, [g.winner, bot, both])
+  useEffect(() => {
+    if (bot && !both && g.turn > 0 && g.active === 0 && g.winner == null) sfx('turn')
+  }, [bot, both, g.turn, g.active, g.winner])
+  /** Fechou a janela de fim de partida (guarda o passo em que fechou). */
+  const [endClosed, setEndClosed] = useState<number | null>(null)
+  const rematch = () => {
+    setEndClosed(null)
+    goTo(0)
+    setHist({ steps: [START], at: 0 })
+    setupSide(0)
+    setupSide(1)
+  }
   const side = g.side
   const other: Side = side === 0 ? 1 : 0
   const s = g.p[side]
@@ -166,7 +188,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
       p[sd] = newGame(d)
       const log = [...cur.log, { side: sd, text: `embaralhou "${d.name}" e comprou 5 cartas.` }]
       // Robô: troca a mão inicial se ela for ruim.
-      if (bot && sd === BOT && botWantsMulligan(p[sd]!, byId, botLevel)) {
+      if (isBot(sd) && botWantsMulligan(p[sd]!, byId, botLevel)) {
         p[sd] = mulligan(p[sd]!)
         log.push({ side: sd, text: 'fez mulligan (embaralhou a mão de volta e comprou 5).' })
       }
@@ -262,10 +284,12 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
     fireRx(sd, [{ kind: 'attack', uid: a.uid, targetLeader: kind === 'leader' }, { kind: 'rested', uid: a.uid }])
     if (kind === 'leader') fireRx(sd === 0 ? 1 : 0, [{ kind: 'attacked', uid: t.uid }])
   }
-  const resolveDefense = (next: VState, result: { text: string; hit: boolean; defeated: boolean }, trig: VCard[]) => {
+  const resolveDefense = (next: VState, result: BattleResult, trig: VCard[]) => {
     const b = battle
     if (!b) return
     setBattle(null)
+    // Quem atacou vê o que o defensor usou (no modo robô, só quando o robô defende).
+    if (!bot || isBot(b.defender)) showDefense(result, NAMES[b.defender])
     const prevDef = gRef.current.p[b.defender]
     const found = detectEffects(prevDef, next, undefined, byId, effects)
     if (found.length) setPrompts((l) => [...l, ...found.map((f) => ({ ...f, side: b.defender }))])
@@ -376,14 +400,15 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
   // ---- Robô: uma jogada por vez, com pausa para você acompanhar. ----
   const botTried = useRef<{ turn: number; set: Set<string> }>({ turn: -1, set: new Set() })
   const [botTick, setBotTick] = useState(0)
-  const botTurn = bot && g.turn > 0 && g.active === BOT && g.winner == null
+  const botTurn = bot && g.turn > 0 && isBot(g.active) && g.winner == null
   useEffect(() => {
     if (!botTurn || rewound || battle || picking || triggers || prompts.length || !effects.size) return
     const t = setTimeout(() => {
       const cur = gRef.current
-      const raw = cur.p[BOT]
-      const me = contOf(BOT)
-      const opp = contOf(0)
+      const B: Side = cur.active
+      const raw = cur.p[B]
+      const me = contOf(B)
+      const opp = contOf(B === 0 ? 1 : 0)
       if (!raw || !me || !opp) return
       if (botTried.current.turn !== cur.turn) botTried.current = { turn: cur.turn, set: new Set() }
       const tried = botTried.current.set
@@ -394,11 +419,11 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
         tried.add(`play:${mv.c.uid}`)
         let next = moveTo({ ...raw, donActive: raw.donActive - mv.cost, donRested: raw.donRested + mv.cost }, mv.c.uid, mv.zone)
         if (mv.zone !== 'trash') next = mapCard(next, mv.c.uid, (c) => ({ ...c, playedTurn: cur.turn }))
-        actSide(BOT)(next, { text: mv.zone === 'trash' ? `usou o evento ${nm(mv.c)} (pagou ${mv.cost} DON!!).` : `jogou ${nm(mv.c)} ${mv.zone === 'chars' ? 'como Personagem' : 'no Estágio'} (pagou ${mv.cost} DON!!).` })
+        actSide(B)(next, { text: mv.zone === 'trash' ? `usou o evento ${nm(mv.c)} (pagou ${mv.cost} DON!!).` : `jogou ${nm(mv.c)} ${mv.zone === 'chars' ? 'como Personagem' : 'no Estágio'} (pagou ${mv.cost} DON!!).` })
       } else if (mv.kind === 'activate') {
         tried.add(`act:${mv.c.uid}`)
         if (!mv.c.rested) tried.add(`act2:${mv.c.uid}`)
-        pushP(promptFor(mv.c, ['activateMain', 'main'], effects, cur.turn), BOT)
+        pushP(promptFor(mv.c, ['activateMain', 'main'], effects, cur.turn), B)
       } else if (mv.kind === 'don') {
         tried.add('don')
         let next = raw
@@ -409,27 +434,34 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
           next = { ...mapCard(next, uid, (x) => ({ ...x, don: (x.don ?? 0) + n })), donActive: next.donActive - n }
           parts.push(`+${n} para ${nm(c)}`)
         }
-        if (parts.length) actSide(BOT)(next, { text: `deu DON!!: ${parts.join(', ')}.` })
+        if (parts.length) actSide(B)(next, { text: `deu DON!!: ${parts.join(', ')}.` })
       } else if (mv.kind === 'attack') {
         tried.add(`atk:${mv.a.uid}`)
-        doAttack(BOT, mv.a, mv.t, mv.target)
+        doAttack(B, mv.a, mv.t, mv.target)
       } else passTurn()
-    }, 900)
+    }, botMs(900))
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [botTurn, g, rewound, battle, picking, triggers, prompts.length, effects, botTick])
   // Robô com [Trigger] na vida: ativa quando o efeito tem algo para fazer.
   useEffect(() => {
-    if (!bot || !triggers || triggers.side !== BOT) return
+    if (!bot || !triggers || !isBot(triggers.side)) return
     const t = setTimeout(() => {
       const c = triggers.cards[0]
       resolveTrigger(!!promptFor(c, 'trigger', effects)?.segs.some((x) => x.actions.length))
-    }, 1000)
+    }, botMs(1000))
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bot, triggers])
+  // Robô contra robô: quando os dois decks estão prontos, sorteia quem começa.
+  useEffect(() => {
+    if (!bot || !both || g.turn !== 0 || !g.p[0] || !g.p[1] || g.winner != null) return
+    const t = setTimeout(() => begin(Math.random() < 0.5 ? 0 : 1), botMs(900))
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bot, both, g.turn, g.p[0], g.p[1]])
   const toggleBot = (on: boolean) => {
-    localStorage.setItem('mesa.soloBot', on ? '1' : '0')
+    localStorage.setItem('mesa.soloBot', on ? (both ? '2' : '1') : '0')
     setBot(on)
     setPicking(null)
     if (on) commit((cur) => (cur.side === 0 ? cur : { ...cur, side: 0 }))
@@ -439,8 +471,8 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
     if (g.winner != null) return `${NAMES[g.winner]} venceu! Volte jogadas (◀) para testar outra linha, ou recomece.`
     if (!g.p[0] || !g.p[1]) return 'Escolha o deck de cada lado e clique em "Embaralhar".'
     if (g.turn === 0) return 'Veja as mãos (⇄ troca o lado), faça mulligan se quiser e escolha quem começa.'
-    if (bot && g.active === BOT && !battle) return 'O robô está jogando. Acompanhe pelo registro.'
-    if (battle) return bot && battle.defender === BOT ? 'O robô está defendendo.' : `${NAMES[battle.defender]} defende: escolha bloqueador e counters.`
+    if (bot && isBot(g.active) && !battle) return 'O robô está jogando. Acompanhe pelo registro.'
+    if (battle) return isBot(battle.defender) ? 'O robô está defendendo.' : `${NAMES[battle.defender]} defende: escolha bloqueador e counters.`
     if (picking) return 'Escolha o alvo no tabuleiro de cima. Esc cancela.'
     if (!myTurn) return `Você está vendo o lado de ${NAMES[side]}, mas o turno é de ${NAMES[g.active]}. Use ⇄ para voltar.`
     if (g.turn <= 2) return `${NAMES[side]}: primeiro turno, ninguém ataca. Duplo clique joga uma carta da mão.`
@@ -453,7 +485,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
         <section className="play">
           <div className="half opp-half is-virtual">
             {o ? (
-              <OppBoardView b={toPublic(contOf(other) ?? o)} byId={byId} onFocus={() => {}} onTarget={picking ? chooseTarget : undefined} attackActive={!!picking && hasKw(picking, null, 'Ataca ativos')} />
+              <OppBoardView b={toPublic(contOf(other) ?? o)} byId={byId} onFocus={() => {}} who={NAMES[other]} fxKey={other} onTarget={picking ? chooseTarget : undefined} attackActive={!!picking && hasKw(picking, null, 'Ataca ativos')} />
             ) : (
               <div className="panel solo-setup">
                 <strong>{NAMES[other]}</strong>
@@ -468,7 +500,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
             {battle && defender && (
               <BattlePanel
                 key={battle.n}
-                auto={bot && battle.defender === BOT}
+                auto={isBot(battle.defender)}
                 botLevel={botLevel}
                 attack={battle.attack}
                 state={defender}
@@ -508,7 +540,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
                 })()}
                 applyOpp={applyOppFrom(prompts[0].side)}
                 who={NAMES[prompts[0].side]}
-                auto={bot && prompts[0].side === BOT}
+                auto={isBot(prompts[0].side)}
                 onDone={() => setPrompts((l) => l.slice(1))}
               />
             )}
@@ -567,6 +599,19 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
               <input type="checkbox" checked={bot} onChange={(e) => toggleBot(e.target.checked)} /> 🤖 Jogar contra o robô
             </label>
             {bot && (
+              <label className="row small solo-bot-both" title="Os dois lados são o robô: assista uma partida inteira (bom para conhecer os decks).">
+                <input
+                  type="checkbox"
+                  checked={both}
+                  onChange={(e) => {
+                    localStorage.setItem('mesa.soloBot', e.target.checked ? '2' : '1')
+                    setBoth(e.target.checked)
+                  }}
+                />{' '}
+                🤖 × 🤖 Assistir robô contra robô
+              </label>
+            )}
+            {bot && (
               <label className="row small solo-bot-level" title="Fácil: só defende para não perder. Difícil: guarda bloqueador, defende mais cedo e derruba suas ameaças.">
                 Nível
                 <select
@@ -591,6 +636,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
                   ⇄ Jogar como {NAMES[other]}
                 </button>
               )}
+              <SfxToggle />
               <button onClick={onExit}>Sair</button>
             </span>
           </div>
@@ -610,7 +656,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
                 <span>
                   Turno {g.turn}: <strong className="my-turn">{NAMES[g.active]}</strong>
                 </span>
-                <button className="primary" disabled={!!battle || g.winner != null || (bot && g.active === BOT)} onClick={passTurn}>
+                <button className="primary" disabled={!!battle || g.winner != null || isBot(g.active)} onClick={passTurn}>
                   Passar turno
                 </button>
               </>
@@ -633,6 +679,27 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
               ⏭
             </button>
           </div>
+          {g.winner != null && endClosed !== hist.at && (
+            <div className="overlay">
+              <div className={`dialog gameover ${g.winner === 0 || !bot || both ? 'won' : 'lost'}`}>
+                <h2>{bot && !both ? (g.winner === 0 ? '🏆 Vitória!' : 'Derrota') : `🏆 ${NAMES[g.winner]} venceu!`}</h2>
+                <p>{bot && !both ? (g.winner === 0 ? 'Você venceu o robô!' : 'O robô venceu esta partida.') : 'Fim da partida.'} Turno {g.turn}.</p>
+                <div className="row">
+                  <button className="primary" onClick={rematch}>
+                    🔁 Nova partida (mesmos decks)
+                  </button>
+                  <button onClick={() => (setEndClosed(null), goTo(hist.at - 1))}>◀ Voltar 1 jogada</button>
+                  <button onClick={() => setEndClosed(hist.at)}>Ver o tabuleiro</button>
+                  <button onClick={onExit}>Sair</button>
+                </div>
+              </div>
+            </div>
+          )}
+          {g.winner != null && endClosed === hist.at && (
+            <button className="primary solo-rematch" onClick={rematch}>
+              🔁 Nova partida
+            </button>
+          )}
           {rewound && <div className="guide">⏪ Você voltou jogadas. Se jogar daqui, as jogadas seguintes são descartadas.</div>}
           <div className={`guide ${battle ? 'alert' : ''}`}>🧭 {guide}</div>
           <div className="panel log solo-log">

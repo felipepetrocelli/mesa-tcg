@@ -10,6 +10,9 @@ import { DeckBuilder } from './components/DeckBuilder'
 import { AccountBox } from './components/AccountBox'
 import { CardImg } from './components/CardImg'
 import { HoverPreview } from './components/HoverPreview'
+import { FxLayer } from './components/FxLayer'
+import { sfx } from './lib/sfx'
+import { SfxToggle, showDefense } from './components/FxLayer'
 import { TokenBox, type TokenTool } from './components/TokenBox'
 import { AttackArrow } from './components/AttackArrow'
 import { LogText } from './components/LogText'
@@ -30,7 +33,7 @@ import { diffMine, diffOpp, reactionPrompts, type RxEvent } from './lib/reaction
 import { loadHistory, pushFrame, saveMatch, type Match } from './lib/history'
 import { HistoryView } from './components/HistoryView'
 import { SpectatorView } from './components/SpectatorView'
-import { hasKeyword, hasKw, powerOf, type AttackMsg } from './lib/rules'
+import { hasKw, powerOf, type AttackMsg } from './lib/rules'
 import { listCameras, openCamera, stopStream, voiceOnlyStream, type CamDevice } from './lib/media'
 import { Room, newRoomCode, normalizeCode, type RoomStatus } from './lib/room'
 import { DiceRoll, rollDice } from './components/DiceRoll'
@@ -241,21 +244,7 @@ export default function App() {
   const notify = useCallback((text: string) => {
     setToast(text)
     setTimeout(() => setToast((t) => (t === text ? null : t)), 2600)
-    try {
-      const ctx = new AudioContext()
-      const o = ctx.createOscillator()
-      const g = ctx.createGain()
-      o.frequency.value = 880
-      g.gain.setValueAtTime(0.0001, ctx.currentTime)
-      g.gain.exponentialRampToValueAtTime(0.15, ctx.currentTime + 0.02)
-      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.35)
-      o.connect(g).connect(ctx.destination)
-      o.start()
-      o.stop(ctx.currentTime + 0.4)
-      setTimeout(() => void ctx.close(), 800)
-    } catch {
-      /* sem áudio */
-    }
+    sfx('notify')
     if (document.hidden) {
       const base = document.title.replace(/^🔔 .*? · /, '')
       document.title = `🔔 ${text} · ${base}`
@@ -424,6 +413,7 @@ export default function App() {
           }
           setBattle(null)
           addLog('oponente', m.result.text)
+          showDefense(m.result, 'Oponente')
           if (m.result.defeated) setGameOver({ won: true, text: 'Você venceu! O Líder do oponente foi atingido sem vidas.' })
           break
         }
@@ -852,6 +842,9 @@ export default function App() {
   }
   const [triggers, setTriggers] = useState<VCard[]>([])
   const [gameOver, setGameOver] = useState<{ won: boolean; text: string } | null>(null)
+  useEffect(() => {
+    if (gameOver) sfx(gameOver.won ? 'win' : 'lose')
+  }, [gameOver])
   // Regra: quem fica com 0 cartas no deck perde na hora.
   const deckOutSent = useRef(false)
   useEffect(() => {
@@ -1067,7 +1060,7 @@ export default function App() {
   }
   const readyAttackers =
     vs && turn && myTurn && turn.turn > 2
-      ? [vs.leader, ...vs.chars].filter((c) => c && !c.rested && (c === vs.leader || c.playedTurn !== turn.turn || hasKeyword(effects.get(c.id), 'Rush'))).length
+      ? [vs.leader, ...vs.chars].filter((c) => c && !c.rested && (c === vs.leader || c.playedTurn !== turn.turn || hasKw(c, effects.get(c.id), 'Rush'))).length
       : 0
   const leftovers = vs && myTurn
     ? [vs.donActive > 0 ? `${vs.donActive} DON!! ativo${vs.donActive > 1 ? 's' : ''}` : '', readyAttackers ? `${readyAttackers} pode${readyAttackers > 1 ? 'm' : ''} atacar` : ''].filter(Boolean).join(', ')
@@ -1143,6 +1136,7 @@ export default function App() {
       <>
         <SpectatorView code={watching} byId={byId} onExit={() => setWatching(null)} />
         <HoverPreview />
+        <FxLayer byId={byId} />
       </>
     )
   }
@@ -1153,6 +1147,7 @@ export default function App() {
         <SoloPractice decks={playDecks} byId={byId} onOpenDecks={() => setShowDecks(true)} onExit={() => setSolo(false)} />
         {deckDialog}
         <HoverPreview />
+        <FxLayer byId={byId} />
       </>
     )
   }
@@ -1297,6 +1292,7 @@ export default function App() {
         </span>
         {!turnInHand && <span className="turnbar">{turnInner}</span>}
         <span className="spacer" />
+        <SfxToggle />
         <button onClick={() => togglePanel('side')} title="Mostrar ou esconder o painel lateral">
           {panels.side ? '⇥ Painel' : '⇤ Painel'}
         </button>
@@ -1623,6 +1619,7 @@ export default function App() {
       </main>
       {deckDialog}
       <HoverPreview />
+      <FxLayer byId={byId} />
       {handPop.length > 0 && (
         <div className="hand-pop" onClick={() => setHandPop([])}>
           <div className="hand-pop-box" onClick={(e) => e.stopPropagation()}>

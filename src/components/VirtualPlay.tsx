@@ -20,6 +20,7 @@ import {
 } from '../lib/virtual'
 import { CardImg } from './CardImg'
 import { Movable } from './Movable'
+import { fxFromPublic, fxFromState, useBoardFx } from '../lib/fx'
 import { formatIssues, getFormat, FORMAT_NAME } from '../lib/formats'
 import { MAX_CHARS, hasKeyword, hasKw, hasTag, powerOf, validateDeck } from '../lib/rules'
 
@@ -45,6 +46,8 @@ function findCard(s: VState, uid: string): VCard | null {
 export type Act = (next: VState, log?: { text: string; public?: boolean }) => void
 
 type Props = {
+  /** Efeitos visuais: muda quando o tabuleiro é de outro jogador (prática solo, trocar lado). */
+  fxKey?: string | number
   state: VState | null
   act: Act
   reset: (s: VState | null) => void
@@ -94,9 +97,12 @@ export function VCardView({
   onDoubleClick,
   onEffect,
   onDonDrop,
+  onCardDrop,
 }: {
   /** Soltar um DON!! ativo arrastado sobre a carta: anexa. */
   onDonDrop?: () => void
+  /** Soltar outra carta em cima desta (campo cheio: troca, esta vai para o lixo). */
+  onCardDrop?: (uid: string) => void
   /** Botão ✨ na carta: usar um efeito ativável dela. */
   onEffect?: () => void
   drag?: boolean
@@ -114,9 +120,19 @@ export function VCardView({
       title={card ? `${card.name} · ${c.id}` : c.id}
       draggable={drag}
       onDragStart={drag ? (e) => { e.dataTransfer.setData('text/x-uid', c.uid); e.dataTransfer.effectAllowed = 'move' } : undefined}
-      onDragOver={onDonDrop ? (e) => { if (e.dataTransfer.types.includes('text/x-don')) { e.preventDefault(); e.stopPropagation(); e.currentTarget.classList.add('don-hot') } } : undefined}
-      onDragLeave={onDonDrop ? (e) => e.currentTarget.classList.remove('don-hot') : undefined}
-      onDrop={onDonDrop ? (e) => { if (e.dataTransfer.types.includes('text/x-don')) { e.preventDefault(); e.stopPropagation(); e.currentTarget.classList.remove('don-hot'); onDonDrop() } } : undefined}
+      onDragOver={onDonDrop || onCardDrop ? (e) => {
+        if (onDonDrop && e.dataTransfer.types.includes('text/x-don')) { e.preventDefault(); e.stopPropagation(); e.currentTarget.classList.add('don-hot') }
+        else if (onCardDrop && e.dataTransfer.types.includes('text/x-uid')) { e.preventDefault(); e.stopPropagation(); e.currentTarget.classList.add('swap-hot') }
+      } : undefined}
+      onDragLeave={onDonDrop || onCardDrop ? (e) => e.currentTarget.classList.remove('don-hot', 'swap-hot') : undefined}
+      onDrop={onDonDrop || onCardDrop ? (e) => {
+        e.currentTarget.classList.remove('don-hot', 'swap-hot')
+        if (onDonDrop && e.dataTransfer.types.includes('text/x-don')) { e.preventDefault(); e.stopPropagation(); onDonDrop() }
+        else if (onCardDrop && e.dataTransfer.types.includes('text/x-uid')) {
+          const u = e.dataTransfer.getData('text/x-uid')
+          if (u && u !== c.uid) { e.preventDefault(); e.stopPropagation(); onCardDrop(u) }
+        }
+      } : undefined}
     >
       <CardImg id={c.id} alt={card?.name ?? c.id} card={card} className="vc-img" />
       {!!c.don && <span className="vc-don">+{c.don} DON</span>}
@@ -154,7 +170,7 @@ export function VCardView({
             onEffect()
           }}
         >
-          ✨
+          ⚡ Ativar
         </span>
       )}
       {power != null && <span className={`vc-pow ${power !== (card?.power ?? 0) ? 'mod' : ''}`}>{power}</span>}
@@ -182,7 +198,7 @@ export function CardBack({ n, label }: { n: number; label: string }) {
   )
 }
 
-export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDeckIdx, onOpenDecks, onFocus, onReveal, onUndo, turnNo, myTurn, effects, onAttack, attacking, handExtra, onEffect, onActivate, strict }: Props) {
+export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDeckIdx, onOpenDecks, onFocus, onReveal, onUndo, turnNo, myTurn, effects, onAttack, attacking, handExtra, onEffect, onActivate, strict, fxKey }: Props) {
   const [warn, setWarn] = useState<string | null>(null)
   const [manual, setManual] = useState(false)
   const [donNote, setDonNote] = useState<{ name: string; n: number; text: string } | null>(null)
@@ -229,9 +245,12 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
     return () => window.removeEventListener('keydown', k)
   }, [])
   const [view, setView] = useState<'trash' | 'deck' | null>(null)
+  /** Campo cheio: carta que quer entrar; o jogador escolhe qual Personagem vai para o lixo. */
+  const [swap, setSwap] = useState<{ uid: string } | null>(null)
   /** Cartas do deck que estou olhando (busca no topo). null = deck inteiro. */
   const [looked, setLooked] = useState<string[] | null>(null)
 
+  useBoardFx(fxFromState(s), { side: 'me', byId, resetKey: fxKey })
   if (!s) {
     const d = decks[deckIdx] ?? decks[0]
     const errs = d && byId.size ? validateDeck(d, byId) : []
@@ -322,19 +341,24 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
     life: 'na vida',
     leader: '',
   }
-  const move = (zone: Zone, uid: string | null = sel) => {
-    const selCard = uid ? findCard(s, uid) : null
-    const selZone = uid ? zoneOf(s, uid) : null
+  const move = (zone: Zone, uid: string | null = sel, swapOut?: string) => {
+    // Campo cheio: a carta que sai vai para o lixo antes (regra: o 6º Personagem substitui um do campo).
+    const s0 = s
+    const st = swapOut ? moveTo(s0, swapOut, 'trash') : s0
+    const pre = swapOut ? `mandou ${name(findCard(s0, swapOut))} para o lixo (campo cheio) e ` : ''
+    const actX: typeof act = (n, log) => act(n, log && { ...log, text: pre + log.text })
+    const selCard = uid ? findCard(st, uid) : null
+    const selZone = uid ? zoneOf(st, uid) : null
     if (!selCard || !selZone) return
     if (selZone === zone) return
-    if (zone === 'chars' && s.chars.length >= MAX_CHARS) return setWarn(`Você já tem ${MAX_CHARS} Personagens. Mande um para o lixo antes de colocar outro.`)
+    if (zone === 'chars' && st.chars.length >= MAX_CHARS) return setSwap({ uid: selCard.uid })
     const from = selZone
     const hidden = (from === 'hand' || from === 'deck' || from === 'life') && (zone === 'hand' || zone === 'deckTop' || zone === 'deckBottom' || zone === 'life')
     const n = name(selCard)
     let text: string
     if (from === 'trash' && zone === 'hand') {
       // Carta que volta do lixo para a mão: o oponente vê qual foi.
-      act(moveTo(s, selCard.uid, zone), { text: `pegou ${n} do lixo para a mão.`, public: true })
+      actX(moveTo(st, selCard.uid, zone), { text: `pegou ${n} do lixo para a mão.`, public: true })
       const card = byId.get(selCard.id)
       if (card) onReveal(card, true, 'trash')
       setSel(null)
@@ -343,7 +367,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
     if (from === 'deck' && zone === 'hand') {
       // Carta buscada no deck vai para a mão revelada ao oponente.
       text = `adicionou ${n} do deck à mão (revelada).`
-      act(moveTo(s, selCard.uid, zone), { text, public: true })
+      actX(moveTo(st, selCard.uid, zone), { text, public: true })
       const card = byId.get(selCard.id)
       if (card) onReveal(card, true, 'deck')
       setSel(null)
@@ -355,7 +379,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
       const cat = card?.category
       const cost = card?.cost ?? 0
       if (zone === 'trash' && cat !== 'Event') {
-        act(moveTo(s, selCard.uid, 'trash'), { text: `descartou ${n}.`, public: true })
+        actX(moveTo(st, selCard.uid, 'trash'), { text: `descartou ${n}.`, public: true })
         setSel(null)
         return
       }
@@ -363,13 +387,12 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
       if (zone === 'stage' && cat !== 'Stage') return setWarn(`${n} não é um Estágio.`)
       const counterEvent = cat === 'Event' && hasKeyword(effects.get(selCard.id), 'Counter')
       if (!myTurn && !counterEvent) return setWarn('Você só pode jogar cartas no seu turno (no turno do oponente, só eventos [Counter]).')
-      if (zone === 'chars' && s.chars.length >= MAX_CHARS) return setWarn(`Você já tem ${MAX_CHARS} personagens. Mande um para o lixo antes de jogar outro.`)
-      if (cost > s.donActive) return setWarn(`${n} custa ${cost} DON!! e você tem ${s.donActive} ativos.`)
-      let next = moveTo({ ...s, donActive: s.donActive - cost, donRested: s.donRested + cost }, selCard.uid, zone)
+      if (cost > st.donActive) return setWarn(`${n} custa ${cost} DON!! e você tem ${st.donActive} ativos.`)
+      let next = moveTo({ ...st, donActive: st.donActive - cost, donRested: st.donRested + cost }, selCard.uid, zone)
       if (zone === 'chars') next = mapCard(next, selCard.uid, (c) => ({ ...c, playedTurn: turnNo }))
       if (zone === 'stage') next = mapCard(next, selCard.uid, (c) => ({ ...c, playedTurn: turnNo }))
       setWarn(null)
-      act(next, { text: zone === 'trash' ? `usou o evento ${n} (pagou ${cost} DON!!).` : `jogou ${n} ${ZONE_NAME[zone]} (pagou ${cost} DON!!).`, public: true })
+      actX(next, { text: zone === 'trash' ? `usou o evento ${n} (pagou ${cost} DON!!).` : `jogou ${n} ${ZONE_NAME[zone]} (pagou ${cost} DON!!).`, public: true })
       if (zone === 'trash') {
         if (card) onReveal(card, true)
         setSel(null)
@@ -381,7 +404,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
     else if (zone === 'trash' && from === 'hand') text = `usou/descartou ${n} (lixo).`
     else if (hidden) text = `moveu uma carta ${from === 'hand' ? 'da mão' : from === 'deck' ? 'do deck' : 'da vida'} ${ZONE_NAME[zone]}.`
     else text = `colocou ${n} ${ZONE_NAME[zone]}.`
-    act(moveTo(s, selCard.uid, zone), { text, public: true })
+    actX(moveTo(st, selCard.uid, zone), { text, public: true })
     if (zone !== 'chars' && zone !== 'stage') setSel(null)
   }
   /** Escolheu para onde a carta vai: faz o movimento e fecha a janela de ações. */
@@ -525,7 +548,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
           <span className="a-label">Personagens · {s.chars.length}/5</span>
           <div className="a-cards">
             {s.chars.map((c) => (
-              <VCardView key={c.uid} drag c={c} card={byId.get(c.id)} selected={sel === c.uid} onClick={() => pick(c)} power={powerOf(c, byId.get(c.id), myTurn)} onEffect={fxFor(c)} onDonDrop={() => giveDon(c)} />
+              <VCardView key={c.uid} drag c={c} card={byId.get(c.id)} selected={sel === c.uid} onClick={() => pick(c)} power={powerOf(c, byId.get(c.id), myTurn)} onEffect={fxFor(c)} onDonDrop={() => giveDon(c)} onCardDrop={(u) => zoneOf(s, u) !== 'chars' && move('chars', u, s.chars.length >= MAX_CHARS ? c.uid : undefined)} />
             ))}
           </div>
         </div>
@@ -687,6 +710,32 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
         </div>
       )}
 
+      {swap && findCard(s, swap.uid) && (
+        <Movable id="campo-cheio" className="swap-win">
+          <strong>Campo cheio ({MAX_CHARS} Personagens)</strong>
+          <p className="small">
+            Para jogar <b>{name(findCard(s, swap.uid))}</b>, escolha qual Personagem vai para o lixo. Dica: arraste a carta nova em cima da que deve sair.
+          </p>
+          <div className="eq-cands">
+            {s.chars.map((c) => (
+              <button
+                key={c.uid}
+                data-card-id={c.id}
+                className="eq-cand mine"
+                onClick={() => {
+                  const u = swap.uid
+                  setSwap(null)
+                  move('chars', u, c.uid)
+                }}
+              >
+                <CardImg id={c.id} alt={name(c)} card={byId.get(c.id)} />
+                <span className="small">{name(c)}</span>
+              </button>
+            ))}
+          </div>
+          <button onClick={() => setSwap(null)}>Cancelar</button>
+        </Movable>
+      )}
       {warn && (
         <Movable id="aviso-regra" className="rule-warn" onClick={() => setWarn(null)}>
           ⚠️ {warn} <span className="muted small">(clique para fechar)</span>
@@ -720,7 +769,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
               else if (!pay) hint = `Custa ${cost} DON!! e você tem ${s.donActive} ativos.`
               else if (cat === 'Character') {
                 if (!myTurn) hint = ''
-                else if (s.chars.length >= MAX_CHARS) hint = `Você já tem ${MAX_CHARS} Personagens: mande um para o lixo (⋯ Manual) antes.`
+                else if (s.chars.length >= MAX_CHARS) btns.push(<button key="p" className="primary" title="Campo cheio: você escolhe qual Personagem vai para o lixo" onClick={() => moveAndClose('chars')}>Jogar e trocar ({cost} DON!!)</button>)
                 else btns.push(<button key="p" className="primary" onClick={() => moveAndClose('chars')}>Jogar ({cost} DON!!)</button>)
               } else if (cat === 'Stage' && myTurn) btns.push(<button key="s" className="primary" onClick={() => moveAndClose('stage')}>Jogar Estágio ({cost} DON!!)</button>)
               else if (cat === 'Event' && ((myTurn && mainEv) || counterEv)) btns.push(<button key="e" className="primary" onClick={() => moveAndClose('trash')}>Usar evento ({cost} DON!!)</button>)
@@ -730,7 +779,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
               if (onEffect && parseEffect(effects.get(selCard.id)).some((g) => (FX_TIMINGS as readonly string[]).includes(g.timing)))
                 btns.push(
                   <button key="fx" className="effect-btn" title="Usar um efeito desta carta" onClick={() => { onEffect(selCard); setSel(null) }}>
-                    ✨ Efeito
+                    ⚡ Ativar efeito
                   </button>,
                 )
               if (selZone !== 'stage') {
@@ -830,7 +879,15 @@ export function OppBoardView({
   onTarget,
   attackActive,
   onCardMenu,
+  fxKey,
+  who,
+  fxOff,
 }: {
+  /** Efeitos visuais: muda quando o tabuleiro mostrado é de outro jogador (reinicia sem animar). */
+  fxKey?: string | number
+  /** Nome de quem joga este tabuleiro, para os destaques ("Oponente jogou …"). */
+  who?: string
+  fxOff?: boolean
   b: PublicBoard
   byId: Map<string, Card>
   onFocus: (c: Card) => void
@@ -842,6 +899,7 @@ export function OppBoardView({
   onCardMenu?: (c: VCard, kind: 'leader' | 'char' | 'stage') => void
 }) {
   const [showTrash, setShowTrash] = useState(false)
+  useBoardFx(fxFromPublic(b), { side: 'opp', byId, who, resetKey: fxKey, off: fxOff })
   const f = (c: VCard) => {
     const card = byId.get(c.id)
     if (card) onFocus(card)

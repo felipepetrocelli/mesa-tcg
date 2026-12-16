@@ -75,4 +75,9 @@ export type BattleResult = {
   text: string
   hit: boolean
   defeated: boolean
+  /** Cartas de counter e eventos que o defensor usou (para mostrar ao atacante). */
+  used?: { id: string; v: number; kind: 'counter' | 'event' }[]
+  blockerId?: string
+  defPower?: number
+  atkPower?: number
 }

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { botDefense, type BotLevel } from '../lib/bot'
+import { createPortal } from 'react-dom'
+import { sfx } from '../lib/sfx'
+import { botDefense, botMs, type BotLevel } from '../lib/bot'
 import type { Card } from '../lib/cards'
 import { costOf, hasKw, powerOf, type AttackMsg, type BattleResult } from '../lib/rules'
 import { parseEffect } from '../lib/effects'
@@ -65,17 +67,29 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
   const name = (c: VCard | null | undefined) => (c ? (byId.get(c.id)?.name ?? c.id) : '')
   // [Unblockable] no atacante: ninguém bloqueia.
   const blockers = attack.unblockable ? [] : s.chars.filter((c) => !c.rested && c.uid !== attack.target.uid && hasKw(c, effects.get(c.id), 'Blocker', 'Bloqueador') && blockAllowed(c))
-  const counterCards = s.hand.filter((c) => (byId.get(c.id)?.counter ?? 0) > 0)
+  const counterCards0 = s.hand.filter((c) => (byId.get(c.id)?.counter ?? 0) > 0)
   // Eventos [Counter] da mão: pagam o custo em DON!! e somam o poder do texto.
   const counterEvents = s.hand
     .filter((c) => byId.get(c.id)?.category === 'Event')
     .map((c) => {
       const seg = parseEffect(effects.get(c.id)).find((g) => g.timing === 'counter')
       const pw = seg?.actions.find((a) => a.kind === 'target' && a.op === 'power' && a.who === 'mine')
-      return seg ? { c, cost: byId.get(c.id)?.cost ?? 0, value: pw && pw.kind === 'target' ? (pw.value ?? 0) : 0, text: seg.text } : null
+      // Custo extra antes dos ":" ("You may trash 1 card from your hand:", "rest 1 DON!!", "DON!! −1").
+      const head = seg ? seg.text.split(':')[0] : ''
+      const payTrash = seg && /trash (\d+) cards? from your hand/i.test(head) ? Number(/trash (\d+) cards?/i.exec(head)![1]) : 0
+      const payRest = seg && /rest (\d+) of your DON!!/i.test(head) ? Number(/rest (\d+) of your DON!!/i.exec(head)![1]) : 0
+      const payDon = seg && /DON!! [−-](\d+)/.test(head) ? Number(/DON!! [−-](\d+)/.exec(head)![1]) : 0
+      return seg ? { c, cost: (byId.get(c.id)?.cost ?? 0) + payRest, value: pw && pw.kind === 'target' ? (pw.value ?? 0) : 0, text: seg.text, payTrash, payDon } : null
     })
-    .filter((x): x is { c: VCard; cost: number; value: number; text: string } => !!x)
+    .filter((x): x is { c: VCard; cost: number; value: number; text: string; payTrash: number; payDon: number } => !!x)
   const [events, setEvents] = useState<string[]>([])
+  /** Cartas da mão descartadas para pagar o custo de cada evento (uid do evento → uids). */
+  const [evPay, setEvPay] = useState<Record<string, string[]>>({})
+  const [paying, setPaying] = useState<{ uid: string; n: number; picked: string[] } | null>(null)
+  const payUsed = new Set(Object.values(evPay).flat())
+  const counterCards = counterCards0.filter((c) => !payUsed.has(c.uid))
+  const [step, setStep] = useState<'block' | 'counter'>('block')
+  const curStep = blockers.length && !auto ? step : 'counter'
   const evCost = events.reduce((t, uid) => t + (counterEvents.find((e) => e.c.uid === uid)?.cost ?? 0), 0)
   const evPower = events.reduce((t, uid) => t + (counterEvents.find((e) => e.c.uid === uid)?.value ?? 0), 0)
   const targetUid = blocker ?? attack.target.uid
@@ -102,22 +116,34 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
         blockers: blockers.map(info),
         counters: [
           ...counterCards.map((c) => ({ uid: c.uid, value: byId.get(c.id)?.counter ?? 0, cost: 0 })),
-          ...counterEvents.filter((e) => e.value > 0).map((e) => ({ uid: e.c.uid, value: e.value, cost: e.cost })),
+          ...counterEvents.filter((e) => e.value > 0 && e.payTrash <= s.hand.length - 1 && e.payDon <= s.donActive + s.donRested).map((e) => ({ uid: e.c.uid, value: e.value, cost: e.cost })),
         ],
         don: s.donActive,
         level: botLevel,
       })
       setBlocker(pl.blocker)
       setCounters(pl.use.filter((u) => counterCards.some((c) => c.uid === u)))
-      setEvents(pl.use.filter((u) => counterEvents.some((e) => e.c.uid === u)))
+      // Paga os descartes dos eventos com as cartas que sobraram (as de menor counter).
+      const evs = pl.use.filter((u) => counterEvents.some((e) => e.c.uid === u))
+      const free = s.hand.filter((h) => !pl.use.includes(h.uid)).sort((a, b) => (byId.get(a.id)?.counter ?? 0) - (byId.get(b.id)?.counter ?? 0))
+      const pay: Record<string, string[]> = {}
+      const okEv: string[] = []
+      for (const u of evs) {
+        const e = counterEvents.find((x) => x.c.uid === u)!
+        if (free.length < e.payTrash) continue
+        pay[u] = free.splice(0, e.payTrash).map((h) => h.uid)
+        okEv.push(u)
+      }
+      setEvPay(pay)
+      setEvents(okEv)
       setPlanned(true)
-    }, 900)
+    }, botMs(900))
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [auto, waiting, planned, attack.power])
   useEffect(() => {
     if (!planned) return
-    const t = setTimeout(() => resolveRef.current(), 1300)
+    const t = setTimeout(() => resolveRef.current(), botMs(1300))
     return () => clearTimeout(t)
   }, [planned])
   const resolveRef = useRef(() => {})
@@ -139,7 +165,15 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
       const e = counterEvents.find((x) => x.c.uid === uid)
       if (!e) continue
       n = moveTo({ ...n, donActive: n.donActive - e.cost, donRested: n.donRested + e.cost }, uid, 'trash')
-      parts.push(`evento ${name(e.c)} (pagou ${e.cost} DON!!${e.value ? `, +${e.value}` : ''})`)
+      const paid = evPay[uid] ?? []
+      for (const pu of paid) n = moveTo(n, pu, 'trash')
+      if (e.payDon) {
+        const fa = Math.min(e.payDon, n.donActive)
+        const fr = Math.min(e.payDon - fa, n.donRested)
+        n = { ...n, donActive: n.donActive - fa, donRested: n.donRested - fr, donDeck: n.donDeck + fa + fr }
+      }
+      const paidTxt = paid.length ? `, descartou ${paid.map((pu) => name(s.hand.find((h) => h.uid === pu))).join(', ')}` : ''
+      parts.push(`evento ${name(e.c)} (pagou ${e.cost} DON!!${e.payDon ? `, devolveu ${e.payDon} DON!!` : ''}${paidTxt}${e.value ? `, +${e.value}` : ''})`)
     }
     if (extra) parts.push(`efeitos ${extra > 0 ? '+' : ''}${extra}`)
     const triggers: VCard[] = []
@@ -169,7 +203,14 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
       outcome = `${name(target)} foi nocauteado (KO).`
     }
     const text = `defendeu ${attack.attackerName} (${attack.power})${parts.length ? ': ' + parts.join(', ') : ''}. ${hit ? 'Ataque passou:' : ''} ${outcome}`
-    onResolve(n, { text, hit, defeated }, triggers)
+    if (blocker) sfx('block')
+    if (counters.length || events.length) sfx('counter')
+    const used = [
+      ...counters.map((u) => ({ id: s.hand.find((h) => h.uid === u)?.id ?? '', v: byId.get(s.hand.find((h) => h.uid === u)?.id ?? '')?.counter ?? 0, kind: 'counter' as const })),
+      ...events.map((u) => ({ id: s.hand.find((h) => h.uid === u)?.id ?? '', v: counterEvents.find((e) => e.c.uid === u)?.value ?? 0, kind: 'event' as const })),
+    ].filter((x) => x.id)
+    const blockerId = blocker ? s.chars.find((c) => c.uid === blocker)?.id : undefined
+    onResolve(n, { text, hit, defeated, used, blockerId, defPower, atkPower: attack.power }, triggers)
   }
   useEffect(() => {
     resolveRef.current = resolve
@@ -207,18 +248,45 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
         </div>
       )}
       {!auto && (
-      <div className="battle-body">
-        <div className="battle-col">
-          <span className="a-label">Bloquear ([Blocker] ativo)</span>
-          {blockers.length === 0 && <span className="muted small">Nenhum bloqueador disponível.</span>}
-          <div className="a-cards">
-            {blockers.map((c) => (
-              <button key={c.uid} data-card-id={c.id} className={`pick ${blocker === c.uid ? 'on' : ''}`} onClick={() => setBlocker(blocker === c.uid ? null : c.uid)}>
-                <CardImg id={c.id} alt={name(c)} card={byId.get(c.id)} />
-              </button>
-            ))}
-          </div>
+        <div className="battle-step">
+          {blockers.length > 0 && <span className={curStep === 'block' ? 'on' : ''}>1. Bloquear</span>}
+          <span className={curStep === 'counter' ? 'on' : ''}>{blockers.length > 0 ? '2. ' : ''}Counters e eventos</span>
         </div>
+      )}
+      {!auto && curStep === 'block' && (
+        <div className="battle-body">
+          <div className="battle-col">
+            <span className="a-label">Quer bloquear? Clique em 🛡 Bloquear na carta</span>
+            <div className="a-cards">
+              {blockers.map((c) => (
+                <button key={c.uid} data-card-id={c.id} className="pick" onClick={() => { setBlocker(c.uid); setStep('counter') }}>
+                  <CardImg id={c.id} alt={name(c)} card={byId.get(c.id)} />
+                  <span className="pick-tag">🛡 Bloquear · {powerOf(c, byId.get(c.id), false)}</span>
+                </button>
+              ))}
+            </div>
+            <div className="row">
+              <button className="primary" onClick={() => { setBlocker(null); setStep('counter') }}>
+                Não bloquear →
+              </button>
+            </div>
+          </div>
+          {createPortal(<BlockButtons uids={blockers.map((c) => c.uid)} onPick={(u) => { setBlocker(u); setStep('counter') }} />, document.body)}
+        </div>
+      )}
+      {!auto && curStep === 'counter' && (
+      <div className="battle-body">
+        {blockers.length > 0 && (
+          <div className="battle-col">
+            <span className="a-label">Bloqueio</span>
+            <span className="small">
+              {blocker ? <>🛡 Bloqueando com <b>{name(s.chars.find((c) => c.uid === blocker))}</b></> : 'Sem bloqueio'}{' '}
+              <button className="link-btn" onClick={() => setStep('block')}>
+                trocar
+              </button>
+            </span>
+          </div>
+        )}
         <div className="battle-col">
           <span className="a-label">Counter da mão</span>
           {counterCards.length === 0 && <span className="muted small">Nenhuma carta com counter na mão.</span>}
@@ -228,6 +296,7 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
                 key={c.uid}
                 data-card-id={c.id}
                 className={`pick ${counters.includes(c.uid) ? 'on' : ''}`}
+                disabled={!!paying}
                 onClick={() => setCounters((l) => (l.includes(c.uid) ? l.filter((x) => x !== c.uid) : [...l, c.uid]))}
               >
                 <CardImg id={c.id} alt={name(c)} card={byId.get(c.id)} />
@@ -242,23 +311,74 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
             <div className="a-cards">
               {counterEvents.map((e) => {
                 const on = events.includes(e.c.uid)
-                const can = on || e.cost <= s.donActive - evCost
+                const spare = s.hand.filter((h) => h.uid !== e.c.uid && !counters.includes(h.uid) && !events.includes(h.uid) && !payUsed.has(h.uid)).length
+                const can = on || (e.cost <= s.donActive - evCost && e.payTrash <= spare && !payUsed.has(e.c.uid) && !paying)
+                const why = e.cost > s.donActive - evCost ? 'DON!! insuficiente' : e.payTrash > spare ? `precisa descartar ${e.payTrash} carta` : ''
                 return (
                   <button
                     key={e.c.uid}
                     data-card-id={e.c.id}
                     className={`pick ${on ? 'on' : ''}`}
                     disabled={!can}
-                    title={`${name(e.c)} · custo ${e.cost}: ${e.text}`}
-                    onClick={() => setEvents((l) => (l.includes(e.c.uid) ? l.filter((x) => x !== e.c.uid) : [...l, e.c.uid]))}
+                    title={`${name(e.c)} · custo ${e.cost}: ${e.text}${why ? ` (${why})` : ''}`}
+                    onClick={() => {
+                      if (on) {
+                        setEvents((l) => l.filter((x) => x !== e.c.uid))
+                        setEvPay((p) => {
+                          const q = { ...p }
+                          delete q[e.c.uid]
+                          return q
+                        })
+                      } else if (e.payTrash) setPaying({ uid: e.c.uid, n: e.payTrash, picked: [] })
+                      else setEvents((l) => [...l, e.c.uid])
+                    }}
                   >
                     <CardImg id={e.c.id} alt={name(e.c)} card={byId.get(e.c.id)} />
-                    <span className="pick-tag">{e.value ? `+${e.value}` : 'efeito'} · {e.cost}🟣</span>
+                    <span className="pick-tag">
+                      {e.value ? `+${e.value}` : 'efeito'} · {e.cost}🟣{e.payTrash ? ` · descarta ${e.payTrash}` : ''}
+                    </span>
                   </button>
                 )
               })}
             </div>
-            <span className="muted small">Outros efeitos do evento (ex.: descartar, comprar) resolva depois.</span>
+            {paying && (
+              <div className="ev-pay">
+                <span className="small">
+                  Para usar <b>{name(s.hand.find((h) => h.uid === paying.uid))}</b>, escolha {paying.n} carta{paying.n > 1 ? 's' : ''} da mão para descartar:
+                </span>
+                <div className="a-cards">
+                  {s.hand
+                    .filter((h) => h.uid !== paying.uid && !counters.includes(h.uid) && !events.includes(h.uid) && !payUsed.has(h.uid))
+                    .map((h) => (
+                      <button
+                        key={h.uid}
+                        data-card-id={h.id}
+                        className={`pick ${paying.picked.includes(h.uid) ? 'on' : ''}`}
+                        onClick={() =>
+                          setPaying((p) => (!p ? p : p.picked.includes(h.uid) ? { ...p, picked: p.picked.filter((x) => x !== h.uid) } : { ...p, picked: p.n === 1 ? [h.uid] : [...p.picked, h.uid].slice(0, p.n) }))
+                        }
+                      >
+                        <CardImg id={h.id} alt={name(h)} card={byId.get(h.id)} />
+                      </button>
+                    ))}
+                </div>
+                <div className="row">
+                  <button
+                    className="primary"
+                    disabled={paying.picked.length !== paying.n}
+                    onClick={() => {
+                      setEvPay((p) => ({ ...p, [paying.uid]: paying.picked }))
+                      setEvents((l) => [...l, paying.uid])
+                      setPaying(null)
+                    }}
+                  >
+                    Descartar e usar
+                  </button>
+                  <button onClick={() => setPaying(null)}>Cancelar</button>
+                </div>
+              </div>
+            )}
+            <span className="muted small">Outros efeitos do evento (ex.: comprar) resolva depois.</span>
           </div>
         )}
         <div className="battle-col">
@@ -282,10 +402,33 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
           <strong className={hit ? 'bad' : 'good'}>{hit ? (targetIsLeader ? 'leva dano' : 'KO') : 'resiste'}</strong>
         </span>
         {waiting && <span className="eq-warn">⏳ {waiting}</span>}
-        <button className="primary" onClick={resolve} disabled={!!waiting || auto}>
+        <button className="primary" onClick={resolve} disabled={!!waiting || auto || curStep === 'block' || !!paying}>
           Concluir defesa
         </button>
       </div>
     </div>
+  )
+}
+
+/** Botões "🛡 Bloquear" em cima das cartas do campo que podem bloquear. */
+function BlockButtons({ uids, onPick }: { uids: string[]; onPick: (uid: string) => void }) {
+  const [, setT] = useState(0)
+  useEffect(() => {
+    const t = setInterval(() => setT((n) => n + 1), 300)
+    return () => clearInterval(t)
+  }, [])
+  return (
+    <>
+      {uids.map((u) => {
+        const el = document.querySelector(`[data-uid="${CSS.escape(u)}"]`)
+        if (!el) return null
+        const r = el.getBoundingClientRect()
+        return (
+          <button key={u} className="card-btn" style={{ left: r.left + r.width / 2, top: r.top + r.height * 0.78 }} onClick={() => onPick(u)}>
+            🛡 Bloquear
+          </button>
+        )
+      })}
+    </>
   )
 }

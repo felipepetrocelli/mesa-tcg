@@ -175,3 +175,12 @@ export function botDefense(o: { atk: number; doubleAttack: boolean; targetIsLead
   }
   return { blocker, use: best?.set ?? [] }
 }
+
+/** Velocidade do robô: "mesa.botFast" = 1 deixa as pausas bem curtas (testes, assistir robô × robô rápido). */
+export const botMs = (ms: number) => {
+  try {
+    return localStorage.getItem('mesa.botFast') === '1' ? Math.max(60, Math.round(ms / 6)) : ms
+  } catch {
+    return ms
+  }
+}
