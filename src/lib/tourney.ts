@@ -1,0 +1,278 @@
+/**
+ * Torneio entre amigos: chaves, rodadas e classificação.
+ * O estado inteiro fica num JSON pequeno guardado no servidor (Durable Object com controle de versão)
+ * ou, no arquivo local, neste navegador. Toda a lógica roda aqui no app.
+ */
+import { BASE } from './account'
+
+export type TFormat = 'swiss' | 'rr' | 'ko'
+/** Partida: índices dos jogadores; b = null é folga (a vence sozinho); w = índice do vencedor. */
+export type TMatch = { a: number; b: number | null; w: number | null }
+export type Tourney = {
+  name: string
+  format: TFormat
+  players: string[]
+  rounds: TMatch[][]
+  maxRounds: number
+  created: number
+}
+
+export const FORMAT_LABEL: Record<TFormat, string> = {
+  swiss: 'Suíço',
+  rr: 'Todos contra todos',
+  ko: 'Mata-mata',
+}
+export const FORMAT_HELP: Record<TFormat, string> = {
+  swiss: 'Cada rodada junta quem tem a mesma pontuação, sem repetir adversário. Bom para muitos jogadores.',
+  rr: 'Todo mundo joga contra todo mundo uma vez. Ideal para até 8 jogadores.',
+  ko: 'Quem perde sai. O último que sobrar é o campeão.',
+}
+
+function shuffle<T>(arr: T[]): T[] {
+  const a = [...arr]
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[a[i], a[j]] = [a[j], a[i]]
+  }
+  return a
+}
+
+const bye = (a: number): TMatch => ({ a, b: null, w: a })
+
+/** Todos contra todos pelo método do círculo. */
+function roundRobin(n: number): TMatch[][] {
+  const ids: (number | null)[] = shuffle([...Array(n).keys()])
+  if (n % 2) ids.push(null)
+  const m = ids.length
+  const rounds: TMatch[][] = []
+  for (let r = 0; r < m - 1; r++) {
+    const round: TMatch[] = []
+    for (let i = 0; i < m / 2; i++) {
+      const x = ids[i]
+      const y = ids[m - 1 - i]
+      if (x === null && y === null) continue
+      if (x === null) round.push(bye(y!))
+      else if (y === null) round.push(bye(x))
+      else round.push(r % 2 ? { a: y, b: x, w: null } : { a: x, b: y, w: null })
+    }
+    rounds.push(round)
+    ids.splice(1, 0, ids.pop()!)
+  }
+  return rounds
+}
+
+export function createTourney(name: string, players: string[], format: TFormat): Tourney {
+  const n = players.length
+  const t: Tourney = { name, format, players, rounds: [], maxRounds: 0, created: Date.now() }
+  if (format === 'rr') {
+    t.rounds = roundRobin(n)
+    t.maxRounds = t.rounds.length
+  } else {
+    t.maxRounds = Math.max(1, Math.ceil(Math.log2(n)))
+    const order = shuffle([...Array(n).keys()])
+    const round: TMatch[] = []
+    for (let i = 0; i + 1 < order.length; i += 2) round.push({ a: order[i], b: order[i + 1], w: null })
+    if (order.length % 2) round.push(bye(order[order.length - 1]))
+    t.rounds = [round]
+  }
+  return t
+}
+
+export type Standing = { i: number; name: string; wins: number; losses: number; byes: number; played: number; tb: number; out: boolean }
+
+/** Classificação: vitórias (folga conta como vitória), depois soma das vitórias dos adversários. */
+export function standings(t: Tourney): Standing[] {
+  const s: Standing[] = t.players.map((name, i) => ({ i, name, wins: 0, losses: 0, byes: 0, played: 0, tb: 0, out: false }))
+  const opps: number[][] = t.players.map(() => [])
+  for (const r of t.rounds)
+    for (const m of r) {
+      if (m.b === null) {
+        // Folga vale vitória no suíço e no mata-mata; no todos contra todos todo mundo tem o mesmo número de folgas.
+        if (t.format !== 'rr') s[m.a].wins++
+        s[m.a].byes++
+        continue
+      }
+      opps[m.a].push(m.b)
+      opps[m.b].push(m.a)
+      if (m.w === null) continue
+      const l = m.w === m.a ? m.b : m.a
+      s[m.w].wins++
+      s[m.w].played++
+      s[l].losses++
+      s[l].played++
+      if (t.format === 'ko') s[l].out = true
+    }
+  for (const x of s) x.tb = opps[x.i].reduce((a, o) => a + s[o].wins, 0)
+  return [...s].sort((a, b) => b.wins - a.wins || b.tb - a.tb || a.losses - b.losses || a.name.localeCompare(b.name))
+}
+
+export const roundDone = (r: TMatch[]) => r.every((m) => m.w !== null)
+
+export function finished(t: Tourney) {
+  const last = t.rounds[t.rounds.length - 1]
+  if (!last || !roundDone(last)) return false
+  if (t.format === 'ko') return last.length === 1 && last[0].b !== null
+  return t.rounds.length >= t.maxRounds
+}
+
+export function champion(t: Tourney): number | null {
+  if (!finished(t)) return null
+  if (t.format === 'ko') return t.rounds[t.rounds.length - 1][0].w
+  return standings(t)[0].i
+}
+
+/** Próxima rodada (suíço e mata-mata), quando a atual terminou. */
+function nextRound(t: Tourney): TMatch[] | null {
+  const last = t.rounds[t.rounds.length - 1]
+  if (!last || !roundDone(last) || finished(t)) return null
+  if (t.format === 'rr') return null
+  if (t.format === 'ko') {
+    // Quem teve folga vai para o começo, para não ter folga de novo.
+    const alive = [...last.filter((m) => m.b === null), ...last.filter((m) => m.b !== null)].map((m) => m.w!)
+    const round: TMatch[] = []
+    for (let i = 0; i + 1 < alive.length; i += 2) round.push({ a: alive[i], b: alive[i + 1], w: null })
+    if (alive.length % 2) round.push(bye(alive[alive.length - 1]))
+    return round
+  }
+  // Suíço: ordena pela classificação e junta vizinhos que ainda não se enfrentaram.
+  const st = standings(t)
+  const met = new Set<string>()
+  const hadBye = new Set<number>()
+  for (const r of t.rounds)
+    for (const m of r) {
+      if (m.b === null) hadBye.add(m.a)
+      else met.add(`${Math.min(m.a, m.b)}-${Math.max(m.a, m.b)}`)
+    }
+  let pool = st.map((x) => x.i)
+  const round: TMatch[] = []
+  if (pool.length % 2) {
+    // Folga para o pior colocado que ainda não teve.
+    const k = [...pool].reverse().find((i) => !hadBye.has(i)) ?? pool[pool.length - 1]
+    pool = pool.filter((i) => i !== k)
+    round.push(bye(k))
+  }
+  while (pool.length) {
+    const a = pool.shift()!
+    let j = pool.findIndex((b) => !met.has(`${Math.min(a, b)}-${Math.max(a, b)}`))
+    if (j < 0) j = 0
+    const b = pool.splice(j, 1)[0]
+    round.unshift({ a, b, w: null })
+  }
+  // Mesas na ordem da classificação, folga por último.
+  return [...round.filter((m) => m.b !== null).reverse(), ...round.filter((m) => m.b === null)]
+}
+
+/** Registra (ou apaga, com w = null) o resultado e cria a próxima rodada quando for a hora. */
+export function setResult(t: Tourney, r: number, m: number, w: number | null): Tourney {
+  const rounds = t.rounds.map((round) => round.map((x) => ({ ...x })))
+  const match = rounds[r]?.[m]
+  if (!match || match.b === null) return t
+  // Mudar um resultado de uma rodada que já tem a seguinte só vale para todos contra todos.
+  if (t.format !== 'rr' && r < rounds.length - 1) return t
+  match.w = w
+  let nt = { ...t, rounds }
+  const nr = nextRound(nt)
+  if (nr) nt = { ...nt, rounds: [...nt.rounds, nr] }
+  return nt
+}
+
+/** Código da sala de uma partida do torneio: igual para os dois jogadores. */
+export const matchRoom = (code: string, r: number, m: number) => `T${code}${String.fromCharCode(65 + (r % 26))}${(m % 36).toString(36).toUpperCase()}`
+
+// ---------- Armazenamento ----------
+
+export const tourneyOnline = BASE !== null
+const LOCAL_KEY = 'mesa.tourney.local.'
+const LIST_KEY = 'mesa.tourneys'
+
+export type Stored = { v: number; data: Tourney }
+
+export function myTourneys(): { code: string; name: string }[] {
+  try {
+    return JSON.parse(localStorage.getItem(LIST_KEY) ?? '[]')
+  } catch {
+    return []
+  }
+}
+export function rememberTourney(code: string, name: string) {
+  const list = myTourneys().filter((x) => x.code !== code)
+  list.unshift({ code, name })
+  localStorage.setItem(LIST_KEY, JSON.stringify(list.slice(0, 20)))
+}
+export function forgetTourney(code: string) {
+  localStorage.setItem(LIST_KEY, JSON.stringify(myTourneys().filter((x) => x.code !== code)))
+}
+
+async function call(path: string, init?: RequestInit): Promise<Response> {
+  return fetch(`${BASE}${path}`, { ...init, headers: { 'content-type': 'application/json' } })
+}
+
+export async function createRemote(t: Tourney): Promise<string> {
+  if (BASE === null) {
+    const code = 'L' + Math.random().toString(36).slice(2, 6).toUpperCase().padEnd(4, '0')
+    localStorage.setItem(LOCAL_KEY + code, JSON.stringify({ v: 1, data: t }))
+    return code
+  }
+  const r = await call('/api/tourney', { method: 'POST', body: JSON.stringify(t) })
+  const d = (await r.json().catch(() => ({}))) as { code?: string; error?: string }
+  if (!r.ok || !d.code) throw new Error(d.error ?? `erro ${r.status}`)
+  return d.code
+}
+
+export async function loadRemote(code: string): Promise<Stored> {
+  if (code.startsWith('L') || BASE === null) {
+    const raw = localStorage.getItem(LOCAL_KEY + code)
+    if (!raw) throw new Error(BASE === null ? 'Esse torneio não está neste navegador. Torneios com amigos funcionam no site publicado.' : 'Torneio não encontrado.')
+    return JSON.parse(raw)
+  }
+  const r = await call(`/api/tourney/${encodeURIComponent(code)}`)
+  const d = (await r.json().catch(() => ({}))) as Stored & { error?: string }
+  if (!r.ok) throw new Error(d.error ?? `erro ${r.status}`)
+  return d
+}
+
+/** Aplica uma mudança com controle de versão (tenta de novo se outro jogador mudou antes). */
+export async function updateRemote(code: string, fn: (t: Tourney) => Tourney): Promise<Stored> {
+  for (let i = 0; i < 4; i++) {
+    const cur = await loadRemote(code)
+    const data = fn(cur.data)
+    const next = { v: cur.v + 1, data }
+    if (code.startsWith('L') || BASE === null) {
+      localStorage.setItem(LOCAL_KEY + code, JSON.stringify(next))
+      return next
+    }
+    const r = await call(`/api/tourney/${encodeURIComponent(code)}`, { method: 'PUT', body: JSON.stringify({ v: cur.v, data }) })
+    if (r.status === 409) continue
+    const d = (await r.json().catch(() => ({}))) as Stored & { error?: string }
+    if (!r.ok) throw new Error(d.error ?? `erro ${r.status}`)
+    return d
+  }
+  throw new Error('Muitas mudanças ao mesmo tempo. Tente de novo.')
+}
+
+// ---------- Partida do torneio em andamento (para mandar o resultado sozinho no fim) ----------
+
+const CUR_KEY = 'mesa.tmatch'
+export type CurMatch = { code: string; r: number; m: number; room: string; me: number }
+export const setCurMatch = (c: CurMatch | null) => (c ? sessionStorage.setItem(CUR_KEY, JSON.stringify(c)) : sessionStorage.removeItem(CUR_KEY))
+export function curMatch(): CurMatch | null {
+  try {
+    return JSON.parse(sessionStorage.getItem(CUR_KEY) ?? 'null')
+  } catch {
+    return null
+  }
+}
+
+/** No fim de uma partida online, registra o resultado no torneio (se a sala for de um torneio). */
+export async function reportFromRoom(roomCode: string, won: boolean) {
+  const c = curMatch()
+  if (!c || c.room !== roomCode) return null
+  const st = await updateRemote(c.code, (t) => {
+    const m = t.rounds[c.r]?.[c.m]
+    if (!m || m.b === null || m.w !== null) return t
+    const other = m.a === c.me ? m.b : m.a
+    return setResult(t, c.r, c.m, won ? c.me : other)
+  })
+  setCurMatch(null)
+  return st.data
+}

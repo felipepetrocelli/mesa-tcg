@@ -12,8 +12,17 @@
   // Contas e decks salvos. Sem "id": o Wrangler cria o namespace KV sozinho no primeiro deploy.
   "kv_namespaces": [{ "binding": "DB" }],
   // Fila para achar oponente (partida rápida).
-  "durable_objects": { "bindings": [{ "name": "MATCH", "class_name": "Matchmaker" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Matchmaker"] }],
+  "durable_objects": {
+    "bindings": [
+      { "name": "MATCH", "class_name": "Matchmaker" },
+      // Torneio entre amigos (um objeto por torneio).
+      { "name": "TOURNEY", "class_name": "Tournament" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Matchmaker"] },
+    { "tag": "v2", "new_sqlite_classes": ["Tournament"] }
+  ],
   // Logs no painel da Cloudflare (pedido do Felipe).
   "observability": {
     "logs": {

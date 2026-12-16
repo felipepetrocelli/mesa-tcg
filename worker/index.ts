@@ -9,7 +9,8 @@ type KV = {
   delete(key: string): Promise<void>
 }
 type DONamespace = { idFromName(name: string): unknown; get(id: unknown): { fetch(req: Request): Promise<Response> } }
-type Env = { DB: KV; ASSETS: { fetch(req: Request): Promise<Response> }; MATCH: DONamespace }
+type Env = { DB: KV; ASSETS: { fetch(req: Request): Promise<Response> }; MATCH: DONamespace; TOURNEY: DONamespace }
+type DOState = { storage: { get<T>(k: string): Promise<T | undefined>; put(k: string, v: unknown): Promise<void> } }
 type User = { name: string; salt: string; hash: string; created: number }
 
 const SESSION_TTL = 60 * 60 * 24 * 60 // 60 dias
@@ -97,6 +98,24 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   if (path === '/api/queue') {
     const stub = env.MATCH.get(env.MATCH.idFromName('fila'))
     return stub.fetch(req)
+  }
+
+  // Torneio entre amigos: cada torneio é um Durable Object (mudanças com controle de versão).
+  if (path === '/api/tourney' && req.method === 'POST') {
+    const body = await req.text()
+    if (body.length > MAX_TOURNEY) return fail('Torneio grande demais.')
+    for (let i = 0; i < 5; i++) {
+      const code = tourneyCode()
+      const stub = env.TOURNEY.get(env.TOURNEY.idFromName(code))
+      const r = await stub.fetch(new Request(`https://t/${code}?create=1`, { method: 'PUT', body: JSON.stringify({ v: 0, data: JSON.parse(body) }) }))
+      if (r.status !== 409) return r.ok ? json({ code }) : r
+    }
+    return fail('Não consegui criar o torneio. Tente de novo.', 500)
+  }
+  const tm = path.match(/^\/api\/tourney\/([A-Z0-9]{5})$/)
+  if (tm) {
+    const stub = env.TOURNEY.get(env.TOURNEY.idFromName(tm[1]))
+    return stub.fetch(new Request(`https://t/${tm[1]}`, { method: req.method, body: req.method === 'PUT' ? await req.text() : undefined }))
   }
 
   // Importar deck de um link de outro site: busca a página aqui (o navegador não pode, por CORS)
@@ -196,6 +215,39 @@ export class Matchmaker {
     }
     this.list.set(id, { id, name, mode, code: me?.code ?? code, ts: now })
     return json({ status: 'waiting', waiting: [...this.list.values()].filter((w) => !w.matched).length })
+  }
+}
+
+const MAX_TOURNEY = 64_000
+const TCODE = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+function tourneyCode() {
+  const b = crypto.getRandomValues(new Uint8Array(5))
+  // Sem "L" no começo: esses são torneios locais (arquivo).
+  let s = Array.from(b, (x) => TCODE[x % TCODE.length]).join('')
+  if (s[0] === 'L') s = 'K' + s.slice(1)
+  return s
+}
+
+/** Um torneio: guarda { v, data } e só aceita mudança feita sobre a versão atual. */
+export class Tournament {
+  state: DOState
+  constructor(state: DOState) {
+    this.state = state
+  }
+  async fetch(req: Request): Promise<Response> {
+    const cur = await this.state.storage.get<{ v: number; data: unknown }>('t')
+    if (req.method === 'GET') return cur ? json(cur) : fail('Torneio não encontrado. Confira o código.', 404)
+    if (req.method !== 'PUT') return fail('Método inválido.', 405)
+    const body = await req.text()
+    if (body.length > MAX_TOURNEY) return fail('Torneio grande demais.')
+    const b = JSON.parse(body) as { v?: number; data?: unknown }
+    const create = new URL(req.url).searchParams.has('create')
+    if (create ? !!cur : !cur) return fail(create ? 'Código em uso.' : 'Torneio não encontrado.', create ? 409 : 404)
+    if (cur && b.v !== cur.v) return json(cur, 409)
+    if (!b.data || typeof b.data !== 'object') return fail('Torneio inválido.')
+    const next = { v: (cur?.v ?? 0) + 1, data: b.data }
+    await this.state.storage.put('t', next)
+    return json(next)
   }
 }
 

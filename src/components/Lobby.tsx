@@ -10,6 +10,7 @@ import type { Deck } from '../lib/decks'
 import type { CamDevice } from '../lib/media'
 import { normalizeCode } from '../lib/room'
 import { VideoView } from './VideoView'
+import { TourneyView } from './TourneyView'
 
 type Props = {
   name: string
@@ -44,6 +45,7 @@ export function Lobby(p: Props) {
   const [code, setCode] = useState(p.initialCode)
   const ready = (!!p.preview || p.mode === 'virtual') && p.name.trim().length > 0
   const [tut, setTut] = useState(() => !tutSeen('lobby'))
+  const [tourney, setTourney] = useState<string | null>(() => new URLSearchParams(location.search).get('torneio'))
   const [installable, setInstallable] = useState(canInstall)
   const [iosTip, setIosTip] = useState(false)
   useEffect(() => onInstallChange(() => setInstallable(canInstall())), [])
@@ -248,6 +250,12 @@ export function Lobby(p: Props) {
                     </span>
                   </button>
                 )}
+                <button onClick={() => setTourney('')} title="Monte um torneio com seus amigos: rodadas, resultados e classificação">
+                  <span>
+                    <strong>🏆 Torneio entre amigos</strong>
+                    <small>Suíço, todos contra todos ou mata-mata</small>
+                  </span>
+                </button>
                 {p.onHistory && (
                   <button onClick={p.onHistory} title="Reveja suas partidas jogada a jogada">
                     <span>
@@ -270,6 +278,21 @@ export function Lobby(p: Props) {
       </details>
 
       {p.account && <section className="panel lp-account">{p.account}</section>}
+
+      {tourney !== null && (
+        <TourneyView
+          myName={p.name}
+          initialCode={tourney}
+          ready={ready}
+          notReadyText={p.mode === 'virtual' ? 'Digite seu nome na tela inicial.' : 'Libere a câmera e digite seu nome na tela inicial.'}
+          onPlay={(room, host) => {
+            setTourney(null)
+            if (host) (p.onHost ?? (() => p.onCreate()))(room)
+            else p.onJoin(room)
+          }}
+          onClose={() => setTourney(null)}
+        />
+      )}
 
       <footer className="lp-foot">
         {APP_NAME} é um projeto de fãs, sem ligação com a Bandai. One Piece Card Game e suas cartas pertencem aos seus donos.

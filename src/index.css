@@ -1009,7 +1009,7 @@ body:has(.lobby) {
 .hero p { margin: 0; color: #c6d0e4; max-width: 620px; }
 .hero .hero-btns { flex: none; align-self: flex-start; display: flex; flex-direction: column; gap: 6px; }
 .install-btn { background: var(--accent-2); color: #1a1205; border-color: var(--accent-2); font-weight: 700; }
-.lobby-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+.lobby-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .lp-col { display: flex; flex-direction: column; gap: 16px; }
 .lobby .panel { border-radius: 14px; padding: 16px 18px; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
 .lobby .panel h2 { display: flex; align-items: center; gap: 8px; font-size: 1.05rem; margin-bottom: 10px; }
@@ -1047,7 +1047,7 @@ body:has(.lobby) {
   .hero .brand { font-size: 2.3rem; }
   .hero .hero-btns { order: 3; width: 100%; flex-direction: row; }
   .hero .hero-btns button { flex: 1; }
-  .lobby-grid { grid-template-columns: 1fr; }
+  .lobby-grid { grid-template-columns: minmax(0, 1fr); }
   .join { flex-wrap: wrap; }
   .join input { flex: 1 1 100%; }
   .join button { flex: 1; }
@@ -1075,3 +1075,43 @@ body:has(.lobby) {
 .stats-bar .good { background: var(--ok); }
 .stats-bar .bad { background: var(--accent); }
 .history .dialog-head { gap: 8px; flex-wrap: wrap; }
+
+/* Torneio entre amigos */
+.dialog.tourney { width: min(1000px, 100%); max-height: 92vh; overflow: auto; }
+.tn-err { color: #ff8a80; font-size: .85rem; }
+.tn-start { display: grid; grid-template-columns: 1.2fr 1fr; gap: 12px; }
+.tn-start .panel { display: flex; flex-direction: column; gap: 8px; }
+.tn-start h3 { margin: 0; font-size: 1rem; }
+.tn-start label { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; }
+.tn-start textarea { resize: vertical; font-family: inherit; }
+.tn-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.tn-list li { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.tn-list .link { background: none; border: 0; padding: 2px 0; color: var(--text); text-align: left; cursor: pointer; }
+.tn-list .link:hover { color: var(--accent-2); }
+.tn-meta { flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.tn-chip { background: var(--panel-2); border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; font-size: .8rem; }
+.tn-me { display: inline-flex; align-items: center; gap: 6px; font-size: .85rem; margin-left: auto; }
+.tn-champ { background: linear-gradient(90deg, rgba(240,180,41,.25), rgba(240,180,41,.05)); border: 1px solid rgba(240,180,41,.6); border-radius: 10px; padding: 10px 14px; margin-bottom: 10px; font-size: 1.05rem; }
+.tn-cols { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; align-items: start; }
+.tn-cols h3 { margin: 0 0 8px; font-size: 1rem; }
+.tn-rhead { justify-content: space-between; align-items: center; }
+.tn-round h4 { margin: 10px 0 6px; font-size: .85rem; color: var(--muted); }
+.tn-match { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 6px; background: var(--panel-2); }
+.tn-match.mine { border-color: var(--accent-2); box-shadow: 0 0 0 1px var(--accent-2) inset; }
+.tn-match.bye { opacity: .75; }
+.tn-table { font-size: .72rem; color: var(--muted); min-width: 52px; }
+.tn-p { font-weight: 600; }
+.tn-p.win { color: #7ee787; }
+.tn-p.win::before { content: '🏆 '; }
+.tn-p.lose { color: var(--muted); text-decoration: line-through; font-weight: 400; }
+.tn-vs { color: var(--muted); }
+.tn-actions { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+.tn-actions button { font-size: .78rem; padding: 4px 8px; }
+.tn-hint { flex-basis: 100%; }
+.tn-table-st tr.me td { background: rgba(240,180,41,.12); }
+.tn-table-st tr.out td { opacity: .55; }
+@media (max-width: 760px) {
+  .tn-start, .tn-cols { grid-template-columns: 1fr; }
+  .tn-me { margin-left: 0; }
+}
+.tn-actions .primary { width: auto; flex: none; }

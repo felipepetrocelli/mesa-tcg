@@ -38,6 +38,7 @@ import { applyVact, detectEffects, promptFor, withCont, type Prompt, type VAct }
 import { diffMine, diffOpp, reactionPrompts, type RxEvent } from './lib/reactions'
 import { loadHistory, pushFrame, saveMatch, type Match } from './lib/history'
 import { HistoryView } from './components/HistoryView'
+import { reportFromRoom } from './lib/tourney'
 import { SpectatorView } from './components/SpectatorView'
 import { hasKw, powerOf, type AttackMsg } from './lib/rules'
 import { listCameras, openCamera, stopStream, voiceOnlyStream, type CamDevice } from './lib/media'
@@ -890,6 +891,12 @@ export default function App() {
   const [tut, setTut] = useState(false)
   useEffect(() => {
     if (gameOver) sfx(gameOver.won ? 'win' : 'lose')
+    // Partida de torneio: manda o resultado para a chave sozinho.
+    if (gameOver && room)
+      reportFromRoom(room.code, gameOver.won)
+        .then((t) => t && notify(`Resultado registrado no torneio "${t.name}".`))
+        .catch(() => notify('Não consegui registrar o resultado no torneio. Marque na tela do torneio.'))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameOver])
   // Regra: quem fica com 0 cartas no deck perde na hora.
   const deckOutSent = useRef(false)
