@@ -173,6 +173,14 @@ export default function App() {
     setSync('error')
     setSyncError((e as Error).message)
   }, [])
+  // Logado: o nome do jogador vem da conta.
+  const sessionUser = session?.user
+  useEffect(() => {
+    if (sessionUser) {
+      setNameRaw(sessionUser)
+      localStorage.setItem('mesa.name', sessionUser)
+    }
+  }, [sessionUser])
   // Ao entrar (ou abrir o site já logado): junta os decks da nuvem com os deste navegador.
   useEffect(() => {
     cloudReady.current = false
