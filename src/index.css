@@ -228,7 +228,7 @@ button.on { background: var(--accent-2); color: #111; border-color: var(--accent
 .vp-card.sel { border-color: var(--accent-2); box-shadow: 0 0 0 2px var(--accent-2); }
 .vc-img { width: 100%; height: 100%; object-fit: cover; border-radius: 4px; }
 .vp-card .text-card { font-size: 0.55rem; }
-.vc-don { position: absolute; bottom: -6px; left: 50%; transform: translateX(-50%); background: #6b3fa0; color: #fff; font-size: 0.7rem; font-weight: 700; padding: 1px 5px; border-radius: 8px; white-space: nowrap; }
+.vc-don { position: absolute; bottom: 2px; z-index: 2; right: 2px; background: #6b3fa0; color: #fff; font-size: 0.7rem; font-weight: 700; padding: 1px 5px; border-radius: 8px; white-space: nowrap; }
 .vback { width: 84px; height: 118px; border-radius: 6px; background: repeating-linear-gradient(45deg, #3a1f2a, #3a1f2a 6px, #4a2633 6px, #4a2633 12px); border: 2px solid #6b2d3d; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .vb-n { font-size: 1.6rem; font-weight: 800; }
 .vb-l { font-size: 0.7rem; color: #e8c9d1; }
@@ -413,7 +413,7 @@ button.don-chip:hover { outline: 2px solid var(--accent-2); }
 .hand-tools { display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
 .hand-tools button { padding: 3px 8px; font-size: 0.8rem; }
 .small-back { width: 48px !important; height: 67px !important; }
-.vc-pow { position: absolute; top: -7px; right: -5px; background: #0b1424; border: 1px solid var(--border); color: #fff; font-size: 0.62rem; font-weight: 800; padding: 0 4px; border-radius: 6px; }
+.vc-pow { position: absolute; top: 2px; right: 2px; z-index: 2; box-shadow: 0 1px 3px rgba(0,0,0,.6); background: #0b1424; border: 1px solid var(--border); color: #fff; font-size: 0.62rem; font-weight: 800; padding: 0 4px; border-radius: 6px; }
 .vc-pow.mod { color: var(--accent-2); border-color: var(--accent-2); }
 .vp-card.target { box-shadow: 0 0 0 3px #ff5a4f; animation: pulse 1s infinite; cursor: crosshair; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(255, 90, 79, 0.4); } }
