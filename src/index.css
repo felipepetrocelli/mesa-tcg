@@ -710,8 +710,15 @@ button.don-chip:hover { outline: 2px solid #f5b13d; }
 .ask-item { display: flex; gap: 8px; align-items: center; justify-content: space-between; background: rgba(255,255,255,.05); padding: 6px 8px; border-radius: 6px; }
 .effect-btn { background: #4a3d12; border-color: #f5c451; }
 .effect-queue .movable-body { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 8px; }
-.vc-fx { position: absolute; top: 2px; right: 2px; z-index: 3; width: 22px; height: 22px; border-radius: 50%; background: #4a3d12; border: 1px solid #f5c451; display: grid; place-items: center; font-size: 12px; cursor: pointer; box-shadow: 0 0 6px rgba(245,196,81,.6); }
+.vc-fx { position: absolute; bottom: 4px; left: 4px; z-index: 3; width: 22px; height: 22px; border-radius: 50%; background: #4a3d12; border: 1px solid #f5c451; display: grid; place-items: center; font-size: 12px; cursor: pointer; box-shadow: 0 0 6px rgba(245,196,81,.6); }
 .vc-fx:hover { transform: scale(1.15); }
 .don-chip[draggable="true"] { cursor: grab; }
 .vp-card.don-hot { outline: 3px solid #f5c451; outline-offset: 2px; }
 .don-note { border-color: #f5c451; }
+/* Cartas um pouco maiores no tabuleiro */
+.play { --cw: clamp(58px, 11vh, 170px); }
+.opp-half.is-virtual { --cw: clamp(50px, 9.8vh, 150px); }
+.va-manual { opacity: .8; }
+.va-manual.on { background: #3a3f55; opacity: 1; }
+.va-manual-row { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; padding-top: 4px; border-top: 1px dashed rgba(255,255,255,.15); }
+.va-hint { max-width: 320px; }

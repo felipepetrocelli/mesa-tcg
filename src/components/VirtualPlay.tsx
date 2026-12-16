@@ -20,7 +20,7 @@ import {
 } from '../lib/virtual'
 import { CardImg } from './CardImg'
 import { Movable } from './Movable'
-import { MAX_CHARS, hasKeyword, powerOf, validateDeck } from '../lib/rules'
+import { MAX_CHARS, hasKeyword, hasKw, hasTag, powerOf, validateDeck } from '../lib/rules'
 
 type Where = 'hand' | 'chars' | 'stage' | 'leader' | 'trash' | 'deck' | 'life'
 
@@ -68,6 +68,8 @@ type Props = {
   onEffect?: (c: VCard) => void
   /** Botão ✨ na carta: só os efeitos que o jogador ativa. */
   onActivate?: (c: VCard) => void
+  /** Oponente também é digital: a janela mostra só jogadas válidas (o resto fica em "⋯ Manual"). */
+  strict?: boolean
 }
 
 /** Momentos em que o próprio jogador decide ativar o efeito da carta em campo. */
@@ -169,8 +171,9 @@ export function CardBack({ n, label }: { n: number; label: string }) {
   )
 }
 
-export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDeckIdx, onOpenDecks, onFocus, onReveal, onUndo, turnNo, myTurn, effects, onAttack, attacking, handExtra, onEffect, onActivate }: Props) {
+export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDeckIdx, onOpenDecks, onFocus, onReveal, onUndo, turnNo, myTurn, effects, onAttack, attacking, handExtra, onEffect, onActivate, strict }: Props) {
   const [warn, setWarn] = useState<string | null>(null)
+  const [manual, setManual] = useState(false)
   const [donNote, setDonNote] = useState<{ name: string; n: number; text: string } | null>(null)
   const [sel, setSel] = useState<string | null>(null)
   // Avisos somem sozinhos depois de alguns segundos.
@@ -262,6 +265,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
   const selCard = sel ? findCard(s, sel) : null
   const selZone = sel ? zoneOf(s, sel) : null
   const pick = (c: VCard) => {
+    setManual(false)
     setSel(c.uid === sel ? null : c.uid)
     const card = byId.get(c.id)
     if (card) onFocus(card)
@@ -409,7 +413,8 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
     if (!myTurn) return 'Só no seu turno.'
     if (firstTurns) return 'Ninguém ataca no primeiro turno de cada jogador.'
     if (c.rested) return 'A carta está descansada.'
-    if (zone === 'chars' && c.playedTurn === turnNo && !hasKeyword(effects.get(c.id), 'Rush')) return 'Entrou neste turno (só ataca com [Rush]).'
+    if (hasTag(c, 'Não ataca')) return 'Um efeito impede esta carta de atacar.'
+    if (zone === 'chars' && c.playedTurn === turnNo && !hasKw(c, effects.get(c.id), 'Rush', 'Rush: Character')) return 'Entrou neste turno (só ataca com [Rush]).'
     return null
   }
   const donOff = () =>
@@ -672,66 +677,83 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
             ✕
           </button>
           <strong>{name(selCard)}</strong>
-          {onEffect && (selZone === 'chars' || selZone === 'stage' || selZone === 'leader') && parseEffect(effects.get(selCard.id)).some((g) => (FX_TIMINGS as readonly string[]).includes(g.timing)) && (
-            <button
-              className="effect-btn"
-              title="Usar um efeito desta carta ([Activate: Main], [When Attacking]…)"
-              onClick={() => {
-                onEffect(selCard)
-                setSel(null)
-              }}
-            >
-              ✨ Efeito
-            </button>
-          )}
-          {(selZone === 'chars' || selZone === 'stage' || selZone === 'leader') && (
-            <>
-              <button onClick={() => { toggleRest(); setSel(null) }}>{selCard.rested ? 'Desvirar' : 'Descansar'}</button>
-              <button onClick={donOn} disabled={!s.donActive}>
-                +1 DON!!
-              </button>
-              <button onClick={donOff} disabled={!selCard.don}>
-                −1 DON!!
-              </button>
-              <button className="mini" title="Efeito: +1000 de poder até o fim do turno" onClick={() => boost(1000)}>
-                +1000
-              </button>
-              <button className="mini" title="Efeito: −1000 de poder até o fim do turno" onClick={() => boost(-1000)}>
-                −1000
-              </button>
-              {(() => {
-                const why = canAttack(selCard, selZone)
-                return (
-                  <button
-                    className="attack-btn"
-                    disabled={!!why || attacking}
-                    title={why ?? 'Escolha o alvo no tabuleiro do oponente'}
-                    onClick={() => {
-                      onAttack(selCard)
-                      setSel(null)
-                    }}
-                  >
-                    ⚔️ Atacar{why ? ` (${why})` : ''}
-                  </button>
+          {(() => {
+            const card = byId.get(selCard.id)
+            const cat = card?.category
+            const cost = card?.cost ?? 0
+            const onField = selZone === 'chars' || selZone === 'stage' || selZone === 'leader'
+            const btns: React.ReactNode[] = []
+            let hint = ''
+            if (selZone === 'hand') {
+              // Só as jogadas que a regra permite agora.
+              const counterEv = cat === 'Event' && hasKeyword(effects.get(selCard.id), 'Counter')
+              const mainEv = cat === 'Event' && parseEffect(effects.get(selCard.id)).some((g) => g.timing === 'main')
+              const pay = cost <= s.donActive
+              if (!s.started) hint = 'Feche a mão inicial antes de jogar.'
+              else if (!myTurn && !counterEv) hint = 'No turno do oponente só dá para usar eventos [Counter] (na defesa).'
+              else if (!pay) hint = `Custa ${cost} DON!! e você tem ${s.donActive} ativos.`
+              else if (cat === 'Character') {
+                if (!myTurn) hint = ''
+                else if (s.chars.length >= MAX_CHARS) hint = `Você já tem ${MAX_CHARS} Personagens: mande um para o lixo (⋯ Manual) antes.`
+                else btns.push(<button key="p" className="primary" onClick={() => moveAndClose('chars')}>Jogar ({cost} DON!!)</button>)
+              } else if (cat === 'Stage' && myTurn) btns.push(<button key="s" className="primary" onClick={() => moveAndClose('stage')}>Jogar Estágio ({cost} DON!!)</button>)
+              else if (cat === 'Event' && ((myTurn && mainEv) || counterEv)) btns.push(<button key="e" className="primary" onClick={() => moveAndClose('trash')}>Usar evento ({cost} DON!!)</button>)
+              else if (cat === 'Event') hint = 'Este evento não tem efeito para usar agora.'
+            }
+            if (onField) {
+              if (onEffect && parseEffect(effects.get(selCard.id)).some((g) => (FX_TIMINGS as readonly string[]).includes(g.timing)))
+                btns.push(
+                  <button key="fx" className="effect-btn" title="Usar um efeito desta carta" onClick={() => { onEffect(selCard); setSel(null) }}>
+                    ✨ Efeito
+                  </button>,
                 )
-              })()}
-            </>
-          )}
-          {selZone !== 'leader' && (
-            <>
-              {selZone !== 'chars' && <button onClick={() => moveAndClose('chars')}>Personagem</button>}
-              {selZone !== 'stage' && <button onClick={() => moveAndClose('stage')}>Estágio</button>}
-              {selZone !== 'hand' && <button onClick={() => moveAndClose('hand')}>Mão</button>}
-              {selZone !== 'trash' && (
-                <button onClick={() => moveAndClose('trash')}>
-                  {selZone === 'hand' ? (byId.get(selCard.id)?.category === 'Event' ? 'Usar evento' : 'Descartar') : 'Lixo'}
-                </button>
-              )}
-              <button onClick={() => moveAndClose('deckTop')}>Topo do deck</button>
-              <button onClick={() => moveAndClose('deckBottom')}>Fundo do deck</button>
-              {selZone !== 'life' && <button onClick={() => moveAndClose('life')}>Vida</button>}
-            </>
-          )}
+              if (selZone !== 'stage') {
+                const why = canAttack(selCard, selZone)
+                if (!why && !attacking)
+                  btns.push(
+                    <button key="atk" className="attack-btn" title="Escolha o alvo no tabuleiro do oponente" onClick={() => { onAttack(selCard); setSel(null) }}>
+                      ⚔️ Atacar
+                    </button>,
+                  )
+                else if (why && myTurn) hint = `Não pode atacar: ${why}`
+                if (myTurn && s.donActive) btns.push(<button key="d+" onClick={donOn}>+1 DON!!</button>)
+              }
+            }
+            return (
+              <>
+                {btns}
+                {hint && <span className="muted small va-hint">{hint}</span>}
+                {strict && (
+                  <button className={`mini va-manual ${manual ? 'on' : ''}`} title="Mover ou ajustar à mão (para resolver efeitos)" onClick={() => setManual((m) => !m)}>
+                    ⋯ Manual
+                  </button>
+                )}
+                {(manual || !strict) && (
+                  <span className="va-manual-row">
+                    {onField && (
+                      <>
+                        <button onClick={() => { toggleRest(); setSel(null) }}>{selCard.rested ? 'Desvirar' : 'Descansar'}</button>
+                        {!!selCard.don && <button onClick={donOff}>−1 DON!!</button>}
+                        <button className="mini" title="+1000 de poder até o fim do turno" onClick={() => boost(1000)}>+1000</button>
+                        <button className="mini" title="−1000 de poder até o fim do turno" onClick={() => boost(-1000)}>−1000</button>
+                      </>
+                    )}
+                    {selZone !== 'leader' && (
+                      <>
+                        {selZone !== 'hand' && <button onClick={() => moveAndClose('hand')}>Mão</button>}
+                        {selZone !== 'trash' && <button onClick={() => moveAndClose('trash')}>{selZone === 'hand' ? 'Descartar' : 'Lixo'}</button>}
+                        <button onClick={() => moveAndClose('deckTop')}>Topo do deck</button>
+                        <button onClick={() => moveAndClose('deckBottom')}>Fundo do deck</button>
+                        {selZone !== 'life' && <button onClick={() => moveAndClose('life')}>Vida</button>}
+                        {selZone !== 'chars' && (selZone !== 'hand' || !strict) && cat === 'Character' && <button onClick={() => moveAndClose('chars')}>Personagem</button>}
+                        {selZone !== 'stage' && (selZone !== 'hand' || !strict) && cat === 'Stage' && <button onClick={() => moveAndClose('stage')}>Estágio</button>}
+                      </>
+                    )}
+                  </span>
+                )}
+              </>
+            )
+          })()}
         </Movable>
       )}
 
@@ -780,12 +802,15 @@ export function OppBoardView({
   byId,
   onFocus,
   onTarget,
+  onCardMenu,
 }: {
   b: PublicBoard
   byId: Map<string, Card>
   onFocus: (c: Card) => void
   /** Escolhendo alvo de ataque: líder ou personagem descansado. */
   onTarget?: (c: VCard, kind: 'leader' | 'char') => void
+  /** Clique numa carta (jogador da câmera abre o menu de ações nela). */
+  onCardMenu?: (c: VCard, kind: 'leader' | 'char' | 'stage') => void
 }) {
   const [showTrash, setShowTrash] = useState(false)
   const f = (c: VCard) => {
@@ -820,7 +845,7 @@ export function OppBoardView({
                 card={byId.get(c.id)}
                 power={powerOf(c, byId.get(c.id), false)}
                 target={!!onTarget && !!c.rested}
-                onClick={() => (onTarget && c.rested ? onTarget(c, 'char') : f(c))}
+                onClick={() => (onTarget && c.rested ? onTarget(c, 'char') : (f(c), onCardMenu?.(c, 'char')))}
               />
             ))}
           </div>
@@ -833,13 +858,13 @@ export function OppBoardView({
               card={byId.get(b.leader.id)}
               power={powerOf(b.leader, byId.get(b.leader.id), false)}
               target={!!onTarget}
-              onClick={() => (onTarget ? onTarget(b.leader!, 'leader') : f(b.leader!))}
+              onClick={() => (onTarget ? onTarget(b.leader!, 'leader') : (f(b.leader!), onCardMenu?.(b.leader!, 'leader')))}
             />
           )}
         </div>
         <div className="area a-stage">
           <span className="a-label">Estágio</span>
-          {b.stage ? <VCardView c={b.stage} card={byId.get(b.stage.id)} onClick={() => f(b.stage!)} /> : <div className="vempty" />}
+          {b.stage ? <VCardView c={b.stage} card={byId.get(b.stage.id)} onClick={() => (f(b.stage!), onCardMenu?.(b.stage!, 'stage'))} /> : <div className="vempty" />}
         </div>
         <div className="area a-deck">
           <span className="a-label">Deck</span>

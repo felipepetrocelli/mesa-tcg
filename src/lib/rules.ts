@@ -41,6 +41,11 @@ export function powerOf(v: VCard, card: Card | undefined, ownersTurn: boolean) {
   return (card?.power ?? 0) + (v.boost ?? 0) + (v.cb ?? 0) + (ownersTurn ? (v.don ?? 0) * 1000 : 0)
 }
 
+/** A carta tem a etiqueta (marcador ou efeito), ex.: "Não ataca", "Unblockable"? */
+export const hasTag = (v: VCard | null | undefined, t: string) => !!v?.tags?.some((x) => x.t && x.t.toLowerCase().split(' / ').includes(t.toLowerCase()))
+/** Palavra-chave no texto da carta ou ganha por efeito/marcador. */
+export const hasKw = (v: VCard | null | undefined, effect: string | null | undefined, kw: string, ...alias: string[]) => hasKeyword(effect, kw) || hasTag(v, kw) || alias.some((a) => hasTag(v, a))
+
 export type AttackMsg = {
   attackerUid: string
   attackerId: string
@@ -49,6 +54,7 @@ export type AttackMsg = {
   target: { kind: 'leader' | 'char'; uid: string; id: string; name: string }
   doubleAttack: boolean
   banish: boolean
+  unblockable?: boolean
 }
 
 export type BattleResult = {

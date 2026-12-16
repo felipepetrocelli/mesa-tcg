@@ -112,11 +112,13 @@ export function parseActions(t: string, timing: Timing): Action[] {
   scan(/\bdraw a card/i, () => ({ kind: 'draw', n: 1 }))
   scan(/trash (\d+) cards?(?: with [^:.]*?)? from your hand/i, (m) => ({ kind: 'trashHand', n: Number(m[1]) }))
   // Olhar o topo
-  scan(/Look at (\d+) cards? from the top of your deck;? ?([^.]*)\.(?: Then, ([^.]*)\.)?/i, (m) => {
+  scan(/Look at (\d+) cards? from the top of your deck;? ?((?:\[[^\]]*\]|[^.[])*)\.(?: Then, ((?:\[[^\]]*\]|[^.[])*)\.)?/i, (m) => {
     const body = m[2] ?? ''
     const then = (m[3] ?? '').toLowerCase()
-    const take = /up to a total of (\d+)/i.exec(body)?.[1] ?? /up to (\d+)/i.exec(body)?.[1] ?? '1'
-    const rest = then.includes('trash the rest') ? 'trash' : then.includes('bottom') ? 'bottom' : 'manual'
+    // Só reorganizar (sem pegar carta): take = 0.
+    const takes = /add|reveal|play/i.test(body) && !/top of your Life/i.test(body)
+    const take = takes ? (/up to a total of (\d+)/i.exec(body)?.[1] ?? /up to (\d+)/i.exec(body)?.[1] ?? '1') : '0'
+    const rest = then.includes('trash the rest') || /trash the rest/i.test(body) ? 'trash' : then.includes('bottom') || /rest at the bottom/i.test(body) ? 'bottom' : 'manual'
     return { kind: 'look', n: Number(m[1]), take: Number(take), filter: body, rest }
   })
   // Vida
@@ -307,17 +309,26 @@ export function matchesFilter(card: Card, hasTrigger: boolean, filterText: strin
   const conds: boolean[] = []
   for (const m of f.matchAll(/\{([^}]+)\} type/g)) conds.push(card.types.some((t) => t === m[1] || t.includes(m[1])))
   for (const m of f.matchAll(/type including "([^"]+)"/g)) conds.push(card.types.some((t) => t.includes(m[1])))
-  for (const m of f.matchAll(/<([A-Za-z]+)> attribute/g)) conds.push(!!attributes?.includes(m[1]))
-  if (/with a \[Trigger\]/.test(f)) conds.push(hasTrigger)
   if (/\bStage cards?\b/.test(f)) conds.push(card.category === 'Stage')
   if (/\bEvent\b/.test(f)) conds.push(card.category === 'Event')
   const names = [...f.replace(/other than \[[^\]]+\]/g, '').matchAll(/\[([^\]]+)\]/g)].map((m) => m[1]).filter((n) => n !== 'Trigger')
   for (const n of names) conds.push(card.name === n)
+  const attrs = attributes ?? card.attributes
+  if (attrs) for (const m of f.matchAll(/<([A-Za-z]+)> attribute/g)) conds.push(attrs.includes(m[1]))
+  // Restrições que sempre valem (E): custo, poder, cor, categoria.
   const cost = /cost of (\d+) or less/.exec(f)
-  const okCost = !cost || (card.cost ?? 0) <= Number(cost[1])
-  const needsChar = /Character card/.test(f)
+  const costMin = /cost of (\d+) or more/.exec(f)
+  const okCost = (!cost || (card.cost ?? 0) <= Number(cost[1])) && (!costMin || (card.cost ?? 0) >= Number(costMin[1]))
+  const pwMax = /(\d+) power or less/.exec(f)
+  const pwMin = /(\d+) power or more/.exec(f)
+  const pwEq = !pwMax && !pwMin ? /with (\d+) power\b/.exec(f) : null
+  const okPow = (!pwMax || (card.power ?? 0) <= Number(pwMax[1])) && (!pwMin || (card.power ?? 0) >= Number(pwMin[1])) && (!pwEq || (card.power ?? 0) === Number(pwEq[1]))
+  const color = /\b(red|green|blue|purple|black|yellow)\b/i.exec(f.replace(/\[[^\]]*\]|\{[^}]*\}|"[^"]*"/g, ''))
+  const okColor = !color || card.colors.some((c) => c.toLowerCase() === color[1].toLowerCase())
+  const needsChar = /Character card|type Character\b|Character cards/.test(f)
   const okCat = !needsChar || card.category === 'Character'
-  return okCost && okCat && (conds.length === 0 || conds.some(Boolean))
+  const okTrig = !/(?:with|and) a \[Trigger\]/.test(f) || hasTrigger
+  return okCost && okPow && okColor && okCat && okTrig && (conds.length === 0 || conds.some(Boolean))
 }
 
 /** Custo efetivo: base + "This Character gains +N cost". */

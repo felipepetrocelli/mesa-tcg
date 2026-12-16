@@ -26,6 +26,8 @@ type Props = {
   askOpp?: (text: string) => void
   onReveal?: (c: Card) => void
   onDone: () => void
+  /** Prática solo: de qual jogador é o efeito. */
+  who?: string
 }
 
 type Cand = { c: VCard; side: 'mine' | 'opp'; where: 'field' | 'hand' | 'trash' | 'deck' }
@@ -278,7 +280,7 @@ export function EffectQueue(p: Props) {
       for (const x of mineP) {
         const u = x.c.uid
         if (a.op === 'power') st = applyMod(st, u, { kind: 'power', value: a.value })
-        else if (a.op === 'label') st = applyMod(st, u, { kind: 'label', text: a.label })
+        else if (a.op === 'label') st = applyMod(st, u, { kind: 'label', text: a.label, fx: p.turnNo })
         else if (a.op === 'active') st = mapCard(st, u, (c) => ({ ...c, rested: false }))
         else if (a.op === 'rest') st = mapCard(st, u, (c) => ({ ...c, rested: true }))
         else if (a.op === 'ko') st = moveTo(st, u, 'trash')
@@ -287,7 +289,7 @@ export function EffectQueue(p: Props) {
       }
       if (oppP.length && p.applyOpp) {
         const op = a.op === 'active' ? 'rest' : a.op
-        p.applyOpp({ op, uids: oppP.map((x) => x.c.uid), value: a.value, label: a.label, src: name })
+        p.applyOpp({ op, uids: oppP.map((x) => x.c.uid), value: a.value, label: a.label, src: name, turn: p.turnNo })
       }
       act(st, { text: `${actionLabel(a).split(' (')[0]}: ${names}${tag}.`, public: !!mineP.length })
     }
@@ -325,6 +327,7 @@ export function EffectQueue(p: Props) {
         <div>
           <strong>{name}</strong>
           <div className="muted small">
+            {p.who ? `${p.who} · ` : ''}
             {TIMING_NAME[prompt.timing]}
             {p.pending > 1 ? ` · mais ${p.pending - 1} na fila` : ''}
           </div>
@@ -366,7 +369,14 @@ export function EffectQueue(p: Props) {
           {!choosing.cands.length && <div className="muted small">Nenhuma carta serve para esse efeito.</div>}
           <div className="eq-cands">
             {choosing.cands.map((x) => (
-              <button key={x.c.uid} data-card-id={x.c.id} className={`eq-cand ${choosing.picked.includes(x.c.uid) ? 'on' : ''} ${matchLook(x.c) ? '' : 'dim'} ${x.side}`} onClick={() => togglePick(x.c.uid)} title={nm(x.c)}>
+              <button
+                key={x.c.uid}
+                data-card-id={x.c.id}
+                className={`eq-cand ${choosing.picked.includes(x.c.uid) ? 'on' : ''} ${matchLook(x.c) ? '' : 'dim'} ${x.side}`}
+                disabled={!matchLook(x.c)}
+                onClick={() => togglePick(x.c.uid)}
+                title={matchLook(x.c) ? nm(x.c) : `${nm(x.c)}: não atende ao efeito`}
+              >
                 <CardImg id={x.c.id} alt={nm(x.c)} card={byId.get(x.c.id)} />
                 <span className="small">
                   {x.side === 'opp' ? 'Oponente · ' : ''}

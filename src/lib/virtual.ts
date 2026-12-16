@@ -3,7 +3,8 @@ import type { Deck } from './decks'
 
 /** playedTurn: turno em que entrou em campo; boost: bônus de poder de efeitos até o fim do turno. */
 /** tags: etiquetas de texto ou fichas coloridas postas na carta (marcadores); cnt: contador. */
-export type CardTag = { t?: string; c?: string }
+/** fx: turno em que um efeito pôs a etiqueta (some 2 turnos depois). */
+export type CardTag = { t?: string; c?: string; fx?: number }
 export type VCard = { uid: string; id: string; rested?: boolean; don?: number; playedTurn?: number; boost?: number; tags?: CardTag[]; cnt?: number; cb?: number }
 
 export type VState = {
@@ -207,18 +208,29 @@ export function takeLife(s: VState): VState {
 }
 
 /** Marcador da caixa lateral aplicado a uma carta digital: poder muda o valor, texto e fichas viram etiqueta. */
-export type CardMod = { kind: 'power' | 'count' | 'label' | 'chip'; value?: number; text?: string; color?: string }
+export type CardMod = { kind: 'power' | 'count' | 'label' | 'chip'; value?: number; text?: string; color?: string; fx?: number }
 export function applyMod(s: VState, uidv: string, m: CardMod): VState {
   return mapCard(s, uidv, (c) => {
     if (m.kind === 'power') return { ...c, boost: (c.boost ?? 0) + (m.value ?? 0) }
     if (m.kind === 'count') return { ...c, cnt: (c.cnt ?? 0) + 1 }
     if (m.kind === 'chip') return { ...c, tags: [...(c.tags ?? []), { c: m.color }] }
-    return { ...c, tags: [...(c.tags ?? []), { t: m.text }] }
+    return { ...c, tags: [...(c.tags ?? []), m.fx != null ? { t: m.text, fx: m.fx } : { t: m.text }] }
   })
 }
 /** Tira a etiqueta i (ou, com i = -1, diminui o contador). */
 export function removeTag(s: VState, uidv: string, i: number): VState {
   return mapCard(s, uidv, (c) => (i < 0 ? { ...c, cnt: Math.max(0, (c.cnt ?? 0) - 1) } : { ...c, tags: (c.tags ?? []).filter((_, k) => k !== i) }))
+}
+/** Etiquetas postas por efeitos expiram: "neste turno" e "até o fim do próximo turno do oponente". */
+export function expireTags(s: VState, turn: number): VState {
+  let changed = false
+  const f = (c: VCard | null) => {
+    if (!c?.tags?.some((t) => t.fx != null && turn >= t.fx + 2)) return c
+    changed = true
+    return { ...c, tags: c.tags.filter((t) => t.fx == null || turn < t.fx + 2) }
+  }
+  const n = { ...s, leader: f(s.leader), stage: f(s.stage), chars: s.chars.map((c) => f(c)!) }
+  return changed ? n : s
 }
 export function findField(s: VState, uidv: string): VCard | null {
   return [s.leader, s.stage, ...s.chars].find((c) => c?.uid === uidv) ?? null

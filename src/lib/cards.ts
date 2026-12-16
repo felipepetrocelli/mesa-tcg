@@ -16,6 +16,8 @@ export type Card = {
   counter: number | null
   rarity: string
   types: string[]
+  /** Atributos (<Slash>, <Wisdom>…). */
+  attributes?: string[]
   packId: string
   img: string
 }
@@ -32,6 +34,7 @@ type RawCard = {
   counter?: number | null
   rarity?: string
   types?: string[]
+  attributes?: string[]
   pack_id: string
   img_url: string
 }
@@ -57,6 +60,7 @@ export function loadCatalog(): Promise<Card[]> {
           counter: c.counter ?? null,
           rarity: c.rarity ?? '',
           types: c.types ?? [],
+          attributes: c.attributes ?? [],
           packId: c.pack_id,
           img: c.img_url,
         })),

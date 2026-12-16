@@ -20,13 +20,13 @@ import { AuthError, fetchCloudDecks, forgetSession, loadSession, mergeDecks, pus
 import { OppBoardView, VirtualPlay, type Act } from './components/VirtualPlay'
 import { loadDecks, saveDecks, type Deck } from './lib/decks'
 import { PRESET_DECKS } from './data/presetDecks'
-import { applyMod, findField, mapCard, moveTo, removeTag, type CardMod, startGame, startTurn, toPublic, type PublicBoard, type VCard, type VState } from './lib/virtual'
+import { applyMod, expireTags, findField, mapCard, moveTo, removeTag, type CardMod, startGame, startTurn, toPublic, type PublicBoard, type VCard, type VState } from './lib/virtual'
 import { setPreferredCards, type Tracked } from './lib/useRecognition'
 import { loadCatalog, loadDetail, type Card } from './lib/cards'
 import { BattlePanel } from './components/BattlePanel'
 import { EffectQueue, OppAskBox } from './components/EffectQueue'
 import { applyVact, detectEffects, promptFor, withCont, type Prompt, type VAct } from './lib/effectRun'
-import { hasKeyword, powerOf, type AttackMsg } from './lib/rules'
+import { hasKeyword, hasKw, powerOf, type AttackMsg } from './lib/rules'
 import { listCameras, openCamera, stopStream, voiceOnlyStream, type CamDevice } from './lib/media'
 import { Room, newRoomCode, normalizeCode, type RoomStatus } from './lib/room'
 import { initialState, type LogEntry, type Msg, type PlayerState, type Token } from './lib/types'
@@ -699,9 +699,10 @@ export default function App() {
     const s = vsRef.current
     if (!s || !turn) return
     const has = (c: VCard | null) => !!c?.boost
-    if (!has(s.leader) && !has(s.stage) && !s.chars.some(has)) return
+    const exp = expireTags(s, turn.turn)
+    if (exp === s && !has(s.leader) && !has(s.stage) && !s.chars.some(has)) return
     const clear = (c: VCard | null) => (c && c.boost ? { ...c, boost: 0 } : c)
-    const next = { ...s, leader: clear(s.leader), stage: clear(s.stage), chars: s.chars.map((c) => clear(c)!) }
+    const next = { ...exp, leader: clear(exp.leader), stage: clear(exp.stage), chars: exp.chars.map((c) => clear(c)!) }
     vsRef.current = next
     setVs(next)
   }, [turn?.turn])
@@ -732,8 +733,49 @@ export default function App() {
   // Batalha: quem ataca escolhe o alvo; quem defende decide bloqueio e counter e resolve.
   const [battle, setBattle] = useState<{ role: 'attacker' | 'defender'; attack: AttackMsg } | null>(null)
   const [picking, setPicking] = useState<VCard | null>(null)
+  // Jogador da câmera contra deck digital: menu de ações numa carta do oponente.
+  const [oppMenu, setOppMenu] = useState<{ c: VCard; kind: 'leader' | 'char' | 'stage' } | null>(null)
+  const [camAtk, setCamAtk] = useState({ name: '', power: 5000, da: false, banish: false, unblock: false, open: false })
+  const camAttack = () => {
+    const m = oppMenu
+    if (!m || m.kind === 'stage') return
+    const attack: AttackMsg = {
+      attackerUid: `cam-${Date.now()}`,
+      attackerId: '',
+      attackerName: camAtk.name.trim() || 'Carta física',
+      power: camAtk.power,
+      target: { kind: m.kind, uid: m.c.uid, id: m.c.id, name: byId.get(m.c.id)?.name ?? m.c.id },
+      doubleAttack: camAtk.da,
+      banish: camAtk.banish,
+      unblockable: camAtk.unblock,
+    }
+    room?.send({ type: 'attack', attack })
+    setBattle({ role: 'attacker', attack })
+    addLog('eu', `atacou ${m.kind === 'leader' ? 'o Líder' : attack.target.name} com ${attack.attackerName} (${attack.power}).`)
+    setOppMenu(null)
+    setCamAtk((a) => ({ ...a, open: false }))
+  }
+  const camEffect = (a: VAct, text: string) => {
+    room?.send({ type: 'vact', act: { ...a, src: 'carta física', turn: turn?.turn } })
+    addLog('eu', `${text} (no tabuleiro do oponente).`)
+    setOppMenu(null)
+  }
   const [triggers, setTriggers] = useState<VCard[]>([])
   const [gameOver, setGameOver] = useState<{ won: boolean; text: string } | null>(null)
+  // Regra: quem fica com 0 cartas no deck perde na hora.
+  const deckOutSent = useRef(false)
+  useEffect(() => {
+    if (!vs?.started || vs.deck.length > 0) {
+      deckOutSent.current = false
+      return
+    }
+    if (deckOutSent.current || mode !== 'virtual') return
+    deckOutSent.current = true
+    const reason = `${me.name} ficou sem cartas no deck.`
+    setGameOver({ won: false, text: `Você perdeu: ${reason}` })
+    room?.send({ type: 'gameover', loser: me.name, reason })
+    addLog('sistema', `Fim de jogo: ${reason}`)
+  }, [vs?.started, vs?.deck.length, mode, me.name, room, addLog])
   const startAttack = (attacker: VCard) => {
     if (!oppBoard) {
       const c = byId.get(attacker.id)
@@ -741,6 +783,8 @@ export default function App() {
         text: `atacou com ${c?.name ?? attacker.id} (${powerOf(attacker, c, true)}). O oponente joga com cartas físicas: resolvam na voz.`,
         public: true,
       })
+      // Aviso para o jogador da câmera resolver a defesa no tabuleiro físico e confirmar.
+      if (room) askOpp(`⚔️ ${c?.name ?? attacker.id} (${powerOf(attacker, c, true)}${hasKw(attacker, effects.get(attacker.id), 'Double Attack') ? ', Double Attack' : ''}) está atacando. Combinem o alvo, faça bloqueio/counter e confirme quando resolver`)
       return
     }
     setPicking(attacker)
@@ -757,8 +801,9 @@ export default function App() {
       attackerName: card?.name ?? a.id,
       power: powerOf(a, card, true),
       target: { kind, uid: t.uid, id: t.id, name: byId.get(t.id)?.name ?? t.id },
-      doubleAttack: hasKeyword(eff, 'Double Attack'),
-      banish: hasKeyword(eff, 'Banish'),
+      doubleAttack: hasKw(a, eff, 'Double Attack'),
+      banish: hasKw(a, eff, 'Banish'),
+      unblockable: hasKw(a, eff, 'Unblockable'),
     }
     setPicking(null)
     act(mapCard(s, a.uid, (x) => ({ ...x, rested: true })), {
@@ -1155,7 +1200,13 @@ export default function App() {
               )}
             </div>
             {oppBoard ? (
-              <OppBoardView b={oppBoard} byId={byId} onFocus={focusCard} onTarget={picking ? chooseTarget : undefined} />
+              <OppBoardView
+                b={oppBoard}
+                byId={byId}
+                onFocus={focusCard}
+                onTarget={picking ? chooseTarget : undefined}
+                onCardMenu={mode !== 'virtual' ? (c, kind) => setOppMenu({ c, kind }) : undefined}
+              />
             ) : (
               <div ref={oppCamRef} className={`opp-cam view-${oppView}`}>
                 <VideoView
@@ -1298,6 +1349,7 @@ export default function App() {
                 />
               )}
               <VirtualPlay
+                strict={!!oppBoard}
                 onActivate={(c) => pushPrompt(promptFor(c, ['activateMain', 'main', 'oppAttack'], effects))}
                 onEffect={(c) => pushPrompt(promptFor(c, ['activateMain', 'main', 'oppAttack'], effects))}
                 state={vsShown}
@@ -1436,6 +1488,58 @@ export default function App() {
       )}
       {toast && <div className="toast">{toast}</div>}
       <OppAskBox asks={asks} onDone={answerAsk} />
+      {oppMenu && (() => {
+        const m = oppMenu
+        const nm = byId.get(m.c.id)?.name ?? m.c.id
+        const atkWhy = !myTurn ? 'só no seu turno' : (turn?.turn ?? 0) <= 2 ? 'ninguém ataca no 1º turno de cada jogador' : battle ? 'já há uma batalha' : m.kind === 'stage' ? 'Estágio não é alvo' : m.kind === 'char' && !m.c.rested ? 'só Personagem descansado pode ser atacado' : null
+        const u = [m.c.uid]
+        return (
+          <Movable id="menu-oponente" className="effect-queue opp-menu">
+            <div className="eq-head">
+              <strong>{nm}</strong>
+              <span className="muted small">carta do oponente (deck digital)</span>
+              <button className="va-x" onClick={() => setOppMenu(null)}>✕</button>
+            </div>
+            {!atkWhy ? (
+              camAtk.open ? (
+                <div className="eq-choose">
+                  <label className="small">Sua carta que ataca <input value={camAtk.name} placeholder="ex.: Líder, Zoro" onChange={(e) => setCamAtk({ ...camAtk, name: e.target.value })} /></label>
+                  <label className="small">Poder do ataque <input type="number" step={1000} value={camAtk.power} onChange={(e) => setCamAtk({ ...camAtk, power: Number(e.target.value) || 0 })} /></label>
+                  <div className="row small">
+                    <label><input type="checkbox" checked={camAtk.da} onChange={(e) => setCamAtk({ ...camAtk, da: e.target.checked })} /> Double Attack</label>
+                    <label><input type="checkbox" checked={camAtk.banish} onChange={(e) => setCamAtk({ ...camAtk, banish: e.target.checked })} /> Banish</label>
+                    <label><input type="checkbox" checked={camAtk.unblock} onChange={(e) => setCamAtk({ ...camAtk, unblock: e.target.checked })} /> Unblockable</label>
+                  </div>
+                  <div className="row">
+                    <button className="primary attack-btn" onClick={camAttack}>⚔️ Declarar ataque</button>
+                    <button onClick={() => setCamAtk({ ...camAtk, open: false })}>Voltar</button>
+                  </div>
+                </div>
+              ) : (
+                <button className="attack-btn" onClick={() => setCamAtk({ ...camAtk, open: true })}>⚔️ Atacar esta carta</button>
+              )
+            ) : (
+              <span className="muted small">Ataque: {atkWhy}.</span>
+            )}
+            <div className="small muted">Efeitos das suas cartas físicas nesta carta:</div>
+            <div className="eq-actions">
+              {m.kind === 'char' && <button onClick={() => camEffect({ op: 'ko', uids: u }, `KO em ${nm}`)}>KO</button>}
+              {m.kind !== 'stage' && !m.c.rested && <button onClick={() => camEffect({ op: 'rest', uids: u }, `descansou ${nm}`)}>Descansar</button>}
+              {m.kind === 'char' && <button onClick={() => camEffect({ op: 'bounce', uids: u }, `devolveu ${nm} para a mão do oponente`)}>Voltar para a mão</button>}
+              {m.kind === 'char' && <button onClick={() => camEffect({ op: 'bottom', uids: u }, `mandou ${nm} para o fundo do deck`)}>Fundo do deck</button>}
+              {m.kind !== 'stage' && [-3000, -2000, -1000, 1000].map((v) => (
+                <button key={v} className="mini" onClick={() => camEffect({ op: 'power', uids: u, value: v }, `${v > 0 ? '+' : '−'}${Math.abs(v)} de poder em ${nm}`)}>{v > 0 ? '+' : '−'}{Math.abs(v)}</button>
+              ))}
+              {m.kind === 'char' && <button onClick={() => camEffect({ op: 'label', uids: u, label: 'Não ataca' }, `${nm} não pode atacar`)}>Não ataca</button>}
+              {m.kind !== 'stage' && <button onClick={() => camEffect({ op: 'label', uids: u, label: 'Efeito negado' }, `negou o efeito de ${nm}`)}>Negar efeito</button>}
+            </div>
+            <div className="eq-actions">
+              <button onClick={() => camEffect({ op: 'lifeTrash' }, 'mandou 1 vida do oponente para o lixo')}>1 vida dele → lixo</button>
+              <button onClick={() => camEffect({ op: 'lifeToHand' }, 'causou 1 de dano (vida para a mão)')}>Causar 1 dano</button>
+            </div>
+          </Movable>
+        )
+      })()}
       {gameOver && (
         <div className="overlay" onClick={() => setGameOver(null)}>
           <div className={`dialog gameover ${gameOver.won ? 'won' : 'lost'}`}>
