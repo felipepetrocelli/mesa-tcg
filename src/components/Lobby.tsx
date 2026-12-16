@@ -28,6 +28,7 @@ type Props = {
   resume?: { text: string; onResume: () => void }
   /** Abre a prática solo (você joga pelos dois lados). */
   onSolo?: () => void
+  onHistory?: () => void
 }
 
 export function Lobby(p: Props) {
@@ -72,6 +73,11 @@ export function Lobby(p: Props) {
                 <DeckOptions decks={p.decks} />
               </select>
               <button onClick={p.onOpenDecks}>🃏 Meus decks ({p.decks.filter((d) => !d.preset).length})</button>
+              {p.onHistory && (
+                <button onClick={p.onHistory} title="Reveja suas partidas jogada a jogada">
+                  📜 Histórico
+                </button>
+              )}
               {p.onSolo && (
                 <button
                   onClick={() => {

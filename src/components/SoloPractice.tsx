@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { loadDetail, type Card } from '../lib/cards'
 import type { Deck } from '../lib/decks'
 import { hasKw, powerOf, type AttackMsg } from '../lib/rules'
+import { pushFrame, saveMatch, type Frame, type Match } from '../lib/history'
 import { BOT_LEVEL_NAME, botMove, botWantsMulligan, type BotLevel } from '../lib/bot'
 import { diffMine, diffOpp, reactionPrompts, type RxEvent } from '../lib/reactions'
 import { expireTags, mapCard, moveTo, mulligan, newGame, startGame, startTurn, toPublic, type Aura, type VCard, type VState } from '../lib/virtual'
@@ -337,6 +338,40 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
   const arrow = battle ? { from: `${atkHalf} [data-uid="${battle.attack.attackerUid}"]`, to: `${defHalf} [data-uid="${battle.attack.target.uid}"]` } : null
   const defender = battle ? g.p[battle.defender] : null
   const rewound = hist.at < hist.steps.length - 1
+
+  // Histórico: grava a linha atual da partida (com voltar jogadas, vale o caminho que ficou).
+  const matchId = useRef<{ id: string; at: number } | null>(null)
+  useEffect(() => {
+    const steps = hist.steps.slice(0, hist.at + 1)
+    const cur = steps[steps.length - 1]
+    if (!cur.turn || !cur.p[0] || !cur.p[1]) {
+      if (!cur.turn) matchId.current = null
+      return
+    }
+    if (!matchId.current) matchId.current = { id: `solo-${Date.now().toString(36)}`, at: Date.now() }
+    const t = setTimeout(() => {
+      let frames: Frame[] = []
+      for (const st of steps) {
+        if (!st.turn || !st.p[0] || !st.p[1]) continue
+        frames = pushFrame(frames, { t: st.turn, a: toPublic(st.p[0]), h: st.p[0].hand.map((c) => c.id), b: toPublic(st.p[1]), n: st.log.length })
+      }
+      const m: Match = {
+        id: matchId.current!.id,
+        at: matchId.current!.at,
+        upd: Date.now(),
+        kind: bot ? 'robo' : 'solo',
+        me: { name: NAMES[0], deck: cur.p[0]!.deckName, leader: cur.p[0]!.leader?.id },
+        opp: { name: NAMES[1], deck: cur.p[1]!.deckName, leader: cur.p[1]!.leader?.id },
+        result: cur.winner == null ? null : cur.winner === 0 ? 'win' : 'loss',
+        turns: cur.turn,
+        frames,
+        log: cur.log.map((e) => ({ from: e.side == null ? 'sistema' : e.side === 0 ? 'eu' : 'oponente', text: e.text })),
+      }
+      saveMatch(m)
+    }, 1500)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hist])
 
   // ---- Robô: uma jogada por vez, com pausa para você acompanhar. ----
   const botTried = useRef<{ turn: number; set: Set<string> }>({ turn: -1, set: new Set() })

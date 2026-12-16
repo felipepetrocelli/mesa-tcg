@@ -27,6 +27,8 @@ import { BattlePanel } from './components/BattlePanel'
 import { EffectQueue, OppAskBox } from './components/EffectQueue'
 import { applyVact, detectEffects, promptFor, withCont, type Prompt, type VAct } from './lib/effectRun'
 import { diffMine, diffOpp, reactionPrompts, type RxEvent } from './lib/reactions'
+import { loadHistory, pushFrame, saveMatch, type Match } from './lib/history'
+import { HistoryView } from './components/HistoryView'
 import { hasKeyword, hasKw, powerOf, type AttackMsg } from './lib/rules'
 import { listCameras, openCamera, stopStream, voiceOnlyStream, type CamDevice } from './lib/media'
 import { Room, newRoomCode, normalizeCode, type RoomStatus } from './lib/room'
@@ -143,6 +145,7 @@ export default function App() {
   }, [])
   const [showDecks, setShowDecks] = useState(false)
   const [solo, setSolo] = useState(false)
+  const [showHistory, setShowHistory] = useState(false)
 
   // Conta: decks salvos na nuvem.
   const [session, setSession] = useState<Session | null>(loadSession)
@@ -963,6 +966,46 @@ export default function App() {
   oppBoardRef.current = oppBoard
   const tokToolRef = useRef(tokTool)
   tokToolRef.current = tokTool
+
+  // Histórico: cada mudança dos tabuleiros vira um quadro da partida (para o replay).
+  const matchRef = useRef<Match | null>(null)
+  const matchLogId = useRef(0)
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => {
+    if (!room || !turn) return
+    const curKey = `mesa.curMatch.${room.code}.${room.isHost ? 'h' : 'g'}`
+    let m = matchRef.current
+    if (!m) {
+      // Recarregou a página: continua a partida que já estava sendo gravada.
+      const id = localStorage.getItem(curKey)
+      m = (id && loadHistory().find((x) => x.id === id)) || null
+      if (m) matchLogId.current = Infinity
+    }
+    if (!m || turn.turn < m.turns) {
+      m = { id: `${room.code}-${Date.now().toString(36)}`, at: Date.now(), upd: Date.now(), kind: 'online', me: { name: me.name, deck: '' }, opp: { name: '', deck: '' }, result: null, turns: 0, frames: [], log: [] }
+      matchLogId.current = 0
+      localStorage.setItem(curKey, m.id)
+    }
+    // Linhas novas do registro.
+    const fresh = matchLogId.current === Infinity ? [] : log.filter((e) => e.id > matchLogId.current)
+    if (log.length) matchLogId.current = log[log.length - 1].id
+    const mlog = fresh.length ? [...m.log, ...fresh.map((e) => ({ from: e.from, text: e.text }))] : m.log
+    const frame = { t: turn.turn, a: vs ? toPublic(vs) : null, h: vs ? vs.hand.map((c) => c.id) : [], b: oppBoard, n: mlog.length }
+    m = {
+      ...m,
+      turns: Math.max(m.turns, turn.turn),
+      me: { name: me.name, deck: vs?.deckName ?? activeDeck?.name ?? '', leader: vs?.leader?.id ?? m.me.leader },
+      opp: { name: oppNameRef.current, deck: oppBoard?.deckName ?? m.opp.deck, leader: oppBoard?.leader?.id ?? m.opp.leader },
+      result: gameOver ? (gameOver.won ? 'win' : 'loss') : m.result,
+      frames: pushFrame(m.frames, frame),
+      log: mlog,
+    }
+    matchRef.current = m
+    if (saveTimer.current) clearTimeout(saveTimer.current)
+    const snap = m
+    saveTimer.current = setTimeout(() => saveMatch(snap), gameOver ? 0 : 1500)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room, turn, vs, oppBoard, log, gameOver])
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       const el = e.target as HTMLElement | null
@@ -1132,8 +1175,10 @@ export default function App() {
         onOpenDecks={() => setShowDecks(true)}
         account={accountBox}
         onSolo={() => setSolo(true)}
+        onHistory={() => setShowHistory(true)}
       />
       {deckDialog}
+      {showHistory && <HistoryView byId={byId} onClose={() => setShowHistory(false)} />}
       <HoverPreview />
       </>
     )

@@ -822,3 +822,24 @@ button.don-chip:hover { outline: 2px solid #f5b13d; }
 @media (max-width: 900px) { .db-body { grid-template-columns: 1fr; overflow-y: auto; } .db-search, .db-deck { min-height: 70vh; } }
 .db-hint { grid-column: 1 / -1; }
 .vc-tag.kw { background: #1d4f7a; color: #fff; padding: 1px 4px; border: 1px solid #5fa8e8; }
+
+/* Histórico e replay */
+.dialog.history { width: min(760px, 100%); }
+.hist-list { display: flex; flex-direction: column; gap: 6px; overflow: auto; }
+.hist-item { display: flex; gap: 6px; align-items: stretch; }
+.hist-open { flex: 1; display: grid; grid-template-columns: 110px 1fr; grid-template-rows: auto auto; gap: 2px 10px; text-align: left; padding: 8px 10px; }
+.hist-open .hist-res { grid-row: span 2; align-self: center; font-weight: 600; }
+.hist-item.win .hist-res { color: var(--good, #4ade80); }
+.hist-item.loss .hist-res { color: var(--bad, #f87171); }
+.replay-ov { padding: 8px; }
+.dialog.replay-win { width: min(1600px, 100%); height: 96vh; max-height: 96vh; }
+.replay-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 300px; gap: 10px; }
+.replay-boards { overflow: auto; display: flex; flex-direction: column; gap: 8px; --cw: 8vh; }
+.replay-side { display: flex; flex-direction: column; gap: 4px; }
+.replay-side.mine-side .vplay.opp { border-color: var(--accent, #6aa3ff); }
+.replay-hand { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.replay-card { width: var(--cw); aspect-ratio: 63 / 88; display: inline-block; }
+.replay-card img, .replay-card .text-card { width: 100%; height: 100%; object-fit: cover; border-radius: 4px; }
+.replay-log { overflow: auto; }
+.replay-ctl { display: flex; gap: 6px; align-items: center; }
+.replay-ctl input[type='range'] { flex: 1; }
