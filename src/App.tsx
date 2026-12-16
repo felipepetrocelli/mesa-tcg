@@ -24,6 +24,8 @@ import { applyMod, findField, mapCard, moveTo, removeTag, type CardMod, startGam
 import { setPreferredCards, type Tracked } from './lib/useRecognition'
 import { loadCatalog, loadDetail, type Card } from './lib/cards'
 import { BattlePanel } from './components/BattlePanel'
+import { EffectQueue, OppAskBox } from './components/EffectQueue'
+import { applyVact, detectEffects, promptFor, withCont, type Prompt, type VAct } from './lib/effectRun'
 import { hasKeyword, powerOf, type AttackMsg } from './lib/rules'
 import { listCameras, openCamera, stopStream, voiceOnlyStream, type CamDevice } from './lib/media'
 import { Room, newRoomCode, normalizeCode, type RoomStatus } from './lib/room'
@@ -119,7 +121,7 @@ export default function App() {
   }
   const [decks, setDecksRaw] = useState<Deck[]>(loadDecks)
   // Deck que vou usar (físico ou virtual): o oponente recebe a lista para identificar melhor minhas cartas.
-  const [deckIdx, setDeckIdxRaw] = useState(() => Number(localStorage.getItem('mesa.activeDeck') ?? 0) || 0)
+  const [deckIdx, setDeckIdxRaw] = useState(() => Number(localStorage.getItem('mesa.activeDeck') ?? -1) || 0)
   const setDeckIdx = (i: number) => {
     setDeckIdxRaw(i)
     localStorage.setItem('mesa.activeDeck', String(i))
@@ -345,6 +347,23 @@ export default function App() {
           else if (m.removeTag != null) actRef.current?.(removeTag(cur, m.uid, m.removeTag), { text: `${oppNameRef.current} tirou um marcador de ${nm}.`, public: false })
           break
         }
+        case 'vact': {
+          const cur = vsRef.current
+          if (!cur) break
+          const { next, text } = applyVact(cur, m.act, byIdRef.current)
+          actRef.current?.(next, { text: `${oppNameRef.current}: ${text}`, public: false })
+          notify(`Efeito do oponente: ${text}`)
+          break
+        }
+        case 'vask':
+          setAsks((l) => [...l, { id: m.id, text: m.text }])
+          addLog('oponente', `pede: ${m.text}`)
+          notify(`Efeito do oponente: ${m.text}`)
+          break
+        case 'vaskdone':
+          addLog('oponente', `concluiu: ${m.text}`)
+          notify(`${oppNameRef.current} concluiu: ${m.text}`)
+          break
         case 'clock':
           setClock((c) => {
             const t = turnRef.current
@@ -525,9 +544,21 @@ export default function App() {
       return n
     })
 
+  // Fila de efeitos de cartas ([On Play], [On K.O.], [Trigger]…) esperando o jogador.
+  const [prompts, setPrompts] = useState<Prompt[]>([])
+  const effectsRef = useRef<Map<string, string | null>>(new Map())
+  const cardsRef = useRef<Map<string, Card>>(new Map())
+  const [effects, setEffects] = useState<Map<string, string | null>>(new Map())
+  effectsRef.current = effects
+  cardsRef.current = byId
+  const pushPrompt = useCallback((p: Prompt | null) => {
+    if (p) setPrompts((l) => [...l, p])
+  }, [])
   // Partida virtual: toda ação guarda o estado anterior (para desfazer) e avisa o oponente.
   const act: Act = useCallback(
     (next, log) => {
+      const found = detectEffects(vsRef.current, next, log?.text, cardsRef.current, effectsRef.current)
+      if (found.length) setPrompts((l) => [...l, ...found])
       if (vsRef.current) undoStack.current = [...undoStack.current.slice(-39), vsRef.current]
       vsRef.current = next
       setVs(next)
@@ -597,11 +628,31 @@ export default function App() {
     }
   }, [room, me, vs, turn])
 
+  // Bônus de poder contínuo (efeitos das cartas) calculado na hora, para mostrar e mandar ao oponente.
+  const oppCosts = useMemo(() => (oppBoard ? oppBoard.chars.map((c) => byId.get(c.id)?.cost ?? 0) : []), [oppBoard, byId])
+  const [asks, setAsks] = useState<{ id: number; text: string }[]>([])
+  const vsShown = useMemo(() => (vs ? withCont(vs, effects, byId, myTurn, oppCosts) : vs), [vs, effects, byId, myTurn, oppCosts])
+  const sendVact = (a: VAct) => {
+    room?.send({ type: 'vact', act: a })
+  }
+  const askId = useRef(0)
+  const askOpp = (text: string) => {
+    room?.send({ type: 'vask', id: ++askId.current, text })
+    notify('Pedido enviado ao oponente: ele confirma quando fizer no tabuleiro dele.')
+  }
+  const answerAsk = (id: number) => {
+    const a = asks.find((x) => x.id === id)
+    setAsks((l) => l.filter((x) => x.id !== id))
+    if (a) {
+      room?.send({ type: 'vaskdone', id, text: a.text })
+      addLog('eu', `concluiu: ${a.text}`)
+    }
+  }
   // Manda o tabuleiro público ao oponente sempre que muda.
   useEffect(() => {
     // Jogando com cartas físicas, o oponente deve ver a câmera, não o tabuleiro virtual.
-    if (status === 'conectado') room?.send({ type: 'vboard', board: vs && mode === 'virtual' ? toPublic(vs) : null })
-  }, [vs, room, status, mode])
+    if (status === 'conectado') room?.send({ type: 'vboard', board: vsShown && mode === 'virtual' ? toPublic(vsShown) : null })
+  }, [vsShown, room, status, mode])
 
   // Contadores (vida e DON!!) vêm do tabuleiro virtual.
   useEffect(() => {
@@ -656,7 +707,6 @@ export default function App() {
   }, [turn?.turn])
 
   // Texto de efeito e [Trigger] das cartas do meu deck (para palavras-chave).
-  const [effects, setEffects] = useState<Map<string, string | null>>(new Map())
   const deckKey = vs ? [vs.leader?.id, ...[...vs.deck, ...vs.hand, ...vs.life].map((c) => c.id)].sort().join(',').slice(0, 4000) : ''
   useEffect(() => {
     const s = vsRef.current
@@ -716,6 +766,7 @@ export default function App() {
     })
     room?.send({ type: 'attack', attack })
     setBattle({ role: 'attacker', attack })
+    pushPrompt(promptFor(a, 'whenAttacking', effects))
   }
   const resolveDefense = (next: VState, result: { text: string; hit: boolean; defeated: boolean }, trig: VCard[]) => {
     act(next, { text: result.text })
@@ -1209,6 +1260,7 @@ export default function App() {
                       const c = byId.get(t.id)
                       act(moveTo(vsRef.current!, t.uid, 'trash'), { text: `ativou o [Trigger] de ${c?.name ?? t.id} (resolvam o efeito na voz).`, public: true })
                       if (c) reveal(c, true)
+                      pushPrompt(promptFor(t, 'trigger', effects))
                       setTriggers((l) => l.slice(1))
                     }}
                   >
@@ -1225,10 +1277,30 @@ export default function App() {
                     ⚔️ Defesa pendente: {battle.attack.attackerName} ({battle.attack.power}). Abrir
                   </button>
                 ) : (
-                  <BattlePanel attack={battle.attack} state={vs} byId={byId} effects={effects} onResolve={resolveDefense} onClose={() => setBattleHidden(true)} />
+                  <BattlePanel attack={battle.attack} state={vsShown ?? vs} byId={byId} effects={effects} onResolve={resolveDefense} onClose={() => setBattleHidden(true)} />
                 ))}
+              {prompts[0] && vs && (
+                <EffectQueue
+                  key={prompts[0].key}
+                  prompt={prompts[0]}
+                  pending={prompts.length}
+                  state={vs}
+                  act={act}
+                  byId={byId}
+                  effects={effects}
+                  turnNo={turn?.turn ?? 0}
+                  myTurn={myTurn}
+                  oppBoard={oppBoard}
+                  applyOpp={room && oppBoard ? sendVact : undefined}
+                  askOpp={room ? askOpp : undefined}
+                  onReveal={(c) => reveal(c, true, 'deck')}
+                  onDone={() => setPrompts((l) => l.slice(1))}
+                />
+              )}
               <VirtualPlay
-                state={vs}
+                onActivate={(c) => pushPrompt(promptFor(c, ['activateMain', 'main', 'oppAttack'], effects))}
+                onEffect={(c) => pushPrompt(promptFor(c, ['activateMain', 'main', 'whenAttacking', 'onPlay', 'endOfTurn', 'oppAttack', 'counter', 'onKO'], effects))}
+                state={vsShown}
                 act={act}
                 reset={resetVs}
                 byId={byId}
@@ -1363,6 +1435,7 @@ export default function App() {
         </div>
       )}
       {toast && <div className="toast">{toast}</div>}
+      <OppAskBox asks={asks} onDone={answerAsk} />
       {gameOver && (
         <div className="overlay" onClick={() => setGameOver(null)}>
           <div className={`dialog gameover ${gameOver.won ? 'won' : 'lost'}`}>

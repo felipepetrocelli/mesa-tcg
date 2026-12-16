@@ -41,6 +41,11 @@ export type Msg =
   | { type: 'vmod'; uid: string; mod?: import('./virtual').CardMod; removeTag?: number }
   /** Relógio de xadrez: tempo total por jogador (0 = desligado) e o tempo já usado por cada um. */
   | { type: 'clock'; limitMin: number; usedHost: number; usedGuest: number }
+  /** Efeito de carta aplicado no tabuleiro digital do oponente (KO, descansar, −poder…). */
+  | { type: 'vact'; act: import('./effectRun').VAct }
+  /** Oponente com cartas físicas: pedido do que fazer no tabuleiro dele, e a confirmação. */
+  | { type: 'vask'; id: number; text: string }
+  | { type: 'vaskdone'; id: number; text: string }
 
 export type LogEntry = { id: number; at: number; from: 'eu' | 'oponente' | 'sistema'; text: string }
 

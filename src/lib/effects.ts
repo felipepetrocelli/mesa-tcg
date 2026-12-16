@@ -39,6 +39,8 @@ export type Action =
   | { kind: 'donMinus'; n: number }
   | { kind: 'restDon'; n: number }
   | { kind: 'playSelf' }
+  | { kind: 'fromTrash'; n: number; filter: string }
+  | { kind: 'oppTrashHand'; n: number }
 
 export type Segment = { timing: Timing; text: string; actions: Action[] }
 
@@ -53,7 +55,7 @@ const TAGS: [RegExp, Timing][] = [
   [/\[End of Your Turn\]/, 'endOfTurn'],
   [/\[On Your Opponent's Attack\]/, 'oppAttack'],
 ]
-const SPLIT = /(\[(?:On Play|When Attacking|On K\.O\.|Activate: ?Main|Main|Counter|Trigger|End of Your Turn|On Your Opponent's Attack)\](?:\s*\/\s*\[(?:On Play|When Attacking|On K\.O\.|On Your Opponent's Attack)\])*)/
+const SPLIT = /(?<=^|[.)\]]\s*|\n)(\[(?:On Play|When Attacking|On K\.O\.|Activate: ?Main|Main|Counter|Trigger|End of Your Turn|On Your Opponent's Attack)\](?:\s*\/\s*\[(?:On Play|When Attacking|On K\.O\.|On Your Opponent's Attack)\])*)/
 
 /** Separa o texto em partes por momento ([On Play], [Counter]…). Cada parte vira uma lista de ações. */
 export function parseEffect(effect: string | null | undefined, trigger?: string | null): Segment[] {
@@ -74,6 +76,14 @@ export function parseEffect(effect: string | null | undefined, trigger?: string 
     }
   }
   if (trigger) add('trigger', trigger.replace(/^\[Trigger\]\s*/, ''))
+  // "Activate this card's [On Play] effect.": usa as ações daquela parte.
+  for (const seg of out) {
+    const m = /Activate this card's \[(On Play|Main|When Attacking)\] effect/.exec(seg.text)
+    if (!m) continue
+    const tm = ({ 'On Play': 'onPlay', Main: 'main', 'When Attacking': 'whenAttacking' } as const)[m[1] as 'On Play']
+    const src = out.find((x) => x.timing === tm)
+    if (src) seg.actions = [...seg.actions, ...src.actions]
+  }
   return out
 }
 
@@ -180,6 +190,10 @@ export function parseActions(t: string, timing: Timing): Action[] {
     filter: m[2],
     rested: !!m[4],
   }))
+  scan(/[Uu]p to (\d+) of your (?!opponent)[^.]*? gains? \+(\d+) power/, (m) => ({ kind: 'target', op: 'power', who: 'mine', n: Number(m[1]), leader: true, value: Number(m[2]) }))
+  scan(/[Aa]dd up to (\d+) ([^.]*?) from your trash to your hand/, (m) => ({ kind: 'fromTrash', n: Number(m[1]), filter: m[2] }))
+  scan(/they trash (\d+) cards? from their hand/i, (m) => ({ kind: 'oppTrashHand', n: Number(m[1]) }))
+  scan(/[Yy]our opponent trashes (\d+) cards? from their hand/, (m) => ({ kind: 'oppTrashHand', n: Number(m[1]) }))
   // DON!!
   scan(/Give up to (\d+) rested DON!! cards?/i, (m) => ({ kind: 'giveDon', n: Number(m[1]) }))
   scan(/give (?:up to a total of \d+ of your Leader or Characters )?1 rested DON!! [Cc]ard each/i, () => ({ kind: 'giveDon', n: 4 }))
@@ -230,6 +244,10 @@ export function actionLabel(a: Action): string {
       return `Descansar ${a.n} DON!! (custo)`
     case 'playSelf':
       return 'Jogar esta carta'
+    case 'fromTrash':
+      return `Pegar ${a.n} do lixo para a mão`
+    case 'oppTrashHand':
+      return `Oponente descarta ${a.n} da mão`
     case 'target': {
       const lim = [a.maxCost != null ? `custo ≤ ${a.maxCost}` : '', a.maxPower != null ? `poder ≤ ${a.maxPower}` : '', a.rested ? 'descansado' : ''].filter(Boolean).join(', ')
       const whom = a.who === 'opp' ? ' do oponente' : a.who === 'mine' ? ' seu' : ''

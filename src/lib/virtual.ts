@@ -4,7 +4,7 @@ import type { Deck } from './decks'
 /** playedTurn: turno em que entrou em campo; boost: bônus de poder de efeitos até o fim do turno. */
 /** tags: etiquetas de texto ou fichas coloridas postas na carta (marcadores); cnt: contador. */
 export type CardTag = { t?: string; c?: string }
-export type VCard = { uid: string; id: string; rested?: boolean; don?: number; playedTurn?: number; boost?: number; tags?: CardTag[]; cnt?: number }
+export type VCard = { uid: string; id: string; rested?: boolean; don?: number; playedTurn?: number; boost?: number; tags?: CardTag[]; cnt?: number; cb?: number }
 
 export type VState = {
   deckName: string

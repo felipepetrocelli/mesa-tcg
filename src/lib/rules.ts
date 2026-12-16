@@ -36,9 +36,9 @@ export function validateDeck(d: Pick<Deck, 'leader' | 'cards'>, byId: Map<string
 /** Palavras-chave lidas do texto do efeito, ex.: [Blocker], [Rush], [Double Attack], [Banish]. */
 export const hasKeyword = (effect: string | null | undefined, kw: string) => !!effect && effect.toLowerCase().includes(`[${kw.toLowerCase()}]`)
 
-/** Poder atual: base + bônus de efeitos + 1000 por DON!! anexado (só no turno do dono). */
+/** Poder atual: base + bônus de efeitos (temporários e contínuos) + 1000 por DON!! anexado (só no turno do dono). */
 export function powerOf(v: VCard, card: Card | undefined, ownersTurn: boolean) {
-  return (card?.power ?? 0) + (v.boost ?? 0) + (ownersTurn ? (v.don ?? 0) * 1000 : 0)
+  return (card?.power ?? 0) + (v.boost ?? 0) + (v.cb ?? 0) + (ownersTurn ? (v.don ?? 0) * 1000 : 0)
 }
 
 export type AttackMsg = {

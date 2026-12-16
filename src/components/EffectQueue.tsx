@@ -1,0 +1,372 @@
+import { useEffect, useRef, useState } from 'react'
+import type { Card } from '../lib/cards'
+import { actionLabel, effCost, matchesFilter, TIMING_NAME, type Action, type Segment } from '../lib/effects'
+import type { Prompt, VAct } from '../lib/effectRun'
+import { powerOf } from '../lib/rules'
+import { applyMod, draw, mapCard, moveTo, type PublicBoard, type VCard, type VState } from '../lib/virtual'
+import { CardImg } from './CardImg'
+import { Movable } from './Movable'
+
+type Act = (next: VState, log?: { text: string; public?: boolean }) => void
+
+type Props = {
+  prompt: Prompt
+  pending: number
+  state: VState
+  act: Act
+  byId: Map<string, Card>
+  effects: Map<string, string | null>
+  turnNo: number
+  myTurn: boolean
+  /** Tabuleiro digital do oponente (null quando ele joga com cartas físicas na câmera). */
+  oppBoard: PublicBoard | null
+  /** Aplica um efeito no tabuleiro digital do oponente. */
+  applyOpp?: (a: VAct) => void
+  /** Oponente com cartas físicas: manda o pedido em texto, ele confirma quando fizer. */
+  askOpp?: (text: string) => void
+  onReveal?: (c: Card) => void
+  onDone: () => void
+}
+
+type Cand = { c: VCard; side: 'mine' | 'opp'; where: 'field' | 'hand' | 'trash' | 'deck' }
+type Choosing = { idx: number; a: Action; cands: Cand[]; max: number; exact?: boolean; picked: string[] }
+
+/** Efeito opcional ("up to", "you may", custo antes de ":", condição "If")? Então o jogador escolhe se usa. */
+export const isOptional = (seg: Segment) => /\byou may\b|\bup to\b|:|\bIf\b|\bif\b/.test(seg.text) || seg.actions.some((a) => a.kind === 'donMinus' || a.kind === 'restDon' || a.kind === 'trashHand')
+/** Ações que rodam sozinhas quando o efeito é obrigatório (só mexem no próprio tabuleiro, sem escolha). */
+const AUTO = new Set<Action['kind']>(['draw'])
+
+/** Janela da fila de efeitos: mostra o texto da carta e botões de 1 clique para cada parte reconhecida. */
+export function EffectQueue(p: Props) {
+  const { prompt, state: s, act, byId, effects } = p
+  const card = byId.get(prompt.id)
+  const name = card?.name ?? prompt.id
+  const nm = (c: VCard) => byId.get(c.id)?.name ?? c.id
+  const flat = prompt.segs.flatMap((seg, si) => seg.actions.map((a, ai) => ({ seg, si, a, key: `${si}:${ai}` })))
+  const [done, setDone] = useState<string[]>([])
+  const [choosing, setChoosing] = useState<Choosing | null>(null)
+  const sRef = useRef(s)
+  sRef.current = s
+  const mark = (k: string) => setDone((d) => [...d, k])
+  const tag = ` (efeito de ${name})`
+
+  // Partes obrigatórias e simples rodam sozinhas, com aviso no registro.
+  const autoRan = useRef<string | null>(null)
+  const [autoMsg, setAutoMsg] = useState<string | null>(null)
+  useEffect(() => {
+    if (autoRan.current === prompt.key) return
+    autoRan.current = prompt.key
+    let st = sRef.current
+    const ran: string[] = []
+    const msgs: string[] = []
+    prompt.segs.forEach((seg, si) => {
+      if (isOptional(seg) || !seg.actions.length || !seg.actions.every((a) => AUTO.has(a.kind))) return
+      seg.actions.forEach((a, ai) => {
+        if (a.kind === 'draw') {
+          st = draw(st, a.n)
+          msgs.push(`comprou ${a.n} carta${a.n > 1 ? 's' : ''}`)
+        }
+        ran.push(`${si}:${ai}`)
+      })
+    })
+    if (ran.length) {
+      act(st, { text: `${msgs.join(', ')}${tag}.`, public: true })
+      setDone(ran)
+      setAutoMsg(`Feito automaticamente: ${msgs.join(', ')}.`)
+    } else {
+      setDone([])
+      setAutoMsg(null)
+    }
+    setChoosing(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prompt.key])
+
+  const oppField = (b: PublicBoard | null, leader?: boolean) => (b ? ([...(leader && b.leader ? [b.leader] : []), ...b.chars] as VCard[]) : [])
+  const myField = (leader?: boolean) => [...(leader && s.leader ? [s.leader] : []), ...s.chars]
+  const okTarget = (a: Extract<Action, { kind: 'target' }>, c: VCard, mine: boolean) => {
+    const cd = byId.get(c.id)
+    if (a.maxCost != null && (mine ? effCost(cd, effects.get(c.id)) : (cd?.cost ?? 0)) > a.maxCost) return false
+    if (a.maxPower != null && powerOf(c, cd, mine ? p.myTurn : !p.myTurn) > a.maxPower) return false
+    if (a.rested && !c.rested) return false
+    return true
+  }
+
+  /** Texto do que o jogador da câmera precisa fazer. */
+  const askText = (a: Action) => `${actionLabel(a).replace(' do oponente', '')}${tag}`
+
+  const run = (idx: number, k: string, a: Action) => {
+    const st = sRef.current
+    const fin = () => mark(k)
+    switch (a.kind) {
+      case 'draw':
+        act(draw(st, a.n), { text: `comprou ${a.n} carta${a.n > 1 ? 's' : ''}${tag}.`, public: true })
+        return fin()
+      case 'lifeFromDeck': {
+        const top = st.deck.slice(0, a.n)
+        act({ ...st, deck: st.deck.slice(a.n), life: [...st.life, ...top] }, { text: `colocou ${top.length} carta do topo do deck na vida${tag}.`, public: true })
+        return fin()
+      }
+      case 'donActive': {
+        const k2 = Math.min(a.n, st.donRested)
+        act({ ...st, donActive: st.donActive + k2, donRested: st.donRested - k2 }, { text: `ativou ${k2} DON!!${tag}.`, public: true })
+        return fin()
+      }
+      case 'donAdd': {
+        if (!st.donDeck) return fin()
+        const rested = /as rested/i.test(prompt.segs.map((x) => x.text).join(' '))
+        act({ ...st, donDeck: st.donDeck - 1, donActive: st.donActive + (rested ? 0 : 1), donRested: st.donRested + (rested ? 1 : 0) }, { text: `adicionou 1 DON!!${rested ? ' descansado' : ''}${tag}.`, public: true })
+        return fin()
+      }
+      case 'donMinus': {
+        const fromA = Math.min(a.n, st.donActive)
+        const fromR = Math.min(a.n - fromA, st.donRested)
+        if (fromA + fromR < a.n) return alertWarn(`Você não tem ${a.n} DON!! para devolver.`)
+        act({ ...st, donActive: st.donActive - fromA, donRested: st.donRested - fromR, donDeck: st.donDeck + a.n }, { text: `devolveu ${a.n} DON!! ao deck de DON!! (custo)${tag}.`, public: true })
+        return fin()
+      }
+      case 'restDon': {
+        if (st.donActive < a.n) return alertWarn(`Você não tem ${a.n} DON!! ativos.`)
+        act({ ...st, donActive: st.donActive - a.n, donRested: st.donRested + a.n }, { text: `descansou ${a.n} DON!! (custo)${tag}.`, public: true })
+        return fin()
+      }
+      case 'playSelf': {
+        act(mapCard(moveTo(st, prompt.uid, 'chars'), prompt.uid, (c) => ({ ...c, playedTurn: p.turnNo })), { text: `jogou ${name} pelo [Trigger].`, public: true })
+        return fin()
+      }
+      case 'restAllOpp':
+      case 'oppLifeTrash':
+      case 'oppLifeToHand': {
+        const op = a.kind === 'restAllOpp' ? 'restAll' : a.kind === 'oppLifeTrash' ? 'lifeTrash' : 'lifeToHand'
+        if (p.oppBoard && p.applyOpp) p.applyOpp({ op, src: name })
+        else p.askOpp?.(askText(a))
+        act(st, { text: `${actionLabel(a)}${tag}.`, public: false })
+        return fin()
+      }
+      case 'oppTrashHand':
+        p.askOpp?.(`Descarte ${a.n} carta${a.n > 1 ? 's' : ''} da sua mão${tag}`)
+        act(st, { text: `pediu ao oponente para descartar ${a.n} da mão${tag}.`, public: false })
+        return fin()
+      case 'fromTrash': {
+        const cands = st.trash.filter((c) => {
+          const cd = byId.get(c.id)
+          return !!cd && matchesFilter(cd, effects.has(`trigger:${c.id}`), a.filter)
+        })
+        return setChoosing({ idx, a, cands: cands.map((c) => ({ c, side: 'mine', where: 'trash' })), max: a.n, picked: [] })
+      }
+      case 'trashHand':
+        return setChoosing({ idx, a, cands: st.hand.map((c) => ({ c, side: 'mine', where: 'hand' })), max: a.n, exact: true, picked: [] })
+      case 'look':
+        return setChoosing({ idx, a, cands: st.deck.slice(0, a.n).map((c) => ({ c, side: 'mine', where: 'deck' })), max: a.take, picked: [] })
+      case 'giveDon':
+        return setChoosing({ idx, a, cands: myField(true).map((c) => ({ c, side: 'mine', where: 'field' })), max: Math.min(a.n, st.donRested), picked: [] })
+      case 'play': {
+        const pool = a.from === 'hand' ? st.hand : st.trash
+        const cands = pool
+          .filter((c) => {
+            const cd = byId.get(c.id)
+            if (!cd || (cd.category !== 'Character' && cd.category !== 'Stage')) return false
+            if (a.maxCost != null && (cd.cost ?? 0) > a.maxCost) return false
+            return matchesFilter(cd, effects.has(`trigger:${c.id}`), a.filter)
+          })
+          .map((c) => ({ c, side: 'mine' as const, where: a.from }))
+        return setChoosing({ idx, a, cands, max: a.n, picked: [] })
+      }
+      case 'target': {
+        if (a.who === 'mine') return setChoosing({ idx, a, cands: myField(a.leader || a.op === 'power').filter((c) => okTarget(a, c, true)).map((c) => ({ c, side: 'mine', where: 'field' })), max: a.n, picked: [] })
+        if (!p.oppBoard) {
+          // Oponente na câmera: ele faz no tabuleiro físico e confirma.
+          if (a.who === 'opp' || a.who === 'any') {
+            p.askOpp?.(askText(a))
+            act(st, { text: `pediu ao oponente: ${askText(a)}.`, public: false })
+            return fin()
+          }
+        }
+        const opp = oppField(p.oppBoard, a.leader).filter((c) => okTarget(a, c, false)).map((c) => ({ c, side: 'opp' as const, where: 'field' as const }))
+        const mine = a.who === 'any' ? s.chars.filter((c) => okTarget(a, c, true)).map((c) => ({ c, side: 'mine' as const, where: 'field' as const })) : []
+        return setChoosing({ idx, a, cands: [...opp, ...mine], max: a.n, picked: [] })
+      }
+    }
+  }
+  const [warn, setWarn] = useState<string | null>(null)
+  function alertWarn(t: string) {
+    setWarn(t)
+  }
+
+  /** Confirma a escolha das cartas. */
+  const confirm = (restTo?: 'bottom' | 'trash') => {
+    if (!choosing) return
+    const { a, picked, cands } = choosing
+    const k = flat[choosing.idx]?.key
+    let st = sRef.current
+    const pickedC = cands.filter((x) => picked.includes(x.c.uid))
+    const names = pickedC.map((x) => nm(x.c)).join(', ') || 'nada'
+    if (a.kind === 'trashHand') {
+      for (const x of pickedC) st = moveTo(st, x.c.uid, 'trash')
+      act(st, { text: `descartou ${names}${tag}.`, public: true })
+    } else if (a.kind === 'look') {
+      const rest = cands.filter((x) => !picked.includes(x.c.uid)).map((x) => x.c)
+      for (const x of pickedC) st = moveTo(st, x.c.uid, 'hand')
+      const dest = restTo ?? (a.rest === 'trash' ? 'trash' : 'bottom')
+      const restIds = new Set(rest.map((c) => c.uid))
+      const keep = st.deck.filter((c) => !restIds.has(c.uid))
+      st = dest === 'trash' ? { ...st, deck: keep, trash: [...st.trash, ...rest.map((c) => ({ uid: c.uid, id: c.id }))] } : { ...st, deck: [...keep, ...rest.map((c) => ({ uid: c.uid, id: c.id }))] }
+      act(st, { text: `olhou ${cands.length} do topo${tag}: ${pickedC.length ? `pegou ${names} para a mão (revelada)` : 'não pegou nenhuma'}; ${rest.length} no ${dest === 'trash' ? 'lixo' : 'fundo do deck'}.`, public: true })
+      for (const x of pickedC) {
+        const cd = byId.get(x.c.id)
+        if (cd) p.onReveal?.(cd)
+      }
+    } else if (a.kind === 'fromTrash') {
+      for (const x of pickedC) st = moveTo(st, x.c.uid, 'hand')
+      act(st, { text: `pegou ${names} do lixo para a mão${tag}.`, public: true })
+      for (const x of pickedC) {
+        const cd = byId.get(x.c.id)
+        if (cd) p.onReveal?.(cd)
+      }
+    } else if (a.kind === 'giveDon') {
+      for (const x of pickedC) if (st.donRested > 0) st = { ...mapCard(st, x.c.uid, (c) => ({ ...c, don: (c.don ?? 0) + 1 })), donRested: st.donRested - 1 }
+      act(st, { text: `deu DON!! descansado para ${names}${tag}.`, public: true })
+    } else if (a.kind === 'play') {
+      for (const x of pickedC) {
+        const zone = byId.get(x.c.id)?.category === 'Stage' ? 'stage' : 'chars'
+        st = mapCard(moveTo(st, x.c.uid, zone), x.c.uid, (c) => ({ ...c, playedTurn: p.turnNo, rested: a.rested || undefined }))
+      }
+      act(st, { text: `jogou ${names} da ${a.from === 'hand' ? 'mão' : 'lixeira'}${tag}.`, public: true })
+    } else if (a.kind === 'target') {
+      const mineP = pickedC.filter((x) => x.side === 'mine')
+      const oppP = pickedC.filter((x) => x.side === 'opp')
+      for (const x of mineP) {
+        const u = x.c.uid
+        if (a.op === 'power') st = applyMod(st, u, { kind: 'power', value: a.value })
+        else if (a.op === 'label') st = applyMod(st, u, { kind: 'label', text: a.label })
+        else if (a.op === 'active') st = mapCard(st, u, (c) => ({ ...c, rested: false }))
+        else if (a.op === 'rest') st = mapCard(st, u, (c) => ({ ...c, rested: true }))
+        else if (a.op === 'ko') st = moveTo(st, u, 'trash')
+        else if (a.op === 'bounce') st = moveTo(st, u, 'hand')
+        else if (a.op === 'bottom') st = moveTo(st, u, 'deckBottom')
+      }
+      if (oppP.length && p.applyOpp) {
+        const op = a.op === 'active' ? 'rest' : a.op
+        p.applyOpp({ op, uids: oppP.map((x) => x.c.uid), value: a.value, label: a.label, src: name })
+      }
+      act(st, { text: `${actionLabel(a).split(' (')[0]}: ${names}${tag}.`, public: !!mineP.length })
+    }
+    setChoosing(null)
+    if (k) mark(k)
+  }
+
+  const togglePick = (uid: string) =>
+    setChoosing((ch) => {
+      if (!ch) return ch
+      if (ch.picked.includes(uid)) return { ...ch, picked: ch.picked.filter((u) => u !== uid) }
+      if (ch.picked.length >= ch.max) return ch.max === 1 ? { ...ch, picked: [uid] } : ch
+      return { ...ch, picked: [...ch.picked, uid] }
+    })
+
+  const matchLook = (c: VCard) => {
+    if (choosing?.a.kind !== 'look') return true
+    const cd = byId.get(c.id)
+    return !!cd && matchesFilter(cd, effects.has(`trigger:${c.id}`), choosing.a.filter)
+  }
+
+  return (
+    <Movable id="efeitos" className="effect-queue">
+      <div className="eq-head">
+        <span className="eq-card" data-card-id={prompt.id}>
+          {card && <CardImg id={prompt.id} alt={name} card={card} className="eq-img" />}
+        </span>
+        <div>
+          <strong>{name}</strong>
+          <div className="muted small">
+            {TIMING_NAME[prompt.timing]}
+            {p.pending > 1 ? ` · mais ${p.pending - 1} na fila` : ''}
+          </div>
+        </div>
+      </div>
+      {autoMsg && <div className="eq-auto">✓ {autoMsg}</div>}
+      {prompt.segs.map((seg, si) => (
+        <div key={si} className="eq-seg">
+          <div className="eq-text">
+            <span className="eq-timing">{TIMING_NAME[seg.timing]}</span> {seg.text}
+          </div>
+          {isOptional(seg) && <div className="eq-opt">Você escolhe se usa: confira a condição e o custo.</div>}
+          <div className="eq-actions">
+            {flat
+              .map((f, idx) => ({ ...f, idx }))
+              .filter((f) => f.si === si)
+              .map((f) => (
+                <button key={f.key} className={done.includes(f.key) ? 'done' : ''} disabled={done.includes(f.key) || !!choosing} onClick={() => run(f.idx, f.key, f.a)}>
+                  {done.includes(f.key) ? '✓ ' : ''}
+                  {actionLabel(f.a)}
+                  {f.a.kind === 'oppTrashHand' || (!p.oppBoard && ((f.a.kind === 'target' && f.a.who !== 'mine') || f.a.kind === 'restAllOpp' || f.a.kind === 'oppLifeTrash' || f.a.kind === 'oppLifeToHand')) ? ' (pedir ao oponente)' : ''}
+                </button>
+              ))}
+            {!seg.actions.length && <span className="muted small">Resolva manualmente (mova as cartas) ou combinem na voz.</span>}
+          </div>
+        </div>
+      ))}
+      {choosing && (
+        <div className="eq-choose">
+          <div className="small">
+            {choosing.a.kind === 'look' ? `Escolha até ${choosing.max} para a mão (destacadas combinam com o efeito)` : choosing.exact ? `Escolha ${choosing.max}` : `Escolha até ${choosing.max}`} · {choosing.picked.length} escolhida{choosing.picked.length === 1 ? '' : 's'}
+          </div>
+          {!choosing.cands.length && <div className="muted small">Nenhuma carta serve para esse efeito.</div>}
+          <div className="eq-cands">
+            {choosing.cands.map((x) => (
+              <button key={x.c.uid} data-card-id={x.c.id} className={`eq-cand ${choosing.picked.includes(x.c.uid) ? 'on' : ''} ${matchLook(x.c) ? '' : 'dim'} ${x.side}`} onClick={() => togglePick(x.c.uid)} title={nm(x.c)}>
+                <CardImg id={x.c.id} alt={nm(x.c)} card={byId.get(x.c.id)} />
+                <span className="small">
+                  {x.side === 'opp' ? 'Oponente · ' : ''}
+                  {nm(x.c)}
+                </span>
+              </button>
+            ))}
+          </div>
+          <div className="row">
+            {choosing.a.kind === 'look' && choosing.a.rest === 'manual' ? (
+              <>
+                <button className="primary" onClick={() => confirm('bottom')}>
+                  Confirmar (resto no fundo)
+                </button>
+                <button onClick={() => confirm('trash')}>Confirmar (resto no lixo)</button>
+              </>
+            ) : (
+              <button className="primary" disabled={!!choosing.exact && choosing.picked.length !== Math.min(choosing.max, choosing.cands.length)} onClick={() => confirm()}>
+                Confirmar
+              </button>
+            )}
+            <button onClick={() => setChoosing(null)}>Voltar</button>
+          </div>
+        </div>
+      )}
+      {warn && (
+        <div className="eq-warn" onClick={() => setWarn(null)}>
+          ⚠️ {warn}
+        </div>
+      )}
+      <div className="row eq-foot">
+        <button className="primary" onClick={p.onDone} disabled={!!choosing}>
+          {done.length ? 'Concluir efeito' : 'Não usar / já resolvi'}
+        </button>
+      </div>
+    </Movable>
+  )
+}
+
+/** Aviso para o jogador da câmera: o que fazer no tabuleiro físico, com botão de confirmar. */
+export function OppAskBox({ asks, onDone }: { asks: { id: number; text: string }[]; onDone: (id: number) => void }) {
+  if (!asks.length) return null
+  return (
+    <Movable id="pedido-efeito" className="effect-queue ask-box">
+      <strong>⚡ Efeito do oponente</strong>
+      <p className="small">Faça isto no seu tabuleiro e confirme:</p>
+      {asks.map((a) => (
+        <div key={a.id} className="ask-item">
+          <span>{a.text}</span>
+          <button className="primary" onClick={() => onDone(a.id)}>
+            ✓ Concluído
+          </button>
+        </div>
+      ))}
+    </Movable>
+  )
+}

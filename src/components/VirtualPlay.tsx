@@ -1,3 +1,4 @@
+import { parseEffect } from '../lib/effects'
 import { DeckOptions } from './DeckOptions'
 import { useEffect, useState } from 'react'
 import type { Card } from '../lib/cards'
@@ -63,7 +64,14 @@ type Props = {
   attacking: boolean
   /** Controles extras à direita da mão (turno e marcadores). */
   handExtra?: React.ReactNode
+  /** Abre a janela de efeitos da carta (ex.: [Activate: Main]). */
+  onEffect?: (c: VCard) => void
+  /** Botão ✨ na carta: só os efeitos que o jogador ativa. */
+  onActivate?: (c: VCard) => void
 }
+
+/** Momentos em que o próprio jogador decide ativar o efeito da carta em campo. */
+export const FX_TIMINGS = ['activateMain', 'main', 'oppAttack'] as const satisfies readonly string[]
 
 type HandSort = 'orig' | 'custo' | 'tipo'
 const SORTS: HandSort[] = ['orig', 'custo', 'tipo']
@@ -81,7 +89,13 @@ export function VCardView({
   target,
   drag,
   onDoubleClick,
+  onEffect,
+  onDonDrop,
 }: {
+  /** Soltar um DON!! ativo arrastado sobre a carta: anexa. */
+  onDonDrop?: () => void
+  /** Botão ✨ na carta: usar um efeito ativável dela. */
+  onEffect?: () => void
   drag?: boolean
   onDoubleClick?: () => void
   c: VCard
@@ -97,6 +111,9 @@ export function VCardView({
       title={card ? `${card.name} · ${c.id}` : c.id}
       draggable={drag}
       onDragStart={drag ? (e) => { e.dataTransfer.setData('text/x-uid', c.uid); e.dataTransfer.effectAllowed = 'move' } : undefined}
+      onDragOver={onDonDrop ? (e) => { if (e.dataTransfer.types.includes('text/x-don')) { e.preventDefault(); e.stopPropagation(); e.currentTarget.classList.add('don-hot') } } : undefined}
+      onDragLeave={onDonDrop ? (e) => e.currentTarget.classList.remove('don-hot') : undefined}
+      onDrop={onDonDrop ? (e) => { if (e.dataTransfer.types.includes('text/x-don')) { e.preventDefault(); e.stopPropagation(); e.currentTarget.classList.remove('don-hot'); onDonDrop() } } : undefined}
     >
       <CardImg id={c.id} alt={card?.name ?? c.id} card={card} className="vc-img" />
       {!!c.don && <span className="vc-don">+{c.don} DON</span>}
@@ -112,6 +129,19 @@ export function VCardView({
               {t.t ?? ''}
             </span>
           ))}
+        </span>
+      )}
+      {onEffect && (
+        <span
+          className="vc-fx"
+          role="button"
+          title="Usar efeito desta carta"
+          onClick={(e) => {
+            e.stopPropagation()
+            onEffect()
+          }}
+        >
+          ✨
         </span>
       )}
       {power != null && <span className={`vc-pow ${power !== (card?.power ?? 0) ? 'mod' : ''}`}>{power}</span>}
@@ -139,8 +169,9 @@ export function CardBack({ n, label }: { n: number; label: string }) {
   )
 }
 
-export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDeckIdx, onOpenDecks, onFocus, onReveal, onUndo, turnNo, myTurn, effects, onAttack, attacking, handExtra }: Props) {
+export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDeckIdx, onOpenDecks, onFocus, onReveal, onUndo, turnNo, myTurn, effects, onAttack, attacking, handExtra, onEffect, onActivate }: Props) {
   const [warn, setWarn] = useState<string | null>(null)
+  const [donNote, setDonNote] = useState<{ name: string; n: number; text: string } | null>(null)
   const [sel, setSel] = useState<string | null>(null)
   // Avisos somem sozinhos depois de alguns segundos.
   useEffect(() => {
@@ -353,11 +384,19 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
       { text: `${selCard.rested ? 'desvirou' : 'descansou'} ${name(selCard)}.`, public: true },
     )
   }
-  const donOn = () => {
-    if (!selCard) return
+  const giveDon = (c: VCard) => {
     if (!myTurn) return setWarn('DON!! só pode ser dado no seu turno.')
-    act(attachDon(s, selCard.uid), { text: `deu +1 DON!! para ${name(selCard)}.`, public: true })
+    if (!s.donActive) return setWarn('Você não tem DON!! ativo.')
+    const n = (c.don ?? 0) + 1
+    act(attachDon(s, c.uid), { text: `deu +1 DON!! para ${name(c)} (${n} anexado${n > 1 ? 's' : ''}).`, public: true })
+    // Efeitos que dependem de DON!! anexado: "[DON!! xN] ..." e "quando receber DON!!".
+    const eff = effects.get(c.id) ?? ''
+    const notes: string[] = []
+    for (const m of eff.matchAll(/\[DON!! x(\d+)\]([^[]*(?:\[(?!DON!!)[^\]]*\][^[]*)*)/g)) if (Number(m[1]) === n) notes.push(m[0].trim())
+    for (const m of eff.matchAll(/[^.]*DON!! cards? (?:is|are) given[^.]*\./gi)) notes.push(m[0].trim())
+    if (notes.length) setDonNote({ name: name(c), n, text: notes.join(' ') })
   }
+  const donOn = () => selCard && giveDon(selCard)
   const boost = (d: number) =>
     selCard &&
     act(mapCard(s, selCard.uid, (c) => ({ ...c, boost: (c.boost ?? 0) + d })), {
@@ -378,6 +417,12 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
     selCard.don &&
     act({ ...mapCard(s, selCard.uid, (c) => ({ ...c, don: (c.don ?? 1) - 1 })), donRested: s.donRested + 1 }, { text: `tirou 1 DON!! de ${name(selCard)}.`, public: true })
 
+  /** Carta em campo com efeito que o jogador ativa ([Activate: Main], [Main] de Estágio, no ataque do oponente): botão ✨. */
+  const fxFor = (c: VCard) => {
+    if (!onActivate) return undefined
+    const segs = parseEffect(effects.get(c.id)).filter((g) => (FX_TIMINGS as readonly string[]).includes(g.timing))
+    return segs.length ? () => onActivate(c) : undefined
+  }
   const startDisabled = s.started
   const attachedTotal = [s.leader, s.stage, ...s.chars].reduce((a, c) => a + (c?.don ?? 0), 0)
 
@@ -449,17 +494,17 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
           <span className="a-label">Personagens · {s.chars.length}/5</span>
           <div className="a-cards">
             {s.chars.map((c) => (
-              <VCardView key={c.uid} drag c={c} card={byId.get(c.id)} selected={sel === c.uid} onClick={() => pick(c)} power={powerOf(c, byId.get(c.id), myTurn)} />
+              <VCardView key={c.uid} drag c={c} card={byId.get(c.id)} selected={sel === c.uid} onClick={() => pick(c)} power={powerOf(c, byId.get(c.id), myTurn)} onEffect={fxFor(c)} onDonDrop={() => giveDon(c)} />
             ))}
           </div>
         </div>
         <div className="area a-leader">
           <span className="a-label">Líder</span>
-          {s.leader && <VCardView c={s.leader} card={leaderCard} selected={sel === s.leader.uid} onClick={() => pick(s.leader!)} power={powerOf(s.leader, leaderCard, myTurn)} />}
+          {s.leader && <VCardView c={s.leader} card={leaderCard} selected={sel === s.leader.uid} onClick={() => pick(s.leader!)} power={powerOf(s.leader, leaderCard, myTurn)} onEffect={fxFor(s.leader)} onDonDrop={() => giveDon(s.leader!)} />}
         </div>
         <div className="area a-stage" {...drop('stage')}>
           <span className="a-label">Estágio</span>
-          {s.stage ? <VCardView drag c={s.stage} card={byId.get(s.stage.id)} selected={sel === s.stage.uid} onClick={() => pick(s.stage!)} /> : <div className="vempty" />}
+          {s.stage ? <VCardView drag c={s.stage} card={byId.get(s.stage.id)} selected={sel === s.stage.uid} onClick={() => pick(s.stage!)} onEffect={fxFor(s.stage)} /> : <div className="vempty" />}
         </div>
         <div className="area a-deck" {...drop('deckTop')}>
           <span className="a-label">Deck</span>
@@ -503,7 +548,12 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
               <button
                 key={'a' + i}
                 className="don-chip"
-                title="Clique para pagar (descansar) 1 DON!!"
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.setData('text/x-don', '1')
+                  e.dataTransfer.effectAllowed = 'move'
+                }}
+                title="Clique para pagar (descansar) 1 DON!! · arraste até o Líder ou um Personagem para anexar"
                 onClick={() => act({ ...s, donActive: s.donActive - 1, donRested: s.donRested + 1 }, { text: `pagou 1 DON!! (${s.donActive - 1} ativos).`, public: true })}
               >
                 DON!!
@@ -611,12 +661,29 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
           ⚠️ {warn} <span className="muted small">(clique para fechar)</span>
         </Movable>
       )}
+      {donNote && (
+        <Movable id="aviso-don" className="rule-warn don-note" onClick={() => setDonNote(null)}>
+          ✨ <strong>{donNote.name}</strong> com {donNote.n} DON!!: {donNote.text} <span className="muted small">(clique para fechar)</span>
+        </Movable>
+      )}
       {selCard && selZone && (
         <Movable id="acoes" className="vactions">
           <button className="va-x" title="Fechar (Esc)" onClick={() => setSel(null)}>
             ✕
           </button>
           <strong>{name(selCard)}</strong>
+          {onEffect && (selZone === 'chars' || selZone === 'stage' || selZone === 'leader') && parseEffect(effects.get(selCard.id)).some((g) => g.timing !== 'continuous') && (
+            <button
+              className="effect-btn"
+              title="Usar um efeito desta carta ([Activate: Main], [When Attacking]…)"
+              onClick={() => {
+                onEffect(selCard)
+                setSel(null)
+              }}
+            >
+              ✨ Efeito
+            </button>
+          )}
           {(selZone === 'chars' || selZone === 'stage' || selZone === 'leader') && (
             <>
               <button onClick={() => { toggleRest(); setSel(null) }}>{selCard.rested ? 'Desvirar' : 'Descansar'}</button>
