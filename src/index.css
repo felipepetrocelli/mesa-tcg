@@ -938,8 +938,11 @@ button.don-chip:hover { outline: 2px solid #f5b13d; }
 @media (max-width: 900px) and (orientation: portrait) {
   .play, .opp-half.is-virtual, .my-half { --cw: clamp(38px, min(15vw, 8vh), 74px) !important; }
   .board2, .board2.no-side { padding-top: 50px; padding-bottom: calc(var(--cw, 56px) * 1.4 + 70px); }
-  .mat.mine { grid-template-columns: auto auto auto 1fr auto; grid-template-areas: 'chars chars chars chars chars' 'life leader stage . deck' 'dondeck cost cost cost trash'; }
-  .mat.theirs { grid-template-columns: auto 1fr auto auto auto; grid-template-areas: 'trash cost cost cost dondeck' 'deck . stage leader life' 'chars chars chars chars chars'; }
+  .mat.mine { grid-template-columns: auto auto auto 1fr auto; grid-template-areas: 'chars chars chars chars chars' 'life leader stage . deck' 'cost cost cost cost trash'; }
+  .mat.theirs { grid-template-columns: auto 1fr auto auto auto; grid-template-areas: 'trash cost cost cost cost' 'deck . stage leader life' 'chars chars chars chars chars'; }
+  .a-cost .a-label { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.15; }
+  .a-cost .don-row { gap: 3px; }
+  .a-cost .don-back { width: calc(var(--cw) * 0.5); height: calc(var(--cw) * 0.7); font-size: .7rem; }
   .life-stack, .life-card { width: calc(var(--cw) * 1.0); }
   .vhand, .my-half .vhand { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; border-radius: 12px 12px 0 0; flex-wrap: wrap; gap: 4px; padding: 4px 6px; }
   .vhand > .vz-label { writing-mode: horizontal-tb; transform: none; font-size: .6rem; order: 0; }
