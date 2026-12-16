@@ -9,5 +9,5 @@ const byId = new Map(indexIds.map((id, i) => [id, paths[i]]))
 
 export function mirrorImg(id: string): string | null {
   const p = byId.get(id)
-  return p ? MIRROR + p : null
+  return p ? (p.startsWith('http') ? p : MIRROR + p) : null
 }

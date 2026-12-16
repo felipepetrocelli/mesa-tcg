@@ -561,6 +561,30 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
               <VirtualPlay
                 strict
                 key={side}
+                handExtra={
+          <div className="solo-turn hand-turn">
+            {g.turn === 0 ? (
+              <>
+                <span>Quem começa?</span>
+                <button disabled={!g.p[0] || !g.p[1]} onClick={() => begin(0)}>
+                  {NAMES[0]}
+                </button>
+                <button disabled={!g.p[0] || !g.p[1]} onClick={() => begin(1)}>
+                  {NAMES[1]}
+                </button>
+              </>
+            ) : (
+              <>
+                <span>
+                  Turno {g.turn}: <strong className="my-turn">{NAMES[g.active]}</strong>
+                </span>
+                <button className="primary" disabled={!!battle || g.winner != null || isBot(g.active)} onClick={passTurn}>
+                  Passar turno
+                </button>
+              </>
+            )}
+          </div>
+                }
                 state={contOf(side) ?? s}
                 act={actMine}
                 onActivate={(c) => pushP(promptFor(c, ['activateMain', 'main', 'oppAttack'], effects, g.turn), side)}
@@ -649,28 +673,6 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
               </button>
               <button onClick={onExit}>Sair</button>
             </span>
-          </div>
-          <div className="solo-turn">
-            {g.turn === 0 ? (
-              <>
-                <span>Quem começa?</span>
-                <button disabled={!g.p[0] || !g.p[1]} onClick={() => begin(0)}>
-                  {NAMES[0]}
-                </button>
-                <button disabled={!g.p[0] || !g.p[1]} onClick={() => begin(1)}>
-                  {NAMES[1]}
-                </button>
-              </>
-            ) : (
-              <>
-                <span>
-                  Turno {g.turn}: <strong className="my-turn">{NAMES[g.active]}</strong>
-                </span>
-                <button className="primary" disabled={!!battle || g.winner != null || isBot(g.active)} onClick={passTurn}>
-                  Passar turno
-                </button>
-              </>
-            )}
           </div>
           <div className="replay" title="Voltar e avançar jogadas (setas ← →). Jogar a partir de um ponto antigo cria uma nova linha.">
             <button onClick={() => goTo(0)} disabled={hist.at === 0}>

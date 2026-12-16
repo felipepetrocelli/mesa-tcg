@@ -922,8 +922,6 @@ button.don-chip:hover { outline: 2px solid #f5b13d; }
   .mob-nav.on { background: #3b4bd8; }
   .mob-shade { display: block; position: fixed; inset: 0; z-index: 84; background: rgba(0,0,0,.45); }
   /* turno e Passar turno sempre à mão, fora da gaveta */
-  .solo-turn { position: fixed; top: 6px; right: 52px; z-index: 86; background: rgba(14,19,33,.94); border: 1px solid #33406a; border-radius: 12px; padding: 4px 8px; gap: 6px; font-size: .8rem; }
-  .solo-turn button { padding: 6px 10px; }
   .topbar { flex-wrap: wrap; gap: 4px; padding: 4px 52px 4px 6px; font-size: .8rem; }
   .vhand { position: sticky; bottom: 0; z-index: 20; }
   .vhand .vz-cards { overflow-x: auto; flex-wrap: nowrap; }
@@ -963,3 +961,11 @@ button.don-chip:hover { outline: 2px solid #f5b13d; }
 .tut-hi { outline: 3px solid #f5c451 !important; outline-offset: 3px; border-radius: 10px; box-shadow: 0 0 0 9999px rgba(0,0,0,.35), 0 0 24px rgba(245,196,81,.8) !important; position: relative; z-index: 110; animation: tut-pulse 1.4s ease-in-out infinite; }
 @keyframes tut-pulse { 50% { outline-color: #fff3c4; } }
 .lobby header .tut-open { margin-top: 4px; }
+/* Passar turno ao lado da mão (perto das cartas) */
+.solo-turn.hand-turn { flex-direction: column; align-items: stretch; padding: 4px 6px; border-left: 1px solid #2a3654; margin-left: 4px; }
+.hand-turn > span { text-align: center; }
+.hand-turn button.primary { font-size: 1rem; font-weight: 800; padding: 10px 14px; }
+@media (max-width: 900px), (max-height: 560px) {
+  .solo-turn.hand-turn { flex-direction: row; border-left: 0; margin-left: 0; }
+  .hand-turn button.primary { padding: 6px 12px; font-size: .9rem; }
+}
