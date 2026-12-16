@@ -119,6 +119,11 @@ export function VCardView({
     >
       <CardImg id={c.id} alt={card?.name ?? c.id} card={card} className="vc-img" />
       {!!c.don && <span className="vc-don">+{c.don} DON</span>}
+      {!!c.cm && (
+        <span className={`vc-cost ${c.cm < 0 ? 'neg' : ''}`} title={`Custo ${c.cm > 0 ? '+' : '−'}${Math.abs(c.cm)} por efeito`}>
+          custo {Math.max(0, (card?.cost ?? 0) + c.cm)}
+        </span>
+      )}
       {(!!c.tags?.length || !!c.cnt) && (
         <span className="vc-tags">
           {!!c.cnt && (
@@ -803,6 +808,7 @@ export function OppBoardView({
   byId,
   onFocus,
   onTarget,
+  attackActive,
   onCardMenu,
 }: {
   b: PublicBoard
@@ -810,6 +816,8 @@ export function OppBoardView({
   onFocus: (c: Card) => void
   /** Escolhendo alvo de ataque: líder ou personagem descansado. */
   onTarget?: (c: VCard, kind: 'leader' | 'char') => void
+  /** O atacante pode atacar Personagens ativos (efeito "can also attack active Characters"). */
+  attackActive?: boolean
   /** Clique numa carta (jogador da câmera abre o menu de ações nela). */
   onCardMenu?: (c: VCard, kind: 'leader' | 'char' | 'stage') => void
 }) {
@@ -845,8 +853,8 @@ export function OppBoardView({
                 c={c}
                 card={byId.get(c.id)}
                 power={powerOf(c, byId.get(c.id), false)}
-                target={!!onTarget && !!c.rested}
-                onClick={() => (onTarget && c.rested ? onTarget(c, 'char') : (f(c), onCardMenu?.(c, 'char')))}
+                target={!!onTarget && (!!c.rested || !!attackActive)}
+                onClick={() => (onTarget && (c.rested || attackActive) ? onTarget(c, 'char') : (f(c), onCardMenu?.(c, 'char')))}
               />
             ))}
           </div>

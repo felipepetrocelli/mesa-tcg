@@ -4,8 +4,9 @@ import type { Deck } from './decks'
 /** playedTurn: turno em que entrou em campo; boost: bônus de poder de efeitos até o fim do turno. */
 /** tags: etiquetas de texto ou fichas coloridas postas na carta (marcadores); cnt: contador. */
 /** fx: turno em que um efeito pôs a etiqueta (some 2 turnos depois). */
+/** cm: mudança de custo por efeito (−4 custo…), vale até o fim do turno cmUntil. */
 export type CardTag = { t?: string; c?: string; fx?: number }
-export type VCard = { uid: string; id: string; rested?: boolean; don?: number; playedTurn?: number; boost?: number; tags?: CardTag[]; cnt?: number; cb?: number }
+export type VCard = { uid: string; id: string; rested?: boolean; don?: number; playedTurn?: number; boost?: number; tags?: CardTag[]; cnt?: number; cb?: number; cm?: number; cmUntil?: number }
 
 export type VState = {
   deckName: string
@@ -102,7 +103,9 @@ export function startTurn(s: VState, opts: { first: boolean; turn: number }): VS
   const untap = (c: VCard | null) => {
     if (!c) return c
     attached += c.don ?? 0
-    return { ...c, rested: false, don: 0 }
+    // Efeito "will not become active in the next Refresh Phase": continua descansada.
+    const hold = !!c.rested && !!c.tags?.some((t) => t.t === 'Não desvira')
+    return { ...c, rested: hold, don: 0, tags: hold ? c.tags!.filter((t) => t.t !== 'Não desvira') : c.tags }
   }
   let n: VState = {
     ...s,
@@ -216,11 +219,12 @@ export function takeLife(s: VState): VState {
 }
 
 /** Marcador da caixa lateral aplicado a uma carta digital: poder muda o valor, texto e fichas viram etiqueta. */
-export type CardMod = { kind: 'power' | 'count' | 'label' | 'chip'; value?: number; text?: string; color?: string; fx?: number }
+export type CardMod = { kind: 'power' | 'count' | 'label' | 'chip' | 'cost'; value?: number; text?: string; color?: string; fx?: number }
 export function applyMod(s: VState, uidv: string, m: CardMod): VState {
   return mapCard(s, uidv, (c) => {
     if (m.kind === 'power') return { ...c, boost: (c.boost ?? 0) + (m.value ?? 0) }
     if (m.kind === 'count') return { ...c, cnt: (c.cnt ?? 0) + 1 }
+    if (m.kind === 'cost') return { ...c, cm: (c.cm ?? 0) + (m.value ?? 0), cmUntil: Math.max(c.cmUntil ?? 0, m.fx ?? 0) }
     if (m.kind === 'chip') return { ...c, tags: [...(c.tags ?? []), { c: m.color }] }
     return { ...c, tags: [...(c.tags ?? []), m.fx != null ? { t: m.text, fx: m.fx } : { t: m.text }] }
   })
@@ -233,9 +237,18 @@ export function removeTag(s: VState, uidv: string, i: number): VState {
 export function expireTags(s: VState, turn: number): VState {
   let changed = false
   const f = (c: VCard | null) => {
-    if (!c?.tags?.some((t) => t.fx != null && turn >= t.fx + 2)) return c
+    if (!c) return c
+    const oldTags = !!c.tags?.some((t) => t.fx != null && turn >= t.fx + 2)
+    const oldCost = c.cm != null && turn > (c.cmUntil ?? 0)
+    if (!oldTags && !oldCost) return c
     changed = true
-    return { ...c, tags: c.tags.filter((t) => t.fx == null || turn < t.fx + 2) }
+    const n = { ...c }
+    if (oldTags) n.tags = c.tags!.filter((t) => t.fx == null || turn < t.fx + 2)
+    if (oldCost) {
+      delete n.cm
+      delete n.cmUntil
+    }
+    return n
   }
   const n = { ...s, leader: f(s.leader), stage: f(s.stage), chars: s.chars.map((c) => f(c)!) }
   return changed ? n : s

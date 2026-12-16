@@ -26,7 +26,7 @@ import { loadCatalog, loadDetail, type Card } from './lib/cards'
 import { BattlePanel } from './components/BattlePanel'
 import { EffectQueue, OppAskBox } from './components/EffectQueue'
 import { applyVact, detectEffects, promptFor, withCont, type Prompt, type VAct } from './lib/effectRun'
-import { hasKeyword, hasKw, powerOf, type AttackMsg } from './lib/rules'
+import { costOf, hasKeyword, hasKw, hasTag, powerOf, type AttackMsg } from './lib/rules'
 import { listCameras, openCamera, stopStream, voiceOnlyStream, type CamDevice } from './lib/media'
 import { Room, newRoomCode, normalizeCode, type RoomStatus } from './lib/room'
 import { DiceRoll, rollDice } from './components/DiceRoll'
@@ -398,6 +398,9 @@ export default function App() {
           notify('Você está sendo atacado!')
           addLog('oponente', `ataca ${m.attack.target.kind === 'leader' ? 'seu Líder' : m.attack.target.name} com ${m.attack.attackerName} (${m.attack.power}).`)
           break
+        case 'atkready':
+          setBattle((b) => (b && b.role === 'defender' ? { ...b, attack: { ...b.attack, waitFx: false } } : b))
+          break
         case 'battle':
           setBattle(null)
           addLog('oponente', m.result.text)
@@ -661,7 +664,7 @@ export default function App() {
   }, [room, me, vs, turn])
 
   // Bônus de poder contínuo (efeitos das cartas) calculado na hora, para mostrar e mandar ao oponente.
-  const oppCosts = useMemo(() => (oppBoard ? oppBoard.chars.map((c) => byId.get(c.id)?.cost ?? 0) : []), [oppBoard, byId])
+  const oppCosts = useMemo(() => (oppBoard ? oppBoard.chars.map((c) => costOf(c, byId.get(c.id)?.cost ?? 0)) : []), [oppBoard, byId])
   const [asks, setAsks] = useState<{ id: number; text: string }[]>([])
   const vsShown = useMemo(() => (vs ? withCont(vs, effects, byId, myTurn, oppCosts) : vs), [vs, effects, byId, myTurn, oppCosts])
   const sendVact = (a: VAct) => {
@@ -837,13 +840,15 @@ export default function App() {
       banish: hasKw(a, eff, 'Banish'),
       unblockable: hasKw(a, eff, 'Unblockable'),
     }
+    const wa = promptFor(a, 'whenAttacking', effects)
+    if (wa) attack.waitFx = true
     setPicking(null)
     act(mapCard(s, a.uid, (x) => ({ ...x, rested: true })), {
       text: `atacou ${kind === 'leader' ? 'o Líder' : attack.target.name} com ${attack.attackerName} (${attack.power}).`,
     })
     room?.send({ type: 'attack', attack })
     setBattle({ role: 'attacker', attack })
-    pushPrompt(promptFor(a, 'whenAttacking', effects))
+    pushPrompt(wa)
   }
   const resolveDefense = (next: VState, result: { text: string; hit: boolean; defeated: boolean }, trig: VCard[]) => {
     act(next, { text: result.text })
@@ -1234,6 +1239,7 @@ export default function App() {
                 byId={byId}
                 onFocus={focusCard}
                 onTarget={picking ? chooseTarget : undefined}
+                attackActive={!!picking && hasTag(picking, 'Ataca ativos')}
                 onCardMenu={mode !== 'virtual' ? (c, kind) => setOppMenu({ c, kind }) : undefined}
               />
             ) : (
@@ -1357,7 +1363,16 @@ export default function App() {
                     ⚔️ Defesa pendente: {battle.attack.attackerName} ({battle.attack.power}). Abrir
                   </button>
                 ) : (
-                  <BattlePanel attack={battle.attack} state={vsShown ?? vs} byId={byId} effects={effects} onResolve={resolveDefense} onClose={() => setBattleHidden(true)} />
+                  <BattlePanel
+                    attack={battle.attack}
+                    state={vsShown ?? vs}
+                    byId={byId}
+                    effects={effects}
+                    onResolve={resolveDefense}
+                    onClose={() => setBattleHidden(true)}
+                    attacker={oppBoard ? ([oppBoard.leader, ...oppBoard.chars].find((c) => c?.uid === battle.attack.attackerUid) ?? null) : null}
+                    waiting={battle.attack.waitFx ? `${opp?.name ?? 'O oponente'} ainda está usando o efeito [When Attacking] do atacante.` : null}
+                  />
                 ))}
               {prompts[0] && vs && (
                 <EffectQueue
@@ -1374,7 +1389,10 @@ export default function App() {
                   applyOpp={room && oppBoard ? sendVact : undefined}
                   askOpp={room ? askOpp : undefined}
                   onReveal={(c) => reveal(c, true, 'deck')}
-                  onDone={() => setPrompts((l) => l.slice(1))}
+                  onDone={() => {
+                    if (prompts[0].timing === 'whenAttacking') room?.send({ type: 'atkready' })
+                    setPrompts((l) => l.slice(1))
+                  }}
                 />
               )}
               <VirtualPlay

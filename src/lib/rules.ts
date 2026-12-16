@@ -41,6 +41,11 @@ export function powerOf(v: VCard, card: Card | undefined, ownersTurn: boolean) {
   return (card?.power ?? 0) + (v.boost ?? 0) + (v.cb ?? 0) + (ownersTurn ? (v.don ?? 0) * 1000 : 0)
 }
 
+/** Custo atual da carta em campo: custo impresso (ou com efeito contínuo) + mudanças de efeitos (−4 custo…), nunca abaixo de 0. */
+export function costOf(v: { cm?: number } | null | undefined, base: number): number {
+  return Math.max(0, base + (v?.cm ?? 0))
+}
+
 /** A carta tem a etiqueta (marcador ou efeito), ex.: "Não ataca", "Unblockable"? */
 export const hasTag = (v: VCard | null | undefined, t: string) => !!v?.tags?.some((x) => x.t && x.t.toLowerCase().split(' / ').includes(t.toLowerCase()))
 /** Palavra-chave no texto da carta ou ganha por efeito/marcador. */
@@ -55,6 +60,8 @@ export type AttackMsg = {
   doubleAttack: boolean
   banish: boolean
   unblockable?: boolean
+  /** O atacante tem efeito [When Attacking] para resolver antes da defesa. */
+  waitFx?: boolean
 }
 
 export type BattleResult = {

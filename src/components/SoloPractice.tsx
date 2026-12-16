@@ -2,7 +2,7 @@ import { DeckOptions } from './DeckOptions'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { loadDetail, type Card } from '../lib/cards'
 import type { Deck } from '../lib/decks'
-import { hasKw, powerOf, type AttackMsg } from '../lib/rules'
+import { costOf, hasKw, hasTag, powerOf, type AttackMsg } from '../lib/rules'
 import { expireTags, mapCard, moveTo, newGame, startGame, startTurn, toPublic, type VCard, type VState } from '../lib/virtual'
 import { AttackArrow } from './AttackArrow'
 import { BattlePanel } from './BattlePanel'
@@ -120,7 +120,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
   const contOf = (sd: Side) => {
     const st = g.p[sd]
     const ot = g.p[sd === 0 ? 1 : 0]
-    return st ? withCont(st, effects, byId, g.turn > 0 && g.active === sd, ot ? ot.chars.map((c) => byId.get(c.id)?.cost ?? 0) : []) : null
+    return st ? withCont(st, effects, byId, g.turn > 0 && g.active === sd, ot ? ot.chars.map((c) => costOf(c, byId.get(c.id)?.cost ?? 0)) : []) : null
   }
   const reset = (st: VState | null) =>
     commit((cur) => {
@@ -301,7 +301,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
         <section className="play">
           <div className="half opp-half is-virtual">
             {o ? (
-              <OppBoardView b={toPublic(contOf(other) ?? o)} byId={byId} onFocus={() => {}} onTarget={picking ? chooseTarget : undefined} />
+              <OppBoardView b={toPublic(contOf(other) ?? o)} byId={byId} onFocus={() => {}} onTarget={picking ? chooseTarget : undefined} attackActive={!!picking && hasTag(picking, 'Ataca ativos')} />
             ) : (
               <div className="panel solo-setup">
                 <strong>{NAMES[other]}</strong>
@@ -314,7 +314,19 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
           </div>
           <div className="half my-half">
             {battle && defender && (
-              <BattlePanel key={battle.attack.attackerUid + hist.at} attack={battle.attack} state={defender} byId={byId} effects={effects} onResolve={resolveDefense} />
+              <BattlePanel
+                key={battle.attack.attackerUid + hist.at}
+                attack={battle.attack}
+                state={defender}
+                byId={byId}
+                effects={effects}
+                onResolve={resolveDefense}
+                attacker={(() => {
+                  const at = contOf(battle.defender === 0 ? 1 : 0)
+                  return at ? ([at.leader, ...at.chars].find((c) => c?.uid === battle.attack.attackerUid) ?? null) : null
+                })()}
+                waiting={prompts.some((x) => x.timing === 'whenAttacking' && x.uid === battle.attack.attackerUid) ? 'Resolva antes o efeito [When Attacking] do atacante.' : null}
+              />
             )}
             {triggers && (
               <div className="battle-bar trigger solo-trigger">

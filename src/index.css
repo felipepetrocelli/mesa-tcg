@@ -741,3 +741,6 @@ button.don-chip:hover { outline: 2px solid #f5b13d; }
 .dice-msg { font-size: 0.95rem; min-height: 1.4em; }
 .dice-btns { display: flex; gap: 10px; }
 .dice-wait { font-size: 0.8rem; color: #f5c451; }
+
+.vc-cost { position: absolute; top: 2px; left: 2px; z-index: 2; background: #1d4f7a; border: 1px solid #5fa8e8; color: #fff; font-size: 0.6rem; font-weight: 800; padding: 0 4px; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,.6); }
+.vc-cost.neg { background: #6e2323; border-color: #e06060; }

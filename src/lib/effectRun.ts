@@ -5,13 +5,14 @@
 import type { Card } from './cards'
 import { effCost, parseEffect, selfBonus, teamBonus, type Segment, type Timing } from './effects'
 import { applyMod, mapCard, moveTo, takeLife, type VCard, type VState } from './virtual'
+import { costOf } from './rules'
 
 /** Um efeito esperando o jogador decidir (fila de efeitos). */
 export type Prompt = { key: string; uid: string; id: string; timing: Timing; segs: Segment[] }
 
 /** Efeito que um jogador aplica no tabuleiro do outro (mensagem 'vact'). */
 export type VAct = {
-  op: 'ko' | 'rest' | 'bounce' | 'bottom' | 'power' | 'label' | 'restAll' | 'lifeTrash' | 'lifeToHand'
+  op: 'ko' | 'rest' | 'bounce' | 'bottom' | 'power' | 'label' | 'restAll' | 'lifeTrash' | 'lifeToHand' | 'cost' | 'trash' | 'toLife' | 'restDon' | 'returnDon'
   uids?: string[]
   value?: number
   label?: string
@@ -19,13 +20,17 @@ export type VAct = {
   src?: string
   /** Turno em que o efeito foi usado (etiquetas expiram). */
   turn?: number
+  /** Custo: vale até o fim deste turno (turn) ou do próximo (turn + 1). */
+  until?: number
+  /** Quantos DON!! (restDon/returnDon). */
+  n?: number
 }
 
 let pk = 0
 /** Partes do efeito da carta para um momento ([On Play], [On K.O.]…). Só as que têm algo para fazer. */
 export function promptFor(c: VCard, timing: Timing | Timing[], effects: Map<string, string | null>): Prompt | null {
   const ts = Array.isArray(timing) ? timing : [timing]
-  const segs = parseEffect(effects.get(c.id), effects.get(`trigger:${c.id}`)).filter((s) => ts.includes(s.timing))
+  const segs = parseEffect(effects.get(c.id), effects.get(`trigger:${c.id}`)).filter((s) => ts.includes(s.timing) && (!s.don || (c.don ?? 0) >= s.don))
   if (!segs.length) return null
   return { key: `p${++pk}`, uid: c.uid, id: c.id, timing: ts[0], segs }
 }
@@ -87,13 +92,33 @@ export function applyVact(s: VState, a: VAct, byId: Map<string, Card>): { next: 
     }
     case 'lifeToHand':
       return { next: takeLife(n), text: `colocou 1 vida sua na sua mão${src}.` }
+    case 'cost':
+      for (const u of a.uids ?? []) n = applyMod(n, u, { kind: 'cost', value: a.value, fx: a.until ?? a.turn })
+      return { next: n, text: `${(a.value ?? 0) > 0 ? '+' : '−'}${Math.abs(a.value ?? 0)} de custo em ${names}${src}.` }
+    case 'trash':
+      for (const u of a.uids ?? []) n = moveTo(n, u, 'trash')
+      return { next: n, text: `mandou ${names} para o seu lixo${src}.` }
+    case 'toLife':
+      for (const u of a.uids ?? []) n = mapCard(moveTo(n, u, 'life'), u, (c) => ({ uid: c.uid, id: c.id }))
+      return { next: n, text: `colocou ${names} no topo da sua vida${src}.` }
+    case 'restDon': {
+      const k = Math.min(a.n ?? 1, n.donActive)
+      return { next: { ...n, donActive: n.donActive - k, donRested: n.donRested + k }, text: `descansou ${k} DON!! seu${src}.` }
+    }
+    case 'returnDon': {
+      let k = a.n ?? 1
+      const fromA = Math.min(k, n.donActive)
+      k -= fromA
+      const fromR = Math.min(k, n.donRested)
+      return { next: { ...n, donActive: n.donActive - fromA, donRested: n.donRested - fromR, donDeck: n.donDeck + fromA + fromR }, text: `devolveu ${fromA + fromR} DON!! seu ao deck de DON!!${src}.` }
+    }
   }
 }
 
 /** Calcula o bônus de poder contínuo (cb) de cada carta em campo. Sobrescreve sempre, para não ficar valor velho. */
 export function withCont(s: VState, effects: Map<string, string | null>, byId: Map<string, Card>, myTurn: boolean, oppCosts: number[] = []): VState {
   const field = [s.leader, s.stage, ...s.chars].filter(Boolean) as VCard[]
-  const costs = s.chars.map((c) => effCost(byId.get(c.id), effects.get(c.id)))
+  const costs = s.chars.map((c) => costOf(c, effCost(byId.get(c.id), effects.get(c.id))))
   const ctx = {
     myTurn,
     life: s.life.length,

@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { Card } from '../lib/cards'
 import { actionLabel, effCost, matchesFilter, TIMING_NAME, type Action, type Segment } from '../lib/effects'
 import type { Prompt, VAct } from '../lib/effectRun'
-import { MAX_CHARS, powerOf } from '../lib/rules'
-import { applyMod, draw, mapCard, moveTo, takeLife, type PublicBoard, type VCard, type VState } from '../lib/virtual'
+import { costOf, hasKeyword, MAX_CHARS, powerOf } from '../lib/rules'
+import { applyMod, draw, mapCard, moveTo, shuffle, takeLife, type PublicBoard, type VCard, type VState } from '../lib/virtual'
 import { CardImg } from './CardImg'
 import { Movable } from './Movable'
 
@@ -36,7 +36,7 @@ type Choosing = { idx: number; a: Action; cands: Cand[]; max: number; exact?: bo
 /** Efeito opcional ("up to", "you may", custo antes de ":", condição "If")? Então o jogador escolhe se usa. */
 export const isOptional = (seg: Segment) => /\byou may\b|\bup to\b|:|\bIf\b|\bif\b/.test(seg.text) || seg.actions.some((a) => a.kind === 'donMinus' || a.kind === 'restDon' || a.kind === 'trashHand')
 /** Ações que rodam sozinhas quando o efeito é obrigatório (só mexem no próprio tabuleiro, sem escolha). */
-const AUTO = new Set<Action['kind']>(['draw'])
+const AUTO = new Set<Action['kind']>(['draw', 'mill', 'selfPower'])
 
 /** Janela da fila de efeitos: mostra o texto da carta e botões de 1 clique para cada parte reconhecida. */
 export function EffectQueue(p: Props) {
@@ -67,6 +67,12 @@ export function EffectQueue(p: Props) {
         if (a.kind === 'draw') {
           st = draw(st, a.n)
           msgs.push(`comprou ${a.n} carta${a.n > 1 ? 's' : ''}`)
+        } else if (a.kind === 'mill') {
+          st = { ...st, deck: st.deck.slice(a.n), trash: [...st.trash, ...st.deck.slice(0, a.n)] }
+          msgs.push(`${a.n} carta${a.n > 1 ? 's' : ''} do topo do deck para o lixo`)
+        } else if (a.kind === 'selfPower' && !a.asOppLeader) {
+          st = applyMod(st, prompt.uid, { kind: 'power', value: a.value })
+          msgs.push(`+${a.value} de poder em ${name}`)
         }
         ran.push(`${si}:${ai}`)
       })
@@ -87,9 +93,16 @@ export function EffectQueue(p: Props) {
   const myField = (leader?: boolean) => [...(leader && s.leader ? [s.leader] : []), ...s.chars]
   const okTarget = (a: Extract<Action, { kind: 'target' }>, c: VCard, mine: boolean) => {
     const cd = byId.get(c.id)
-    if (a.maxCost != null && (mine ? effCost(cd, effects.get(c.id)) : (cd?.cost ?? 0)) > a.maxCost) return false
+    if (a.maxCost != null && costOf(c, mine ? effCost(cd, effects.get(c.id)) : (cd?.cost ?? 0)) > a.maxCost) return false
     if (a.maxPower != null && powerOf(c, cd, mine ? p.myTurn : !p.myTurn) > a.maxPower) return false
+    if (a.maxBase != null && (cd?.power ?? 0) > a.maxBase) return false
     if (a.rested && !c.rested) return false
+    // Tipo, nome, cor, [Blocker]… pedidos pelo texto.
+    if (a.filter && cd && cd.category !== 'Leader') {
+      if (/\[Blocker\]/.test(a.filter) && !hasKeyword(effects.get(c.id), 'Blocker')) return false
+      if (/\{|\[(?!Blocker)|"|\b(red|green|blue|purple|black|yellow)\b|other than/i.test(a.filter) && !matchesFilter(cd, false, a.filter.replace(/\[Blocker\]/g, ''))) return false
+    }
+    if (a.filter && cd && cd.category === 'Leader' && /\{[^}]+\} type/.test(a.filter) && !matchesFilter(cd, false, a.filter)) return false
     return true
   }
 
@@ -114,11 +127,50 @@ export function EffectQueue(p: Props) {
         return fin()
       }
       case 'donAdd': {
-        if (!st.donDeck) return fin()
-        const rested = /as rested/i.test(prompt.segs.map((x) => x.text).join(' '))
-        act({ ...st, donDeck: st.donDeck - 1, donActive: st.donActive + (rested ? 0 : 1), donRested: st.donRested + (rested ? 1 : 0) }, { text: `adicionou 1 DON!!${rested ? ' descansado' : ''}${tag}.`, public: true })
+        if (!st.donDeck) return alertWarn('Seu deck de DON!! está vazio.')
+        const rested = a.rested || /as rested/i.test(prompt.segs.map((x) => x.text).join(' '))
+        const k2 = Math.min(a.n ?? 1, st.donDeck)
+        act({ ...st, donDeck: st.donDeck - k2, donActive: st.donActive + (rested ? 0 : k2), donRested: st.donRested + (rested ? k2 : 0) }, { text: `adicionou ${k2} DON!!${rested ? ' descansado' : ''}${tag}.`, public: true })
         return fin()
       }
+      case 'mill': {
+        const top = st.deck.slice(0, a.n)
+        act({ ...st, deck: st.deck.slice(a.n), trash: [...st.trash, ...top] }, { text: `mandou ${top.length} carta${top.length === 1 ? '' : 's'} do topo do deck para o lixo${tag}.`, public: true })
+        return fin()
+      }
+      case 'selfPower': {
+        let v = a.value
+        if (a.asOppLeader) {
+          const ol = p.oppBoard?.leader
+          if (!ol) return alertWarn('Não vejo o Líder do oponente (cartas físicas): ajuste o poder manualmente.')
+          v = powerOf(ol, byId.get(ol.id), !p.myTurn) - (byId.get(prompt.id)?.power ?? 0)
+        }
+        act(applyMod(st, prompt.uid, { kind: 'power', value: v }), { text: `${v >= 0 ? '+' : '−'}${Math.abs(v)} de poder em ${name}${tag}.`, public: true })
+        return fin()
+      }
+      case 'selfLabel':
+        act(applyMod(st, prompt.uid, { kind: 'label', text: a.label, fx: p.turnNo }), { text: `${name} ganhou ${a.label}${tag}.`, public: true })
+        return fin()
+      case 'selfBounce':
+        act(moveTo(st, prompt.uid, 'hand'), { text: `${name} voltou para a mão${tag}.`, public: true })
+        return fin()
+      case 'oppDon':
+        if (p.oppBoard && p.applyOpp) p.applyOpp({ op: a.op === 'rest' ? 'restDon' : 'returnDon', n: a.n, src: name })
+        else p.askOpp?.(a.op === 'rest' ? `Descanse ${a.n} DON!! da sua área de custo${tag}` : `Devolva ${a.n} DON!! do seu campo ao deck de DON!!${tag}`)
+        act(st, { text: `${actionLabel(a)}${tag}.`, public: false })
+        return fin()
+      case 'restSelf':
+        act(mapCard(st, prompt.uid, (c) => ({ ...c, rested: true })), { text: `descansou ${name} (custo).`, public: true })
+        return fin()
+      case 'trashSelf':
+        act(moveTo(st, prompt.uid, 'trash'), { text: `mandou ${name} para o lixo (custo).`, public: true })
+        return fin()
+      case 'handToDeck':
+        return setChoosing({ idx, a, cands: st.hand.map((c) => ({ c, side: 'mine', where: 'hand' })), max: a.n, exact: true, picked: [] })
+      case 'oppAsk':
+        p.askOpp?.(`${a.text}${tag}`)
+        act(st, { text: `pediu ao oponente: ${a.text}${tag}.`, public: false })
+        return fin()
       case 'donMinus': {
         const fromA = Math.min(a.n, st.donActive)
         const fromR = Math.min(a.n - fromA, st.donRested)
@@ -193,7 +245,7 @@ export function EffectQueue(p: Props) {
         if (!st.donRested) return alertWarn('Você não tem DON!! descansado para dar.')
         return setChoosing({ idx, a, cands: myField(true).map((c) => ({ c, side: 'mine', where: 'field' })), max: a.each ? Math.min(a.n, st.donRested) : 1, picked: [] })
       case 'play': {
-        const pool = a.from === 'hand' ? st.hand : st.trash
+        const pool = a.from === 'hand' ? st.hand : a.from === 'deck' ? st.deck : st.trash
         const cands = pool
           .filter((c) => {
             const cd = byId.get(c.id)
@@ -202,6 +254,10 @@ export function EffectQueue(p: Props) {
             return matchesFilter(cd, effects.has(`trigger:${c.id}`), a.filter)
           })
           .map((c) => ({ c, side: 'mine' as const, where: a.from }))
+        if (a.from === 'deck' && !cands.length) {
+          act({ ...st, deck: shuffle(st.deck) }, { text: `procurou no deck e não achou carta que sirva; embaralhou${tag}.`, public: true })
+          return fin()
+        }
         // Regra: no máximo 5 Personagens em campo.
         const free = MAX_CHARS - st.chars.length
         const onlyChars = cands.every((x) => byId.get(x.c.id)?.category === 'Character')
@@ -209,7 +265,10 @@ export function EffectQueue(p: Props) {
         return setChoosing({ idx, a, cands, max: onlyChars ? Math.min(a.n, free) : a.n, picked: [] })
       }
       case 'target': {
-        if (a.who === 'mine') return setChoosing({ idx, a, cands: myField(a.leader || a.op === 'power').filter((c) => okTarget(a, c, true)).map((c) => ({ c, side: 'mine', where: 'field' })), max: a.n, picked: [] })
+        if (a.who === 'mine') {
+          const cands = myField(a.leader || a.op === 'power').filter((c) => okTarget(a, c, true)).map((c) => ({ c, side: 'mine' as const, where: 'field' as const }))
+          return setChoosing({ idx, a, cands, max: a.all ? cands.length : a.n, picked: a.all ? cands.map((x) => x.c.uid) : [] })
+        }
         if (!p.oppBoard) {
           // Oponente na câmera: ele faz no tabuleiro físico e confirma.
           if (a.who === 'opp' || a.who === 'any') {
@@ -220,7 +279,8 @@ export function EffectQueue(p: Props) {
         }
         const opp = oppField(p.oppBoard, a.leader).filter((c) => okTarget(a, c, false)).map((c) => ({ c, side: 'opp' as const, where: 'field' as const }))
         const mine = a.who === 'any' ? s.chars.filter((c) => okTarget(a, c, true)).map((c) => ({ c, side: 'mine' as const, where: 'field' as const })) : []
-        return setChoosing({ idx, a, cands: [...opp, ...mine], max: a.n, picked: [] })
+        const cands = [...opp, ...mine]
+        return setChoosing({ idx, a, cands, max: a.all ? cands.length : a.n, picked: a.all ? cands.map((x) => x.c.uid) : [] })
       }
     }
   }
@@ -230,7 +290,7 @@ export function EffectQueue(p: Props) {
   }
 
   /** Confirma a escolha das cartas. */
-  const confirm = (restTo?: 'bottom' | 'trash') => {
+  const confirm = (restTo?: 'bottom' | 'trash' | 'top') => {
     if (!choosing) return
     const { a, picked, cands } = choosing
     const k = flat[choosing.idx]?.key
@@ -242,16 +302,28 @@ export function EffectQueue(p: Props) {
       act(st, { text: `descartou ${names}${tag}.`, public: true })
     } else if (a.kind === 'look') {
       const rest = cands.filter((x) => !picked.includes(x.c.uid)).map((x) => x.c)
-      for (const x of pickedC) st = moveTo(st, x.c.uid, 'hand')
+      const toPlay = a.to === 'play'
+      for (const x of pickedC) {
+        if (!toPlay) st = moveTo(st, x.c.uid, 'hand')
+        else {
+          const zone = byId.get(x.c.id)?.category === 'Stage' ? 'stage' : 'chars'
+          if (zone === 'chars' && st.chars.length >= MAX_CHARS) continue
+          st = mapCard(moveTo(st, x.c.uid, zone), x.c.uid, (c) => ({ ...c, playedTurn: p.turnNo, rested: /rested/.test(a.filter) || undefined }))
+        }
+      }
       const dest = restTo ?? (a.rest === 'trash' ? 'trash' : 'bottom')
       const restIds = new Set(rest.map((c) => c.uid))
       const keep = st.deck.filter((c) => !restIds.has(c.uid))
-      st = dest === 'trash' ? { ...st, deck: keep, trash: [...st.trash, ...rest.map((c) => ({ uid: c.uid, id: c.id }))] } : { ...st, deck: [...keep, ...rest.map((c) => ({ uid: c.uid, id: c.id }))] }
-      act(st, { text: `olhou ${cands.length} do topo${tag}: ${pickedC.length ? `pegou ${names} para a mão (revelada)` : 'não pegou nenhuma'}; ${rest.length} no ${dest === 'trash' ? 'lixo' : 'fundo do deck'}.`, public: true })
-      for (const x of pickedC) {
+      const restC = rest.map((c) => ({ uid: c.uid, id: c.id }))
+      st = dest === 'trash' ? { ...st, deck: keep, trash: [...st.trash, ...restC] } : dest === 'top' ? { ...st, deck: [...restC, ...keep] } : { ...st, deck: [...keep, ...restC] }
+      act(st, { text: `olhou ${cands.length} do topo${tag}: ${pickedC.length ? (toPlay ? `jogou ${names}` : `pegou ${names} para a mão (revelada)`) : 'não pegou nenhuma'}; ${rest.length} no ${dest === 'trash' ? 'lixo' : dest === 'top' ? 'topo do deck' : 'fundo do deck'}.`, public: true })
+      if (!toPlay) for (const x of pickedC) {
         const cd = byId.get(x.c.id)
         if (cd) p.onReveal?.(cd)
       }
+    } else if (a.kind === 'handToDeck') {
+      for (const x of pickedC) st = moveTo(st, x.c.uid, a.where === 'top' ? 'deckTop' : 'deckBottom')
+      act(st, { text: `colocou ${pickedC.length} carta da mão no ${a.where === 'top' ? 'topo' : 'fundo'} do deck${tag}.`, public: true })
     } else if (a.kind === 'handToLife') {
       for (const x of pickedC) st = moveTo(st, x.c.uid, 'life')
       act(st, { text: `colocou ${pickedC.length} carta da mão no topo da vida${tag}.`, public: true })
@@ -279,13 +351,17 @@ export function EffectQueue(p: Props) {
         if (zone === 'chars' && st.chars.length >= MAX_CHARS) break
         st = mapCard(moveTo(st, x.c.uid, zone), x.c.uid, (c) => ({ ...c, playedTurn: p.turnNo, rested: a.rested || undefined }))
       }
-      act(st, { text: `jogou ${names} da ${a.from === 'hand' ? 'mão' : 'lixeira'}${tag}.`, public: true })
+      if (a.from === 'deck') st = { ...st, deck: shuffle(st.deck) }
+      act(st, { text: `jogou ${names} d${a.from === 'hand' ? 'a mão' : a.from === 'deck' ? 'o deck (e embaralhou)' : 'a lixeira'}${tag}.`, public: true })
     } else if (a.kind === 'target') {
       const mineP = pickedC.filter((x) => x.side === 'mine')
       const oppP = pickedC.filter((x) => x.side === 'opp')
       for (const x of mineP) {
         const u = x.c.uid
-        if (a.op === 'power') st = applyMod(st, u, { kind: 'power', value: a.value })
+        if (a.op === 'power') st = applyMod(st, u, { kind: 'power', value: a.zero ? -powerOf(x.c, byId.get(x.c.id), p.myTurn) : a.value })
+        else if (a.op === 'cost') st = applyMod(st, u, { kind: 'cost', value: a.value, fx: p.turnNo + (a.long ? 1 : 0) })
+        else if (a.op === 'trash') st = moveTo(st, u, 'trash')
+        else if (a.op === 'toLife') st = moveTo(st, u, 'life')
         else if (a.op === 'label') st = applyMod(st, u, { kind: 'label', text: a.label, fx: p.turnNo })
         else if (a.op === 'active') st = mapCard(st, u, (c) => ({ ...c, rested: false }))
         else if (a.op === 'rest') st = mapCard(st, u, (c) => ({ ...c, rested: true }))
@@ -295,7 +371,8 @@ export function EffectQueue(p: Props) {
       }
       if (oppP.length && p.applyOpp) {
         const op = a.op === 'active' ? 'rest' : a.op
-        p.applyOpp({ op, uids: oppP.map((x) => x.c.uid), value: a.value, label: a.label, src: name, turn: p.turnNo })
+        if (a.zero) for (const x of oppP) p.applyOpp({ op: 'power', uids: [x.c.uid], value: -powerOf(x.c, byId.get(x.c.id), !p.myTurn), src: name, turn: p.turnNo })
+        else p.applyOpp({ op, uids: oppP.map((x) => x.c.uid), value: a.value, label: a.label, src: name, turn: p.turnNo, until: p.turnNo + (a.long ? 1 : 0) })
       }
       act(st, { text: `${actionLabel(a).split(' (')[0]}: ${names}${tag}.`, public: !!mineP.length })
     }
@@ -303,7 +380,7 @@ export function EffectQueue(p: Props) {
     if (k) mark(k)
   }
 
-  const candCost = (x: Cand) => (x.side === 'mine' ? effCost(byId.get(x.c.id), effects.get(x.c.id)) : (byId.get(x.c.id)?.cost ?? 0))
+  const candCost = (x: Cand) => costOf(x.c, x.side === 'mine' ? effCost(byId.get(x.c.id), effects.get(x.c.id)) : (byId.get(x.c.id)?.cost ?? 0))
   const togglePick = (uid: string) =>
     setChoosing((ch) => {
       if (!ch) return ch
@@ -397,7 +474,8 @@ export function EffectQueue(p: Props) {
                 <button className="primary" onClick={() => confirm('bottom')}>
                   Confirmar (resto no fundo)
                 </button>
-                <button onClick={() => confirm('trash')}>Confirmar (resto no lixo)</button>
+                <button onClick={() => confirm('top')}>Confirmar (resto no topo)</button>
+                {!/top or bottom/i.test(prompt.segs.map((x) => x.text).join(' ')) && <button onClick={() => confirm('trash')}>Confirmar (resto no lixo)</button>}
               </>
             ) : (
               <button className="primary" disabled={!!choosing.exact && choosing.picked.length !== Math.min(choosing.max, choosing.cands.length)} onClick={() => confirm()}>

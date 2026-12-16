@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Card } from '../lib/cards'
-import { hasKw, powerOf, type AttackMsg, type BattleResult } from '../lib/rules'
+import { costOf, hasKw, powerOf, type AttackMsg, type BattleResult } from '../lib/rules'
 import { parseEffect } from '../lib/effects'
 import { mapCard, moveTo, type VCard, type VState } from '../lib/virtual'
 import { CardImg } from './CardImg'
@@ -14,10 +14,32 @@ type Props = {
   onResolve: (next: VState, result: BattleResult, triggers: VCard[]) => void
   /** Esconde a janela (a defesa continua pendente). */
   onClose?: () => void
+  /** Carta atacante como está agora no tabuleiro do oponente (poder com efeitos de [When Attacking]). */
+  attacker?: VCard | null
+  /** O atacante ainda está resolvendo efeitos [When Attacking]: espera antes de concluir. */
+  waiting?: string | null
 }
 
 /** Defesa: bloqueador, counters da mão, bônus de efeitos; depois resolve o dano. */
-export function BattlePanel({ attack, state: s, byId, effects, onResolve, onClose }: Props) {
+export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, onClose, attacker, waiting }: Props) {
+  // Poder e palavras-chave do atacante ao vivo (efeitos [When Attacking] mudam durante a batalha).
+  const atkEff = effects.get(atk0.attackerId)
+  const attack: AttackMsg = attacker
+    ? {
+        ...atk0,
+        power: powerOf(attacker, byId.get(attacker.id), true),
+        doubleAttack: atk0.doubleAttack || hasKw(attacker, atkEff, 'Double Attack'),
+        banish: atk0.banish || hasKw(attacker, atkEff, 'Banish'),
+        unblockable: atk0.unblockable || hasKw(attacker, atkEff, 'Unblockable'),
+      }
+    : atk0
+  // "Your opponent cannot activate a [Blocker] … 5000 or more power": etiquetas "Sem [Blocker] ≥5000", "≤2000", "≤5 custo".
+  const noBlock = (attacker?.tags ?? []).map((t) => /^Sem \[Blocker\] (≥|≤)(\d+)( custo)?$/.exec(t.t ?? '')).filter((m): m is RegExpExecArray => !!m)
+  const blockAllowed = (c: VCard) =>
+    noBlock.every((m) => {
+      const v = m[3] ? costOf(c, byId.get(c.id)?.cost ?? 0) : powerOf(c, byId.get(c.id), false)
+      return m[1] === '≥' ? v < Number(m[2]) : v > Number(m[2])
+    })
   // Janela solta: arrasta pelo título.
   const [pos, setPos] = useState({ x: 0, y: 0 })
   const startDrag = (e: React.PointerEvent) => {
@@ -38,7 +60,7 @@ export function BattlePanel({ attack, state: s, byId, effects, onResolve, onClos
 
   const name = (c: VCard | null | undefined) => (c ? (byId.get(c.id)?.name ?? c.id) : '')
   // [Unblockable] no atacante: ninguém bloqueia.
-  const blockers = attack.unblockable ? [] : s.chars.filter((c) => !c.rested && c.uid !== attack.target.uid && hasKw(c, effects.get(c.id), 'Blocker', 'Bloqueador'))
+  const blockers = attack.unblockable ? [] : s.chars.filter((c) => !c.rested && c.uid !== attack.target.uid && hasKw(c, effects.get(c.id), 'Blocker', 'Bloqueador') && blockAllowed(c))
   const counterCards = s.hand.filter((c) => (byId.get(c.id)?.counter ?? 0) > 0)
   // Eventos [Counter] da mão: pagam o custo em DON!! e somam o poder do texto.
   const counterEvents = s.hand
@@ -120,6 +142,11 @@ export function BattlePanel({ attack, state: s, byId, effects, onResolve, onClos
         {attack.doubleAttack && <span className="kw">[Double Attack]</span>}
         {attack.banish && <span className="kw">[Banish]</span>}
         {attack.unblockable && <span className="kw">[Unblockable]</span>}
+        {noBlock.map((m) => (
+          <span key={m[0]} className="kw">
+            {m[0]}
+          </span>
+        ))}
       </div>
       <div className="battle-body">
         <div className="battle-col">
@@ -194,7 +221,8 @@ export function BattlePanel({ attack, state: s, byId, effects, onResolve, onClos
           Defesa: <b className="pow">{defPower}</b> × Ataque: <b className="pow">{attack.power}</b> →{' '}
           <strong className={hit ? 'bad' : 'good'}>{hit ? (targetIsLeader ? 'leva dano' : 'KO') : 'resiste'}</strong>
         </span>
-        <button className="primary" onClick={resolve}>
+        {waiting && <span className="eq-warn">⏳ {waiting}</span>}
+        <button className="primary" onClick={resolve} disabled={!!waiting}>
           Concluir defesa
         </button>
       </div>
