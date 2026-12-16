@@ -187,7 +187,8 @@ export function EffectQueue(p: Props) {
       case 'look':
         return setChoosing({ idx, a, cands: st.deck.slice(0, a.n).map((c) => ({ c, side: 'mine', where: 'deck' })), max: a.take, picked: [] })
       case 'giveDon':
-        return setChoosing({ idx, a, cands: myField(true).map((c) => ({ c, side: 'mine', where: 'field' })), max: Math.min(a.n, st.donRested), picked: [] })
+        if (!st.donRested) return alertWarn('Você não tem DON!! descansado para dar.')
+        return setChoosing({ idx, a, cands: myField(true).map((c) => ({ c, side: 'mine', where: 'field' })), max: a.each ? Math.min(a.n, st.donRested) : 1, picked: [] })
       case 'play': {
         const pool = a.from === 'hand' ? st.hand : st.trash
         const cands = pool
@@ -255,8 +256,16 @@ export function EffectQueue(p: Props) {
         if (cd) p.onReveal?.(cd)
       }
     } else if (a.kind === 'giveDon') {
-      for (const x of pickedC) if (st.donRested > 0) st = { ...mapCard(st, x.c.uid, (c) => ({ ...c, don: (c.don ?? 0) + 1 })), donRested: st.donRested - 1 }
-      act(st, { text: `deu DON!! descansado para ${names}${tag}.`, public: true })
+      // "each": 1 DON!! para cada carta escolhida; senão, todos os DON!! (até n) vão para a única carta escolhida.
+      const per = a.each ? 1 : a.n
+      let given = 0
+      for (const x of pickedC) {
+        const k2 = Math.min(per, st.donRested)
+        if (!k2) break
+        st = { ...mapCard(st, x.c.uid, (c) => ({ ...c, don: (c.don ?? 0) + k2 })), donRested: st.donRested - k2 }
+        given += k2
+      }
+      act(st, { text: `deu ${given} DON!! descansado${given > 1 ? 's' : ''} para ${names}${tag}.`, public: true })
     } else if (a.kind === 'play') {
       for (const x of pickedC) {
         const zone = byId.get(x.c.id)?.category === 'Stage' ? 'stage' : 'chars'

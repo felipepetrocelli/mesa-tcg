@@ -33,7 +33,7 @@ export type Action =
   | { kind: 'target'; op: 'ko' | 'rest' | 'bounce' | 'bottom' | 'power' | 'label' | 'active'; who: Who; n: number; maxCost?: number; maxPower?: number; rested?: boolean; leader?: boolean; value?: number; label?: string }
   | { kind: 'restAllOpp' }
   | { kind: 'play'; from: 'hand' | 'trash'; n: number; maxCost?: number; filter: string; rested?: boolean }
-  | { kind: 'giveDon'; n: number }
+  | { kind: 'giveDon'; n: number; each?: boolean }
   | { kind: 'donActive'; n: number }
   | { kind: 'donAdd' }
   | { kind: 'donMinus'; n: number }
@@ -221,7 +221,7 @@ export function parseActions(t: string, timing: Timing): Action[] {
   scan(/Select up to (\d+) ((?:\[[^\]]*\]|[^.[])*?) from your trash and play it/, (m) => ({ kind: 'play', from: 'trash', n: Number(m[1]), maxCost: num(/cost of (\d+) or less/.exec(m[2])?.[1]), filter: m[2] }))
   // DON!!
   scan(/Give up to (\d+) rested DON!! cards?/i, (m) => ({ kind: 'giveDon', n: Number(m[1]) }))
-  scan(/give (?:up to a total of \d+ of your Leader or Characters )?1 rested DON!! [Cc]ard each/i, () => ({ kind: 'giveDon', n: 4 }))
+  scan(/give (?:up to a total of (\d+) of your Leader or Characters |your Leader and all of your Characters )?(?:up to )?1 rested DON!! [Cc]ard each/i, (m) => ({ kind: 'giveDon', n: Number(m[1] ?? 6), each: true }))
   scan(/Set up to (\d+) of your DON!! cards as active/i, (m) => ({ kind: 'donActive', n: Number(m[1]) }))
   scan(/add up to 1 DON!! card (?:as rested )?from your DON!! deck/i, () => ({ kind: 'donAdd' }))
   if (timing === 'trigger' && /Play this card/i.test(t)) found.push({ at: t.search(/Play this card/i), a: { kind: 'playSelf' } })
@@ -258,7 +258,7 @@ export function actionLabel(a: Action): string {
     case 'play':
       return `Jogar da ${a.from === 'hand' ? 'mão' : 'lixeira'}${a.maxCost != null ? ` (custo ≤ ${a.maxCost})` : ''}`
     case 'giveDon':
-      return `Dar DON!! descansado (até ${a.n})`
+      return a.each ? `Dar 1 DON!! descansado a cada (até ${a.n} cartas)` : `Dar até ${a.n} DON!! descansado${a.n > 1 ? 's' : ''} a 1 carta`
     case 'donActive':
       return `Ativar ${a.n} DON!!`
     case 'donAdd':
