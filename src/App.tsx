@@ -29,6 +29,7 @@ import { applyVact, detectEffects, promptFor, withCont, type Prompt, type VAct }
 import { hasKeyword, hasKw, powerOf, type AttackMsg } from './lib/rules'
 import { listCameras, openCamera, stopStream, voiceOnlyStream, type CamDevice } from './lib/media'
 import { Room, newRoomCode, normalizeCode, type RoomStatus } from './lib/room'
+import { DiceRoll, rollDice } from './components/DiceRoll'
 import { initialState, type LogEntry, type Msg, type PlayerState, type Token } from './lib/types'
 
 type Panels = { side: boolean; card: boolean; log: boolean; myCam: boolean; oppCam: boolean; oppRecog: boolean; tokens: boolean }
@@ -102,6 +103,7 @@ export default function App() {
   const [me, setMe] = useState<PlayerState>(() => initialState(name))
   const [opp, setOpp] = useState<PlayerState | null>(null)
   const [turn, setTurn] = useState<Turn>(null)
+  const [dice, setDice] = useState<{ rounds: [number, number][]; key: number; hidden?: boolean } | null>(null)
   const [log, setLog] = useState<LogEntry[]>([])
   const [chat, setChat] = useState('')
   const [crop, setCrop] = useState<string | null>(null)
@@ -336,6 +338,10 @@ export default function App() {
         case 'coin':
           addLog('sistema', `${m.by} jogou a moeda: ${m.result.toUpperCase()}`)
           break
+        case 'dice':
+          setDice({ rounds: m.rounds, key: m.at })
+          addLog('sistema', `${oppNameRef.current} jogou os dados para decidir quem começa.`)
+          break
         case 'turn':
           setTurn({ activeIsHost: m.activeIsHost, turn: m.turn })
           break
@@ -490,11 +496,16 @@ export default function App() {
     setChat('')
   }
 
-  const flipCoin = () => {
-    const bit = crypto.getRandomValues(new Uint8Array(1))[0] & 1
-    const result = bit ? 'cara' : 'coroa'
-    room?.send({ type: 'coin', result, by: me.name, at: Date.now() })
-    addLog('sistema', `${me.name} jogou a moeda: ${result.toUpperCase()}`)
+  const throwDice = () => {
+    if (!room) return
+    const rounds = rollDice()
+    const at = Date.now()
+    setDice({ rounds, key: at })
+    room.send({ type: 'dice', rounds, at })
+    const [h, g] = rounds[rounds.length - 1]
+    const mineV = room.isHost ? h : g
+    const oppV = room.isHost ? g : h
+    addLog('sistema', `Dados: ${me.name} ${mineV} × ${oppV} ${opp?.name ?? 'oponente'}${rounds.length > 1 ? ` (${rounds.length - 1} empate${rounds.length > 2 ? 's' : ''} antes)` : ''}.`)
   }
 
   const setTurnAndSend = (t: NonNullable<Turn>) => {
@@ -518,6 +529,26 @@ export default function App() {
   }, [])
 
   const myTurn = !!room && !!turn && turn.activeIsHost === room.isHost
+
+  // Dados: a janela some quando alguém escolhe quem começa.
+  useEffect(() => {
+    if (turn) setDice(null)
+  }, [turn])
+  // Os dois com deck digital: depois que ambos decidem a mão, os dados rolam sozinhos (o anfitrião joga).
+  const autoDice = !!room?.isHost && status === 'conectado' && mode === 'virtual' && !!vs?.started && !!oppBoard?.started && !turn && !dice
+  const throwDiceRef = useRef<() => void>(() => {})
+  throwDiceRef.current = throwDice
+  useEffect(() => {
+    if (!autoDice) return
+    const t = window.setTimeout(() => throwDiceRef.current(), 600)
+    return () => window.clearTimeout(t)
+  }, [autoDice])
+  const diceWait =
+    mode === 'virtual' && !vs?.started
+      ? 'Mantenha a mão (ou faça mulligan) antes de começar.'
+      : oppBoard && oppBoard.started === false
+        ? `Esperando ${opp?.name ?? 'o oponente'} decidir a mão.`
+        : null
 
   // Como ver o oponente que joga com câmera: vídeo, vídeo com cartas digitais por cima ou só o tabuleiro digital.
   const oppCamRef = useRef<HTMLDivElement>(null)
@@ -948,7 +979,7 @@ export default function App() {
     if (picking) return { text: `Escolha o alvo de ${byId.get(picking.id)?.name ?? 'seu ataque'}: o Líder do oponente ou um Personagem descansado. Esc cancela.` }
     if (triggers.length) return { text: 'Você revelou um [Trigger]: decida se usa o efeito.', alert: true }
     if (vs && !vs.started) return { text: 'Veja sua mão: mantenha ou faça mulligan (uma vez só).' }
-    if (!turn) return { text: 'Decidam quem começa: moeda, "Eu" ou "Oponente".' }
+    if (!turn) return { text: mode === 'virtual' && oppBoard ? 'Depois que os dois decidirem a mão, os dados rolam sozinhos: quem tirar o maior escolhe quem começa.' : 'Clique em 🎲 Jogar dados: quem tirar o maior escolhe quem começa.' }
     if (!myTurn) return { text: vs ? 'Turno do oponente. Quando ele atacar, a janela de defesa abre para você.' : 'Turno do oponente. Acompanhe pela câmera e use os marcadores se precisar.' }
     if (!vs) return { text: 'Seu turno. Os DON!! do turno já entraram. Use os marcadores para efeitos de poder.' }
     if (turn.turn <= 2) return { text: 'Seu primeiro turno: jogue cartas e dê DON!!. Ninguém ataca ainda. Duplo clique numa carta da mão joga ela.' }
@@ -1098,23 +1129,20 @@ export default function App() {
           ) : (
             <>
               <span>Quem começa?</span>
-              <button onClick={flipCoin} disabled={status !== 'conectado'}>
-                🪙 Moeda
-              </button>
-              <button
-                disabled={status !== 'conectado' || (!!vs && !vs.started)}
-                title={vs && !vs.started ? 'Mantenha a mão (ou faça mulligan) antes de começar' : ''}
-                onClick={() => setTurnAndSend({ activeIsHost: room.isHost, turn: 1 })}
-              >
-                Eu
-              </button>
-              <button
-                disabled={status !== 'conectado' || (!!vs && !vs.started)}
-                title={vs && !vs.started ? 'Mantenha a mão (ou faça mulligan) antes de começar' : ''}
-                onClick={() => setTurnAndSend({ activeIsHost: !room.isHost, turn: 1 })}
-              >
-                Oponente
-              </button>
+              {dice ? (
+                <button onClick={() => setDice({ ...dice, hidden: false })} disabled={!dice.hidden}>
+                  🎲 Ver dados
+                </button>
+              ) : (
+                <button
+                  className="primary"
+                  onClick={throwDice}
+                  disabled={status !== 'conectado'}
+                  title="Cada jogador rola um dado; quem tirar o maior escolhe quem começa"
+                >
+                  🎲 Jogar dados
+                </button>
+              )}
             </>
           )}
     </>
@@ -1489,6 +1517,22 @@ export default function App() {
       )}
       {toast && <div className="toast">{toast}</div>}
       <OppAskBox asks={asks} onDone={answerAsk} />
+      {dice && !dice.hidden && !turn && (
+        <DiceRoll
+          rounds={dice.rounds}
+          rollKey={dice.key}
+          iAmHost={room.isHost}
+          myName={me.name}
+          oppName={opp?.name ?? 'Oponente'}
+          waitMsg={diceWait}
+          onChoose={(meFirst) => {
+            setTurnAndSend({ activeIsHost: meFirst ? room.isHost : !room.isHost, turn: 1 })
+            addLog('sistema', meFirst ? `${me.name} escolheu começar.` : `${me.name} escolheu que ${opp?.name ?? 'o oponente'} começa.`)
+            room.send({ type: 'vlog', text: meFirst ? `${me.name} escolheu começar.` : `${me.name} escolheu que você começa.` })
+          }}
+          onClose={() => setDice({ ...dice, hidden: true })}
+        />
+      )}
       {oppMenu && (() => {
         const m = oppMenu
         const nm = byId.get(m.c.id)?.name ?? m.c.id

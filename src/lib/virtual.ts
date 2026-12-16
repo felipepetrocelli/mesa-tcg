@@ -38,6 +38,8 @@ export type PublicBoard = {
   donActive: number
   donRested: number
   revealed: VCard | null
+  /** Já decidiu a mão (manteve ou fez mulligan). */
+  started?: boolean
 }
 
 let uidN = 0
@@ -121,7 +123,7 @@ export function startTurn(s: VState, opts: { first: boolean; turn: number }): VS
 
 /** Jogador de deck virtual que ainda não embaralhou: o oponente já vê o tabuleiro digital (vazio). */
 export function emptyBoard(deckName = 'Escolhendo o deck…'): PublicBoard {
-  return { deckName, leader: null, chars: [], stage: null, trash: [], lifeCount: 0, handCount: 0, deckCount: 0, donDeck: 10, donActive: 0, donRested: 0, revealed: null }
+  return { deckName, leader: null, chars: [], stage: null, trash: [], lifeCount: 0, handCount: 0, deckCount: 0, donDeck: 10, donActive: 0, donRested: 0, revealed: null, started: false }
 }
 
 export function toPublic(s: VState, revealed: VCard | null = null): PublicBoard {
@@ -138,6 +140,7 @@ export function toPublic(s: VState, revealed: VCard | null = null): PublicBoard 
     donActive: s.donActive,
     donRested: s.donRested,
     revealed,
+    started: s.started,
   }
 }
 

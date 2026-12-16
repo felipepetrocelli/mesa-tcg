@@ -46,6 +46,8 @@ export type Msg =
   /** Oponente com cartas físicas: pedido do que fazer no tabuleiro dele, e a confirmação. */
   | { type: 'vask'; id: number; text: string }
   | { type: 'vaskdone'; id: number; text: string }
+  /** Dados para decidir quem começa: cada rodada é [dado do anfitrião, dado do convidado]; empates jogam de novo. */
+  | { type: 'dice'; rounds: [number, number][]; at: number }
 
 export type LogEntry = { id: number; at: number; from: 'eu' | 'oponente' | 'sistema'; text: string }
 
