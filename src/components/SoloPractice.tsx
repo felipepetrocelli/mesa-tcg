@@ -1,6 +1,7 @@
+import { DeckOptions } from './DeckOptions'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { loadDetail, type Card } from '../lib/cards'
-import { deckSize, type Deck } from '../lib/decks'
+import type { Deck } from '../lib/decks'
 import { hasKeyword, powerOf, type AttackMsg } from '../lib/rules'
 import { mapCard, moveTo, newGame, startGame, startTurn, toPublic, type VCard, type VState } from '../lib/virtual'
 import { AttackArrow } from './AttackArrow'
@@ -400,11 +401,7 @@ function DeckPick({ decks, idx, setIdx }: { decks: Deck[]; idx: number; setIdx: 
   if (!decks.length) return <span className="muted">Você ainda não tem decks. Monte um em "Meus decks".</span>
   return (
     <select value={decks[idx] ? idx : 0} onChange={(e) => setIdx(Number(e.target.value))}>
-      {decks.map((d, i) => (
-        <option key={i} value={i}>
-          {d.name} ({deckSize(d)} cartas)
-        </option>
-      ))}
+      <DeckOptions decks={decks} />
     </select>
   )
 }

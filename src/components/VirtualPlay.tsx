@@ -1,7 +1,7 @@
+import { DeckOptions } from './DeckOptions'
 import { useEffect, useState } from 'react'
 import type { Card } from '../lib/cards'
 import type { Deck } from '../lib/decks'
-import { deckSize } from '../lib/decks'
 import {
   attachDon,
   draw,
@@ -198,11 +198,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
         ) : (
           <div className="row">
             <select value={decks[deckIdx] ? deckIdx : 0} onChange={(e) => setDeckIdx(Number(e.target.value))}>
-              {decks.map((d, i) => (
-                <option key={i} value={i}>
-                  {d.name} ({deckSize(d)} cartas)
-                </option>
-              ))}
+              <DeckOptions decks={decks} />
             </select>
             <button
               className="primary"

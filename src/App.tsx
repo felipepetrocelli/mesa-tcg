@@ -19,6 +19,7 @@ import { Movable } from './components/Movable'
 import { AuthError, fetchCloudDecks, forgetSession, loadSession, mergeDecks, pushCloudDecks, signIn, signOut, type Session } from './lib/account'
 import { OppBoardView, VirtualPlay, type Act } from './components/VirtualPlay'
 import { loadDecks, saveDecks, type Deck } from './lib/decks'
+import { PRESET_DECKS } from './data/presetDecks'
 import { applyMod, findField, mapCard, moveTo, removeTag, type CardMod, startGame, startTurn, toPublic, type PublicBoard, type VCard, type VState } from './lib/virtual'
 import { setPreferredCards, type Tracked } from './lib/useRecognition'
 import { loadCatalog, loadDetail, type Card } from './lib/cards'
@@ -199,7 +200,9 @@ export default function App() {
       }}
     />
   )
-  const activeDeck: Deck | null = deckIdx >= 0 ? (decks[deckIdx] ?? null) : null
+  // Decks do jogador + decks prontos (os prontos não vão para a nuvem).
+  const playDecks = useMemo(() => [...decks, ...PRESET_DECKS], [decks])
+  const activeDeck: Deck | null = deckIdx >= 0 ? (playDecks[deckIdx] ?? null) : null
   const [vs, setVs] = useState<VState | null>(null)
   const vsRef = useRef<VState | null>(null)
   vsRef.current = vs
@@ -903,12 +906,12 @@ export default function App() {
 
   useEffect(() => () => room?.close(), [room])
 
-  const deckDialog = showDecks && <DeckBuilder decks={decks} onSave={setDecks} onClose={closeDecks} account={accountBox} />
+  const deckDialog = showDecks && <DeckBuilder decks={decks} presets={PRESET_DECKS} onSave={setDecks} onClose={closeDecks} account={accountBox} />
 
   if (!room && solo) {
     return (
       <>
-        <SoloPractice decks={decks} byId={byId} onOpenDecks={() => setShowDecks(true)} onExit={() => setSolo(false)} />
+        <SoloPractice decks={playDecks} byId={byId} onOpenDecks={() => setShowDecks(true)} onExit={() => setSolo(false)} />
         {deckDialog}
         <HoverPreview />
       </>
@@ -941,7 +944,7 @@ export default function App() {
         onJoin={(code) => void startRoom(false, code)}
         mode={mode}
         setMode={setMode}
-        decks={decks}
+        decks={playDecks}
         deckIdx={deckIdx}
         setDeckIdx={setDeckIdx}
         onOpenDecks={() => setShowDecks(true)}
@@ -1229,7 +1232,7 @@ export default function App() {
                 act={act}
                 reset={resetVs}
                 byId={byId}
-                decks={decks}
+                decks={playDecks}
                 deckIdx={deckIdx}
                 setDeckIdx={setDeckIdx}
                 onOpenDecks={() => setShowDecks(true)}

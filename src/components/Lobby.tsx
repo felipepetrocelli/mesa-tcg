@@ -1,6 +1,7 @@
+import { DeckOptions } from './DeckOptions'
 import { useState } from 'react'
 import type React from 'react'
-import { deckSize, type Deck } from '../lib/decks'
+import type { Deck } from '../lib/decks'
 import type { CamDevice } from '../lib/media'
 import { normalizeCode } from '../lib/room'
 import { VideoView } from './VideoView'
@@ -67,14 +68,10 @@ export function Lobby(p: Props) {
             Deck que vou usar
             <div className="row">
               <select value={p.decks[p.deckIdx] ? p.deckIdx : -1} onChange={(e) => p.setDeckIdx(Number(e.target.value))}>
-                <option value={-1}>{p.decks.length ? 'Nenhum' : 'Nenhum deck salvo'}</option>
-                {p.decks.map((d, i) => (
-                  <option key={i} value={i}>
-                    {d.name} ({deckSize(d)} cartas)
-                  </option>
-                ))}
+                <option value={-1}>Nenhum</option>
+                <DeckOptions decks={p.decks} />
               </select>
-              <button onClick={p.onOpenDecks}>🃏 Meus decks ({p.decks.length})</button>
+              <button onClick={p.onOpenDecks}>🃏 Meus decks ({p.decks.filter((d) => !d.preset).length})</button>
               {p.onSolo && (
                 <button onClick={p.onSolo} title="Jogue pelos dois lados para testar decks e linhas de jogo, com voltar jogadas">
                   🧪 Prática solo

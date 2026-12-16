@@ -7,6 +7,7 @@ import { CardImg } from './CardImg'
 
 type Props = {
   decks: Deck[]
+  presets?: Deck[]
   onSave: (decks: Deck[]) => void
   onClose: () => void
   account?: React.ReactNode
@@ -14,7 +15,7 @@ type Props = {
 
 const empty = (): Deck => ({ name: 'Novo deck', leader: null, cards: {}, updated: Date.now() })
 
-export function DeckBuilder({ decks, onSave, onClose, account }: Props) {
+export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: Props) {
   const [all, setAll] = useState<Card[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [editIdx, setEditIdx] = useState<number | null>(decks.length ? 0 : null)
@@ -23,6 +24,7 @@ export function DeckBuilder({ decks, onSave, onClose, account }: Props) {
   const [importText, setImportText] = useState('')
   const [importMsg, setImportMsg] = useState<string | null>(null)
   const [dirty, setDirty] = useState(false)
+  const [presetIdx, setPresetIdx] = useState<number | null>(null)
 
   useEffect(() => {
     loadCatalog()
@@ -50,9 +52,19 @@ export function DeckBuilder({ decks, onSave, onClose, account }: Props) {
   }
 
   const open = (i: number | null) => {
+    setPresetIdx(null)
     setEditIdx(i)
     setDraft(i == null ? empty() : structuredClone(decks[i]))
     setDirty(false)
+    setImportMsg(null)
+  }
+  // Deck pronto: abre uma cópia; salvar cria um deck novo nos decks do jogador.
+  const openPreset = (i: number) => {
+    const p = presets[i]
+    setEditIdx(null)
+    setPresetIdx(i)
+    setDraft({ name: `${p.name} (minha cópia)`, leader: p.leader, cards: { ...p.cards }, updated: Date.now() })
+    setDirty(true)
     setImportMsg(null)
   }
   const save = () => {
@@ -65,6 +77,7 @@ export function DeckBuilder({ decks, onSave, onClose, account }: Props) {
     onSave(list)
     setDraft(d)
     setDirty(false)
+    setPresetIdx(null)
   }
   const remove = () => {
     if (editIdx == null) return
@@ -147,6 +160,19 @@ export function DeckBuilder({ decks, onSave, onClose, account }: Props) {
                 </span>
               </button>
             ))}
+            {presets.length > 0 && (
+              <>
+                <div className="deck-list-sep">Decks prontos</div>
+                {presets.map((d, i) => (
+                  <button key={`p${i}`} className={`deck-item preset ${i === presetIdx ? 'on' : ''}`} onClick={() => openPreset(i)}>
+                    <strong>{d.name}</strong>
+                    <span className="muted small">
+                      {d.leader} · {deckSize(d)} cartas
+                    </span>
+                  </button>
+                ))}
+              </>
+            )}
           </aside>
 
           <section className="deck-edit">
@@ -154,10 +180,15 @@ export function DeckBuilder({ decks, onSave, onClose, account }: Props) {
               <input className="deck-name" value={draft.name} onChange={(e) => change({ ...draft, name: e.target.value })} maxLength={40} />
               <span className={`deck-count ${size === 50 ? 'ok' : ''}`}>{size}/50</span>
               <button className="primary" onClick={save} disabled={!dirty}>
-                Salvar
+                {presetIdx != null ? 'Salvar nos meus decks' : 'Salvar'}
               </button>
               {editIdx != null && <button onClick={remove}>Apagar</button>}
             </div>
+            {presetIdx != null && (
+              <p className="muted small preset-note">
+                Deck pronto: você pode jogar com ele direto (escolha em "Deck que vou usar") ou editar aqui e clicar em "Salvar nos meus decks" para guardar uma cópia sua.
+              </p>
+            )}
             {(over4 > 0 || !draft.leader) && (
               <p className="muted small">
                 {!draft.leader && 'Falta escolher o líder (busque e clique nele). '}

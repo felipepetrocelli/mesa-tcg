@@ -679,3 +679,8 @@ button.don-chip:hover { outline: 2px solid #f5b13d; }
 .hand-turn { flex-shrink: 0; min-width: 104px; }
 .token-box.compact { flex: 1 1 300px; width: auto; min-width: 150px; max-width: 320px; }
 .hand-tools button { white-space: nowrap; }
+
+/* Decks prontos na lista de decks */
+.deck-list-sep { margin: 10px 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; opacity: .7; border-top: 1px solid rgba(255,255,255,.12); padding-top: 8px; }
+.deck-item.preset strong::before { content: '★ '; color: #f5c451; }
+.preset-note { background: rgba(245,196,81,.1); border-left: 3px solid #f5c451; padding: 6px 8px; border-radius: 4px; }
