@@ -114,7 +114,11 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
     if (!auto || waiting || planned) return
     const t = setTimeout(() => {
       const tgt = s.leader?.uid === atk0.target.uid ? s.leader : s.chars.find((c) => c.uid === atk0.target.uid)
-      if (!tgt) return
+      if (!tgt) {
+        // O alvo saiu de campo (efeito de [When Attacking]): só conclui, o ataque termina.
+        setPlanned(true)
+        return
+      }
       const info = (c: VCard) => ({ uid: c.uid, power: powerOf(c, byId.get(c.id), false), cost: byId.get(c.id)?.cost ?? 0 })
       const pl = botDefense({
         atk: attack.power,
@@ -158,7 +162,11 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
   const resolveRef = useRef(() => {})
 
   const resolve = () => {
-    if (!target) return
+    if (!target) {
+      // Regra: se o alvo do ataque sai de campo antes do dano, a batalha termina sem dano.
+      onResolve(s, { text: `${attack.attackerName} atacou, mas o alvo saiu de campo: o ataque terminou sem dano.`, hit: false, defeated: false, used: [], defPower: 0, atkPower: attack.power }, [])
+      return
+    }
     let n: VState = s
     const parts: string[] = []
     if (blocker) {
@@ -427,10 +435,14 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
       <div className="battle-foot">
         <span>
           Defesa: <b className="pow">{defPower}</b> × Ataque: <b className="pow">{attack.power}</b> →{' '}
-          <strong className={hit ? 'bad' : 'good'}>{hit ? (targetIsLeader ? 'leva dano' : 'KO') : 'resiste'}</strong>
+          {target ? (
+            <strong className={hit ? 'bad' : 'good'}>{hit ? (targetIsLeader ? 'leva dano' : 'KO') : 'resiste'}</strong>
+          ) : (
+            <strong className="good">o alvo saiu de campo, o ataque termina</strong>
+          )}
         </span>
         {waiting && <span className="eq-warn">⏳ {waiting}</span>}
-        <button className="primary" onClick={resolve} disabled={!!waiting || auto || curStep === 'block' || !!paying}>
+        <button className="primary" onClick={resolve} disabled={!!waiting || auto || (!!target && (curStep === 'block' || !!paying))}>
           Concluir defesa
         </button>
       </div>
