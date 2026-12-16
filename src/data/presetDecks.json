@@ -1,0 +1,106 @@
+{
+ "source": "OPlayTCG meta, ranqueadas dos últimos 30 dias",
+ "updated": "2026-12-16",
+ "decks": [
+  {
+   "name": "Saint Gunko",
+   "leader": "OP18-060",
+   "cards": "OP18-084x4 OP18-119x4 OP18-085x4 OP18-097x4 OP18-064x4 OP18-093x4 OP18-083x4 OP18-096x4 OP18-088x4 OP18-065x4 OP18-095x4 OP13-091x4 OP15-078x2"
+  },
+  {
+   "name": "Buggy",
+   "leader": "OP09-042",
+   "cards": "EB05-021x4 ST25-003x4 OP09-048x4 OP09-056x4 OP09-051x4 OP09-057x4 OP16-056x4 ST25-002x4 ST25-005x4 ST25-001x4 OP18-047x4 OP18-051x4 OP18-059x2"
+  },
+  {
+   "name": "Spandam",
+   "leader": "OP18-079",
+   "cards": "OP18-100x4 OP18-105x4 OP18-113x4 OP18-099x4 OP18-103x4 OP17-109x4 OP18-116x4 OP18-109x4 OP16-119x4 OP18-111x4 OP18-112x4 OP18-117x4 OP18-104x2"
+  },
+  {
+   "name": "Rocks.D.Xebec",
+   "leader": "OP17-039",
+   "cards": "OP17-055x4 OP17-118x4 OP17-048x4 OP17-046x4 OP17-040x4 OP17-056x4 OP17-054x4 OP17-045x4 OP17-049x4 OP17-052x4 OP08-051x4 OP17-042x4 OP17-044x2"
+  },
+  {
+   "name": "Franky",
+   "leader": "OP18-021",
+   "cards": "OP18-076x4 OP18-078x4 OP18-061x4 OP18-034x4 OP18-075x4 EB02-017x4 OP09-078x4 OP18-077x4 OP18-027x4 OP18-072x4 EB02-061x4 OP18-038x4 EB02-035x2"
+  },
+  {
+   "name": "Monkey.D.Luffy (Vermelho/Roxo)",
+   "leader": "ST10-002",
+   "cards": "EB05-033x4 OP05-119x4 OP09-078x4 EB04-007x4 OP17-074x4 ST31-005x4 OP01-016x4 EB01-061x4 P-107x4 ST21-003x4 OP15-078x4 ST18-001x4 OP05-067x2"
+  },
+  {
+   "name": "Trafalgar Law",
+   "leader": "OP14-001",
+   "cards": "OP14-013x4 EB05-001x4 OP14-004x4 OP14-009x4 OP14-002x4 OP14-019x4 PRB02-003x4 OP17-005x4 OP15-009x4 OP14-015x4 OP14-010x4 OP14-007x4 OP14-011x2"
+  },
+  {
+   "name": "Nico Robin",
+   "leader": "EB05-010",
+   "cards": "EB05-055x4 OP17-109x4 OP17-022x4 EB05-016x4 EB05-052x4 OP13-113x4 EB05-057x4 EB05-050x4 OP14-118x4 OP09-106x4 EB04-018x4 OP17-114x4 OP13-031x2"
+  },
+  {
+   "name": "Monkey.D.Luffy (Verde)",
+   "leader": "OP18-022",
+   "cards": "OP18-027x4 OP18-031x4 OP18-036x4 OP16-039x4 OP18-039x4 OP18-118x4 OP12-037x4 OP18-038x4 EB02-017x4 OP18-025x4 OP18-028x4 OP18-026x4 OP17-038x2"
+  },
+  {
+   "name": "Sabo",
+   "leader": "OP13-004",
+   "cards": "OP17-095x4 OP17-080x4 OP17-089x4 OP17-093x4 EB05-047x4 OP17-087x4 OP17-119x4 OP17-082x4 OP17-084x4 OP18-092x4 OP15-088x4 ST01-011x4 OP17-083x2"
+  },
+  {
+   "name": "Enel",
+   "leader": "OP15-058",
+   "cards": "OP15-075x4 OP15-076x4 OP15-078x4 OP15-061x4 OP15-077x4 OP15-067x4 OP15-118x4 OP05-077x4 OP15-074x4 OP12-071x4 OP15-066x4 ST10-010x4 OP10-067x2"
+  },
+  {
+   "name": "Monkey.D.Luffy (Vermelho/Verde)",
+   "leader": "OP13-001",
+   "cards": "OP14-031x4 ST31-005x4 OP13-027x4 EB04-007x4 OP05-038x4 OP18-031x4 OP18-118x4 OP01-016x4 OP18-034x4 EB02-017x4 OP15-032x4 OP18-026x4 OP17-022x2"
+  },
+  {
+   "name": "Ms. All Sunday",
+   "leader": "OP18-041",
+   "cards": "OP18-046x4 OP18-048x4 OP18-054x4 OP18-050x4 OP18-051x4 OP18-059x4 OP16-056x4 OP09-056x4 OP18-052x4 OP18-047x4 OP18-049x4 OP16-054x4 OP16-045x2"
+  },
+  {
+   "name": "Karoo",
+   "leader": "OP18-001",
+   "cards": "OP18-011x4 OP18-004x4 OP18-009x4 EB02-001x4 OP18-010x4 EB03-024x4 OP13-012x4 OP18-003x4 OP18-043x4 OP18-008x4 OP18-013x4 OP18-002x4 OP18-015x2"
+  },
+  {
+   "name": "Kaido",
+   "leader": "OP17-058",
+   "cards": "EB04-031x4 EB04-032x4 OP17-074x4 OP17-061x4 OP07-077x4 OP17-073x4 EB05-037x4 OP17-065x4 OP17-062x4 OP15-078x4 ST34-004x4 OP07-076x4 EB04-030x2"
+  },
+  {
+   "name": "Luffy & Ace",
+   "leader": "ST30-001",
+   "cards": "ST21-014x4 ST30-012x4 ST31-001x4 OP12-015x4 ST31-005x4 OP01-016x4 OP04-016x4 OP12-037x4 EB02-017x4 OP17-017x4 EB04-002x4 OP13-040x4 OP18-038x2"
+  },
+  {
+   "name": "Shanks",
+   "leader": "OP17-020",
+   "cards": "OP17-022x4 OP17-027x4 OP17-031x4 OP17-032x4 ST32-002x4 OP17-036x4 OP17-021x4 OP17-033x4 OP17-037x4 OP13-031x4 OP17-029x4 EB05-018x4 OP18-118x2"
+  },
+  {
+   "name": "Marshall.D.Teach",
+   "leader": "OP09-081",
+   "cards": "OP09-093x4 OP09-086x4 OP09-095x4 OP09-096x4 OP09-099x4 OP10-082x4 OP18-080x4 ST27-003x4 OP11-083x4 OP09-089x4 OP09-098x4 OP09-084x4 EB05-046x2"
+  },
+  {
+   "name": "Mr.0(Crocodile)",
+   "leader": "ST38-001",
+   "cards": "OP14-091x4 OP14-087x4 OP18-059x4 ST38-008x4 OP14-099x4 EB01-027x4 OP14-096x4 OP18-046x4 OP14-120x4 OP16-056x4 OP17-095x4 OP18-050x4 OP05-082x2"
+  },
+  {
+   "name": "Boa Hancock",
+   "leader": "OP14-041",
+   "cards": "OP14-105x4 OP14-112x4 OP14-107x4 OP16-113x4 OP14-114x4 EB04-058x4 OP17-109x4 OP07-057x4 OP14-118x4 EB05-028x4 OP15-113x4 OP14-104x4 OP14-108x2"
+  }
+ ]
+}

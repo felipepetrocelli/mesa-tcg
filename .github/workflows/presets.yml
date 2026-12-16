@@ -1,0 +1,23 @@
+name: Decks prontos do meta
+on:
+  schedule:
+    - cron: '0 12 1 * *' # todo dia 1º, 9h de Brasília
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/update-presets.mjs
+      - name: Salvar se mudou
+        run: |
+          if git diff --quiet; then echo "Sem mudanças"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898699+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Decks prontos atualizados com o meta do mês"
+          git push

@@ -1,4 +1,6 @@
+import { PRESETS_UPDATED } from '../data/presetDecks'
 import { useEffect, useMemo, useState } from 'react'
+import { maxCopies } from '../lib/rules'
 import type React from 'react'
 import { loadCatalog, searchCards, type Card } from '../lib/cards'
 import { deckSize, deckToCode, deckToText, fetchDeckUrl, importDeck, isDeckPageUrl, type Deck } from '../lib/decks'
@@ -167,7 +169,7 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: P
       return
     }
     const cur = draft.cards[c.id] ?? 0
-    if (n > 0 && cur >= 4) return note(`Máximo de 4 cópias de ${c.name}.`)
+    if (n > 0 && cur >= maxCopies(c.id)) return note(`Máximo de 4 cópias de ${c.name}.`)
     if (n > 0 && deckSize(draft) >= 50) return note('O deck já tem 50 cartas.')
     const next = { ...draft.cards, [c.id]: Math.max(0, cur + n) }
     if (!next[c.id]) delete next[c.id]
@@ -298,7 +300,7 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: P
   const problems: string[] = []
   if (!leader) problems.push('Falta o líder')
   if (size !== 50) problems.push(size < 50 ? `Faltam ${50 - size} cartas` : `${size - 50} cartas a mais`)
-  const over4 = entries.filter((e) => e.n > 4)
+  const over4 = entries.filter((e) => e.n > maxCopies(e.id))
   if (over4.length) problems.push(`Mais de 4 cópias: ${over4.map((e) => e.c?.name ?? e.id).join(', ')}`)
   const offColor = leader ? entries.filter((e) => e.c && !e.c.colors.some((x) => leader.colors.includes(x))) : []
   if (offColor.length) problems.push(`Fora das cores do líder: ${offColor.map((e) => e.c?.name ?? e.id).join(', ')}`)
@@ -332,7 +334,7 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: P
             </optgroup>
           )}
           {presets.length > 0 && (
-            <optgroup label="Decks prontos">
+            <optgroup label={`Decks prontos (meta de ${PRESETS_UPDATED.split('-').reverse().join('/')})`}>
               {presets.map((d, i) => (
                 <option key={i} value={`p:${i}`}>
                   ★ {d.name}
@@ -699,7 +701,7 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: P
                     </span>
                     <div className="db-gcards">
                       {g.items.map(({ id, n, c }) => (
-                        <div key={id} className={`db-dcard ${n > 4 || cardIssue(id, format) || (leader && c && !c.colors.some((x) => leader.colors.includes(x))) ? 'warn' : ''}`} data-card-id={id}>
+                        <div key={id} className={`db-dcard ${n > maxCopies(id) || cardIssue(id, format) || (leader && c && !c.colors.some((x) => leader.colors.includes(x))) ? 'warn' : ''}`} data-card-id={id}>
                           {c ? <CardImg id={id} alt={c.name} card={c} /> : <span className="small">{id}</span>}
                           {cardIssue(id, format) && <span className="db-ban">{cardIssue(id, format) === 'Proibida' ? '🚫 Proibida' : '⏳ Rotacionou'}</span>}
                           <span className="db-n">×{n}</span>
@@ -707,7 +709,7 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: P
                             <button onClick={() => c && add(c, -1)} title="Tirar 1">
                               −
                             </button>
-                            <button onClick={() => c && add(c, 1)} title="Pôr mais 1" disabled={n >= 4 || size >= 50}>
+                            <button onClick={() => c && add(c, 1)} title="Pôr mais 1" disabled={n >= maxCopies(id) || size >= 50}>
                               +
                             </button>
                           </span>

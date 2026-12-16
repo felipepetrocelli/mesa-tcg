@@ -10,6 +10,9 @@ import type { VCard } from './virtual'
 export const MAX_CHARS = 5
 export const DECK_SIZE = 50
 export const MAX_COPIES = 4
+/** Cartas com "you may have any number of this card in your deck" (sem limite de cópias). */
+export const ANY_NUMBER = new Set(['OP01-075', 'OP08-072', 'OP16-042', 'OP18-093'])
+export const maxCopies = (id: string) => (ANY_NUMBER.has(id.split('_')[0]) ? 50 : MAX_COPIES)
 
 const base = (id: string) => id.split('_')[0]
 
@@ -22,7 +25,7 @@ export function validateDeck(d: Pick<Deck, 'leader' | 'cards'>, byId: Map<string
   if (total !== DECK_SIZE) errs.push(`O deck tem ${total} cartas; precisa ter exatamente ${DECK_SIZE}.`)
   const copies = new Map<string, number>()
   for (const [id, n] of Object.entries(d.cards)) copies.set(base(id), (copies.get(base(id)) ?? 0) + n)
-  for (const [id, n] of copies) if (n > MAX_COPIES) errs.push(`${byId.get(id)?.name ?? id} (${id}): ${n} cópias, máximo ${MAX_COPIES}.`)
+  for (const [id, n] of copies) if (n > maxCopies(id)) errs.push(`${byId.get(id)?.name ?? id} (${id}): ${n} cópias, máximo ${MAX_COPIES}.`)
   for (const id of Object.keys(d.cards)) {
     const c = byId.get(id)
     if (!c) continue

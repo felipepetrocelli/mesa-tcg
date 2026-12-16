@@ -1,3 +1,4 @@
+import { PRESETS_UPDATED } from '../data/presetDecks'
 import { deckSize, type Deck } from '../lib/decks'
 
 /** Opções de um <select> de decks: os do jogador e, separados, os decks prontos. O valor é o índice na lista. */
@@ -12,7 +13,7 @@ export function DeckOptions({ decks }: { decks: Deck[] }) {
   return (
     <>
       {mine.length > 0 && <optgroup label="Meus decks">{mine.map(opt)}</optgroup>}
-      {ready.length > 0 && <optgroup label="Decks prontos">{ready.map(opt)}</optgroup>}
+      {ready.length > 0 && <optgroup label={`Decks prontos (meta de ${PRESETS_UPDATED.split('-').reverse().join('/')})`}>{ready.map(opt)}</optgroup>}
     </>
   )
 }
