@@ -119,6 +119,11 @@ export function startTurn(s: VState, opts: { first: boolean; turn: number }): VS
   return n
 }
 
+/** Jogador de deck virtual que ainda não embaralhou: o oponente já vê o tabuleiro digital (vazio). */
+export function emptyBoard(deckName = 'Escolhendo o deck…'): PublicBoard {
+  return { deckName, leader: null, chars: [], stage: null, trash: [], lifeCount: 0, handCount: 0, deckCount: 0, donDeck: 10, donActive: 0, donRested: 0, revealed: null }
+}
+
 export function toPublic(s: VState, revealed: VCard | null = null): PublicBoard {
   return {
     deckName: s.deckName,

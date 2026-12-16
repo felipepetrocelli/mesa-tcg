@@ -20,7 +20,7 @@ import { AuthError, fetchCloudDecks, forgetSession, loadSession, mergeDecks, pus
 import { OppBoardView, VirtualPlay, type Act } from './components/VirtualPlay'
 import { loadDecks, saveDecks, type Deck } from './lib/decks'
 import { PRESET_DECKS } from './data/presetDecks'
-import { applyMod, expireTags, findField, mapCard, moveTo, removeTag, type CardMod, startGame, startTurn, toPublic, type PublicBoard, type VCard, type VState } from './lib/virtual'
+import { applyMod, emptyBoard, expireTags, findField, mapCard, moveTo, removeTag, type CardMod, startGame, startTurn, toPublic, type PublicBoard, type VCard, type VState } from './lib/virtual'
 import { setPreferredCards, type Tracked } from './lib/useRecognition'
 import { loadCatalog, loadDetail, type Card } from './lib/cards'
 import { BattlePanel } from './components/BattlePanel'
@@ -91,7 +91,8 @@ export default function App() {
   const [cameraId, setCameraId] = useState(() => localStorage.getItem('mesa.cam') ?? '')
   const [local, setLocal] = useState<MediaStream | null>(null)
   const [camError, setCamError] = useState<string | null>(null)
-  const [micOn, setMicOn] = useState(true)
+  // Microfone começa mutado.
+  const [micOn, setMicOn] = useState(false)
 
   const [room, setRoom] = useState<Room | null>(null)
   const [status, setStatus] = useState<RoomStatus>('conectando')
@@ -471,7 +472,7 @@ export default function App() {
     room.send({ type: 'state', state: meRef.current })
     if (room.isHost && turnRef.current) room.send({ type: 'turn', ...turnRef.current })
     room.send({ type: 'tokens', tokens: myTokensRef.current, on: 'sender' })
-    if (vsRef.current && modeRef.current === 'virtual') room.send({ type: 'vboard', board: toPublic(vsRef.current) })
+    if (modeRef.current === 'virtual') room.send({ type: 'vboard', board: vsRef.current ? toPublic(vsRef.current) : emptyBoard() })
     addLog('sistema', 'Conectado ao oponente.')
   }, [status, room, addLog])
 
@@ -651,7 +652,7 @@ export default function App() {
   // Manda o tabuleiro público ao oponente sempre que muda.
   useEffect(() => {
     // Jogando com cartas físicas, o oponente deve ver a câmera, não o tabuleiro virtual.
-    if (status === 'conectado') room?.send({ type: 'vboard', board: vsShown && mode === 'virtual' ? toPublic(vsShown) : null })
+    if (status === 'conectado') room?.send({ type: 'vboard', board: mode === 'virtual' ? (vsShown ? toPublic(vsShown) : emptyBoard()) : null })
   }, [vsShown, room, status, mode])
 
   // Contadores (vida e DON!!) vêm do tabuleiro virtual.
