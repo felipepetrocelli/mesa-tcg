@@ -59,7 +59,7 @@ function RemoteAudio({ stream }: { stream: MediaStream | null }) {
 type Turn = { activeIsHost: boolean; turn: number } | null
 
 /** Partida salva no navegador: recarregar a página ou cair a conexão não perde o jogo. */
-type SavedGame = { at: number; isHost: boolean; me: PlayerState; vs: VState | null; turn: Turn }
+type SavedGame = { at: number; isHost: boolean; me: PlayerState; vs: VState | null; turn: Turn; battle?: { role: 'attacker' | 'defender'; attack: AttackMsg } | null; log?: LogEntry[] }
 const gameKey = (code: string) => `mesa.game.${code}`
 function loadGame(code: string, isHost: boolean): SavedGame | null {
   try {
@@ -393,6 +393,8 @@ export default function App() {
           if (m.ids.length) addLog('sistema', `Oponente vai jogar com "${m.name}": o reconhecimento prioriza as ${m.ids.length} cartas dessa lista.`)
           break
         case 'attack':
+          // Mesmo ataque reenviado depois de uma queda: ignora.
+          if (battleRef.current?.attack.attackerUid === m.attack.attackerUid && battleRef.current.role === 'defender') break
           setBattle({ role: 'defender', attack: m.attack })
           setBattleHidden(false)
           notify('Você está sendo atacado!')
@@ -443,6 +445,11 @@ export default function App() {
       setVs(saved.vs)
       prevTurnRef.current = saved.turn?.turn
       setTurn(saved.turn)
+      if (saved.log) {
+        logId.current = Math.max(logId.current, ...saved.log.map((e) => e.id))
+        setLog(saved.log)
+      }
+      if (saved.battle) setBattle(saved.battle)
       addLog('sistema', `Partida restaurada${saved.turn ? ` (turno ${saved.turn.turn})` : ''}.`)
     } else setMe(fresh)
     const r = new Room({
@@ -463,6 +470,7 @@ export default function App() {
       },
     })
     r.start()
+    ;(window as unknown as { __mesaRoom?: Room }).__mesaRoom = r
     setRoom(r)
   }
 
@@ -652,16 +660,6 @@ export default function App() {
     addLog('eu', `turno ${turn.turn}: +${don - base} DON!! (${don} no total, todos ativos).`)
   }, [mode, myTurnNow, turn, room, addLog])
 
-  // Guarda a partida a cada mudança.
-  useEffect(() => {
-    if (!room) return
-    const g: SavedGame = { at: Date.now(), isHost: room.isHost, me, vs, turn }
-    try {
-      localStorage.setItem(gameKey(room.code), JSON.stringify(g))
-    } catch {
-      /* sem espaço: segue sem salvar */
-    }
-  }, [room, me, vs, turn])
 
   // Bônus de poder contínuo (efeitos das cartas) calculado na hora, para mostrar e mandar ao oponente.
   const oppSeen = useMemo(
@@ -780,6 +778,18 @@ export default function App() {
 
   // Batalha: quem ataca escolhe o alvo; quem defende decide bloqueio e counter e resolve.
   const [battle, setBattle] = useState<{ role: 'attacker' | 'defender'; attack: AttackMsg } | null>(null)
+  const battleRef = useRef(battle)
+  battleRef.current = battle
+  // Guarda a partida a cada mudança.
+  useEffect(() => {
+    if (!room) return
+    const g: SavedGame = { at: Date.now(), isHost: room.isHost, me, vs, turn, battle, log: log.slice(-150) }
+    try {
+      localStorage.setItem(gameKey(room.code), JSON.stringify(g))
+    } catch {
+      /* sem espaço: segue sem salvar */
+    }
+  }, [room, me, vs, turn, battle, log])
   const [picking, setPicking] = useState<VCard | null>(null)
   // Jogador da câmera contra deck digital: menu de ações numa carta do oponente.
   const [oppMenu, setOppMenu] = useState<{ c: VCard; kind: 'leader' | 'char' | 'stage' } | null>(null)

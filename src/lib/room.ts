@@ -3,6 +3,14 @@ import type { Msg } from './types'
 
 const PREFIX = 'mesatcg-'
 
+/** Mensagens que só valem pela última versão: na queda, guarda só a mais nova de cada tipo. */
+const LATEST_ONLY = new Set<Msg['type']>(['state', 'vboard', 'tokens', 'clock', 'hello', 'decklist'])
+/** Envelope com número de sequência (as outras mensagens chegam uma vez só, mesmo com queda no meio). */
+type Wire = { t: 'env'; sid: string; s: number; m: Msg } | { t: 'ack'; sid: string; s: number } | { t: 'ping' }
+const isWire = (d: unknown): d is Wire => typeof d === 'object' && !!d && 't' in d && !('type' in d)
+/** Sem nada do oponente por esse tempo com o canal "aberto": a conexão morreu (ex.: Wi-Fi caiu). */
+const DEAD_MS = 12000
+
 /** Servidor de sinalização. Sem variáveis, usa o servidor público gratuito do PeerJS. */
 function peerOptions() {
   const env = import.meta.env
@@ -51,12 +59,94 @@ export class Room {
   private wasConnected = false
   private retryTimer: ReturnType<typeof setTimeout> | null = null
   private idRetries = 0
+  private restartTimer: ReturnType<typeof setTimeout> | null = null
+  private restartMs = 2000
+  private beat: ReturnType<typeof setInterval> | null = null
+  private lastHeard = 0
+  /** Entrega garantida: sequência que mando, o que ainda não confirmaram e o que já recebi. */
+  private seq: { sid: string; out: number; inSid: string; in: number }
+  private unacked: { s: number; m: Msg; at: number }[] = []
+  private latest = new Map<Msg['type'], Msg>()
+  private onOnline = () => this.kick()
 
   constructor(opts: { isHost: boolean; code: string; localStream: MediaStream; events: RoomEvents }) {
     this.isHost = opts.isHost
     this.code = normalizeCode(opts.code)
     this.localStream = opts.localStream
     this.ev = opts.events
+    let saved: Room['seq'] | null = null
+    try {
+      saved = JSON.parse(localStorage.getItem(this.seqKey) ?? 'null')
+    } catch {
+      saved = null
+    }
+    this.seq = saved ?? { sid: Math.random().toString(36).slice(2, 10), out: 0, inSid: '', in: 0 }
+  }
+
+  private get seqKey() {
+    return `mesa.seq.${this.code}.${this.isHost ? 'h' : 'g'}`
+  }
+  private saveSeq() {
+    try {
+      localStorage.setItem(this.seqKey, JSON.stringify(this.seq))
+    } catch {
+      /* sem espaço */
+    }
+  }
+
+  /** Recebeu algo do canal de dados: confirma, descarta repetidas e entrega. */
+  private receive(conn: DataConnection, d: unknown) {
+    this.lastHeard = Date.now()
+    if (!isWire(d)) return this.ev.onMessage(d as Msg)
+    if (d.t === 'ping') return
+    if (d.t === 'ack') {
+      if (d.sid === this.seq.sid) this.unacked = this.unacked.filter((u) => u.s > d.s)
+      return
+    }
+    if (d.sid !== this.seq.inSid) {
+      // Outro remetente (oponente novo ou que limpou o navegador): começa a contar de novo.
+      this.seq.inSid = d.sid
+      this.seq.in = 0
+    }
+    if (d.s > this.seq.in) {
+      this.seq.in = d.s
+      this.saveSeq()
+      this.ev.onMessage(d.m)
+    }
+    if (conn.open) conn.send({ t: 'ack', sid: d.sid, s: d.s } satisfies Wire)
+  }
+
+  /** Conexão aberta: manda o que ficou parado durante a queda. */
+  private flush() {
+    const c = this.data
+    if (!c?.open) return
+    for (const m of this.latest.values()) c.send(m)
+    this.latest.clear()
+    for (const u of this.unacked) {
+      u.at = Date.now()
+      c.send({ t: 'env', sid: this.seq.sid, s: u.s, m: u.m } satisfies Wire)
+    }
+  }
+
+  /** Tenta de novo agora (voltou a internet, ou o usuário pediu). */
+  kick() {
+    if (this.closed || this.data?.open) return
+    const peer = this.peer
+    if (!peer || peer.destroyed) return this.restart(0)
+    if (peer.disconnected) peer.reconnect()
+    else if (!this.isHost) this.connectToHost()
+  }
+
+  /** Recria a conexão com o servidor de salas (sem internet, servidor caiu…), com espera crescente. */
+  private restart(ms = this.restartMs) {
+    if (this.closed || this.restartTimer) return
+    this.restartTimer = setTimeout(() => {
+      this.restartTimer = null
+      if (this.closed) return
+      this.peer?.destroy()
+      this.restartMs = Math.min(this.restartMs * 1.5, 15000)
+      this.start()
+    }, ms)
   }
 
   /** Convidado: tenta (de novo) abrir dados e vídeo com o anfitrião. */
@@ -84,12 +174,25 @@ export class Room {
   }
 
   start() {
+    if (!this.beat) {
+      window.addEventListener('online', this.onOnline)
+      // Batimento: mostra que a conexão está viva e detecta queda silenciosa.
+      this.beat = setInterval(() => {
+        const c = this.data
+        if (!c?.open) return
+        c.send({ t: 'ping' } satisfies Wire)
+        if (Date.now() - this.lastHeard > DEAD_MS) return c.close()
+        // Sem confirmação há 5 s: manda de novo (quem recebe ignora repetidas).
+        if (this.unacked.some((u) => Date.now() - u.at > 5000)) this.flush()
+      }, 3000)
+    }
     this.ev.onStatus(this.wasConnected ? 'reconectando' : 'conectando')
     const peer = this.isHost ? new Peer(PREFIX + this.code, peerOptions()) : new Peer(peerOptions())
     this.peer = peer
 
     peer.on('open', () => {
       this.idRetries = 0
+      this.restartMs = 2000
       if (this.isHost) {
         if (!this.data?.open) this.ev.onStatus(this.wasConnected ? 'reconectando' : 'aguardando')
       } else {
@@ -98,6 +201,12 @@ export class Room {
     })
 
     peer.on('connection', (conn) => {
+      if (this.data?.open && Date.now() - this.lastHeard > 6000) {
+        // A conexão antiga estava morta (o oponente caiu e voltou): troca pela nova.
+        const old = this.data
+        this.data = null
+        old.close()
+      }
       if (this.data && this.data.open) {
         // Sala cheia: recusa um terceiro jogador.
         conn.on('open', () => {
@@ -124,7 +233,7 @@ export class Room {
 
     peer.on('error', (err) => {
       const type = (err as { type?: string }).type
-      if (type === 'unavailable-id' && this.idRetries < 8) {
+      if (type === 'unavailable-id' && (this.idRetries < 8 || this.wasConnected)) {
         // Recarregou a página: o servidor ainda guarda o código antigo por alguns segundos.
         this.idRetries++
         this.ev.onStatus('reconectando', 'liberando o código da sala…')
@@ -140,8 +249,10 @@ export class Room {
         this.ev.onStatus('erro', 'Sala não encontrada. Confira o código ou peça um link novo.')
       } else if (type === 'browser-incompatible') {
         this.ev.onStatus('erro', 'Este navegador não suporta WebRTC.')
-      } else if (type === 'network' || type === 'server-error' || type === 'socket-error') {
-        this.ev.onStatus('erro', 'Falha de rede ao falar com o servidor de salas.')
+      } else if (type === 'network' || type === 'server-error' || type === 'socket-error' || type === 'socket-closed' || type === 'disconnected') {
+        // Sem internet ou servidor de salas fora do ar: continua tentando sozinho.
+        this.ev.onStatus(this.wasConnected || this.data?.open ? 'reconectando' : 'conectando', navigator.onLine ? 'sem resposta do servidor de salas, tentando de novo…' : 'sem internet, tentando de novo quando voltar…')
+        if (!this.data?.open) this.restart()
       } else {
         this.ev.onStatus('erro', String(err))
       }
@@ -152,9 +263,11 @@ export class Room {
     this.data = conn
     conn.on('open', () => {
       this.wasConnected = true
+      this.lastHeard = Date.now()
       this.ev.onStatus('conectado')
+      this.flush()
     })
-    conn.on('data', (d) => this.ev.onMessage(d as Msg))
+    conn.on('data', (d) => this.receive(conn, d))
     conn.on('close', () => {
       if (this.data === conn) {
         this.data = null
@@ -238,7 +351,17 @@ export class Room {
   private lastOut: { bytes: number; at: number } | null = null
 
   send(m: Msg) {
-    if (this.data?.open) this.data.send(m)
+    const open = !!this.data?.open
+    if (LATEST_ONLY.has(m.type)) {
+      if (open) this.data!.send(m)
+      else this.latest.set(m.type, m)
+      return
+    }
+    const s = ++this.seq.out
+    this.saveSeq()
+    this.unacked.push({ s, m, at: Date.now() })
+    if (this.unacked.length > 500) this.unacked.shift()
+    if (open) this.data!.send({ t: 'env', sid: this.seq.sid, s, m } satisfies Wire)
   }
 
   get connected() {
@@ -262,6 +385,9 @@ export class Room {
   close() {
     this.closed = true
     if (this.retryTimer) clearTimeout(this.retryTimer)
+    if (this.restartTimer) clearTimeout(this.restartTimer)
+    if (this.beat) clearInterval(this.beat)
+    window.removeEventListener('online', this.onOnline)
     this.call?.close()
     this.data?.close()
     this.peer?.destroy()
