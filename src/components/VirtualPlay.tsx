@@ -304,6 +304,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
     const selZone = uid ? zoneOf(s, uid) : null
     if (!selCard || !selZone) return
     if (selZone === zone) return
+    if (zone === 'chars' && s.chars.length >= MAX_CHARS) return setWarn(`Você já tem ${MAX_CHARS} Personagens. Mande um para o lixo antes de colocar outro.`)
     const from = selZone
     const hidden = (from === 'hand' || from === 'deck' || from === 'life') && (zone === 'hand' || zone === 'deckTop' || zone === 'deckBottom' || zone === 'life')
     const n = name(selCard)

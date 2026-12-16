@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Card } from '../lib/cards'
 import { actionLabel, effCost, matchesFilter, TIMING_NAME, type Action, type Segment } from '../lib/effects'
 import type { Prompt, VAct } from '../lib/effectRun'
-import { powerOf } from '../lib/rules'
+import { MAX_CHARS, powerOf } from '../lib/rules'
 import { applyMod, draw, mapCard, moveTo, takeLife, type PublicBoard, type VCard, type VState } from '../lib/virtual'
 import { CardImg } from './CardImg'
 import { Movable } from './Movable'
@@ -132,6 +132,7 @@ export function EffectQueue(p: Props) {
         return fin()
       }
       case 'playSelf': {
+        if (st.chars.length >= MAX_CHARS) return alertWarn(`Você já tem ${MAX_CHARS} Personagens: mande um para o lixo antes (clique nele › ⋯ Manual › Lixo).`)
         act(mapCard(moveTo(st, prompt.uid, 'chars'), prompt.uid, (c) => ({ ...c, playedTurn: p.turnNo })), { text: `jogou ${name} pelo [Trigger].`, public: true })
         return fin()
       }
@@ -201,7 +202,11 @@ export function EffectQueue(p: Props) {
             return matchesFilter(cd, effects.has(`trigger:${c.id}`), a.filter)
           })
           .map((c) => ({ c, side: 'mine' as const, where: a.from }))
-        return setChoosing({ idx, a, cands, max: a.n, picked: [] })
+        // Regra: no máximo 5 Personagens em campo.
+        const free = MAX_CHARS - st.chars.length
+        const onlyChars = cands.every((x) => byId.get(x.c.id)?.category === 'Character')
+        if (onlyChars && free <= 0) return alertWarn(`Você já tem ${MAX_CHARS} Personagens: mande um para o lixo antes (clique nele › ⋯ Manual › Lixo).`)
+        return setChoosing({ idx, a, cands, max: onlyChars ? Math.min(a.n, free) : a.n, picked: [] })
       }
       case 'target': {
         if (a.who === 'mine') return setChoosing({ idx, a, cands: myField(a.leader || a.op === 'power').filter((c) => okTarget(a, c, true)).map((c) => ({ c, side: 'mine', where: 'field' })), max: a.n, picked: [] })
@@ -271,6 +276,7 @@ export function EffectQueue(p: Props) {
     } else if (a.kind === 'play') {
       for (const x of pickedC) {
         const zone = byId.get(x.c.id)?.category === 'Stage' ? 'stage' : 'chars'
+        if (zone === 'chars' && st.chars.length >= MAX_CHARS) break
         st = mapCard(moveTo(st, x.c.uid, zone), x.c.uid, (c) => ({ ...c, playedTurn: p.turnNo, rested: a.rested || undefined }))
       }
       act(st, { text: `jogou ${names} da ${a.from === 'hand' ? 'mão' : 'lixeira'}${tag}.`, public: true })

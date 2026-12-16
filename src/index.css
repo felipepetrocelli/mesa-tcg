@@ -722,3 +722,4 @@ button.don-chip:hover { outline: 2px solid #f5b13d; }
 .va-manual.on { background: #3a3f55; opacity: 1; }
 .va-manual-row { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; padding-top: 4px; border-top: 1px dashed rgba(255,255,255,.15); }
 .va-hint { max-width: 320px; }
+.effect-queue { z-index: 80; }
