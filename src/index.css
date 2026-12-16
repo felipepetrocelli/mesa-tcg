@@ -1141,3 +1141,15 @@ body:has(.lobby) {
   .vhand.min .hand-turn button.primary { font-size: .85rem; padding: 6px 10px; }
   .vhand .hand-turn button.primary { padding: 8px 12px; }
 }
+/* Ranking e perfil */
+.rank-table tbody tr { cursor: pointer; }
+.rank-table tbody tr:hover td { background: rgba(255,255,255,.04); }
+.rank-table tr.me td { background: rgba(240,180,41,.12); }
+.profile { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
+.profile > .small-btn { align-self: flex-start; }
+.prof-head { display: flex; gap: 12px; align-items: center; }
+.prof-avatar { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(140deg, var(--accent), var(--accent-2)); font: 1.4rem Bangers, sans-serif; color: #fff; }
+.prof-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.prof-stats span { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 8px; font-size: .78rem; color: var(--muted); display: flex; flex-direction: column; }
+.prof-stats b { font-size: 1.3rem; color: var(--text); }
+.profile h3 { margin: 4px 0 0; font-size: 1rem; }

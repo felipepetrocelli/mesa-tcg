@@ -75,3 +75,18 @@ export function mergeDecks(local: Deck[], cloud: Deck[]): Deck[] {
   }
   return [...by.values()].sort((a, b) => b.updated - a.updated)
 }
+
+export type MatchRow = { at: number; won: boolean; quick: boolean; opp: string; leader: string; oppLeader: string; deck: string; turns: number }
+export type Profile = { user: string; points: number; wins: number; losses: number; rankedWins: number; rankedLosses: number; recent: MatchRow[] }
+export type RankRow = { user: string; points: number; wins: number; losses: number }
+
+/** Partida online terminada com login: entra no perfil (e no ranking, se foi partida rápida). */
+export async function reportResult(s: Session, row: Omit<MatchRow, 'at'>): Promise<Profile> {
+  return call<Profile>('/api/result', { method: 'POST', token: s.token, body: JSON.stringify(row) })
+}
+export async function fetchRanking(): Promise<RankRow[]> {
+  return (await call<{ list: RankRow[] }>('/api/ranking')).list
+}
+export async function fetchProfile(user: string): Promise<Profile> {
+  return call<Profile>(`/api/profile?u=${encodeURIComponent(user)}`)
+}

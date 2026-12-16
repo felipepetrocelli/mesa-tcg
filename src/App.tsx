@@ -25,7 +25,7 @@ import { LogText } from './components/LogText'
 import { SoloPractice } from './components/SoloPractice'
 import { CLOCK_OFF, ChessClock, switchClock, type ClockState } from './components/ChessClock'
 import { Movable } from './components/Movable'
-import { AuthError, fetchCloudDecks, forgetSession, loadSession, mergeDecks, pushCloudDecks, signIn, signOut, type Session } from './lib/account'
+import { AuthError, fetchCloudDecks, forgetSession, loadSession, mergeDecks, pushCloudDecks, reportResult, signIn, signOut, type Session } from './lib/account'
 import { OppBoardView, VirtualPlay, type Act } from './components/VirtualPlay'
 import { loadDecks, saveDecks, type Deck } from './lib/decks'
 import { PRESET_DECKS } from './data/presetDecks'
@@ -898,6 +898,22 @@ export default function App() {
   const [tut, setTut] = useState(false)
   useEffect(() => {
     if (gameOver) sfx(gameOver.won ? 'win' : 'lose')
+    // Com login: a partida entra no perfil; se foi partida rápida, conta no ranking.
+    if (gameOver && room && session) {
+      const quick = sessionStorage.getItem('mesa.quick') === room.code
+      reportResult(session, {
+        won: gameOver.won,
+        quick,
+        opp: oppNameRef.current,
+        leader: vsRef.current?.leader?.id ?? '',
+        oppLeader: oppBoard?.leader?.id ?? '',
+        deck: vsRef.current?.deckName ?? '',
+        turns: turnRef.current?.turn ?? 0,
+      })
+        .then((p) => quick && notify(`Ranking: ${gameOver.won ? '+3' : '−1'} ponto${gameOver.won ? 's' : ''} (total ${p.points}).`))
+        .catch(() => {})
+      if (quick) sessionStorage.removeItem('mesa.quick')
+    }
     // Partida de torneio: manda o resultado para a chave sozinho.
     if (gameOver && room)
       reportFromRoom(room.code, gameOver.won)
@@ -1255,6 +1271,7 @@ export default function App() {
         account={accountBox}
         onSolo={() => setSolo(true)}
         onHistory={() => setShowHistory(true)}
+        byId={byId}
         onWatch={(c) => setWatching(normalizeCode(c))}
       />
       {deckDialog}

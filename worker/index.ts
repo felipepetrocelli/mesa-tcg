@@ -11,6 +11,9 @@ type KV = {
 type DONamespace = { idFromName(name: string): unknown; get(id: unknown): { fetch(req: Request): Promise<Response> } }
 type Env = { DB: KV; ASSETS: { fetch(req: Request): Promise<Response> }; MATCH: DONamespace; TOURNEY: DONamespace }
 type DOState = { storage: { get<T>(k: string): Promise<T | undefined>; put(k: string, v: unknown): Promise<void> } }
+type MatchRow = { at: number; won: boolean; quick: boolean; opp: string; leader: string; oppLeader: string; deck: string; turns: number }
+type Profile = { user: string; points: number; wins: number; losses: number; rankedWins: number; rankedLosses: number; recent: MatchRow[] }
+type RankRow = { user: string; points: number; wins: number; losses: number }
 type User = { name: string; salt: string; hash: string; created: number }
 
 const SESSION_TTL = 60 * 60 * 24 * 60 // 60 dias
@@ -122,6 +125,18 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   // e devolve só o texto da lista de cartas.
   if (path === '/api/deckurl' && req.method === 'GET') return deckUrl(new URL(req.url).searchParams.get('u') ?? '')
 
+  // Ranking da partida rápida e perfis (leitura pública).
+  if (path === '/api/ranking' && req.method === 'GET') {
+    const raw = await env.DB.get('ranking')
+    return json({ list: raw ? JSON.parse(raw) : [] })
+  }
+  if (path === '/api/profile' && req.method === 'GET') {
+    const u = normUser(new URL(req.url).searchParams.get('u'))
+    const raw = u ? await env.DB.get(`profile:${u}`) : null
+    if (!raw) return fail('Perfil não encontrado.', 404)
+    return json(JSON.parse(raw))
+  }
+
   if ((path === '/api/register' || path === '/api/login') && req.method === 'POST') {
     const body = (await req.json().catch(() => ({}))) as { user?: string; pass?: string }
     const user = normUser(body.user)
@@ -160,6 +175,39 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
     return json({ ok: true })
   }
   if (path === '/api/me') return json({ user })
+  if (path === '/api/result' && req.method === 'POST') {
+    const b = (await req.json().catch(() => ({}))) as Partial<MatchRow>
+    const row: MatchRow = {
+      at: Date.now(),
+      won: !!b.won,
+      quick: !!b.quick,
+      opp: String(b.opp ?? '').slice(0, 24),
+      leader: String(b.leader ?? '').slice(0, 16),
+      oppLeader: String(b.oppLeader ?? '').slice(0, 16),
+      deck: String(b.deck ?? '').slice(0, 40),
+      turns: Math.max(0, Math.min(99, Number(b.turns) || 0)),
+    }
+    const raw = await env.DB.get(`profile:${user}`)
+    const prof: Profile = raw ? JSON.parse(raw) : { user, points: 0, wins: 0, losses: 0, rankedWins: 0, rankedLosses: 0, recent: [] }
+    if (row.won) prof.wins++
+    else prof.losses++
+    if (row.quick) {
+      // Ranking: só a partida rápida conta. Vitória +3 pontos; derrota tira 1 (nunca abaixo de 0).
+      if (row.won) prof.rankedWins++
+      else prof.rankedLosses++
+      prof.points = Math.max(0, prof.points + (row.won ? 3 : -1))
+    }
+    prof.recent = [row, ...prof.recent].slice(0, 30)
+    await env.DB.put(`profile:${user}`, JSON.stringify(prof))
+    if (row.quick) {
+      const rr = await env.DB.get('ranking')
+      const list: RankRow[] = rr ? JSON.parse(rr) : []
+      const me: RankRow = { user, points: prof.points, wins: prof.rankedWins, losses: prof.rankedLosses }
+      const next = [me, ...list.filter((x) => x.user !== user)].sort((a, b) => b.points - a.points || b.wins - a.wins || a.losses - b.losses).slice(0, 100)
+      await env.DB.put('ranking', JSON.stringify(next))
+    }
+    return json(prof)
+  }
   if (path === '/api/decks' && req.method === 'GET') {
     const raw = await env.DB.get(`decks:${user}`)
     return json({ decks: raw ? JSON.parse(raw) : [] })

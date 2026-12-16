@@ -11,6 +11,7 @@ import type { CamDevice } from '../lib/media'
 import { normalizeCode } from '../lib/room'
 import { VideoView } from './VideoView'
 import { TourneyView } from './TourneyView'
+import { RankingView } from './RankingView'
 
 type Props = {
   name: string
@@ -39,12 +40,15 @@ type Props = {
   /** Abre a prática solo (você joga pelos dois lados). */
   onSolo?: () => void
   onHistory?: () => void
+  /** Cartas (para os nomes dos líderes no perfil). */
+  byId?: Map<string, import('../lib/cards').Card>
 }
 
 export function Lobby(p: Props) {
   const [code, setCode] = useState(p.initialCode)
   const ready = (!!p.preview || p.mode === 'virtual') && p.name.trim().length > 0
   const [tut, setTut] = useState(() => !tutSeen('lobby'))
+  const [rank, setRank] = useState(false)
   const [tourney, setTourney] = useState<string | null>(() => new URLSearchParams(location.search).get('torneio'))
   const [installable, setInstallable] = useState(canInstall)
   const [iosTip, setIosTip] = useState(false)
@@ -59,6 +63,8 @@ export function Lobby(p: Props) {
     q.done
       .then((m) => {
         quickRef.current = null
+        // Partida rápida conta para o ranking (quem tem login).
+        sessionStorage.setItem('mesa.quick', normalizeCode(m.code))
         setQuick((cur) => (cur ? { ...cur, found: m.opp, cancel: () => {} } : cur))
         if (m.role === 'host') p.onHost?.(m.code)
         else setTimeout(() => p.onJoin(m.code), 3000)
@@ -256,6 +262,14 @@ export function Lobby(p: Props) {
                     <small>Suíço, todos contra todos ou mata-mata</small>
                   </span>
                 </button>
+                {p.byId && (
+                  <button onClick={() => setRank(true)} title="Ranking da partida rápida e o seu perfil">
+                    <span>
+                      <strong>🏅 Ranking e perfil</strong>
+                      <small>Pontos da partida rápida e suas partidas online</small>
+                    </span>
+                  </button>
+                )}
                 {p.onHistory && (
                   <button onClick={p.onHistory} title="Reveja suas partidas jogada a jogada">
                     <span>
@@ -279,6 +293,7 @@ export function Lobby(p: Props) {
 
       {p.account && <section className="panel lp-account">{p.account}</section>}
 
+      {rank && p.byId && <RankingView byId={p.byId} onClose={() => setRank(false)} />}
       {tourney !== null && (
         <TourneyView
           myName={p.name}
