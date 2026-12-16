@@ -3,6 +3,11 @@ on:
   schedule:
     - cron: '0 12 1 * *' # todo dia 1º, 9h de Brasília
   workflow_dispatch:
+    inputs:
+      salvar:
+        description: 'Salvar os decks novos no app (false = só testar)'
+        type: boolean
+        default: true
 permissions:
   contents: write
 jobs:
@@ -14,7 +19,9 @@ jobs:
         with:
           node-version: 22
       - run: node scripts/update-presets.mjs
+      - run: git diff --stat; head -c 1500 src/data/presetDecks.json
       - name: Salvar se mudou
+        if: github.event_name == 'schedule' || inputs.salvar
         run: |
           if git diff --quiet; then echo "Sem mudanças"; exit 0; fi
           git config user.name "github-actions[bot]"
