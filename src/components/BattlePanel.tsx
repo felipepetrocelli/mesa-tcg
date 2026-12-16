@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { botDefense } from '../lib/bot'
+import { botDefense, type BotLevel } from '../lib/bot'
 import type { Card } from '../lib/cards'
 import { costOf, hasKw, powerOf, type AttackMsg, type BattleResult } from '../lib/rules'
 import { parseEffect } from '../lib/effects'
@@ -21,10 +21,11 @@ type Props = {
   waiting?: string | null
   /** Robô defende sozinho (Prática solo contra o robô). */
   auto?: boolean
+  botLevel?: BotLevel
 }
 
 /** Defesa: bloqueador, counters da mão, bônus de efeitos; depois resolve o dano. */
-export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, onClose, attacker, waiting, auto }: Props) {
+export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, onClose, attacker, waiting, auto, botLevel }: Props) {
   // Poder e palavras-chave do atacante ao vivo (efeitos [When Attacking] mudam durante a batalha).
   const atkEff = effects.get(atk0.attackerId)
   const attack: AttackMsg = attacker
@@ -104,6 +105,7 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
           ...counterEvents.filter((e) => e.value > 0).map((e) => ({ uid: e.c.uid, value: e.value, cost: e.cost })),
         ],
         don: s.donActive,
+        level: botLevel,
       })
       setBlocker(pl.blocker)
       setCounters(pl.use.filter((u) => counterCards.some((c) => c.uid === u)))

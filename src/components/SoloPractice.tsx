@@ -3,9 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { loadDetail, type Card } from '../lib/cards'
 import type { Deck } from '../lib/decks'
 import { hasKw, powerOf, type AttackMsg } from '../lib/rules'
-import { botMove } from '../lib/bot'
+import { BOT_LEVEL_NAME, botMove, botWantsMulligan, type BotLevel } from '../lib/bot'
 import { diffMine, diffOpp, reactionPrompts, type RxEvent } from '../lib/reactions'
-import { expireTags, mapCard, moveTo, newGame, startGame, startTurn, toPublic, type Aura, type VCard, type VState } from '../lib/virtual'
+import { expireTags, mapCard, moveTo, mulligan, newGame, startGame, startTurn, toPublic, type Aura, type VCard, type VState } from '../lib/virtual'
 import { AttackArrow } from './AttackArrow'
 import { BattlePanel } from './BattlePanel'
 import { EffectQueue } from './EffectQueue'
@@ -38,6 +38,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
   // Contra o robô: você fica sempre embaixo (Jogador 1) e o robô joga o lado de cima.
   const [bot, setBot] = useState(() => localStorage.getItem('mesa.soloBot') === '1')
   const NAMES = bot ? ['Você', '🤖 Robô'] : DEFAULT_NAMES
+  const [botLevel, setBotLevel] = useState<BotLevel>(() => (localStorage.getItem('mesa.botLevel') as BotLevel) || 'normal')
   const g = hist.steps[hist.at]
   const gRef = useRef(g)
   gRef.current = g
@@ -162,7 +163,13 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
     commit((cur) => {
       const p: Snap['p'] = [...cur.p]
       p[sd] = newGame(d)
-      return { ...cur, p, log: [...cur.log, { side: sd, text: `embaralhou "${d.name}" e comprou 5 cartas.` }] }
+      const log = [...cur.log, { side: sd, text: `embaralhou "${d.name}" e comprou 5 cartas.` }]
+      // Robô: troca a mão inicial se ela for ruim.
+      if (bot && sd === BOT && botWantsMulligan(p[sd]!, byId, botLevel)) {
+        p[sd] = mulligan(p[sd]!)
+        log.push({ side: sd, text: 'fez mulligan (embaralhou a mão de volta e comprou 5).' })
+      }
+      return { ...cur, p, log }
     })
   }
 
@@ -345,7 +352,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
       if (!raw || !me || !opp) return
       if (botTried.current.turn !== cur.turn) botTried.current = { turn: cur.turn, set: new Set() }
       const tried = botTried.current.set
-      const mv = botMove(me, opp, { byId, effects, turn: cur.turn, tried })
+      const mv = botMove(me, opp, { byId, effects, turn: cur.turn, tried, level: botLevel })
       setBotTick((n) => n + 1)
       const nm = (c: VCard) => byId.get(c.id)?.name ?? c.id
       if (mv.kind === 'play') {
@@ -427,6 +434,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
               <BattlePanel
                 key={battle.n}
                 auto={bot && battle.defender === BOT}
+                botLevel={botLevel}
                 attack={battle.attack}
                 state={defender}
                 byId={byId}
@@ -523,6 +531,25 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit }: { decks: Deck
             <label className="row small solo-bot" title="O robô joga o lado de cima sozinho: joga cartas, usa efeitos, dá DON!!, ataca e defende.">
               <input type="checkbox" checked={bot} onChange={(e) => toggleBot(e.target.checked)} /> 🤖 Jogar contra o robô
             </label>
+            {bot && (
+              <label className="row small solo-bot-level" title="Fácil: só defende para não perder. Difícil: guarda bloqueador, defende mais cedo e derruba suas ameaças.">
+                Nível
+                <select
+                  value={botLevel}
+                  onChange={(e) => {
+                    const v = e.target.value as BotLevel
+                    localStorage.setItem('mesa.botLevel', v)
+                    setBotLevel(v)
+                  }}
+                >
+                  {(Object.keys(BOT_LEVEL_NAME) as BotLevel[]).map((k) => (
+                    <option key={k} value={k}>
+                      {BOT_LEVEL_NAME[k]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <span className="row">
               {!bot && (
                 <button onClick={swap} title="Mostrar e controlar o outro lado">

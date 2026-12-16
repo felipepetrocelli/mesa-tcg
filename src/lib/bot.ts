@@ -6,11 +6,26 @@ import type { VCard, VState } from './virtual'
 
 export type BotMove = { kind: 'play'; c: VCard; cost: number; zone: 'chars' | 'stage' | 'trash' } | { kind: 'activate'; c: VCard } | { kind: 'don'; plan: { uid: string; n: number }[] } | { kind: 'attack'; a: VCard; t: VCard; target: 'leader' | 'char' } | { kind: 'end' }
 
+/** Nível do robô: fácil (joga reto, só defende para não perder), normal, difícil (guarda bloqueadores, defende mais, derruba ameaças). */
+export type BotLevel = 'easy' | 'normal' | 'hard'
+export const BOT_LEVEL_NAME: Record<BotLevel, string> = { easy: 'Fácil', normal: 'Normal', hard: 'Difícil' }
+
 type Ctx = {
   byId: Map<string, Card>
   effects: Map<string, string | null>
   turn: number
   tried: Set<string>
+  level?: BotLevel
+}
+
+/** Mão inicial ruim? (poucos Personagens baratos para os primeiros turnos). */
+export function botWantsMulligan(s: VState, byId: Map<string, Card>, level: BotLevel = 'normal'): boolean {
+  if (level === 'easy' || s.mulliganUsed) return false
+  const early = s.hand.filter((c) => {
+    const cd = byId.get(c.id)
+    return cd?.category === 'Character' && (cd.cost ?? 0) <= 4
+  }).length
+  return early < 2
 }
 
 const ACT_TIMINGS = ['activateMain', 'main'] as const
@@ -37,6 +52,9 @@ export function botCanAttack(c: VCard, isLeader: boolean, x: Ctx): boolean {
 
 export function botMove(me: VState, opp: VState, x: Ctx): BotMove {
   const card = (c: VCard) => x.byId.get(c.id)
+  const level = x.level ?? 'normal'
+  // Guarda os counters bons: entre jogadas parecidas, prefere baixar a carta com counter menor.
+  const score = (p: { c: VCard; cost: number; pri: number }) => p.cost * 1000 + p.pri - (level === 'easy' ? 0 : (card(p.c)?.counter ?? 0) / 2)
   // 1) Jogar cartas da mão: a mais cara que cabe nos DON!! ativos (Personagem, Estágio, evento [Main]).
   const playable = me.hand
     .map((c) => {
@@ -54,7 +72,7 @@ export function botMove(me: VState, opp: VState, x: Ctx): BotMove {
       return null
     })
     .filter((p): p is NonNullable<typeof p> => !!p)
-    .sort((a, b) => b.cost - a.cost || b.pri - a.pri)
+    .sort((a, b) => score(b) - score(a))
   if (playable[0])
     return {
       kind: 'play',
@@ -74,7 +92,7 @@ export function botMove(me: VState, opp: VState, x: Ctx): BotMove {
     let left = me.donActive
     const plan: { uid: string; n: number }[] = []
     const need = attackers
-      .filter((c) => c !== me.leader)
+      .filter((c) => c !== me.leader && level !== 'easy')
       .map((c) => ({ c, k: Math.max(0, Math.ceil((lp - powerOf(c, card(c), true)) / 1000)) }))
       .filter((v) => v.k > 0)
       .sort((p, q) => p.k - q.k)
@@ -95,9 +113,16 @@ export function botMove(me: VState, opp: VState, x: Ctx): BotMove {
     const onlyChars = a !== me.leader && a.playedTurn === x.turn && !hasKw(a, x.effects.get(a.id), 'Rush') && hasKw(a, x.effects.get(a.id), 'Rush: Character')
     const hitsActive = hasKw(a, x.effects.get(a.id), 'Ataca ativos')
     const chars = opp.chars.filter((c) => (c.rested || hitsActive) && powerOf(c, card(c), false) <= ap).sort((p, q) => (card(q)?.cost ?? 0) - (card(p)?.cost ?? 0))
-    const bigChar = chars.find((c) => (card(c)?.cost ?? 0) >= 5)
-    if (oppLeader && !onlyChars && ap >= lp && !(bigChar && opp.life.length > 2)) return { kind: 'attack', a, t: oppLeader, target: 'leader' }
-    if (chars[0]) return { kind: 'attack', a, t: chars[0], target: 'char' }
+    const lethal = opp.life.length === 0
+    // Difícil: um [Blocker] fica em casa para defender, a não ser que o ataque possa ganhar o jogo.
+    if (level === 'hard' && a !== me.leader && !lethal && hasKw(a, x.effects.get(a.id), 'Blocker') && me.chars.filter((c) => !c.rested && hasKw(c, x.effects.get(c.id), 'Blocker')).length <= 1) {
+      x.tried.add(`atk:${a.uid}`)
+      continue
+    }
+    // Ameaça: Personagem caro ou forte do oponente, descansado, que dá para derrubar.
+    const threat = level === 'easy' ? undefined : chars.find((c) => (card(c)?.cost ?? 0) >= (level === 'hard' ? 4 : 5) || powerOf(c, card(c), false) >= 6000)
+    if (oppLeader && !onlyChars && ap >= lp && (lethal || !(threat && opp.life.length > 2))) return { kind: 'attack', a, t: oppLeader, target: 'leader' }
+    if (level !== 'easy' && chars[0]) return { kind: 'attack', a, t: threat ?? chars[0], target: 'char' }
     x.tried.add(`atk:${a.uid}`)
   }
 
@@ -108,12 +133,15 @@ export function botMove(me: VState, opp: VState, x: Ctx): BotMove {
 }
 
 /** Defesa do robô: bloqueador e o mínimo de counters para não tomar dano quando vale a pena. */
-export function botDefense(o: { atk: number; doubleAttack: boolean; targetIsLeader: boolean; life: number; target: { uid: string; power: number; cost: number }; blockers: { uid: string; power: number; cost: number }[]; counters: { uid: string; value: number; cost: number }[]; don: number }): {
+export function botDefense(o: { atk: number; doubleAttack: boolean; targetIsLeader: boolean; life: number; target: { uid: string; power: number; cost: number }; blockers: { uid: string; power: number; cost: number }[]; counters: { uid: string; value: number; cost: number }[]; don: number; level?: BotLevel }): {
   blocker: string | null
   use: string[]
 } {
+  const level = o.level ?? 'normal'
   let defender = o.target
   let blocker: string | null = null
+  // Fácil: só defende quando o ataque ganharia o jogo.
+  if (level === 'easy' && !(o.targetIsLeader && o.life <= (o.doubleAttack ? 1 : 0))) return { blocker: null, use: [] }
   const strong = [...o.blockers].filter((b) => b.power > o.atk).sort((a, b) => a.cost - b.cost)[0]
   const desperate = o.targetIsLeader && o.life <= (o.doubleAttack ? 1 : 0)
   if (strong && (o.targetIsLeader || o.target.cost >= strong.cost)) {
@@ -125,7 +153,8 @@ export function botDefense(o: { atk: number; doubleAttack: boolean; targetIsLead
     return { blocker: cheap.uid, use: [] }
   }
   if (defender.power > o.atk) return { blocker, use: [] }
-  const worth = defender === o.target ? (o.targetIsLeader ? o.life <= 2 || (o.doubleAttack && o.life <= 3) : o.target.cost >= 4) : true
+  const lifeLine = level === 'hard' ? 3 : 2
+  const worth = defender === o.target ? (o.targetIsLeader ? o.life <= lifeLine || (o.doubleAttack && o.life <= lifeLine + 1) : o.target.cost >= (level === 'hard' ? 3 : 4)) : true
   if (!worth) return { blocker, use: [] }
   const need = o.atk - defender.power + 1
   // Menor conjunto de counters (menos cartas, depois menos poder gasto) que segura o ataque.

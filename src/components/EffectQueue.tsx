@@ -505,7 +505,7 @@ export function EffectQueue(p: Props) {
   }, [p.auto, done, choosing, warn, tick])
 
   return (
-    <Movable id="efeitos" className="effect-queue">
+    <Movable id="efeitos" className={`effect-queue ${p.auto ? 'auto' : ''}`}>
       <div className="eq-head">
         <span className="eq-card" data-card-id={prompt.id}>
           {card && <CardImg id={prompt.id} alt={name} card={card} className="eq-img" />}
