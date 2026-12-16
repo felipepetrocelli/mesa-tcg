@@ -29,6 +29,7 @@ import { applyVact, detectEffects, promptFor, withCont, type Prompt, type VAct }
 import { diffMine, diffOpp, reactionPrompts, type RxEvent } from './lib/reactions'
 import { loadHistory, pushFrame, saveMatch, type Match } from './lib/history'
 import { HistoryView } from './components/HistoryView'
+import { SpectatorView } from './components/SpectatorView'
 import { hasKeyword, hasKw, powerOf, type AttackMsg } from './lib/rules'
 import { listCameras, openCamera, stopStream, voiceOnlyStream, type CamDevice } from './lib/media'
 import { Room, newRoomCode, normalizeCode, type RoomStatus } from './lib/room'
@@ -146,6 +147,8 @@ export default function App() {
   const [showDecks, setShowDecks] = useState(false)
   const [solo, setSolo] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
+  const [watching, setWatching] = useState<string | null>(null)
+  const [spectators, setSpectators] = useState(0)
 
   // Conta: decks salvos na nuvem.
   const [session, setSession] = useState<Session | null>(loadSession)
@@ -483,8 +486,10 @@ export default function App() {
         },
         onRemoteStream: setRemote,
         onMessage,
+        onSpectators: setSpectators,
       },
     })
+    r.myName = name.trim()
     r.start()
     ;(window as unknown as { __mesaRoom?: Room }).__mesaRoom = r
     setRoom(r)
@@ -1133,6 +1138,15 @@ export default function App() {
 
   const deckDialog = showDecks && <DeckBuilder decks={decks} presets={PRESET_DECKS} onSave={setDecks} onClose={closeDecks} account={accountBox} />
 
+  if (!room && watching) {
+    return (
+      <>
+        <SpectatorView code={watching} byId={byId} onExit={() => setWatching(null)} />
+        <HoverPreview />
+      </>
+    )
+  }
+
   if (!room && solo) {
     return (
       <>
@@ -1176,6 +1190,7 @@ export default function App() {
         account={accountBox}
         onSolo={() => setSolo(true)}
         onHistory={() => setShowHistory(true)}
+        onWatch={(c) => setWatching(normalizeCode(c))}
       />
       {deckDialog}
       {showHistory && <HistoryView byId={byId} onClose={() => setShowHistory(false)} />}
@@ -1274,6 +1289,11 @@ export default function App() {
         <span className="room">
           Sala <code>{room.code}</code>
           <button onClick={() => navigator.clipboard.writeText(shareUrl)}>{isFile ? 'Copiar código' : 'Copiar link'}</button>
+          {room.isHost && (
+            <label className="small spec-allow" title="Quem tiver o código pode assistir pelo botão 👁 Assistir do lobby, sem jogar">
+              <input type="checkbox" defaultChecked={room.allowSpectators} onChange={(e) => (room.allowSpectators = e.target.checked)} /> 👁 {spectators ? `${spectators} assistindo` : 'Espectadores'}
+            </label>
+          )}
         </span>
         {!turnInHand && <span className="turnbar">{turnInner}</span>}
         <span className="spacer" />

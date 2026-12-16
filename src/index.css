@@ -843,3 +843,13 @@ button.don-chip:hover { outline: 2px solid #f5b13d; }
 .replay-log { overflow: auto; }
 .replay-ctl { display: flex; gap: 6px; align-items: center; }
 .replay-ctl input[type='range'] { flex: 1; }
+
+/* Espectador */
+.spec-play { display: flex; flex-direction: column; gap: 8px; }
+.spec-half { display: flex; flex-direction: column; gap: 4px; border-radius: 10px; padding: 4px; }
+.spec-half.active { outline: 2px solid var(--accent, #6aa3ff); }
+.spec-head { display: flex; gap: 10px; align-items: center; }
+.spec-row { display: flex; gap: 8px; align-items: flex-start; min-height: 0; }
+.spec-row .vplay { flex: 1; }
+.spec-video { max-width: 100%; max-height: 42vh; border-radius: 8px; background: #000; flex: 1; }
+.spec-allow { display: inline-flex; gap: 4px; align-items: center; margin-left: 8px; }

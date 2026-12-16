@@ -17,6 +17,8 @@ type Props = {
   initialCode: string
   onCreate: () => void
   onJoin: (code: string) => void
+  /** Assistir a uma partida (espectador). */
+  onWatch?: (code: string) => void
   mode: 'fisico' | 'virtual'
   setMode: (m: 'fisico' | 'virtual') => void
   decks: Deck[]
@@ -150,6 +152,11 @@ export function Lobby(p: Props) {
             <button disabled={!ready || code.length < 4} onClick={() => p.onJoin(code)}>
               Entrar
             </button>
+            {p.onWatch && (
+              <button disabled={code.length < 4} onClick={() => p.onWatch?.(code)} title="Só assistir a partida dessa sala, sem jogar">
+                👁 Assistir
+              </button>
+            )}
           </div>
           {!ready && <p className="muted small">{p.mode === 'virtual' ? 'Digite seu nome para continuar.' : 'Libere a câmera e digite seu nome para continuar.'}</p>}
         </section>
