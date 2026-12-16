@@ -1,0 +1,181 @@
+diff --git a/src/lib/bot.ts b/src/lib/bot.ts
+index 3404aac..5de3042 100644
+--- a/src/lib/bot.ts
++++ b/src/lib/bot.ts
+@@ -51,6 +51,129 @@ export function botCanAttack(c: VCard, isLeader: boolean, x: Ctx): boolean {
+   return true
+ }
+ 
++
++/** Plano de ataques do robô difícil para o turno (guardado entre as jogadas do mesmo turno). */
++type AtkPlan = { don: { uid: string; n: number }[]; attacks: { a: string; t: string; leader: boolean }[]; value: number }
++const plans = new WeakMap<Set<string>, AtkPlan>()
++
++/**
++ * Robô difícil: testa as combinações de ataque do turno numa cópia simplificada da partida (quem ataca quem,
++ * quantos DON!! cada um recebe) e simula a defesa provável do oponente (bloqueadores e counters estimados pela mão).
++ * Fica com a combinação que deixa a partida melhor: dano no Líder, vitória, Personagens derrubados, counters gastos.
++ */
++export function planAttacks(me: VState, opp: VState, x: Ctx, don = me.donActive): AtkPlan {
++  const card = (c: VCard) => x.byId.get(c.id)
++  const fx = (c: VCard) => x.effects.get(c.id)
++  const attackers = [me.leader, ...me.chars].filter((c): c is VCard => !!c && botCanAttack(c, c === me.leader, x)).slice(0, 6)
++  const oppLeader = opp.leader
++  if (!oppLeader || !attackers.length) return { don: [], attacks: [], value: 0 }
++  const lp = powerOf(oppLeader, card(oppLeader), false)
++  const taunt = opp.chars.find((c) => c.ck?.includes('Provocar'))
++  const targetsFor = (a: VCard): { t: VCard | null; leader: boolean }[] => {
++    if (taunt) return [{ t: taunt, leader: false }]
++    const hitsActive = hasKw(a, fx(a), 'Ataca ativos')
++    const onlyChars = a !== me.leader && a.playedTurn === x.turn && !hasKw(a, fx(a), 'Rush') && hasKw(a, fx(a), 'Rush: Character')
++    const chars = opp.chars
++      .filter((c) => c.rested || hitsActive)
++      .sort((p, q) => (card(q)?.cost ?? 0) - (card(p)?.cost ?? 0))
++      .slice(0, 3)
++      .map((t) => ({ t, leader: false }))
++    return [{ t: null, leader: false }, ...(onlyChars ? [] : [{ t: oppLeader, leader: true }]), ...chars]
++  }
++  const opts = attackers.map(targetsFor)
++  const base = attackers.map((a) => powerOf(a, card(a), true))
++  const dbl = attackers.map((a) => hasKw(a, fx(a), 'Double Attack'))
++  const blockers = opp.chars.filter((c) => !c.rested && hasKw(c, fx(c), 'Blocker') && !hasTag(c, 'Não bloqueia')).map((c) => ({ p: powerOf(c, card(c), false), cost: card(c)?.cost ?? 0 }))
++  // Counters estimados: ~1000 por carta na mão do oponente.
++  const pool0 = opp.hand.length * 1000
++  const myBlockers = me.chars.filter((c) => !c.rested && hasKw(c, fx(c), 'Blocker')).length
++  let best: AtkPlan = { don: [], attacks: [], value: 0 }
++  const pick = new Array(attackers.length).fill(0)
++  const evalPick = () => {
++    // DON!!: primeiro nos ataques que precisam de menos para passar; o resto no ataque ao Líder mais forte.
++    const need = attackers.map((_, i) => {
++      const o = opts[i][pick[i]]
++      if (!o.t) return -1
++      const tp = o.leader ? lp : powerOf(o.t, card(o.t), false)
++      return Math.max(0, Math.ceil((tp - base[i]) / 1000))
++    })
++    let left = don
++    const give = new Array(attackers.length).fill(0)
++    const order = need.map((n, i) => [n, i]).filter(([n]) => n >= 0).sort((p, q) => p[0] - q[0])
++    for (const [n, i] of order) {
++      if (n > left) return
++      give[i] = n
++      left -= n
++    }
++    // Sobra: no ataque ao Líder (deixa o counter mais caro para o oponente).
++    const lead = order.map(([, i]) => i).filter((i) => opts[i][pick[i]].leader).sort((p, q) => base[q] - base[p])[0]
++    if (lead != null) give[lead] += left
++    // Simula: ataques aos Personagens primeiro, depois ao Líder do mais fraco ao mais forte.
++    let value = 0
++    let life = opp.life.length
++    let pool = pool0
++    const bl = [...blockers].sort((p, q) => q.p - p.p)
++    const hits = order.map(([, i]) => i).sort((p, q) => +opts[p][pick[p]].leader - +opts[q][pick[q]].leader || base[p] + give[p] * 1000 - (base[q] + give[q] * 1000))
++    let won = false
++    for (const i of hits) {
++      const o = opts[i][pick[i]]
++      const ap = base[i] + give[i] * 1000
++      const a = attackers[i]
++      if (a !== me.leader) value -= 0.3 * (card(a)?.cost ?? 0) + (hasKw(a, fx(a), 'Blocker') && myBlockers <= 1 ? 1 : 0)
++      if (o.leader) {
++        const lethal = life === 0
++        // O oponente bloqueia o ataque que dói mais: aqui, quando a vida está baixa ou é o golpe final.
++        if (bl.length && (lethal || life <= 2)) {
++          const b = bl.shift()!
++          if (b.p < ap) value += b.cost + 1
++          continue
++        }
++        const stop = Math.max(0, Math.ceil((ap - lp + 1) / 1000) * 1000)
++        if ((lethal || life <= 2) && stop <= pool) {
++          pool -= stop
++          value += stop / 1000
++          continue
++        }
++        if (lethal) {
++          won = true
++          break
++        }
++        const dmg = Math.min(life, dbl[i] ? 2 : 1)
++        life -= dmg
++        value += 3 * dmg
++      } else {
++        const t = o.t!
++        const tp = powerOf(t, card(t), false)
++        const tc = card(t)?.cost ?? 0
++        // Personagem valioso: o oponente defende com counters se puder (e se valer).
++        const stop = Math.ceil((ap - tp + 1) / 1000) * 1000
++        if (tc >= 4 && stop <= pool && life > 1) {
++          pool -= stop
++          value += stop / 1000
++          continue
++        }
++        value += tc + 2
++      }
++    }
++    if (won) value += 1000
++    if (value > best.value)
++      best = {
++        value,
++        don: give.map((n, i) => ({ uid: attackers[i].uid, n })).filter((d) => d.n > 0),
++        attacks: hits.map((i) => ({ a: attackers[i].uid, t: (opts[i][pick[i]].t as VCard).uid, leader: opts[i][pick[i]].leader })),
++      }
++  }
++  const rec = (k: number) => {
++    if (k === attackers.length) return evalPick()
++    for (let j = 0; j < opts[k].length; j++) {
++      pick[k] = j
++      rec(k + 1)
++    }
++  }
++  rec(0)
++  return best
++}
++
+ export function botMove(me: VState, opp: VState, x: Ctx): BotMove {
+   const card = (c: VCard) => x.byId.get(c.id)
+   const level = x.level ?? 'normal'
+@@ -74,6 +197,14 @@ export function botMove(me: VState, opp: VState, x: Ctx): BotMove {
+     })
+     .filter((p): p is NonNullable<typeof p> => !!p)
+     .sort((a, b) => score(b) - score(a))
++  // Difícil: se os ataques com os DON!! de agora já ganham o jogo, não gasta DON!! jogando cartas.
++  if (playable[0] && level === 'hard' && x.turn > 2 && !x.tried.has('lethalchk')) {
++    x.tried.add('lethalchk')
++    if (planAttacks(me, opp, x).value >= 1000) {
++      for (const p of playable) x.tried.add(`play:${p.c.uid}`)
++      return botMove(me, opp, x)
++    }
++  }
+   if (playable[0])
+     return {
+       kind: 'play',
+@@ -88,6 +219,31 @@ export function botMove(me: VState, opp: VState, x: Ctx): BotMove {
+   const attackers = [me.leader, ...me.chars].filter((c): c is VCard => !!c && botCanAttack(c, c === me.leader, x))
+   const oppLeader = opp.leader
+   const lp = oppLeader ? powerOf(oppLeader, card(oppLeader), false) : Infinity
++  // Difícil: DON!! e ataques seguem o plano testado na cópia da partida.
++  if (level === 'hard' && x.turn > 2 && attackers.length) {
++    let plan = plans.get(x.tried)
++    if (!plan || !x.tried.has('planned')) {
++      plan = planAttacks(me, opp, x)
++      plans.set(x.tried, plan)
++      x.tried.add('planned')
++    }
++    if (!x.tried.has('don') && me.donActive > 0) {
++      if (plan.don.length) return { kind: 'don', plan: plan.don }
++      x.tried.add('don')
++    }
++    for (const st of plan.attacks) {
++      if (x.tried.has(`atk:${st.a}`)) continue
++      const a = attackers.find((c) => c.uid === st.a)
++      const t = st.leader ? oppLeader : opp.chars.find((c) => c.uid === st.t)
++      if (!a || !t) {
++        x.tried.add(`atk:${st.a}`)
++        continue
++      }
++      return { kind: 'attack', a, t, target: st.leader ? 'leader' : 'char' }
++    }
++    for (const c of [me.leader, me.stage, ...me.chars]) if (c && !x.tried.has(`act2:${c.uid}`) && activatable(c, x, true).length) return { kind: 'activate', c }
++    return { kind: 'end' }
++  }
+   // 3) DON!! ativos que sobraram: primeiro nos Personagens a que falta pouco para alcançar o Líder do oponente, o resto no Líder.
+   if (me.donActive > 0 && x.turn > 2 && attackers.length && !x.tried.has('don')) {
+     let left = me.donActive
