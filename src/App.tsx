@@ -122,6 +122,7 @@ export default function App() {
   const [me, setMe] = useState<PlayerState>(() => initialState(name))
   const [opp, setOpp] = useState<PlayerState | null>(null)
   const [turn, setTurn] = useState<Turn>(null)
+  const reqMsgRef = useRef<((m: Extract<Msg, { type: 'req' }>) => void) | null>(null)
   const [dice, setDice] = useState<{ rounds: [number, number][]; key: number; hidden?: boolean } | null>(null)
   const [log, setLog] = useState<LogEntry[]>([])
   const [chat, setChat] = useState('')
@@ -468,6 +469,9 @@ export default function App() {
           if (m.result.defeated) setGameOver({ won: true, text: 'Você venceu! O Líder do oponente foi atingido sem vidas.' })
           break
         }
+        case 'req':
+          reqMsgRef.current?.(m)
+          break
         case 'gameover':
           setGameOver({ won: true, text: `Você venceu! ${m.reason}` })
           addLog('sistema', `Fim de jogo: ${m.reason}`)
@@ -917,6 +921,55 @@ export default function App() {
   }
   const [triggers, setTriggers] = useState<VCard[]>([])
   const [gameOver, setGameOver] = useState<{ won: boolean; text: string } | null>(null)
+  /** A partida acabou (fica true depois de fechar a janela de fim, para mostrar o botão de revanche). */
+  const [ended, setEnded] = useState(false)
+  useEffect(() => {
+    if (gameOver) setEnded(true)
+  }, [gameOver])
+  /** Pedido em andamento (revanche ou desfazer): de mim (aguardando) ou do oponente (aceitar/recusar). */
+  const [req, setReq] = useState<{ kind: 'rematch' | 'undo'; from: 'me' | 'opp'; text?: string } | null>(null)
+  const REQ_NAME = { rematch: 'revanche (jogar de novo)', undo: 'desfazer a última ação' } as const
+  const rematch = () => {
+    setGameOver(null)
+    setEnded(false)
+    setTurn(null)
+    setDice(null)
+    setBattle(null)
+    setPrompts([])
+    setTriggers([])
+    setPicking(null)
+    setPhysAtk(null)
+    setMyTokens([])
+    setOppTokens([])
+    setMe((cur) => ({ ...initialState(cur.name) }))
+    resetVs(null)
+    addLog('sistema', '🔁 Revanche! Nova partida: escolham o deck, embaralhem e comprem.')
+  }
+  const askReq = (kind: 'rematch' | 'undo', text?: string) => {
+    if (!room) return
+    room.send({ type: 'req', kind, op: 'ask', text })
+    setReq({ kind, from: 'me', text })
+  }
+  const answerReq = (yes: boolean) => {
+    if (!req || req.from !== 'opp') return
+    room?.send({ type: 'req', kind: req.kind, op: yes ? 'yes' : 'no' })
+    if (yes && req.kind === 'rematch') rematch()
+    if (yes && req.kind === 'undo') addLog('sistema', `Você deixou ${opp?.name ?? 'o oponente'} desfazer a última ação.`)
+    setReq(null)
+  }
+  reqMsgRef.current = (m) => {
+    const who = opp?.name ?? 'O oponente'
+    if (m.op === 'ask') {
+      setReq({ kind: m.kind, from: 'opp', text: m.text })
+      notify(`${who} pediu ${REQ_NAME[m.kind]}.`)
+    } else if (m.op === 'cancel') setReq((r) => (r?.from === 'opp' ? null : r))
+    else {
+      setReq((r) => (r?.from === 'me' && r.kind === m.kind ? null : r))
+      if (m.op === 'no') notify(`${who} recusou: ${REQ_NAME[m.kind]}.`)
+      else if (m.kind === 'rematch') rematch()
+      else undo()
+    }
+  }
   const [tut, setTut] = useState(false)
   useEffect(() => {
     if (gameOver) sfx(gameOver.won ? 'win' : 'lose')
@@ -1499,6 +1552,11 @@ export default function App() {
           <button onClick={() => void shareInvite(shareUrl, room.code, isFile).then((r) => r === 'copied' && notify('Convite copiado: cole no WhatsApp ou onde quiser.'))} title="Mandar o convite da sala para um amigo">
             📨 Convidar
           </button>
+          {ended && !gameOver && status === 'conectado' && !req && (
+            <button className="primary" onClick={() => askReq('rematch')} title="Pedir ao oponente para jogar de novo, na mesma sala">
+              🔁 Revanche
+            </button>
+          )}
           {session && status === 'aguardando' && <FriendsPanel session={session} roomCode={room.code} mode={mode} />}
           {room.isHost && (
             <label className="small spec-allow" title="Quem tiver o código pode assistir pelo botão 👁 Assistir do lobby, sem jogar">
@@ -1761,7 +1819,13 @@ export default function App() {
                 onOpenDecks={() => setShowDecks(true)}
                 onFocus={focusCard}
                 onReveal={reveal}
-                onUndo={undoStack.current.length && !battle ? undo : undefined}
+                onUndo={
+                  undoStack.current.length && !battle
+                    ? room && status === 'conectado' && oppBoard
+                      ? () => askReq('undo', [...log].reverse().find((l) => l.from === 'eu')?.text)
+                      : undo
+                    : undefined
+                }
                 turnNo={turn?.turn ?? 0}
                 myTurn={myTurn}
                 effects={effects}
@@ -1999,14 +2063,47 @@ export default function App() {
           </Movable>
         )
       })()}
+      {req && (
+        <div className={`req-bar ${req.from}`}>
+          {req.from === 'opp' ? (
+            <>
+              <span>
+                🙋 <strong>{opp?.name ?? 'O oponente'}</strong> pediu {REQ_NAME[req.kind]}
+                {req.text ? <span className="muted small"> ({req.text})</span> : null}.
+              </span>
+              <button className="primary" onClick={() => answerReq(true)}>
+                Aceitar
+              </button>
+              <button onClick={() => answerReq(false)}>Recusar</button>
+            </>
+          ) : (
+            <>
+              <span>⏳ Pedido enviado: {REQ_NAME[req.kind]}. Aguardando {opp?.name ?? 'o oponente'}…</span>
+              <button
+                onClick={() => {
+                  room?.send({ type: 'req', kind: req.kind, op: 'cancel' })
+                  setReq(null)
+                }}
+              >
+                Cancelar
+              </button>
+            </>
+          )}
+        </div>
+      )}
       {gameOver && (
         <div className="overlay" onClick={() => setGameOver(null)}>
           <div className={`dialog gameover ${gameOver.won ? 'won' : 'lost'}`}>
             <h2>{gameOver.won ? '🏆 Vitória!' : 'Derrota'}</h2>
             <p>{gameOver.text}</p>
-            <button className="primary" onClick={() => setGameOver(null)}>
-              Fechar
-            </button>
+            <div className="row" style={{ justifyContent: 'center' }} onClick={(e) => e.stopPropagation()}>
+              {room && status === 'conectado' && (
+                <button className="primary" disabled={req?.from === 'me'} onClick={() => askReq('rematch')}>
+                  {req?.from === 'me' ? 'Aguardando o oponente…' : '🔁 Revanche'}
+                </button>
+              )}
+              <button onClick={() => setGameOver(null)}>Fechar</button>
+            </div>
           </div>
         </div>
       )}
