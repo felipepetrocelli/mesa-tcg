@@ -1,5 +1,5 @@
 import { parseEffect } from '../lib/effects'
-import { playCost } from '../lib/contFx'
+import { playCost, tagDiscount } from '../lib/contFx'
 import { DeckOptions } from './DeckOptions'
 import { useEffect, useRef, useState } from 'react'
 import type { Card } from '../lib/cards'
@@ -447,6 +447,9 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
       if (cost > st.donActive) return setWarn(`${n} custa ${cost} DON!! e você tem ${st.donActive} ativos.`)
       let next = moveTo({ ...st, donActive: st.donActive - cost, donRested: st.donRested + cost }, selCard.uid, zone)
       if (zone === 'chars') next = mapCard(next, selCard.uid, (c) => ({ ...c, playedTurn: turnNo }))
+      // Desconto de "a próxima vez que jogar…" foi usado: a etiqueta sai.
+      const td = card && zone === 'chars' ? tagDiscount(card, st) : null
+      if (td) next = mapCard(next, td.uid, (c) => ({ ...c, tags: (c.tags ?? []).filter((t) => t.t !== td.text) }))
       if (zone === 'stage') next = mapCard(next, selCard.uid, (c) => ({ ...c, playedTurn: turnNo }))
       setWarn(null)
       actX(next, { text: zone === 'trash' ? `usou o evento ${n} (pagou ${cost} DON!!).` : `jogou ${n} ${ZONE_NAME[zone]} (pagou ${cost} DON!!).`, public: true })

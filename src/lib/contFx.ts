@@ -259,6 +259,20 @@ export function computeCont(c: ContCtx2): { mine: Map<string, ContOut>; oppPower
 }
 
 /** Custo para jogar da mão, com reduções de cartas em campo ("the cost of playing {X} type Character cards … will be reduced by 1"). */
+/** Etiqueta de desconto da próxima carta jogada da mão (OP02-025). */
+export const discountText = (filter: string, minCost: number, n: number) => `Próxima ${filter} custo ${minCost}+ da mão: −${n}`
+const DISCOUNT = /^Próxima (.+) custo (\d+)\+ da mão: −(\d+)$/
+/** Desconto de etiqueta que vale para esta carta: a carta com a etiqueta e o valor. */
+export function tagDiscount(cd: Card, s: VState): { uid: string; text: string; n: number } | null {
+  for (const src of [s.leader, s.stage, ...s.chars]) {
+    for (const t of src?.tags ?? []) {
+      const m = t.t ? DISCOUNT.exec(t.t) : null
+      if (m && src && cd.category === 'Character' && (cd.cost ?? 0) >= Number(m[2]) && matchesFilter(cd, false, m[1])) return { uid: src.uid, text: t.t!, n: Number(m[3]) }
+    }
+  }
+  return null
+}
+
 export function playCost(cd: Card, s: VState, byId: Map<string, Card>, effects: Map<string, string | null>): number {
   let cost = cd.cost ?? 0
   for (const src of [s.leader, s.stage, ...s.chars]) {
@@ -270,5 +284,7 @@ export function playCost(cd: Card, s: VState, byId: Map<string, Card>, effects: 
     if (m[1] && checkCond(m[1], src, byId.get(src.id), { s, opp: null, myTurn: true, byId, effects }) !== true) continue
     cost = Math.max(0, cost - Number(m[4]))
   }
+  const td = tagDiscount(cd, s)
+  if (td) cost = Math.max(0, cost - td.n)
   return cost
 }

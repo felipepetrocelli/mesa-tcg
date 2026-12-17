@@ -60,6 +60,10 @@ export type Action =
       long?: boolean
       /** Poder vira 0. */
       zero?: boolean
+      /** Só se o custo for igual ao número de DON!! dados a ela (OP15-031). */
+      costEqDon?: boolean
+      /** Só Personagens sem efeito (vanilla). */
+      noEffect?: boolean
       /** Só cartas com pelo menos N DON!! dados ("with a DON!! card given", "that has 2 or more DON!! cards given"). */
       minDon?: number
     }
@@ -92,7 +96,7 @@ export type Action =
   /** Mão → topo/fundo do deck ("place 1 card from your hand at the bottom of your deck"). */
   | { kind: 'handToDeck'; n: number; where: 'top' | 'bottom' }
   /** Troca o poder base entre 2 Personagens (ou o Líder e 1 Personagem) até o fim do turno/batalha (Law). */
-  | { kind: 'swapBase'; filter?: string; leader?: boolean }
+  | { kind: 'swapBase'; filter?: string; leader?: boolean; opp?: boolean; maxBase?: number }
   /** O poder base desta carta vira o poder de um Personagem do oponente escolhido (Mr.2). */
   | { kind: 'copyPower' }
   /** Todos os seus Personagens, menos esta carta, para o fundo do deck. */
@@ -125,6 +129,22 @@ export type Action =
   | { kind: 'handReshuffle'; bottom: boolean }
   /** Descarta até ficar com N cartas na mão. */
   | { kind: 'trimHand'; to: number; both?: boolean }
+  /** "Choose one: • A • B": o jogador escolhe uma opção, que vira uma parte nova do efeito. */
+  | { kind: 'choose'; opts: { label: string; actions: Action[] }[] }
+  /** Só registra no log (algo que o jogo não acompanha, ex.: vidas viradas para baixo). */
+  | { kind: 'note'; text: string }
+  /** A próxima carta desse tipo jogada da mão neste turno custa menos (etiqueta no Líder). */
+  | { kind: 'discountNext'; filter: string; minCost: number; n: number }
+  /** Descarta quantas quiser (filtro) da mão: +1000 por carta no Líder ou num Personagem nesta batalha. */
+  | { kind: 'trashForPower'; filter: string; per: number }
+  /** Passa até N DON!! já dados (de outras cartas) para 1 Personagem. */
+  | { kind: 'moveDon'; n: number }
+  /** Revela o topo do deck; se servir, pode jogar (e ganha [Rush]). */
+  | { kind: 'revealPlay'; filter: string; maxCost: number; rush?: boolean }
+  /** Poder base de todos os seus [nome]/tipo vira N neste turno. */
+  | { kind: 'setBaseAll'; value: number; filter: string }
+  /** Escolher vidas (as viradas para cima) e mandar para o lixo. */
+  | { kind: 'trashLifePick' }
   /** Procura no deck 1 carta que combina, põe na mão e embaralha. */
   | { kind: 'tutor'; filter: string }
   /** Ativa um Evento da mão sem pagar (o [Main] dele entra na fila). */
@@ -272,6 +292,22 @@ export function parseActions(t: string, timing: Timing): Action[] {
   claim(/Then, you and your opponent trash cards from your hands until you each have (\d+) cards in your hands\.?/, (m) => ({ kind: 'trimHand', to: Number(m[1]), both: true }))
   // Avisos que só valem como lembrete na tela.
   claim(/(?:If [^,]+, )?you cannot add Life cards to your hand using your own effects during this turn\.?/, () => ({ kind: 'selfLabel', label: 'Sem vida para a mão neste turno' }))
+  // Escolha uma opção: cada opção é lida como um efeito à parte.
+  claim(/Choose one: • (.+?) • (.+?)$/, (m) => ({ kind: 'choose', opts: [m[1], m[2]].map((o) => ({ label: o.trim(), actions: parseActions(o.trim(), timing) })) }))
+  claim(/Look at all of your opponent's Life cards and place them back in their Life area in any order\.?/, () => ({ kind: 'oppAsk', text: 'Mostre todas as suas cartas de vida ao oponente e recoloque na ordem que ele disser' }))
+  claim(/Turn all of your Life cards face-down\.?/, () => ({ kind: 'note', text: 'virou todas as cartas de vida para baixo' }))
+  claim(/the next time you play a ((?:\{[^}]+\} type )?Character card) with a cost of (\d+) or more from your hand during this turn, the cost will be reduced by (\d+)\.?/, (m) => ({ kind: 'discountNext', filter: m[1], minCost: Number(m[2]), n: Number(m[3]) }))
+  claim(/Set the cost of up to (\d+) of your opponent's Characters with no base effect to 0 during this turn\.?/, (m) => ({ kind: 'target', op: 'cost', who: 'opp', n: Number(m[1]), value: -99, noEffect: true }))
+  claim(/You may trash 1 (\[[^\]]+\]) from your hand and place 1 Character with a cost of (\d+) or less at the bottom of the owner's deck: Play 1 (\[[^\]]+\]) from your trash\.?/, (m) => ({ kind: 'choose', opts: [{ label: `Descartar 1 ${m[1]} da mão, mandar 1 Personagem de custo ${m[2]} ou menos para o fundo do deck e jogar 1 ${m[3]} do lixo`, actions: [{ kind: 'trashHand', n: 1, filter: m[1] }, { kind: 'target', op: 'bottom', who: 'any', n: 1, maxCost: Number(m[2]) }, { kind: 'play', from: 'trash', n: 1, filter: m[3] }] }] }))
+  claim(/Activate this card's \[Main\] effect\.?/, () => ({ kind: 'mainEffect' }))
+  claim(/You may trash any number of ((?:\{[^}]+\} type )?cards) from your hand\. Your Leader or 1 of your Characters gains \+(\d+) power during this battle for every card trashed\.?/, (m) => ({ kind: 'trashForPower', filter: m[1], per: Number(m[2]) }))
+  claim(/Choose up to 1 Character card with a cost of (\d+) or less and up to 1 Character card with a cost of (\d+) or less from your trash\. Play 1 card and play the other card rested\.?/, (m) => ({ kind: 'choose', opts: [{ label: `Jogar do lixo 1 Personagem de custo ${m[1]} ou menos (ativo) e 1 de custo ${m[2]} ou menos (descansado)`, actions: [{ kind: 'play', from: 'trash', n: 1, maxCost: Number(m[1]), filter: 'Character card' }, { kind: 'play', from: 'trash', n: 1, maxCost: Number(m[2]), filter: 'Character card', rested: true }] }, { label: `Jogar do lixo 1 Personagem de custo ${m[2]} ou menos (ativo) e 1 de custo ${m[1]} ou menos (descansado)`, actions: [{ kind: 'play', from: 'trash', n: 1, maxCost: Number(m[2]), filter: 'Character card' }, { kind: 'play', from: 'trash', n: 1, maxCost: Number(m[1]), filter: 'Character card', rested: true }] }] }))
+  claim(/Give up to (\d+) total of your currently given DON!! cards to 1 of your Characters\.?/, (m) => ({ kind: 'moveDon', n: Number(m[1]) }))
+  claim(/reveal 1 card from the top of your deck\. If that card is a (Character card with a type including "[^"]+") and a cost of (\d+) or less, you may play that card\.(?: If you do, that Character gains \[Rush\] during this turn\.)?/, (m) => ({ kind: 'revealPlay', filter: m[1], maxCost: Number(m[2]), rush: /\[Rush\]/.test(m[0]) }))
+  claim(/Select 2 of your opponent's Characters with (\d+) base power or less\. Swap the base power of the selected Characters with each other during this turn\.?/, (m) => ({ kind: 'swapBase', opp: true, maxBase: Number(m[1]) }))
+  claim(/Select up to 1 of your opponent's rested Characters\. If the chosen Character has a cost equal to the number of DON!! cards given to it, K\.O\. it\.?/, () => ({ kind: 'target', op: 'ko', who: 'opp', n: 1, rested: true, costEqDon: true }))
+  claim(/all of your (\[[^\]]+\]) cards' base power becomes (\d+) during this turn\.?/, (m) => ({ kind: 'setBaseAll', value: Number(m[2]), filter: m[1] }))
+  claim(/Trash all your face-up Life cards\.?/, () => ({ kind: 'trashLifePick' }))
   claim(/[Tt]rash cards from your hand until you have (\d+) cards in your hand\.?/, (m) => ({ kind: 'trimHand', to: Number(m[1]) }))
   claim(/Reveal up to 1 ((?:\[[^\]]+\]|[^.[])*?) from your deck and add it to your hand\. Then, shuffle your deck\.?/, (m) => ({ kind: 'tutor', filter: m[1] }))
   claim(/Reveal up to (\d+) (Character card with [^.]*?) from your hand and add it to the top of your Life cards(?: face-(?:up|down))?/, (m) => ({ kind: 'handToLife', n: Number(m[1]), filter: m[2] }))
@@ -653,6 +689,22 @@ export function actionLabel(a: Action): string {
       return `Ativar da mão: ${filterName(a.filter)}`
     case 'mainEffect':
       return 'Usar o [Main] desta carta'
+    case 'choose':
+      return 'Escolher uma opção'
+    case 'note':
+      return a.text.charAt(0).toUpperCase() + a.text.slice(1)
+    case 'discountNext':
+      return `Próximo ${filterName(a.filter)} de custo ${a.minCost}+ da mão: −${a.n}`
+    case 'trashForPower':
+      return `Descartar ${filterName(a.filter)} da mão: +${a.per} por carta`
+    case 'moveDon':
+      return `Passar até ${a.n} DON!! dados para 1 Personagem`
+    case 'revealPlay':
+      return `Revelar o topo do deck e jogar se servir${a.rush ? ' (ganha [Rush])' : ''}`
+    case 'setBaseAll':
+      return `Poder base de ${filterName(a.filter)} vira ${a.value}`
+    case 'trashLifePick':
+      return 'Vidas viradas para cima → lixo'
     case 'lifeLook':
       return a.all ? (a.toDeck ? 'Olhar a vida: 1 para o topo do deck, reordenar o resto' : 'Olhar e reordenar sua vida') : 'Olhar a vida de cima (sua ou do oponente): topo ou fundo'
     case 'lifeToHand':
