@@ -11,7 +11,6 @@ import { Counters } from './components/Counters'
 import { IdentifyDialog } from './components/IdentifyDialog'
 import { CardPanel } from './components/CardPanel'
 import { VirtualBoard } from './components/VirtualBoard'
-import { zoneAt } from './lib/zones'
 import { AccountBox } from './components/AccountBox'
 import { CardImg } from './components/CardImg'
 import { HoverPreview } from './components/HoverPreview'
@@ -951,24 +950,14 @@ export default function App() {
     setPhysAtk(null)
     const c = byId.get(attacker.id)
     const pw = powerOf(attacker, c, true)
-    const alvo = target ? `o Personagem ${target}` : 'o Líder'
+    const alvo = target != null ? 'um Personagem' : 'o Líder'
     act(mapCard(vsRef.current!, attacker.uid, (x) => ({ ...x, rested: true })), {
       text: `atacou ${alvo} com ${c?.name ?? attacker.id} (${pw}). O oponente joga com cartas físicas: ele resolve a defesa e confirma.`,
       public: true,
     })
     // Aviso para o jogador da câmera resolver a defesa no tabuleiro físico e confirmar.
-    if (room) askOpp(`⚔️ ${c?.name ?? attacker.id} (${pw}${hasKw(attacker, effects.get(attacker.id), 'Double Attack') ? ', Double Attack' : ''}) está atacando ${target ? `o seu Personagem ${target}` : 'o seu Líder (vida)'}. Faça bloqueio/counter e confirme quando resolver`)
+    if (room) askOpp(`⚔️ ${c?.name ?? attacker.id} (${pw}${hasKw(attacker, effects.get(attacker.id), 'Double Attack') ? ', Double Attack' : ''}) está atacando ${target != null ? 'um Personagem seu' : 'o seu Líder'}. Faça bloqueio/counter e confirme quando resolver`)
   }
-  /** Personagens do oponente reconhecidos pela câmera (zona de Personagens). */
-  const oppCamChars = (() => {
-    const out: string[] = []
-    for (const t of oppTracks.tracks) {
-      if (!t.card) continue
-      const z = zoneAt((t.quad[0].x + t.quad[2].x) / 2 / oppTracks.size.w, (t.quad[0].y + t.quad[2].y) / 2 / oppTracks.size.h)
-      if (z === 'characters') out.push(t.card.name)
-    }
-    return out
-  })()
   const startAttack = (attacker: VCard) => {
     if (!oppBoard) {
       setPhysAtk(attacker)
@@ -1594,21 +1583,11 @@ export default function App() {
                   </span>
                   <span className="row">
                     <button className="primary" onClick={() => physAttack(physAtk, null)}>
-                      ❤️ Líder (vida)
+                      ❤️ Líder
                     </button>
-                    {oppCamChars.map((n, i) => (
-                      <button key={n + i} onClick={() => physAttack(physAtk, n)}>
-                        🃏 {n}
-                      </button>
-                    ))}
-                    <input
-                      className="cam-atk-name"
-                      placeholder={oppCamChars.length ? 'Outro Personagem (nome)' : 'Personagem (nome)'}
-                      onKeyDown={(e) => {
-                        const v = e.currentTarget.value.trim()
-                        if (e.key === 'Enter' && v) physAttack(physAtk, v)
-                      }}
-                    />
+                    <button className="primary" onClick={() => physAttack(physAtk, '')}>
+                      🃏 Personagem
+                    </button>
                     <button onClick={() => setPhysAtk(null)}>Cancelar</button>
                   </span>
                 </div>

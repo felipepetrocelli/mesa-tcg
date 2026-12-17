@@ -161,14 +161,26 @@ export class Room {
       // Outro remetente (oponente novo ou que limpou o navegador): começa a contar de novo.
       this.seq.inSid = d.sid
       this.seq.in = 0
+      this.ahead.clear()
     }
-    if (d.s > this.seq.in) {
+    // Entrega sempre em ordem: se chegou uma mensagem adiantada (a anterior se perdeu na queda), guarda até a que falta chegar.
+    if (d.s === this.seq.in + 1) {
+      this.deliver(d.m)
       this.seq.in = d.s
+      for (let m = this.ahead.get(this.seq.in + 1); m; m = this.ahead.get(this.seq.in + 1)) {
+        this.ahead.delete(this.seq.in + 1)
+        this.seq.in++
+        this.deliver(m)
+      }
       this.saveSeq()
-      this.relay('guest', d.m)
-      this.ev.onMessage(d.m)
-    }
-    if (conn.open) conn.send({ t: 'ack', sid: d.sid, s: d.s } satisfies Wire)
+    } else if (d.s > this.seq.in + 1 && this.ahead.size < 500) this.ahead.set(d.s, d.m)
+    // Confirma até a última recebida em sequência (o remetente reenvia o resto).
+    if (conn.open) conn.send({ t: 'ack', sid: d.sid, s: this.seq.in } satisfies Wire)
+  }
+  private ahead = new Map<number, Msg>()
+  private deliver(m: Msg) {
+    this.relay('guest', m)
+    this.ev.onMessage(m)
   }
 
   /** Conexão aberta: manda o que ficou parado durante a queda. */
