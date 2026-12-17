@@ -18,12 +18,15 @@
     "bindings": [
       { "name": "MATCH", "class_name": "Matchmaker" },
       // Torneio entre amigos (um objeto por torneio).
-      { "name": "TOURNEY", "class_name": "Tournament" }
+      { "name": "TOURNEY", "class_name": "Tournament" },
+      // Contadores de uso para o painel do admin.
+      { "name": "STATS", "class_name": "Stats" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Matchmaker"] },
-    { "tag": "v2", "new_sqlite_classes": ["Tournament"] }
+    { "tag": "v2", "new_sqlite_classes": ["Tournament"] },
+    { "tag": "v3", "new_sqlite_classes": ["Stats"] }
   ],
   // Logs no painel da Cloudflare (pedido do Felipe).
   "observability": {

@@ -5,7 +5,7 @@ import { REMOVE_OPS, applyReplace, replaceOptions, type RepOpt } from './lib/rep
 import { useMemo, useCallback, useEffect, useRef, useState } from 'react'
 import type React from 'react'
 import { Lobby } from './components/Lobby'
-import { DeckBuilder, SoloPractice, HistoryView, SpectatorView } from './components/lazy'
+import { DeckBuilder, SoloPractice, HistoryView, SpectatorView, SharedReplay } from './components/lazy'
 import { VideoView, type Teach } from './components/VideoView'
 import { Counters } from './components/Counters'
 import { IdentifyDialog } from './components/IdentifyDialog'
@@ -19,6 +19,7 @@ import { MobileNav } from './components/MobileNav'
 import { GAME_STEPS, Tutorial } from './components/Tutorial'
 import { sfx } from './lib/sfx'
 import { FeedbackButton } from './components/Feedback'
+import { startUsage } from './lib/usage'
 import { SfxToggle, showDefense } from './components/FxLayer'
 import { TokenBox, type TokenTool } from './components/TokenBox'
 import { AttackArrow } from './components/AttackArrow'
@@ -159,6 +160,8 @@ export default function App() {
   /** Partida do torneio contra um robô (Prática solo com o resultado indo para o torneio). */
   const [tmatch, setTmatch] = useState<BotMatch | null>(null)
   const [showHistory, setShowHistory] = useState(false)
+  useEffect(() => startUsage(), [])
+  const [replayId, setReplayId] = useState<string | null>(() => new URLSearchParams(location.search).get('replay'))
   const [watching, setWatching] = useState<string | null>(null)
   const [spectators, setSpectators] = useState(0)
 
@@ -1327,6 +1330,18 @@ export default function App() {
       />
       {deckDialog}
       {showHistory && <HistoryView byId={byId} onClose={() => setShowHistory(false)} />}
+      {replayId && (
+        <SharedReplay
+          id={replayId}
+          byId={byId}
+          onClose={() => {
+            setReplayId(null)
+            const u = new URL(location.href)
+            u.searchParams.delete('replay')
+            history.replaceState(null, '', u)
+          }}
+        />
+      )}
       <HoverPreview />
       </>
     )

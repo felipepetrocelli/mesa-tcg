@@ -10,8 +10,8 @@ type KV = {
   list(opts: { prefix: string; limit?: number; cursor?: string }): Promise<{ keys: { name: string }[]; list_complete: boolean; cursor?: string }>
 }
 type DONamespace = { idFromName(name: string): unknown; get(id: unknown): { fetch(req: Request): Promise<Response> } }
-type Env = { ADMINS?: string; DB: KV; ASSETS: { fetch(req: Request): Promise<Response> }; MATCH: DONamespace; TOURNEY: DONamespace }
-type DOState = { storage: { get<T>(k: string): Promise<T | undefined>; put(k: string, v: unknown): Promise<void> } }
+type Env = { ADMINS?: string; DB: KV; ASSETS: { fetch(req: Request): Promise<Response> }; MATCH: DONamespace; TOURNEY: DONamespace; STATS: DONamespace }
+type DOState = { storage: { get<T>(k: string): Promise<T | undefined>; put(k: string, v: unknown): Promise<void>; delete(k: string): Promise<boolean>; list<T>(o: { prefix: string }): Promise<Map<string, T>> } }
 type MatchRow = { at: number; won: boolean; quick: boolean; opp: string; leader: string; oppLeader: string; deck: string; turns: number }
 type Profile = { user: string; points: number; wins: number; losses: number; rankedWins: number; rankedLosses: number; recent: MatchRow[] }
 type RankRow = { user: string; points: number; wins: number; losses: number }
@@ -101,6 +101,9 @@ async function deckUrl(u: string): Promise<Response> {
 async function api(req: Request, env: Env, path: string): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors })
 
+  // Uso do app (sem dados pessoais): visitas, partidas por tipo, líderes, quem está online agora.
+  if (path === '/api/stats/hit' && req.method === 'POST') return env.STATS.get(env.STATS.idFromName('uso')).fetch(req)
+
   // Fila para achar oponente: um único Durable Object guarda quem está esperando.
   if (path === '/api/queue') {
     const stub = env.MATCH.get(env.MATCH.idFromName('fila'))
@@ -130,6 +133,31 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   if (path === '/api/deckurl' && req.method === 'GET') return deckUrl(new URL(req.url).searchParams.get('u') ?? '')
 
   // Bugs e sugestões dos jogadores (qualquer um manda; só os admins leem).
+  // Replay compartilhado por link (fica 180 dias).
+  if (path === '/api/replay' && req.method === 'POST') {
+    const raw = await req.text()
+    if (raw.length > 900_000) return fail('Partida grande demais para compartilhar.')
+    let m: { frames?: unknown[]; log?: unknown[] }
+    try {
+      m = JSON.parse(raw).match
+    } catch {
+      return fail('Dados inválidos.')
+    }
+    if (!m || !Array.isArray(m.frames) || !Array.isArray(m.log)) return fail('Dados inválidos.')
+    const ip = req.headers.get('cf-connecting-ip') ?? 'x'
+    const rk = `rprate:${ip}`
+    const n = Number((await env.DB.get(rk)) ?? 0)
+    if (n >= 30) return fail('Muitos compartilhamentos seguidos. Tente mais tarde.', 429)
+    await env.DB.put(rk, String(n + 1), { expirationTtl: 3600 })
+    const id = randomB64(6)
+    await env.DB.put(`replay:${id}`, JSON.stringify(m), { expirationTtl: 60 * 60 * 24 * 180 })
+    return json({ id })
+  }
+  if (path.startsWith('/api/replay/') && req.method === 'GET') {
+    const raw = await env.DB.get(`replay:${path.slice(12).replace(/[^A-Za-z0-9_-]/g, '')}`)
+    if (!raw) return fail('Replay não encontrado (pode ter expirado).', 404)
+    return new Response(`{"match":${raw}}`, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=86400', ...cors } })
+  }
   // Correções do reconhecimento compartilhadas: quem corrige uma carta na câmera ensina o app de todos.
   if (path === '/api/learned' && req.method === 'GET') {
     const raw = (await env.DB.get('learned:shared')) ?? '[]'
@@ -230,6 +258,10 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
     return json({ ok: true })
   }
   if (path === '/api/me') return json({ user, admin: isAdmin(env, user) })
+  if (path === '/api/stats' && req.method === 'GET') {
+    if (!isAdmin(env, user)) return fail('Só para quem cuida do app.', 403)
+    return env.STATS.get(env.STATS.idFromName('uso')).fetch(new Request(new URL('/api/stats', req.url)))
+  }
   // Quantas mensagens chegaram depois da última vez que o admin abriu "Recebidas" (só lista as chaves, que já trazem a hora).
   if (path === '/api/feedback/unread' && req.method === 'GET') {
     if (!isAdmin(env, user)) return json({ unread: 0 })
@@ -360,6 +392,55 @@ function tourneyCode() {
 }
 
 /** Um torneio: guarda { v, data } e só aceita mudança feita sobre a versão atual. */
+type DayStats = { users: number; ev: Record<string, number>; leaders: Record<string, number>; modes: Record<string, number> }
+const STAT_EVENTS = new Set(['visit', 'room', 'join', 'quick', 'solo', 'bot', 'tourney'])
+/** Contadores de uso por dia (Durable Object único). Guarda só um número aleatório por navegador, nada pessoal. */
+export class Stats {
+  state: DOState
+  constructor(state: DOState) {
+    this.state = state
+  }
+  async fetch(req: Request): Promise<Response> {
+    const now = Date.now()
+    const day = (t: number) => new Date(t - 3 * 3600_000).toISOString().slice(0, 10) // dia em Brasília
+    if (req.method === 'GET') {
+      const days: { day: string; s: DayStats }[] = []
+      for (let i = 0; i < 30; i++) {
+        const d = day(now - i * 86400_000)
+        const s = await this.state.storage.get<DayStats>(`d:${d}`)
+        if (s) days.push({ day: d, s })
+      }
+      // Online agora: navegadores que deram sinal nos últimos 6 minutos (os antigos são apagados).
+      let online = 0
+      for (const [k, t] of await this.state.storage.list<number>({ prefix: 'on:' })) {
+        if (now - t > 6 * 60_000) await this.state.storage.delete(k)
+        else online++
+      }
+      return json({ online, days })
+    }
+    const b = (await req.json().catch(() => ({}))) as { cid?: string; ev?: string; leader?: string; mode?: string }
+    const cid = String(b.cid ?? '').slice(0, 40)
+    if (!cid) return fail('Pedido inválido.')
+    await this.state.storage.put(`on:${cid}`, now)
+    const ev = String(b.ev ?? '')
+    if (ev === 'online' || !STAT_EVENTS.has(ev)) return json({ ok: true })
+    const d = day(now)
+    const key = `d:${d}`
+    const s = (await this.state.storage.get<DayStats>(key)) ?? { users: 0, ev: {}, leaders: {}, modes: {} }
+    const uk = `u:${d}:${cid}`
+    if (!(await this.state.storage.get<number>(uk))) {
+      s.users++
+      await this.state.storage.put(uk, 1)
+    }
+    s.ev[ev] = (s.ev[ev] ?? 0) + 1
+    const leader = String(b.leader ?? '')
+    if (ev !== 'visit' && /^[A-Z0-9]{1,6}-\d{3}$/.test(leader)) s.leaders[leader] = (s.leaders[leader] ?? 0) + 1
+    if (ev !== 'visit' && (b.mode === 'fisico' || b.mode === 'virtual')) s.modes[b.mode] = (s.modes[b.mode] ?? 0) + 1
+    await this.state.storage.put(key, s)
+    return json({ ok: true })
+  }
+}
+
 export class Tournament {
   state: DOState
   constructor(state: DOState) {

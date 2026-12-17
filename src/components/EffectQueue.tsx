@@ -145,6 +145,25 @@ export function EffectQueue(p: Props) {
     const st = sRef.current
     const fin = () => mark(k)
     switch (a.kind) {
+      case 'handReshuffle': {
+        const k = st.hand.length
+        const deck = a.bottom ? [...st.deck, ...st.hand] : shuffle([...st.deck, ...st.hand])
+        act(draw({ ...st, hand: [], deck }, k), { text: `devolveu as ${k} cartas da mão ao ${a.bottom ? 'fundo do deck' : 'deck (embaralhou)'} e comprou ${k}${tag}.`, public: true })
+        return fin()
+      }
+      case 'trimHand': {
+        const k = st.hand.length - a.to
+        if (k <= 0) return fin()
+        return setChoosing({ idx, a, cands: st.hand.map((c) => ({ c, side: 'mine', where: 'hand' })), max: k, exact: true, picked: [] })
+      }
+      case 'tutor': {
+        const cands = st.deck.filter((c) => !!byId.get(c.id) && matchesFilter(byId.get(c.id)!, effects.has(`trigger:${c.id}`), a.filter)).map((c) => ({ c, side: 'mine' as const, where: 'deck' as const }))
+        if (!cands.length) {
+          act({ ...st, deck: shuffle(st.deck) }, { text: `procurou no deck e não achou carta que sirva; embaralhou${tag}.`, public: true })
+          return fin()
+        }
+        return setChoosing({ idx, a, cands, max: 1, picked: [] })
+      }
       case 'draw':
         act(draw(st, a.n), { text: `comprou ${a.n} carta${a.n > 1 ? 's' : ''}${tag}.`, public: true })
         return fin()
@@ -333,11 +352,11 @@ export function EffectQueue(p: Props) {
         const base = /(\d+) base power or less/.exec(a.filter)
         let n2 = st
         const hit: string[] = []
-        for (const c of st.chars) {
+        for (const c of a.leader && st.leader ? [st.leader, ...st.chars] : st.chars) {
           const cd = byId.get(c.id)
           if (!cd) continue
           if (base && (cd.power ?? 0) > Number(base[1])) continue
-          if (/\{[^}]+\} type/.test(a.filter) && !matchesFilter(cd, false, a.filter)) continue
+          if (/\{[^}]+\} type|type including/.test(a.filter) && !matchesFilter(cd, false, a.filter)) continue
           n2 = applyMod(n2, c.uid, { kind: 'power', value: a.value })
           hit.push(nm(c))
         }
@@ -459,7 +478,14 @@ export function EffectQueue(p: Props) {
     let st = sRef.current
     const pickedC = cands.filter((x) => picked.includes(x.c.uid))
     const names = pickedC.map((x) => nm(x.c)).join(', ') || 'nada'
-    if (a.kind === 'trashHand') {
+    if (a.kind === 'tutor') {
+      for (const x of pickedC) st = moveTo(st, x.c.uid, 'hand')
+      act({ ...st, deck: shuffle(st.deck) }, { text: `procurou no deck, pegou ${names} e embaralhou${tag}.`, public: true })
+      for (const x of pickedC) {
+        const cd = byId.get(x.c.id)
+        if (cd) p.onReveal?.(cd)
+      }
+    } else if (a.kind === 'trashHand' || a.kind === 'trimHand') {
       for (const x of pickedC) st = moveTo(st, x.c.uid, 'trash')
       act(st, { text: `descartou ${names}${tag}.`, public: true })
     } else if (a.kind === 'look') {
@@ -660,7 +686,7 @@ export function EffectQueue(p: Props) {
         order = [...mine.filter((x) => x.c.uid === first), ...hi(mine.filter((x) => x.c.uid !== first))]
       } else if (opp.length) order = hi(opp)
       else order = lo(mine)
-    } else if (a.kind === 'trashHand' || a.kind === 'handToDeck' || a.kind === 'handToLife') order = lo(ch.cands.filter((x) => matchLook(x.c)))
+    } else if (a.kind === 'trashHand' || a.kind === 'trimHand' || a.kind === 'handToDeck' || a.kind === 'handToLife') order = lo(ch.cands.filter((x) => matchLook(x.c)))
     else if (a.kind === 'look') order = hi(ch.cands.filter((x) => matchLook(x.c)))
     else if (a.kind === 'giveDon') order = [...ch.cands.filter((x) => x.c.uid === s.leader?.uid), ...hi(ch.cands.filter((x) => x.c.uid !== s.leader?.uid))]
     else if (a.kind === 'trashToDeck') order = lo(ch.cands)

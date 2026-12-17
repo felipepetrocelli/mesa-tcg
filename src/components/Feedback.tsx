@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { BASE, call, loadSession } from '../lib/account'
+import { loadCatalog } from '../lib/cards'
 
 type Row = { id: string; at: number; kind: 'bug' | 'ideia'; text: string; contact: string; info: string; user: string | null; done: boolean }
 
@@ -38,7 +39,7 @@ export function FeedbackButton({ where, compact }: { where: string; compact?: bo
 
 function FeedbackDialog({ where, onClose, startInbox }: { where: string; onClose: () => void; startInbox?: boolean }) {
   const session = loadSession()
-  const [tab, setTab] = useState<'send' | 'inbox'>(startInbox ? 'inbox' : 'send')
+  const [tab, setTab] = useState<'send' | 'inbox' | 'usage'>(startInbox ? 'inbox' : 'send')
   const [admin, setAdmin] = useState(false)
   const [kind, setKind] = useState<'bug' | 'ideia'>('bug')
   const [text, setText] = useState('')
@@ -92,9 +93,14 @@ function FeedbackDialog({ where, onClose, startInbox }: { where: string; onClose
             <button className={tab === 'inbox' ? 'primary' : ''} onClick={() => setTab('inbox')}>
               📬 Recebidas
             </button>
+            <button className={tab === 'usage' ? 'primary' : ''} onClick={() => setTab('usage')}>
+              📈 Uso do app
+            </button>
           </div>
         )}
-        {tab === 'inbox' && admin && session ? (
+        {tab === 'usage' && admin && session ? (
+          <Usage token={session.token} />
+        ) : tab === 'inbox' && admin && session ? (
           <Inbox token={session.token} />
         ) : BASE === null ? (
           <p>Para mandar, abra o site publicado (o envio não funciona no arquivo baixado).</p>
@@ -195,6 +201,77 @@ function Inbox({ token }: { token: string }) {
           </div>
         </div>
       ))}
+    </div>
+  )
+}
+
+type DayStats = { users: number; ev: Record<string, number>; leaders: Record<string, number>; modes: Record<string, number> }
+
+/** Painel do admin: visitas, partidas por tipo, líderes mais jogados e quem está online. */
+function Usage({ token }: { token: string }) {
+  const [data, setData] = useState<{ online: number; days: { day: string; s: DayStats }[] } | null>(null)
+  const [err, setErr] = useState('')
+  const [names, setNames] = useState<Map<string, string>>(new Map())
+  useEffect(() => {
+    call<{ online: number; days: { day: string; s: DayStats }[] }>('/api/stats', { token })
+      .then(setData)
+      .catch((e: Error) => setErr(e.message))
+    loadCatalog()
+      .then((all) => setNames(new Map(all.map((c) => [c.id, c.name]))))
+      .catch(() => {})
+  }, [token])
+  if (err) return <p className="fb-err">{err}</p>
+  if (!data) return <p>Carregando…</p>
+  const sum = (f: (s: DayStats) => number, n = 30) => data.days.slice(0, n).reduce((t, d) => t + f(d.s), 0)
+  const games = (s: DayStats) => (s.ev.room ?? 0) + (s.ev.join ?? 0) + (s.ev.quick ?? 0)
+  const leaders = new Map<string, number>()
+  for (const d of data.days) for (const [k, v] of Object.entries(d.s.leaders)) leaders.set(k, (leaders.get(k) ?? 0) + v)
+  const top = [...leaders].sort((a, b) => b[1] - a[1]).slice(0, 10)
+  const fis = sum((s) => s.modes.fisico ?? 0)
+  const vir = sum((s) => s.modes.virtual ?? 0)
+  return (
+    <div className="fb-inbox usage">
+      <div className="usage-tiles">
+        <div><b>{data.online}</b><span>online agora</span></div>
+        <div><b>{sum((s) => s.users, 7)}</b><span>jogadores (7 dias)</span></div>
+        <div><b>{sum(games, 7)}</b><span>salas online (7 dias)</span></div>
+        <div><b>{sum((s) => (s.ev.bot ?? 0) + (s.ev.solo ?? 0), 7)}</b><span>treinos (7 dias)</span></div>
+      </div>
+      <p className="small muted">
+        Últimos 30 dias: cartas físicas {fis} × deck virtual {vir}. "Jogadores" conta navegadores diferentes por dia.
+      </p>
+      <table className="usage-table">
+        <thead>
+          <tr><th>Dia</th><th>Jogadores</th><th>Visitas</th><th>Salas online</th><th>Rápida</th><th>Robô</th><th>Solo</th><th>Torneio</th></tr>
+        </thead>
+        <tbody>
+          {data.days.map(({ day, s }) => (
+            <tr key={day}>
+              <td>{day.split('-').reverse().slice(0, 2).join('/')}</td>
+              <td>{s.users}</td>
+              <td>{s.ev.visit ?? 0}</td>
+              <td>{(s.ev.room ?? 0) + (s.ev.join ?? 0)}</td>
+              <td>{s.ev.quick ?? 0}</td>
+              <td>{s.ev.bot ?? 0}</td>
+              <td>{s.ev.solo ?? 0}</td>
+              <td>{s.ev.tourney ?? 0}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {!data.days.length && <p className="muted">Ainda sem dados. Os números começam a aparecer a partir de agora.</p>}
+      {top.length > 0 && (
+        <>
+          <strong className="small">Líderes mais usados (30 dias)</strong>
+          <ol className="usage-leaders">
+            {top.map(([id, n]) => (
+              <li key={id}>
+                {names.get(id) ?? id} <span className="muted">({id})</span> · {n}
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
     </div>
   )
 }

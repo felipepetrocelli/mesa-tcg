@@ -1,3 +1,4 @@
+import { BASE } from '../lib/account'
 import { StatsView } from './StatsView'
 import { useEffect, useMemo, useState } from 'react'
 import type { Card } from '../lib/cards'
@@ -68,7 +69,62 @@ export function HistoryView({ byId, onClose }: { byId: Map<string, Card>; onClos
   )
 }
 
-function Replay({ m, byId, onBack, onClose }: { m: Match; byId: Map<string, Card>; onBack: () => void; onClose: () => void }) {
+/** Abre um replay compartilhado (?replay=código). */
+export function SharedReplay({ id, byId, onClose }: { id: string; byId: Map<string, Card>; onClose: () => void }) {
+  const [m, setM] = useState<Match | null>(null)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    if (BASE === null) return setErr('Abra o link no site publicado para ver o replay.')
+    fetch(`${BASE}/api/replay/${encodeURIComponent(id)}`)
+      .then(async (r) => {
+        const d = (await r.json()) as { match?: Match; error?: string }
+        if (!r.ok || !d.match) throw new Error(d.error ?? 'Replay não encontrado.')
+        setM(d.match)
+      })
+      .catch((e: Error) => setErr(e.message))
+  }, [id])
+  if (m) return <Replay m={m} byId={byId} onBack={onClose} onClose={onClose} shared />
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div className="dialog" onClick={(e) => e.stopPropagation()}>
+        <div className="dialog-head">
+          <strong>🎬 Replay compartilhado</strong>
+          <button onClick={onClose}>Fechar</button>
+        </div>
+        <p>{err || 'Carregando…'}</p>
+      </div>
+    </div>
+  )
+}
+
+function ShareButton({ m }: { m: Match }) {
+  const [msg, setMsg] = useState<string | null>(null)
+  const share = async () => {
+    if (BASE === null) return setMsg('Compartilhar só funciona no site publicado.')
+    setMsg('Enviando…')
+    try {
+      const r = await fetch(`${BASE}/api/replay`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ match: m }) })
+      const d = (await r.json()) as { id?: string; error?: string }
+      if (!r.ok || !d.id) throw new Error(d.error ?? `Erro ${r.status}`)
+      const url = `${location.origin}${location.pathname}?replay=${d.id}`
+      await navigator.clipboard?.writeText(url).catch(() => {})
+      setMsg(url)
+    } catch (e) {
+      setMsg((e as Error).message)
+    }
+  }
+  return (
+    <span className="replay-share">
+      <button onClick={() => void share()} title="Cria um link para qualquer pessoa assistir esta partida, sem conta">
+        🔗 Compartilhar
+      </button>
+      {msg && (msg.startsWith('http') ? <input readOnly value={msg} onFocus={(e) => e.target.select()} title="Link copiado" /> : <span className="small muted">{msg}</span>)}
+      {msg?.startsWith('http') && <span className="small muted">Link copiado!</span>}
+    </span>
+  )
+}
+
+function Replay({ m, byId, onBack, onClose, shared }: { m: Match; byId: Map<string, Card>; onBack: () => void; onClose: () => void; shared?: boolean }) {
   const last = Math.max(0, m.frames.length - 1)
   const [i, setI] = useState(last)
   const [playing, setPlaying] = useState(false)
@@ -114,7 +170,8 @@ function Replay({ m, byId, onBack, onClose }: { m: Match; byId: Map<string, Card
             📜 {m.me.name} × {m.opp.name} · {fmt(m.at)}
           </strong>
           <span className="row">
-            <button onClick={onBack}>← Lista</button>
+            {!shared && <ShareButton m={m} />}
+            {!shared && <button onClick={onBack}>← Lista</button>}
             <button onClick={onClose}>Fechar</button>
           </span>
         </div>

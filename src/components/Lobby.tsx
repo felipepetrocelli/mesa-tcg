@@ -1,3 +1,5 @@
+import { CameraWizard, CAMWIZ_KEY } from './CameraWizard'
+import { hit } from '../lib/usage'
 import { FeedbackButton } from './Feedback'
 import { DeckOptions } from './DeckOptions'
 import { Logo } from './Logo'
@@ -56,6 +58,11 @@ export function Lobby(p: Props) {
       ? 'Digite seu nome para continuar.'
       : [!p.preview && 'libere a câmera', !p.name.trim() && 'digite seu nome', needDeck && 'escolha um deck montado por você (passo 3)'].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase()) + ' para continuar.'
   const [tut, setTut] = useState(() => !tutSeen('lobby'))
+  const [camWiz, setCamWiz] = useState(false)
+  // Primeira vez com cartas físicas e câmera liberada: abre o assistente (depois do tutorial).
+  useEffect(() => {
+    if (p.mode === 'fisico' && p.preview && !tut && !localStorage.getItem(CAMWIZ_KEY)) setCamWiz(true)
+  }, [p.mode, p.preview, tut])
   const [rank, setRank] = useState(false)
   const [tourney, setTourney] = useState<string | null>(() => new URLSearchParams(location.search).get('torneio'))
   const [installable, setInstallable] = useState(canInstall)
@@ -64,7 +71,9 @@ export function Lobby(p: Props) {
   const [quick, setQuick] = useState<{ waiting: number; found?: string; cancel: () => void } | null>(null)
   const quickRef = useRef<(() => void) | null>(null)
   useEffect(() => () => quickRef.current?.(), [])
+  const ux = () => ({ leader: p.decks[p.deckIdx]?.leader, mode: p.mode === 'virtual' ? 'virtual' : 'fisico' })
   const startQuick = () => {
+    hit('quick', ux())
     const q = findOpponent(p.name.trim(), p.mode, (w) => setQuick((cur) => (cur ? { ...cur, waiting: w } : cur)))
     quickRef.current = q.cancel
     setQuick({ waiting: 0, cancel: q.cancel })
@@ -107,6 +116,9 @@ export function Lobby(p: Props) {
         Encaixe a câmera para que o playmat preencha a imagem e coloque cada carta na zona indicada. Isso monta o tabuleiro virtual que o oponente
         vê.
       </p>
+      <button className="small-btn camwiz-open" onClick={() => setCamWiz(true)} disabled={!p.preview}>
+        🧭 Assistente de câmera
+      </button>
       </div>
       <VideoView stream={p.preview} muted label="Prévia" placeholder="Permita o acesso à câmera" zones />
     </div>
@@ -203,7 +215,7 @@ export function Lobby(p: Props) {
         <div className="lp-col">
           <section className="panel lp-online">
             <h2>🌐 Jogar online</h2>
-            <button className="primary" disabled={!ready} onClick={p.onCreate}>
+            <button className="primary" disabled={!ready} onClick={() => { hit('room', ux()); p.onCreate() }}>
               Criar sala
             </button>
             {quickAvailable && p.onHost && !quick && (
@@ -237,7 +249,7 @@ export function Lobby(p: Props) {
             <div className="or">ou use o código que seu amigo mandou</div>
             <div className="join">
               <input value={code} placeholder="Código da sala" maxLength={8} onChange={(e) => setCode(normalizeCode(e.target.value))} />
-              <button disabled={!ready || code.length < 4} onClick={() => p.onJoin(code)}>
+              <button disabled={!ready || code.length < 4} onClick={() => { hit('join', ux()); p.onJoin(code) }}>
                 Entrar
               </button>
               {p.onWatch && (
@@ -258,7 +270,7 @@ export function Lobby(p: Props) {
               <h2>🎯 Treinar</h2>
               <div className="lp-tiles">
                 {p.onSolo && (
-                  <button onClick={() => solo('1')} title="Jogue contra um robô que joga cartas, usa efeitos, ataca e defende sozinho">
+                  <button onClick={() => { hit('bot', ux()); solo('1') }} title="Jogue contra um robô que joga cartas, usa efeitos, ataca e defende sozinho">
                     <span>
                       <strong>🤖 Contra o robô</strong>
                       <small>Partida completa contra o computador</small>
@@ -266,7 +278,7 @@ export function Lobby(p: Props) {
                   </button>
                 )}
                 {p.onSolo && (
-                  <button onClick={() => solo('0')} title="Jogue pelos dois lados para testar decks e linhas de jogo, com voltar jogadas">
+                  <button onClick={() => { hit('solo', ux()); solo('0') }} title="Jogue pelos dois lados para testar decks e linhas de jogo, com voltar jogadas">
                     <span>
                       <strong>🧪 Prática solo</strong>
                       <small>Você joga pelos dois lados</small>
@@ -310,6 +322,7 @@ export function Lobby(p: Props) {
 
       {p.account && <section className="panel lp-account">{p.account}</section>}
 
+      {camWiz && <CameraWizard stream={p.preview} onClose={() => setCamWiz(false)} />}
       {rank && p.byId && <RankingView byId={p.byId} onClose={() => setRank(false)} />}
       {tourney !== null && (
         <TourneyView
@@ -319,6 +332,7 @@ export function Lobby(p: Props) {
           notReadyText={notReady.replace(' para continuar.', ' na tela inicial.')}
           onPlay={(room, host) => {
             setTourney(null)
+            hit('tourney', ux())
             if (host) (p.onHost ?? (() => p.onCreate()))(room)
             else p.onJoin(room)
           }}

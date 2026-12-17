@@ -1,0 +1,28 @@
+import { BASE } from './account'
+import { clientId } from './tourney'
+
+/** Conta o uso do app para o painel do admin (só um número aleatório deste navegador, nada pessoal). */
+export function hit(ev: 'visit' | 'online' | 'room' | 'join' | 'quick' | 'solo' | 'bot' | 'tourney', extra: { leader?: string | null; mode?: string } = {}) {
+  if (BASE === null) return
+  try {
+    void fetch(`${BASE}/api/stats/hit`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ cid: clientId(), ev, leader: extra.leader ?? undefined, mode: extra.mode }),
+      keepalive: true,
+    }).catch(() => {})
+  } catch {
+    /* sem rede */
+  }
+}
+
+let started = false
+/** Visita + "online agora" (a cada 4 minutos enquanto a aba está aberta). */
+export function startUsage() {
+  if (started) return
+  started = true
+  hit('visit')
+  setInterval(() => {
+    if (document.visibilityState === 'visible') hit('online')
+  }, 4 * 60_000)
+}

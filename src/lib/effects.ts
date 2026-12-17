@@ -73,7 +73,7 @@ export type Action =
   | { kind: 'handToLife'; n: number; filter?: string }
   | { kind: 'lifeToHand'; n: number }
   | { kind: 'setActive'; who: 'leader' | 'self' }
-  | { kind: 'powerAll'; value: number; filter: string }
+  | { kind: 'powerAll'; value: number; filter: string; leader?: boolean }
   | { kind: 'mill'; n: number }
   | { kind: 'selfPower'; value: number; asOppLeader?: boolean; long?: boolean }
   | { kind: 'selfLabel'; label: string }
@@ -116,6 +116,12 @@ export type Action =
   | { kind: 'lifeFlip'; up: boolean }
   /** "Change the target of the attack to your [X]": feito na janela de defesa. */
   | { kind: 'redirect'; name: string; minBase: number }
+  /** Devolve a mão inteira ao deck (embaralha ou fundo) e compra o mesmo número. */
+  | { kind: 'handReshuffle'; bottom: boolean }
+  /** Descarta até ficar com N cartas na mão. */
+  | { kind: 'trimHand'; to: number }
+  /** Procura no deck 1 carta que combina, põe na mão e embaralha. */
+  | { kind: 'tutor'; filter: string }
 
 /** don: só vale com N DON!! anexados ([DON!! xN] antes do momento). */
 export type Segment = { timing: Timing; text: string; actions: Action[]; don?: number; src?: { uid: string; id: string } }
@@ -215,7 +221,7 @@ export function parseActions(t: string, timing: Timing): Action[] {
   claim(/Place all of your Characters except this Character at the bottom of your deck[^.]*\./, () => ({ kind: 'bottomAllMine' }))
   claim(/take an extra turn after this one\.?/, () => ({ kind: 'extraTurn' }))
   claim(/[Yy]our opponent's \[On Play\] effects are negated until the end of your opponent's next turn\.?/, () => ({ kind: 'negOppOnPlay' }))
-  claim(/Then, if you do not have (\d+) Characters with a cost of (\d+) or more, place this Character at the bottom of the owner's deck\.?/, (m) => ({ kind: 'selfBottomUnless', n: Number(m[1]), minCost: Number(m[2]) }))
+  claim(/(?:Then, i|I)f you do not have (\d+) Characters with a cost of (\d+) or more, place this Character at the bottom of the owner's deck\.?/, (m) => ({ kind: 'selfBottomUnless', n: Number(m[1]), minCost: Number(m[2]) }))
   claim(/reveal up to 1 card with (a type including "[^"]+"(?: other than \[[^\]]+\])?) from your hand\. Activate the \[Trigger\] effect of the revealed card\.?/, (m) => ({ kind: 'triggerFromHand', filter: m[1] }))
   claim(/[Yy]ou may trash all of your Life cards/, () => ({ kind: 'trashAllLife' }))
   claim(/\btrash all Characters\b/, () => ({ kind: 'trashAllChars' }))
@@ -230,6 +236,21 @@ export function parseActions(t: string, timing: Timing): Action[] {
   claim(/give [−-](\d+) power during this turn to up to (\d+) of your opponent's Characters((?: with [^.]*?)?)(?=\.|$)/, (m) => ({ kind: 'target', op: 'power', who: 'opp', n: Number(m[2]), value: -Number(m[1]), filter: m[3], ...lim(m[3]) }))
   // "at the end of this turn, up to 1 rested Character with 3 or more DON!! cards given will not become active…" (Kuro): vale já, para os descansados.
   claim(/up to (\d+) rested Characters? (with (?:\d+|a) (?:or more )?DON!! cards? given) will not become active in your opponent's next Refresh Phase/, (m) => ({ kind: 'target', op: 'label', who: 'opp', n: Number(m[1]), rested: true, label: 'Não desvira', filter: m[2], ...lim(m[2]) }))
+  claim(/(?:Return all cards in your hand to your deck and shuffle your deck|[Yy]ou may place all cards in your hand at the bottom of your deck(?: in any order)?)\.(?: If you do,| Then,) draw cards equal to the number (?:you returned to|you placed at the bottom of) your deck\.?/, (m) => ({ kind: 'handReshuffle', bottom: /bottom/.test(m[0]) }))
+  claim(/[Tt]rash cards from your hand until you have (\d+) cards in your hand\.?/, (m) => ({ kind: 'trimHand', to: Number(m[1]) }))
+  claim(/Reveal up to 1 ((?:\[[^\]]+\]|[^.[])*?) from your deck and add it to your hand\. Then, shuffle your deck\.?/, (m) => ({ kind: 'tutor', filter: m[1] }))
+  claim(/Reveal up to (\d+) (Character card with [^.]*?) from your hand and add it to the top of your Life cards(?: face-(?:up|down))?/, (m) => ({ kind: 'handToLife', n: Number(m[1]), filter: m[2] }))
+  claim(/Give your Leader and 1 Character up to 1 rested DON!! card each\.?/, () => ({ kind: 'giveDon', n: 2, each: true }))
+  claim(/Set all of your DON!! cards as active\.?/, () => ({ kind: 'donActive', n: 10 }))
+  claim(/Set this Character or up to 1 of your DON!! cards as active\.?/, () => ({ kind: 'setActive', who: 'self' }))
+  claim(/set your (?:\{[^}]+\} type )?Leader as active\.?/, () => ({ kind: 'setActive', who: 'leader' }))
+  claim(/set up to (\d+) ((?:\{[^}]+\} type )?Character(?: with [^.]*?)?) as active\.?/, (m) => ({ kind: 'target', op: 'active', who: 'mine', n: Number(m[1]), filter: m[2], ...lim(m[2]) }))
+  claim(/Choose up to (\d+) of your opponent's Characters with a cost of (\d+) or less and K\.O\. it\.?/, (m) => ({ kind: 'target', op: 'ko', who: 'opp', n: Number(m[1]), maxCost: Number(m[2]) }))
+  claim(/return up to (\d+) of your ((?:\{[^}]+\} type )?Characters?(?: with [^.]*?)?) to the owner's hand/, (m) => ({ kind: 'target', op: 'bounce', who: 'mine', n: Number(m[1]), filter: m[2], ...lim(m[2]) }))
+  claim(/return up to (\d+) Characters? (with a cost of \d+ or less(?: other than this Character)?) to the owner's hand/, (m) => ({ kind: 'target', op: 'bounce', who: 'any', n: Number(m[1]), filter: m[2], ...lim(m[2]) }))
+  claim(/Return all of your ((?:\[[^\]]+\](?: and | or )?)+) Characters to the owner's hand\.?/, (m) => ({ kind: 'target', op: 'bounce', who: 'mine', n: 5, all: true, filter: m[1] }))
+  claim(/(Your Leader and )?[Aa]ll of your ((?:\{[^}]+\}(?: or \{[^}]+\})? type |Characters with a type including "[^"]+" )?)(Leader and Character cards|Characters)( with a type including "[^"]+")? gain \+(\d+) power/, (m) => ({ kind: 'powerAll', value: Number(m[5]), filter: (m[2] + (m[4] ?? '')).trim(), ...(m[1] || /Leader/.test(m[3]) ? { leader: true } : {}) }))
+  claim(/[Yy]our opponent chooses 1 card from your hand; trash that card\.?/, () => ({ kind: 'trashHand', n: 1 }))
   const scan = (re: RegExp, f: (m: RegExpExecArray) => Action | null) => {
     const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g')
     let m: RegExpExecArray | null
@@ -251,7 +272,7 @@ export function parseActions(t: string, timing: Timing): Action[] {
   // Revelar o topo e comprar se combinar (Rocks.D.Xebec).
   scan(/Reveal 1 card from the top of your deck\. If the revealed card(?:'s type includes "([^"]+)"| is an? ([^,]+)), draw (\d+) cards?/, (m) => ({ kind: 'revealIf', filter: m[1] ? `type including "${m[1]}"` : m[2], draw: Number(m[3]) }))
   // Olhar o topo
-  scan(/Look at (\d+) cards? from the top of your deck;? ?((?:\[[^\]]*\]|[^.[])*)\.(?: Then, ((?:\[[^\]]*\]|[^.[])*)\.)?/i, (m) => {
+  scan(/Look at (?:up to )?(\d+) cards? from the top of your deck;? ?((?:\[[^\]]*\]|[^.[])*)\.(?: Then, ((?:\[[^\]]*\]|[^.[])*)\.)?/i, (m) => {
     const body = m[2] ?? ''
     const then = (m[3] ?? '').toLowerCase()
     // Só reorganizar (sem pegar carta): take = 0.
@@ -396,7 +417,7 @@ export function parseActions(t: string, timing: Timing): Action[] {
     filter: m[3] + m[4],
   }))
   scan(/[Uu]p to (\d+) of your ((?:\[[^\]]*\]|[^.[])*?)Characters? gains? \+(\d+) cost/, (m) => ({ kind: 'target', op: 'cost', who: 'mine', n: Number(m[1]), value: Number(m[3]), filter: m[2], long: true }))
-  scan(/All of your ((?:\[[^\]]*\]|[^.[])*?)Characters[^.]*? gain \+(\d+) cost/, (m) => ({ kind: 'target', op: 'cost', who: 'mine', n: 5, all: true, value: Number(m[2]), filter: m[1], long: true }))
+  scan(/[Aa]ll of your ((?:\[[^\]]*\]|[^.[])*?)Characters[^.]*? gain \+(\d+) cost/, (m) => ({ kind: 'target', op: 'cost', who: 'mine', n: 5, all: true, value: Number(m[2]), filter: m[1], long: true }))
   // Mandar para o lixo (não é K.O.): "Trash up to 1 of your opponent's Characters with a cost of 0".
   scan(/[Tt]rash up to (\d+) of your opponent's ((?:\[[^\]]*\]|[^.[])*?)Characters?((?: with [^.]*?)?)(?:\.|$)/, (m) => ({ kind: 'target', op: 'trash', who: 'opp', n: Number(m[1]), filter: m[2] + m[3], ...lim(m[3]) }))
   // K.O./voltar/fundo com outros filtros ([Blocker], tipo, poder base, de qualquer lado).
@@ -584,6 +605,12 @@ export function actionLabel(a: Action): string {
       return `Virar 1 carta da vida para ${a.up ? 'cima' : 'baixo'} (custo)`
     case 'redirect':
       return `Mudar o alvo do ataque para ${a.name} (na defesa)`
+    case 'handReshuffle':
+      return `Mão inteira → ${a.bottom ? 'fundo do deck' : 'deck (embaralha)'} e compra o mesmo número`
+    case 'trimHand':
+      return `Descartar até ficar com ${a.to} na mão`
+    case 'tutor':
+      return `Procurar no deck: ${filterName(a.filter)}`
     case 'lifeToHand':
       return `Vida → mão (${a.n})`
     case 'setActive':

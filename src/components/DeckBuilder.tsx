@@ -1,3 +1,4 @@
+import metaLists from '../data/metaLists.json'
 import { PRESETS_UPDATED } from '../data/presetDecks'
 import { useEffect, useMemo, useState } from 'react'
 import { maxCopies } from '../lib/rules'
@@ -14,6 +15,13 @@ type Props = {
   onSave: (decks: Deck[]) => void
   onClose: () => void
   account?: React.ReactNode
+}
+
+/** Lista mais usada no meta (OPlayTCG) para cada líder: 20 decks prontos + líderes 21 a 60. */
+const META = metaLists as { source: string; updated: string; lists: Record<string, { name: string; cards: string }> }
+const metaOf = (leaderId: string | null | undefined) => {
+  const l = leaderId ? META.lists[leaderId] : undefined
+  return l ? [...l.cards.matchAll(/([A-Z0-9]+-\d{3}[A-Za-z0-9_]*)x(\d+)/g)].map((m) => ({ id: m[1], n: Number(m[2]) })) : []
 }
 
 const empty = (): Deck => ({ name: 'Novo deck', leader: null, cards: {}, updated: Date.now() })
@@ -107,6 +115,8 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: P
   const base = useMemo(() => (all ?? []).filter((c) => c.id === c.baseId), [all])
   const byId = useMemo(() => new Map((all ?? []).map((c) => [c.id, c])), [all])
   const leader = draft.leader ? byId.get(draft.leader) : undefined
+  const meta = metaOf(draft.leader)
+  const [metaOpen, setMetaOpen] = useState(false)
 
   // Listas para os filtros.
   const allTypes = useMemo(() => [...new Set(base.flatMap((c) => c.types))].sort(), [base])
@@ -468,6 +478,42 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: P
               <span className="db-leader-empty">👑 Comece escolhendo o <strong>líder</strong>: clique num líder da lista abaixo.</span>
             )}
           </div>
+          {meta.length > 0 && (
+            <details className="db-meta" open={metaOpen} onToggle={(e) => setMetaOpen((e.target as HTMLDetailsElement).open)}>
+              <summary>
+                📊 Mais usadas no meta com este líder <span className="muted small">({META.updated.split('-').reverse().join('/')})</span>
+              </summary>
+              <div className="db-meta-list">
+                {meta.map(({ id, n }) => {
+                  const c = byId.get(id)
+                  if (!c) return null
+                  const have = draft.cards[id] ?? 0
+                  return (
+                    <button key={id} className={`db-meta-card${have >= n ? ' have' : ''}`} data-card-id={id} title={`${c.name}: o meta usa ${n}. Clique para adicionar 1.`} onClick={() => add(c)}>
+                      <CardImg id={id} alt={c.name} card={c} />
+                      <span className="db-meta-n">
+                        {have}/{n}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+              <div className="row">
+                <button
+                  className="small-btn"
+                  onClick={() => {
+                    const cards: Record<string, number> = {}
+                    for (const { id, n } of meta) if (byId.has(id)) cards[id] = n
+                    change({ ...draft, cards })
+                    note('Deck trocado pela lista do meta. Ajuste à vontade.')
+                  }}
+                >
+                  Usar a lista toda
+                </button>
+                <span className="muted small">Números: você tem / o meta usa.</span>
+              </div>
+            </details>
+          )}
 
           <input className="db-q" value={q} placeholder="🔎 Buscar por nome, código (OP01-016) ou tipo…" onChange={(e) => {
               setQ(e.target.value)
