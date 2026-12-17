@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Card } from '../lib/cards'
-import { actionLabel, effCost, matchesFilter, parseEffect, TIMING_NAME, type Action, type Segment } from '../lib/effects'
+import { actionLabel, effCost, IMMUNE_KO, matchesFilter, NEGATED, parseEffect, TIMING_NAME, type Action, type Segment } from '../lib/effects'
 import type { Prompt, VAct } from '../lib/effectRun'
 import { costOf, hasKeyword, MAX_CHARS, powerOf } from '../lib/rules'
 import { applyMod, draw, findField, mapCard, moveTo, shuffle, takeLife, type PublicBoard, type VCard, type VState } from '../lib/virtual'
@@ -130,6 +130,7 @@ export function EffectQueue(p: Props) {
       const ob = p.oppBoard
       const obDon = ob.donActive + ob.donRested + [ob.leader, ob.stage, ...ob.chars].reduce((t, x) => t + (x?.don ?? 0), 0)
       if (isProtected(effects.get(c.id), a.op, ob.trash.length, obDon)) return false
+      if (a.op === 'ko' && c.tags?.some((t) => t.t === IMMUNE_KO)) return false
     }
     // Tipo, nome, cor, [Blocker]… pedidos pelo texto.
     if (a.filter && cd && cd.category !== 'Leader') {
@@ -154,6 +155,7 @@ export function EffectQueue(p: Props) {
         return fin()
       }
       case 'trimHand': {
+        if (a.both) p.askOpp?.(`Descarte cartas da mão até ficar com ${a.to}${tag}`)
         const k = st.hand.length - a.to
         if (k <= 0) return fin()
         return setChoosing({ idx, a, cands: st.hand.map((c) => ({ c, side: 'mine', where: 'hand' })), max: k, exact: true, picked: [] })
@@ -620,7 +622,7 @@ export function EffectQueue(p: Props) {
         else if (a.op === 'cost') st = applyMod(st, u, { kind: 'cost', value: a.value, fx: p.turnNo + (a.long ? 1 : 0) })
         else if (a.op === 'trash') st = moveTo(st, u, 'trash')
         else if (a.op === 'toLife') st = moveTo(st, u, 'life')
-        else if (a.op === 'label') st = applyMod(st, u, { kind: 'label', text: a.label, fx: p.turnNo })
+        else if (a.op === 'label') st = applyMod(st, u, { kind: 'label', text: a.label, fx: a.label === NEGATED ? p.turnNo - 1 : p.turnNo })
         else if (a.op === 'active') st = mapCard(st, u, (c) => ({ ...c, rested: false }))
         else if (a.op === 'rest') st = mapCard(st, u, (c) => ({ ...c, rested: true }))
         else if (a.op === 'ko') st = moveTo(st, u, 'trash')

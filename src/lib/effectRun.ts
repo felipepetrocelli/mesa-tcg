@@ -3,7 +3,7 @@
  * detecta quando um efeito acontece, aplica efeitos no tabuleiro do oponente e calcula bônus contínuos.
  */
 import type { Card } from './cards'
-import { parseEffect, type Segment, type Timing } from './effects'
+import { NEGATED, parseEffect, type Segment, type Timing } from './effects'
 import { computeCont, type OppView } from './contFx'
 import { applyMod, mapCard, moveTo, takeLife, type Aura, type VCard, type VState } from './virtual'
 
@@ -92,7 +92,7 @@ export function applyVact(s: VState, a: VAct, byId: Map<string, Card>): { next: 
       for (const u of a.uids ?? []) n = applyMod(n, u, { kind: 'power', value: a.value, until: a.until != null && a.turn != null && a.until > a.turn ? a.until : undefined })
       return { next: n, text: `${(a.value ?? 0) > 0 ? '+' : '−'}${Math.abs(a.value ?? 0)} de poder em ${names}${src}.` }
     case 'label':
-      for (const u of a.uids ?? []) n = applyMod(n, u, { kind: 'label', text: a.label, fx: a.turn })
+      for (const u of a.uids ?? []) n = applyMod(n, u, { kind: 'label', text: a.label, fx: a.label === NEGATED && a.turn != null ? a.turn - 1 : a.turn })
       return { next: n, text: `"${a.label}" em ${names}${src}.` }
     case 'restAll':
       return { next: { ...n, chars: n.chars.map((c) => ({ ...c, rested: true })) }, text: `descansou todos os seus Personagens${src}.` }

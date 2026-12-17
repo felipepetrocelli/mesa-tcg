@@ -25,6 +25,10 @@ export const TIMING_NAME: Record<Timing, string> = {
 /** Alvo de uma ação: cartas do oponente, minhas, ou de qualquer lado. */
 export type Who = 'opp' | 'mine' | 'any'
 
+/** Etiquetas postas por efeitos e conferidas pelo jogo. */
+export const IMMUNE_KO = 'Não sai por K.O. de efeito'
+export const NEGATED = 'Efeito negado'
+
 export type Action =
   | { kind: 'draw'; n: number }
   | { kind: 'trashHand'; n: number; filter?: string }
@@ -120,7 +124,7 @@ export type Action =
   /** Devolve a mão inteira ao deck (embaralha ou fundo) e compra o mesmo número. */
   | { kind: 'handReshuffle'; bottom: boolean }
   /** Descarta até ficar com N cartas na mão. */
-  | { kind: 'trimHand'; to: number }
+  | { kind: 'trimHand'; to: number; both?: boolean }
   /** Procura no deck 1 carta que combina, põe na mão e embaralha. */
   | { kind: 'tutor'; filter: string }
   /** Ativa um Evento da mão sem pagar (o [Main] dele entra na fila). */
@@ -254,6 +258,20 @@ export function parseActions(t: string, timing: Timing): Action[] {
   // "at the end of this turn, up to 1 rested Character with 3 or more DON!! cards given will not become active…" (Kuro): vale já, para os descansados.
   claim(/up to (\d+) rested Characters? (with (?:\d+|a) (?:or more )?DON!! cards? given) will not become active in your opponent's next Refresh Phase/, (m) => ({ kind: 'target', op: 'label', who: 'opp', n: Number(m[1]), rested: true, label: 'Não desvira', filter: m[2], ...lim(m[2]) }))
   claim(/(?:Return all cards in your hand to your deck and shuffle your deck|[Yy]ou may place all cards in your hand at the bottom of your deck(?: in any order)?)\.(?: If you do,| Then,) draw cards equal to the number (?:you returned to|you placed at the bottom of) your deck\.?/, (m) => ({ kind: 'handReshuffle', bottom: /bottom/.test(m[0]) }))
+  // Proteções até o fim do próximo turno do oponente (etiqueta conferida ao escolher alvo de K.O.).
+  claim(/[Yy]ou may rest (\d+) of your Characters:/, (m) => ({ kind: 'target', op: 'rest', who: 'mine', n: Number(m[1]) }))
+  claim(/[Nn]one of your ((?:\{[^}]+\} (?:or \{[^}]+\} )?type )?)Characters can be K\.O\.'d by (?:your opponent's )?effects until the end of your opponent's next turn\.?/, (m) => ({ kind: 'target', op: 'label', who: 'mine', n: 5, all: true, label: IMMUNE_KO, ...(m[1].trim() ? { filter: m[1].trim() } : {}) }))
+  claim(/All of your Characters with (\d+) base power or less cannot be K\.O\.'d by your opponent's effects until the end of your opponent's next turn\.?/, (m) => ({ kind: 'target', op: 'label', who: 'mine', n: 5, all: true, label: IMMUNE_KO, maxBase: Number(m[1]) }))
+  // Anular efeitos do oponente neste turno.
+  claim(/Negate the effects of your opponent's Leader and all of their Characters during this turn\.?/, () => ({ kind: 'target', op: 'label', who: 'opp', n: 6, all: true, leader: true, label: NEGATED }))
+  claim(/Negate the effect of up to 1 of each of your opponent's Leader and Character cards during this turn\.?/, () => ({ kind: 'target', op: 'label', who: 'opp', n: 2, leader: true, label: NEGATED }))
+  // Limpezas de campo.
+  claim(/K\.O\. all rested Characters with a cost of (\d+) or less\.?/, (m) => ({ kind: 'target', op: 'ko', who: 'any', n: 10, all: true, rested: true, maxCost: Number(m[1]) }))
+  claim(/Then, trash this Stage\.?/, () => ({ kind: 'trashSelf' }))
+  claim(/Place all Characters with a cost of (\d+) or less at the bottom of the owner's deck\.?/, (m) => ({ kind: 'target', op: 'bottom', who: 'any', n: 10, all: true, maxCost: Number(m[1]) }))
+  claim(/Then, you and your opponent trash cards from your hands until you each have (\d+) cards in your hands\.?/, (m) => ({ kind: 'trimHand', to: Number(m[1]), both: true }))
+  // Avisos que só valem como lembrete na tela.
+  claim(/(?:If [^,]+, )?you cannot add Life cards to your hand using your own effects during this turn\.?/, () => ({ kind: 'selfLabel', label: 'Sem vida para a mão neste turno' }))
   claim(/[Tt]rash cards from your hand until you have (\d+) cards in your hand\.?/, (m) => ({ kind: 'trimHand', to: Number(m[1]) }))
   claim(/Reveal up to 1 ((?:\[[^\]]+\]|[^.[])*?) from your deck and add it to your hand\. Then, shuffle your deck\.?/, (m) => ({ kind: 'tutor', filter: m[1] }))
   claim(/Reveal up to (\d+) (Character card with [^.]*?) from your hand and add it to the top of your Life cards(?: face-(?:up|down))?/, (m) => ({ kind: 'handToLife', n: Number(m[1]), filter: m[2] }))

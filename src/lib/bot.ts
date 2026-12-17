@@ -51,9 +51,22 @@ export function botCanAttack(c: VCard, isLeader: boolean, x: Ctx): boolean {
   return true
 }
 
+/** Ajustes do nível Difícil (testes podem trocar por "mesa.botTune" em JSON). */
+type Tune = { lifeLine: number; charCost: number; keepBlocker: boolean; threatCost: number; spread: boolean; pressure: number }
+const HARD: Tune = { lifeLine: 3, charCost: 3, keepBlocker: true, threatCost: 4, spread: false, pressure: 2 }
+function tune(): Tune {
+  try {
+    const t = localStorage.getItem('mesa.botTune')
+    return t ? { ...HARD, ...JSON.parse(t) } : HARD
+  } catch {
+    return HARD
+  }
+}
+
 export function botMove(me: VState, opp: VState, x: Ctx): BotMove {
   const card = (c: VCard) => x.byId.get(c.id)
   const level = x.level ?? 'normal'
+  const T = tune()
   // Guarda os counters bons: entre jogadas parecidas, prefere baixar a carta com counter menor.
   const score = (p: { c: VCard; cost: number; pri: number }) => p.cost * 1000 + p.pri - (level === 'easy' ? 0 : (card(p.c)?.counter ?? 0) / 2)
   // 1) Jogar cartas da mão: a mais cara que cabe nos DON!! ativos (Personagem, Estágio, evento [Main]).
@@ -102,6 +115,15 @@ export function botMove(me: VState, opp: VState, x: Ctx): BotMove {
       plan.push({ uid: v.c.uid, n: v.k })
       left -= v.k
     }
+    // Difícil (spread): o que sobra vai de 1 em 1 para quem já alcança o Líder, obrigando o oponente a gastar mais counters.
+    if (level === 'hard' && T.spread && left > 0) {
+      const reach = attackers.filter((c) => c !== me.leader && !plan.some((p) => p.uid === c.uid) && powerOf(c, card(c), true) >= lp)
+      for (const c of reach) {
+        if (left <= 1) break
+        plan.push({ uid: c.uid, n: 1 })
+        left--
+      }
+    }
     if (left > 0) plan.push({ uid: (attackers.find((c) => c === me.leader) ?? attackers[0]).uid, n: left })
     return { kind: 'don', plan }
   }
@@ -123,13 +145,13 @@ export function botMove(me: VState, opp: VState, x: Ctx): BotMove {
     const chars = opp.chars.filter((c) => (c.rested || hitsActive) && powerOf(c, card(c), false) <= ap).sort((p, q) => (card(q)?.cost ?? 0) - (card(p)?.cost ?? 0))
     const lethal = opp.life.length === 0
     // Difícil: um [Blocker] fica em casa para defender, a não ser que o ataque possa ganhar o jogo.
-    if (level === 'hard' && a !== me.leader && !lethal && hasKw(a, x.effects.get(a.id), 'Blocker') && me.chars.filter((c) => !c.rested && hasKw(c, x.effects.get(c.id), 'Blocker')).length <= 1) {
+    if (level === 'hard' && T.keepBlocker && a !== me.leader && !lethal && hasKw(a, x.effects.get(a.id), 'Blocker') && me.chars.filter((c) => !c.rested && hasKw(c, x.effects.get(c.id), 'Blocker')).length <= 1) {
       x.tried.add(`atk:${a.uid}`)
       continue
     }
     // Ameaça: Personagem caro ou forte do oponente, descansado, que dá para derrubar.
-    const threat = level === 'easy' ? undefined : chars.find((c) => (card(c)?.cost ?? 0) >= (level === 'hard' ? 4 : 5) || powerOf(c, card(c), false) >= 6000)
-    if (oppLeader && !onlyChars && ap >= lp && (lethal || !(threat && opp.life.length > 2))) return { kind: 'attack', a, t: oppLeader, target: 'leader' }
+    const threat = level === 'easy' ? undefined : chars.find((c) => (card(c)?.cost ?? 0) >= (level === 'hard' ? T.threatCost : 5) || powerOf(c, card(c), false) >= 6000)
+    if (oppLeader && !onlyChars && ap >= lp && (lethal || !(threat && opp.life.length > (level === 'hard' ? T.pressure : 2)))) return { kind: 'attack', a, t: oppLeader, target: 'leader' }
     if (level !== 'easy' && chars[0]) return { kind: 'attack', a, t: threat ?? chars[0], target: 'char' }
     x.tried.add(`atk:${a.uid}`)
   }
@@ -146,6 +168,7 @@ export function botDefense(o: { atk: number; doubleAttack: boolean; targetIsLead
   use: string[]
 } {
   const level = o.level ?? 'normal'
+  const T = tune()
   let defender = o.target
   let blocker: string | null = null
   // Fácil: só defende quando o ataque ganharia o jogo.
@@ -161,8 +184,8 @@ export function botDefense(o: { atk: number; doubleAttack: boolean; targetIsLead
     return { blocker: cheap.uid, use: [] }
   }
   if (defender.power > o.atk) return { blocker, use: [] }
-  const lifeLine = level === 'hard' ? 3 : 2
-  const worth = defender === o.target ? (o.targetIsLeader ? o.life <= lifeLine || (o.doubleAttack && o.life <= lifeLine + 1) : o.target.cost >= (level === 'hard' ? 3 : 4)) : true
+  const lifeLine = level === 'hard' ? T.lifeLine : 2
+  const worth = defender === o.target ? (o.targetIsLeader ? o.life <= lifeLine || (o.doubleAttack && o.life <= lifeLine + 1) : o.target.cost >= (level === 'hard' ? T.charCost : 4)) : true
   if (!worth) return { blocker, use: [] }
   const need = o.atk - defender.power + 1
   // Menor conjunto de counters (menos cartas, depois menos poder gasto) que segura o ataque.

@@ -4,7 +4,7 @@
  * Lê o texto, confere as condições no tabuleiro e devolve poder, custo e palavras-chave extras de cada carta.
  */
 import type { Card } from './cards'
-import { matchesFilter } from './effects'
+import { matchesFilter, NEGATED } from './effects'
 import type { VCard, VState } from './virtual'
 
 /** O que o tabuleiro do oponente mostra (quantidades e cartas em campo). */
@@ -225,6 +225,8 @@ export function computeCont(c: ContCtx2): { mine: Map<string, ContOut>; oppPower
   let oppPower = 0
   let oppCost = 0
   for (const src of field) {
+    // Efeito negado (P-100, OP10-098): a carta não dá efeitos contínuos neste turno.
+    if (src.tags?.some((t) => t.t === NEGATED)) continue
     const card = byId.get(src.id)
     for (const r of contRules(effects.get(src.id))) {
       if (r.don && (src.don ?? 0) < r.don) continue
