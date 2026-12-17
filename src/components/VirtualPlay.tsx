@@ -88,6 +88,14 @@ const SORT_NAME: Record<HandSort, string> = { orig: 'Ordem: chegada', custo: 'Or
 const CAT_ORDER = ['Character', 'Event', 'Stage', '']
 
 /** Uma carta do tabuleiro virtual. */
+// Imagem transparente já carregada: criada na hora do arraste, o navegador
+// ainda não a tem e mostra a carta inteira no lugar.
+const NO_GHOST: HTMLImageElement | HTMLCanvasElement = typeof Image !== 'undefined' ? (() => {
+  const i = new Image(1, 1)
+  i.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+  return i
+})() : ({} as HTMLImageElement)
+
 export function VCardView({
   c,
   card,
@@ -134,13 +142,12 @@ export function VCardView({
       title={card ? `${card.name} · ${c.id}` : c.id}
       draggable={drag || !!onAtkStart}
       onDragStart={drag || onAtkStart ? (e) => {
-        if (drag) e.dataTransfer.setData('text/x-uid', c.uid)
+        // Carta que pode atacar: arrastar = seta de ataque, nunca mover a carta.
+        if (drag && !onAtkStart) e.dataTransfer.setData('text/x-uid', c.uid)
         if (onAtkStart) {
           e.dataTransfer.setData('text/x-atk', c.uid)
           // A seta (DragArrow) mostra o ataque: sem a imagem fantasma da carta.
-          const ghost = new Image()
-          ghost.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
-          e.dataTransfer.setDragImage(ghost, 0, 0)
+          e.dataTransfer.setDragImage(NO_GHOST, 0, 0)
           onAtkStart()
         }
         e.dataTransfer.effectAllowed = 'move'
