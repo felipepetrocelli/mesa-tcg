@@ -1283,3 +1283,16 @@ body.atk-dragging .video-frame.atk-drop-ok { outline: 3px dashed #ff3b30; outlin
   .req-bar { top: 8px; font-size: .9rem; padding: 6px 10px; }
   .battle-bar { font-size: .85rem; }
 }
+/* Reações rápidas */
+.emote-box { position: fixed; left: 12px; bottom: calc(var(--hand-h, 0px) + 12px); z-index: 90; display: flex; flex-direction: column-reverse; align-items: flex-start; gap: 6px; }
+.emote-toggle { width: 42px; height: 42px; border-radius: 50%; font-size: 1.3rem; padding: 0; box-shadow: 0 4px 14px rgba(0,0,0,.5); }
+.emote-list { display: flex; flex-direction: column; gap: 4px; background: #1b2230; border: 1px solid #3a4a6e; border-radius: 10px; padding: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+.emote-list button { text-align: left; white-space: nowrap; }
+.emote-bubble { position: fixed; left: 50%; transform: translateX(-50%); z-index: 340; background: #fff; color: #111; font-weight: 800; font-size: 1.25rem; padding: 10px 18px; border-radius: 18px; box-shadow: 0 8px 24px rgba(0,0,0,.5); pointer-events: none; animation: emote-pop .25s ease-out; }
+.emote-bubble.opp { top: 18%; }
+.emote-bubble.me { bottom: calc(var(--hand-h, 0px) + 70px); background: #ffe7b8; }
+@keyframes emote-pop { from { transform: translateX(-50%) scale(.6); opacity: 0; } }
+/* Avisos + amigos no lobby: espaço entre eles e o "Criar sala". */
+.lp-social { display: flex; flex-direction: column; gap: 10px; margin: 2px 0 14px; }
+.lp-social .friends { padding: 8px 10px; }
+.lp-social .friends[open] summary { margin-bottom: 4px; }
