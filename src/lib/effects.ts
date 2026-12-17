@@ -5,7 +5,7 @@
  */
 import type { Card } from './cards'
 
-export type Timing = 'onPlay' | 'whenAttacking' | 'onKO' | 'activateMain' | 'main' | 'counter' | 'trigger' | 'endOfTurn' | 'oppAttack' | 'continuous' | 'reaction'
+export type Timing = 'onPlay' | 'whenAttacking' | 'onKO' | 'activateMain' | 'main' | 'counter' | 'trigger' | 'endOfTurn' | 'oppAttack' | 'onBlock' | 'continuous' | 'reaction'
 
 export const TIMING_NAME: Record<Timing, string> = {
   onPlay: 'Ao jogar [On Play]',
@@ -17,6 +17,7 @@ export const TIMING_NAME: Record<Timing, string> = {
   trigger: 'Trigger',
   endOfTurn: 'Fim do seu turno',
   oppAttack: 'No ataque do oponente',
+  onBlock: 'Ao bloquear [On Block]',
   continuous: 'Contínuo',
   reaction: 'Reação [When …]',
 }
@@ -136,8 +137,9 @@ const TAGS: [RegExp, Timing][] = [
   [/\[Trigger\]/, 'trigger'],
   [/\[End of Your Turn\]/, 'endOfTurn'],
   [/\[On Your Opponent's Attack\]/, 'oppAttack'],
+  [/\[On Block\]/, 'onBlock'],
 ]
-const SPLIT = /(?<=^|[.)\]]\s*|\n)(\[(?:On Play|When Attacking|On K\.O\.|Activate: ?Main|Main|Counter|Trigger|End of Your Turn|On Your Opponent's Attack)\](?:\s*\/\s*\[(?:On Play|When Attacking|On K\.O\.|On Your Opponent's Attack)\])*)/
+const SPLIT = /(?<=^|[.)\]]\s*|\n)(\[(?:On Play|When Attacking|On K\.O\.|Activate: ?Main|Main|Counter|Trigger|End of Your Turn|On Your Opponent's Attack|On Block)\](?:\s*\/\s*\[(?:On Play|When Attacking|On K\.O\.|On Your Opponent's Attack)\])*)/
 
 /** Separa o texto em partes por momento ([On Play], [Counter]…). Cada parte vira uma lista de ações. */
 export function parseEffect(effect: string | null | undefined, trigger?: string | null): Segment[] {

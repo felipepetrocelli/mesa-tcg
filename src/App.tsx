@@ -1,3 +1,4 @@
+import { bgNotify } from './lib/bgNotify'
 import { ReplacePrompt } from './components/ReplacePrompt'
 import { shareInvite } from './lib/matchmaking'
 import { HandTrashPrompt } from './components/HandTrashPrompt'
@@ -265,6 +266,7 @@ export default function App() {
     setToast(text)
     setTimeout(() => setToast((t) => (t === text ? null : t)), 2600)
     sfx('notify')
+    bgNotify(text, 'jogo')
     if (document.hidden) {
       const base = document.title.replace(/^🔔 .*? · /, '')
       document.title = `🔔 ${text} · ${base}`
@@ -511,6 +513,7 @@ export default function App() {
         onStatus: (s, d) => {
           setStatus(s)
           setStatusDetail(d)
+          if (s === 'conectado') bgNotify('O oponente entrou na sala. Bora jogar!', 'sala')
           if (s === 'desconectado' || s === 'aguardando') {
             setOpp(null)
             oppRef.current = null
@@ -1658,6 +1661,7 @@ export default function App() {
                     onResolve={resolveDefense}
                     onClose={() => setBattleHidden(true)}
                     turnNo={turn?.turn ?? 0}
+                    onBlockFx={(c) => pushPrompt(promptFor(c, 'onBlock', effects, turn?.turn))}
                     attacker={oppBoard ? ([oppBoard.leader, ...oppBoard.chars].find((c) => c?.uid === battle.attack.attackerUid) ?? null) : null}
                     waiting={battle.attack.waitFx ? `${opp?.name ?? 'O oponente'} ainda está usando o efeito [When Attacking] do atacante.` : null}
                   />

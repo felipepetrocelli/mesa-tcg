@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { askNotif, bgNotify } from '../lib/bgNotify'
 import { PRESET_DECKS } from '../data/presetDecks'
 import {
   addBot,
@@ -248,6 +249,7 @@ function Start({ myName, setMyName, onOpen }: { myName: string; setMyName: (n: s
   const [list, setList] = useState(myTourneys)
   const create = async () => {
     if (!myName.trim()) return setErr('Digite o seu nome.')
+    void askNotif()
     setBusy(true)
     setErr(null)
     try {
@@ -398,7 +400,7 @@ function Lobby({ t, code, cid, myName, setMyName, busy, invite, copied, onRemove
       {!joined && (
         <div className="row tn-joinname">
           <input value={nameIn} maxLength={24} placeholder="Seu nome" onChange={(e) => setNameIn(e.target.value)} />
-          <button className="primary" disabled={!nameIn.trim()} onClick={() => setMyName(nameIn.trim())}>
+          <button className="primary" disabled={!nameIn.trim()} onClick={() => { void askNotif(); setMyName(nameIn.trim()) }}>
             Entrar no torneio
           </button>
         </div>
@@ -502,6 +504,13 @@ function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notRea
   const cur = t.rounds.findIndex((r) => !roundDone(r))
   const curIdx = cur < 0 ? t.rounds.length - 1 : cur
   const shown = showAll ? t.rounds.map((_, i) => i).reverse() : [curIdx]
+  // Aviso no celular/PC quando começa uma rodada nova ou o torneio acaba (app em segundo plano).
+  const seenRound = useRef<string | null>(null)
+  useEffect(() => {
+    const k = `${t.rounds.length}:${done}`
+    if (seenRound.current && seenRound.current !== k) bgNotify(done ? 'O torneio terminou! Veja a classificação.' : `Rodada ${t.rounds.length} do torneio começou. Sua mesa está pronta.`, 'torneio')
+    seenRound.current = k
+  }, [t.rounds.length, done])
   const editable = (r: number) => t.format === 'rr' || r === t.rounds.length - 1
   return (
     <div className="tn-board">

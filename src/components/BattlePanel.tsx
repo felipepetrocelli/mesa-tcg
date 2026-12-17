@@ -28,13 +28,15 @@ type Props = {
   botLevel?: BotLevel
   /** Turno atual ([Once Per Turn] de "mudar o alvo do ataque"). */
   turnNo?: number
+  /** O bloqueador escolhido tem [On Block]: abre o efeito dele. */
+  onBlockFx?: (c: VCard) => void
 }
 
 /** "[On Your Opponent's Attack] [Once Per Turn] You may turn 1 card … face-down: Change the target of the attack to your [X] with N base power or more" (ST36-005). */
 const REDIRECT = /\[On Your Opponent's Attack\] \[Once Per Turn\] You may turn 1 card from the top or bottom of your Life cards face-down: Change the target of the attack to your \[([^\]]+)\] with (\d+) base power or more/
 
 /** Defesa: bloqueador, counters da mão, bônus de efeitos; depois resolve o dano. */
-export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, onClose, attacker, waiting, auto, botLevel, turnNo = 0 }: Props) {
+export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, onClose, attacker, waiting, auto, botLevel, turnNo = 0, onBlockFx }: Props) {
   // Poder e palavras-chave do atacante ao vivo (efeitos [When Attacking] mudam durante a batalha).
   const atkEff = effects.get(atk0.attackerId)
   const attack: AttackMsg = attacker
@@ -68,6 +70,15 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
     window.addEventListener('pointerup', up)
   }
   const [blocker, setBlocker] = useState<string | null>(null)
+  // [On Block]: quando um bloqueador entra no lugar do alvo, o efeito dele abre (uma vez por bloqueio).
+  const blockFxDone = useRef<string | null>(null)
+  useEffect(() => {
+    if (!blocker || blockFxDone.current === blocker) return
+    blockFxDone.current = blocker
+    const c = s.chars.find((x) => x.uid === blocker)
+    if (c) onBlockFx?.(c)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blocker])
   const [counters, setCounters] = useState<string[]>([])
   const [extra, setExtra] = useState(0)
 

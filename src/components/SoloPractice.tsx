@@ -588,6 +588,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
                 auto={isBot(battle.defender)}
                 botLevel={levelOf(battle.defender)}
                 turnNo={g.turn}
+                onBlockFx={(c) => pushP(promptFor(c, 'onBlock', effects, g.turn), battle.defender)}
                 attack={battle.attack}
                 state={defender}
                 byId={byId}

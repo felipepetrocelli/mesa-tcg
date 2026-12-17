@@ -20,3 +20,13 @@ self.addEventListener('fetch', (e) => {
       .catch(() => caches.match(req).then((r) => r || caches.match('/'))),
   )
 })
+// Clicar no aviso (sua vez, ataque…) volta para o app.
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close()
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      const w = list.find((c) => 'focus' in c)
+      return w ? w.focus() : self.clients.openWindow('/')
+    }),
+  )
+})

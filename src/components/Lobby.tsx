@@ -1,3 +1,4 @@
+import { askNotif, bgNotify, notifOn, notifSupported, setNotif } from '../lib/bgNotify'
 import { CameraWizard, CAMWIZ_KEY } from './CameraWizard'
 import { hit } from '../lib/usage'
 import { FeedbackButton } from './Feedback'
@@ -74,6 +75,7 @@ export function Lobby(p: Props) {
   const ux = () => ({ leader: p.decks[p.deckIdx]?.leader, mode: p.mode === 'virtual' ? 'virtual' : 'fisico' })
   const startQuick = () => {
     hit('quick', ux())
+    void askNotif()
     const q = findOpponent(p.name.trim(), p.mode, (w) => setQuick((cur) => (cur ? { ...cur, waiting: w } : cur)))
     quickRef.current = q.cancel
     setQuick({ waiting: 0, cancel: q.cancel })
@@ -83,6 +85,7 @@ export function Lobby(p: Props) {
         // Partida rápida conta para o ranking (quem tem login).
         sessionStorage.setItem('mesa.quick', normalizeCode(m.code))
         setQuick((cur) => (cur ? { ...cur, found: m.opp, cancel: () => {} } : cur))
+        bgNotify(`Oponente encontrado: ${m.opp}. Abrindo a sala…`, 'sala')
         if (m.role === 'host') p.onHost?.(m.code)
         else setTimeout(() => p.onJoin(m.code), 3000)
       })
@@ -215,7 +218,8 @@ export function Lobby(p: Props) {
         <div className="lp-col">
           <section className="panel lp-online">
             <h2>🌐 Jogar online</h2>
-            <button className="primary" disabled={!ready} onClick={() => { hit('room', ux()); p.onCreate() }}>
+            <NotifToggle />
+            <button className="primary" disabled={!ready} onClick={() => { hit('room', ux()); void askNotif(); p.onCreate() }}>
               Criar sala
             </button>
             {quickAvailable && p.onHost && !quick && (
@@ -363,5 +367,27 @@ export function Lobby(p: Props) {
         {APP_NAME} é um projeto de fãs, sem ligação com a Bandai. One Piece Card Game e suas cartas pertencem aos seus donos.
       </footer>
     </div>
+  )
+}
+
+/** Liga/desliga os avisos do sistema (sua vez, ataque, oponente entrou…) quando o app está em segundo plano. */
+function NotifToggle() {
+  const [on, setOn] = useState(notifOn())
+  if (!notifSupported()) return null
+  const denied = Notification.permission === 'denied'
+  return (
+    <button
+      className={`mini notif-toggle ${on ? 'on' : ''}`}
+      title={denied ? 'Os avisos estão bloqueados no navegador: libere nas configurações do site.' : 'Aviso no celular/PC quando for sua vez, quando atacarem você ou quando o oponente entrar (com o app aberto em segundo plano).'}
+      disabled={denied}
+      onClick={async () => {
+        if (on) {
+          setNotif(false)
+          setOn(false)
+        } else setOn(await askNotif(true))
+      }}
+    >
+      {denied ? '🔕 Avisos bloqueados' : on ? '🔔 Avisos ligados' : '🔕 Ligar avisos'}
+    </button>
   )
 }
