@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { RulesButton } from './components/RulesView'
 import { bgNotify, syncPush } from './lib/bgNotify'
 import { ReplacePrompt } from './components/ReplacePrompt'
@@ -1508,8 +1509,9 @@ export default function App() {
               >
                 Passar turno
               </button>
-              {confirmEnd && (
-                <span className="end-confirm">
+              {confirmEnd && createPortal(
+                // Janela por cima de tudo (dentro da mão ela era cortada).
+                <span className="end-confirm floating">
                   <span>
                     Passar o turno? Ainda sobra: <strong>{leftovers}</strong>
                   </span>
@@ -1519,7 +1521,8 @@ export default function App() {
                     </button>
                     <button onClick={() => setConfirmEnd(false)}>Não</button>
                   </span>
-                </span>
+                </span>,
+                document.body,
               )}
             </>
           ) : (
