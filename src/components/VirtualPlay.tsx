@@ -99,7 +99,10 @@ export function VCardView({
   onEffect,
   onDonDrop,
   onCardDrop,
+  canAct,
 }: {
+  /** Destaque: a carta tem uma ação possível agora (jogar, atacar, ativar efeito). */
+  canAct?: boolean
   /** Soltar um DON!! ativo arrastado sobre a carta: anexa. */
   onDonDrop?: () => void
   /** Soltar outra carta em cima desta (campo cheio: troca, esta vai para o lixo). */
@@ -117,7 +120,7 @@ export function VCardView({
   target?: boolean
 }) {
   return (
-    <button data-card-id={c.id} data-uid={c.uid} onDoubleClick={onDoubleClick} className={`vp-card ${c.rested ? 'rested' : ''} ${selected ? 'sel' : ''} ${small ? 'sm' : ''} ${target ? 'target' : ''}`} onClick={onClick}
+    <button data-card-id={c.id} data-uid={c.uid} onDoubleClick={onDoubleClick} className={`vp-card ${c.rested ? 'rested' : ''} ${selected ? 'sel' : ''} ${small ? 'sm' : ''} ${target ? 'target' : ''} ${canAct ? 'can-act' : ''}`} onClick={onClick}
       title={card ? `${card.name} · ${c.id}` : c.id}
       draggable={drag}
       onDragStart={drag ? (e) => { e.dataTransfer.setData('text/x-uid', c.uid); e.dataTransfer.effectAllowed = 'move' } : undefined}
@@ -492,6 +495,16 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
     )
     return segs.length ? () => onActivate(c) : undefined
   }
+  /** Borda de destaque: o que dá para fazer agora (jogar da mão, atacar, ativar efeito). */
+  const canActHand = (c: VCard) => {
+    if (!s.started || !myTurn) return false
+    const card = byId.get(c.id)
+    if (!card || playCost(card, s, byId, effects) > s.donActive) return false
+    if (card.category === 'Character' || card.category === 'Stage') return true
+    return card.category === 'Event' && parseEffect(effects.get(c.id)).some((g) => g.timing === 'main')
+  }
+  const canActField = (c: VCard, zone: 'leader' | 'chars' | 'stage') =>
+    s.started && myTurn && !attacking && ((zone !== 'stage' && !canAttack(c, zone)) || !!fxFor(c))
   const startDisabled = s.started
   const attachedTotal = [s.leader, s.stage, ...s.chars].reduce((a, c) => a + (c?.don ?? 0), 0)
 
@@ -563,17 +576,17 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
           <span className="a-label">Personagens · {s.chars.length}/5</span>
           <div className="a-cards">
             {s.chars.map((c) => (
-              <VCardView key={c.uid} drag c={c} card={byId.get(c.id)} selected={sel === c.uid} onClick={() => pick(c)} power={powerOf(c, byId.get(c.id), myTurn)} onEffect={fxFor(c)} onDonDrop={() => giveDon(c)} onCardDrop={(u) => zoneOf(s, u) !== 'chars' && move('chars', u, s.chars.length >= MAX_CHARS ? c.uid : undefined)} />
+              <VCardView key={c.uid} drag c={c} card={byId.get(c.id)} selected={sel === c.uid} onClick={() => pick(c)} canAct={canActField(c, 'chars')} power={powerOf(c, byId.get(c.id), myTurn)} onEffect={fxFor(c)} onDonDrop={() => giveDon(c)} onCardDrop={(u) => zoneOf(s, u) !== 'chars' && move('chars', u, s.chars.length >= MAX_CHARS ? c.uid : undefined)} />
             ))}
           </div>
         </div>
         <div className="area a-leader">
           <span className="a-label">Líder</span>
-          {s.leader && <VCardView c={s.leader} card={leaderCard} selected={sel === s.leader.uid} onClick={() => pick(s.leader!)} power={powerOf(s.leader, leaderCard, myTurn)} onEffect={fxFor(s.leader)} onDonDrop={() => giveDon(s.leader!)} />}
+          {s.leader && <VCardView c={s.leader} card={leaderCard} selected={sel === s.leader.uid} onClick={() => pick(s.leader!)} canAct={canActField(s.leader, 'leader')} power={powerOf(s.leader, leaderCard, myTurn)} onEffect={fxFor(s.leader)} onDonDrop={() => giveDon(s.leader!)} />}
         </div>
         <div className="area a-stage" {...drop('stage')}>
           <span className="a-label">Estágio</span>
-          {s.stage ? <VCardView drag c={s.stage} card={byId.get(s.stage.id)} selected={sel === s.stage.uid} onClick={() => pick(s.stage!)} onEffect={fxFor(s.stage)} /> : <div className="vempty" />}
+          {s.stage ? <VCardView drag c={s.stage} card={byId.get(s.stage.id)} selected={sel === s.stage.uid} onClick={() => pick(s.stage!)} canAct={canActField(s.stage, 'stage')} onEffect={fxFor(s.stage)} /> : <div className="vempty" />}
         </div>
         <div className="area a-deck" {...drop('deckTop')}>
           <span className="a-label">Deck</span>
@@ -848,21 +861,21 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
       )}
 
       <div ref={handRef} className={`vhand ${handMin ? 'min' : ''}`} {...drop('hand')}>
+        <button className="hand-min-btn" onClick={() => setHandMin((m) => !m)} title={handMin ? 'Mostrar as cartas da mão' : 'Minimizar a mão para ver mais do campo'}>
+          {handMin ? '▲ Mostrar mão' : '▼ Minimizar'}
+        </button>
         <span className="hand-label">
           Mão · {s.hand.length}
           <small>só você vê</small>
         </span>
         <div className="vz-cards">
           {sortedHand.map((c) => (
-            <VCardView key={c.uid} drag c={c} card={byId.get(c.id)} selected={sel === c.uid} onClick={() => pick(c)} onDoubleClick={() => playQuick(c)} />
+            <VCardView key={c.uid} drag c={c} card={byId.get(c.id)} selected={sel === c.uid} onClick={() => pick(c)} canAct={canActHand(c)} onDoubleClick={() => playQuick(c)} />
           ))}
         </div>
         <div className="hand-tools">
           <button onClick={cycleSort} title="Ordem da mão (tecla O)">
             ⇅ {SORT_NAME[handSort]}
-          </button>
-          <button onClick={() => setHandMin((m) => !m)} title={handMin ? 'Mostrar as cartas da mão' : 'Minimizar a mão para ver mais do campo'}>
-            {handMin ? '▲ Mostrar mão' : '▼ Minimizar'}
           </button>
           {onUndo && (
             <button onClick={onUndo} title="Desfaz a última ação">

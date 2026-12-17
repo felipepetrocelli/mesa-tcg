@@ -1134,7 +1134,7 @@ body:has(.lobby) {
 /* Celular em pé: mão minimizada vira uma faixa fina (só mostrar mão e passar turno). */
 @media (max-width: 900px) and (orientation: portrait) {
   .vhand.min { flex-wrap: nowrap; }
-  .vhand.min .hand-tools > button:not(:nth-child(2)) { display: none; }
+  .vhand.min .hand-tools { display: none; }
   .vhand.min .hand-label small { display: none; }
   .vhand.min .hand-turn { flex-direction: row; align-items: center; border-left: 0; padding: 0; gap: 6px; }
   .vhand.min .hand-turn > span { display: none; }
@@ -1216,3 +1216,36 @@ body:has(.lobby) {
 .camwiz-found { list-style: none; padding: 0; }
 .camwiz-open { margin-top: 6px; }
 @media (max-width: 760px) { .camwiz-body { grid-template-columns: 1fr; } }
+/* Minimizar a mão: aba no canto superior direito da mão */
+@media (min-width: 901px) and (min-height: 561px) { .vhand { position: relative; } }
+.hand-min-btn { position: absolute; top: -26px; right: 10px; z-index: 5; font-size: .75rem; padding: 3px 12px; border-radius: 8px 8px 0 0; background: #1b2540; border: 1px solid #3a4a72; border-bottom: 0; }
+@media (max-width: 900px) and (orientation: portrait) {
+  /* celular em pé: tabuleiros compactos para caber inteiros com a mão minimizada */
+  .play, .opp-half.is-virtual, .my-half { --cw: clamp(34px, min(13vw, 6.2vh), 64px) !important; }
+  .a-chars { min-height: calc(var(--cw) * 1.4 + 14px); }
+  .mat { gap: 2px; padding: 3px; }
+  .a-label { font-size: .52rem; line-height: 1.1; }
+  .a-cost .don-row { min-height: calc(var(--cw) * 0.6); }
+  .vhand .hand-extra .token-box { display: none; }
+  .hand-min-btn { top: -24px; right: 8px; font-size: .7rem; padding: 2px 10px; }
+}
+.vhand { overflow-x: clip; overflow-y: visible; }
+/* Celular: a janela de efeito rola por dentro e o Confirmar fica sempre visível. */
+.effect-queue, .swap-win { overscroll-behavior: contain; touch-action: pan-y; }
+.movable .grip { touch-action: none; }
+.eq-choose > .row { position: sticky; bottom: -10px; background: #1b2230; padding: 6px 0; z-index: 1; }
+@media (max-width: 900px), (max-height: 560px) {
+  .effect-queue, .swap-win { max-height: calc(100dvh - var(--hand-h, 0px) - 70px); }
+  .eq-cands { max-height: 34dvh; overflow-y: auto; touch-action: pan-y; }
+  .movable .grip { padding: 6px 10px; font-size: 18px; }
+}
+/* Segurar a carta não abre o menu do navegador (copiar/baixar imagem). */
+img { -webkit-touch-callout: none; }
+.card img, .vcard img, .hand img, .eq-cand img, img.card-img { -webkit-user-select: none; user-select: none; }
+.hover-preview.touch { pointer-events: auto; transform: none !important; }
+.hover-preview.touch .hp-text { overflow-y: auto; }
+/* Cartas com ação possível agora (jogar, atacar, ativar): borda verde que pulsa de leve. */
+.vp-card.can-act { border-color: #39d98a; box-shadow: 0 0 0 1px #39d98a, 0 0 10px 2px rgba(57,217,138,.65); }
+.vp-card.can-act:not(.fx-enter):not(.fx-don):not(.fx-hit):not(.fx-ready):not(.rested) { animation: can-act 1.6s ease-in-out infinite; }
+.vp-card.can-act.sel { border-color: var(--accent-2); }
+@keyframes can-act { 50% { box-shadow: 0 0 0 1px #39d98a, 0 0 16px 4px rgba(57,217,138,.35); } }

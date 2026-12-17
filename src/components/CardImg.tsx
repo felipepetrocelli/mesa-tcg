@@ -31,6 +31,8 @@ export function CardImg({ id, alt, className, card }: Props) {
       alt={alt}
       loading="lazy"
       referrerPolicy="no-referrer"
+      draggable={false}
+      onContextMenu={(e) => e.preventDefault()}
       onError={() => setN((k) => k + 1)}
     />
   )

@@ -16,6 +16,8 @@ export function Movable({ id, className, children, onClick }: { id: string; clas
   const [moved, setMoved] = useState(false)
   const down = (e: React.PointerEvent) => {
     if ((e.target as HTMLElement).closest('button, input, select, a')) return
+    // No toque, só arrasta pela alça (⠿): assim o dedo rola o conteúdo da janela.
+    if (e.pointerType !== 'mouse' && !(e.target as HTMLElement).closest('.grip')) return
     const sx = e.clientX - pos.x
     const sy = e.clientY - pos.y
     let last = pos
@@ -32,11 +34,13 @@ export function Movable({ id, className, children, onClick }: { id: string; clas
     const up = () => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
       localStorage.setItem(key, JSON.stringify(last))
       setMoved(dist > 4)
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
   }
   // Tela menor (celular) que a da posição salva: mantém a janela dentro da tela.
   const px = Math.max(-innerWidth / 2 + 40, Math.min(innerWidth / 2 - 40, pos.x))
