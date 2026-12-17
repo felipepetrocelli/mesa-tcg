@@ -88,13 +88,19 @@ const SORT_NAME: Record<HandSort, string> = { orig: 'Ordem: chegada', custo: 'Or
 const CAT_ORDER = ['Character', 'Event', 'Stage', '']
 
 /** Uma carta do tabuleiro virtual. */
-// Imagem transparente já carregada: criada na hora do arraste, o navegador
-// ainda não a tem e mostra a carta inteira no lugar.
-const NO_GHOST: HTMLImageElement | HTMLCanvasElement = typeof Image !== 'undefined' ? (() => {
-  const i = new Image(1, 1)
-  i.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
-  return i
-})() : ({} as HTMLImageElement)
+// Imagem do arraste de ataque: uma mira pequena (um elemento de verdade na página;
+// imagem invisível ou ainda não carregada faz o Windows mostrar a carta ou cancelar o soltar).
+function atkGhost(): HTMLElement {
+  let el = document.getElementById('atk-ghost')
+  if (!el) {
+    el = document.createElement('div')
+    el.id = 'atk-ghost'
+    el.textContent = '⚔'
+    el.style.cssText = 'position:fixed;top:-200px;left:-200px;width:28px;height:28px;border-radius:50%;background:#e8452f;color:#fff;font:16px/28px sans-serif;text-align:center;pointer-events:none;z-index:-1'
+    document.body.appendChild(el)
+  }
+  return el
+}
 
 export function VCardView({
   c,
@@ -147,7 +153,7 @@ export function VCardView({
         if (onAtkStart) {
           e.dataTransfer.setData('text/x-atk', c.uid)
           // A seta (DragArrow) mostra o ataque: sem a imagem fantasma da carta.
-          e.dataTransfer.setDragImage(NO_GHOST, 0, 0)
+          e.dataTransfer.setDragImage(atkGhost(), 14, 14)
           onAtkStart()
         }
         e.dataTransfer.effectAllowed = 'move'
