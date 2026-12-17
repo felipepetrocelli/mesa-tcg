@@ -1344,7 +1344,7 @@ export default function App() {
 
   useEffect(() => () => room?.close(), [room])
 
-  const deckDialog = showDecks && <DeckBuilder decks={decks} presets={PRESET_DECKS} onSave={setDecks} onClose={closeDecks} account={accountBox} />
+  const deckDialog = showDecks && <DeckBuilder decks={decks} presets={PRESET_DECKS} onSave={setDecks} onClose={closeDecks} account={accountBox} session={session} />
 
   if (!room && watching) {
     return (

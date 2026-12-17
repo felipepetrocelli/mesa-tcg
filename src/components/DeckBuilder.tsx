@@ -1,3 +1,5 @@
+import { DeckFriends } from './DeckFriends'
+import type { Session } from '../lib/account'
 import metaLists from '../data/metaLists.json'
 import { PRESETS_UPDATED } from '../data/presetDecks'
 import { useEffect, useMemo, useState } from 'react'
@@ -15,6 +17,8 @@ type Props = {
   onSave: (decks: Deck[]) => void
   onClose: () => void
   account?: React.ReactNode
+  /** Conta (para trocar decks com amigos). */
+  session?: Session | null
 }
 
 /** Lista mais usada no meta (OPlayTCG) para cada líder: 20 decks prontos + líderes 21 a 60. */
@@ -80,7 +84,7 @@ type Filters = {
 const NO_FILTERS: Filters = { cat: '', colors: [], leaderColors: true, costs: [], counter: '', power: '', type: '', attr: '', kw: '', set: '', legal: false }
 
 /** Tela de montar deck: busca com filtros à esquerda, deck agrupado com estatísticas à direita. */
-export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: Props) {
+export function DeckBuilder({ decks, presets = [], onSave, onClose, account, session }: Props) {
   const [all, setAll] = useState<Card[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [editIdx, setEditIdx] = useState<number | null>(decks.length ? 0 : null)
@@ -89,7 +93,7 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: P
   const [f, setF] = useState<Filters>(() => ({ ...NO_FILTERS, cat: decks[0]?.leader ? '' : 'Leader' }))
   const [more, setMore] = useState(false)
   const [shown, setShown] = useState(80)
-  const [panel, setPanel] = useState<'io' | 'account' | null>(null)
+  const [panel, setPanel] = useState<'io' | 'account' | 'friends' | null>(null)
   const [format, setFormat_] = useState<Format>(getFormat)
   const [importText, setImportText] = useState('')
   const [importMsg, setImportMsg] = useState<string | null>(null)
@@ -387,6 +391,11 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: P
           ⇅ Importar / Exportar
         </button>
         {account && (
+          <button className={panel === 'friends' ? 'on' : ''} onClick={() => setPanel(panel === 'friends' ? null : 'friends')}>
+            👥 Amigos
+          </button>
+        )}
+        {account && (
           <button className={panel === 'account' ? 'on' : ''} onClick={() => setPanel(panel === 'account' ? null : 'account')}>
             ☁️ Conta
           </button>
@@ -406,6 +415,23 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account }: P
         <div className="db-pop">
           {panel === 'account' ? (
             account
+          ) : panel === 'friends' ? (
+            <DeckFriends
+              session={session ?? null}
+              draft={draft}
+              onPublic={(v) => {
+                setDraft({ ...draft, public: v })
+                setDirty(true)
+              }}
+              onOpen={(d, from) => {
+                setEditIdx(null)
+                setPresetIdx(null)
+                setDraft({ name: `${d.name} (de ${from})`, leader: d.leader, cards: { ...d.cards }, updated: Date.now() })
+                setDirty(true)
+                setPanel(null)
+                note(`Deck de ${from} aberto. Clique em "Salvar nos meus decks" para guardar.`)
+              }}
+            />
           ) : (
             <>
               <div className="ie-label">Código do deck</div>

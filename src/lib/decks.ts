@@ -2,7 +2,7 @@ import type { Card } from './cards'
 import { decodeDeckCode, encodeDeckCode } from './deckCode'
 import { BASE } from './account'
 
-export type Deck = { name: string; leader: string | null; cards: Record<string, number>; updated: number; preset?: boolean }
+export type Deck = { name: string; leader: string | null; cards: Record<string, number>; updated: number; preset?: boolean; /** Amigos podem ver e copiar. */ public?: boolean }
 
 const KEY = 'mesa.decks.v1'
 

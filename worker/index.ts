@@ -406,6 +406,55 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
     }
     return json(prof)
   }
+  // Decks entre amigos: mandar um deck (caixa de recebidos) e ver os decks públicos de um amigo.
+  const areFriends = async (a: string, b: string) => {
+    const la = JSON.parse((await env.DB.get(`friends:${a}`)) ?? '[]') as string[]
+    if (la.includes(b)) return true
+    const lb = JSON.parse((await env.DB.get(`friends:${b}`)) ?? '[]') as string[]
+    return lb.includes(a)
+  }
+  type SharedDeck = { id: string; from: string; at: number; deck: { name: string; leader: string | null; cards: Record<string, number> } }
+  const cleanDeck = (d: unknown) => {
+    const x = (d ?? {}) as { name?: unknown; leader?: unknown; cards?: unknown }
+    const cards: Record<string, number> = {}
+    if (x.cards && typeof x.cards === 'object')
+      for (const [k, v] of Object.entries(x.cards as Record<string, unknown>).slice(0, 80)) if (/^[A-Z0-9]{1,6}-\d{3}[A-Za-z0-9_]{0,6}$/.test(k) && Number.isInteger(v) && (v as number) > 0 && (v as number) <= 50) cards[k] = v as number
+    const leader = typeof x.leader === 'string' && /^[A-Z0-9]{1,6}-\d{3}[A-Za-z0-9_]{0,6}$/.test(x.leader) ? x.leader : null
+    return { name: String(x.name ?? 'Deck').slice(0, 60), leader, cards }
+  }
+  if (path === '/api/decks/share' && req.method === 'POST') {
+    const b = (await req.json().catch(() => ({}))) as { to?: string; deck?: unknown }
+    const to = normUser(b.to)
+    if (!to || to === user) return fail('Amigo inválido.')
+    if (!(await areFriends(user, to))) return fail('Só dá para mandar deck para amigos.', 403)
+    const rk = `dsrate:${user}`
+    const n = Number((await env.DB.get(rk)) ?? 0)
+    if (n >= 30) return fail('Muitos decks enviados seguidos. Espere um pouco.', 429)
+    await env.DB.put(rk, String(n + 1), { expirationTtl: 3600 })
+    const deck = cleanDeck(b.deck)
+    const k = `dinbox:${to}`
+    const box = JSON.parse((await env.DB.get(k)) ?? '[]') as SharedDeck[]
+    box.unshift({ id: randomB64(6), from: user, at: Date.now(), deck })
+    await env.DB.put(k, JSON.stringify(box.slice(0, 30)), { expirationTtl: 60 * 60 * 24 * 30 })
+    await sendPush(env.DB, [`user:${to}`], { title: 'Deck recebido', body: `${user} mandou o deck "${deck.name}" para você. Abra em Meus decks → Amigos.`, url: '/', tag: `deck-${user}` }, origin)
+    return json({ ok: true })
+  }
+  if (path === '/api/decks/inbox') {
+    const k = `dinbox:${user}`
+    const box = JSON.parse((await env.DB.get(k)) ?? '[]') as SharedDeck[]
+    if (req.method === 'DELETE') {
+      const id = new URL(req.url).searchParams.get('id')
+      await env.DB.put(k, JSON.stringify(box.filter((x) => x.id !== id)), { expirationTtl: 60 * 60 * 24 * 30 })
+      return json({ ok: true })
+    }
+    return json({ decks: box })
+  }
+  if (path === '/api/decks/friend' && req.method === 'GET') {
+    const u = normUser(new URL(req.url).searchParams.get('u'))
+    if (!u || !(await areFriends(user, u))) return fail('Só dá para ver decks de amigos.', 403)
+    const all = JSON.parse((await env.DB.get(`decks:${u}`)) ?? '[]') as { public?: boolean }[]
+    return json({ decks: all.filter((d) => d && d.public).map(cleanDeck) })
+  }
   if (path === '/api/decks' && req.method === 'GET') {
     const raw = await env.DB.get(`decks:${user}`)
     return json({ decks: raw ? JSON.parse(raw) : [] })

@@ -1315,3 +1315,7 @@ body.atk-dragging .video-frame.atk-drop-ok { outline: 3px dashed #ff3b30; outlin
   .emote-box { bottom: auto; top: 50%; left: 4px; transform: translateY(-50%); flex-direction: column; }
   .emote-toggle { width: 36px; height: 36px; font-size: 1.1rem; }
 }
+.deck-friends { display: flex; flex-direction: column; gap: 6px; }
+.df-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid #2c3a57; }
+.df-row > span { flex: 1; }
+.df-pub { display: flex; gap: 6px; align-items: center; }
