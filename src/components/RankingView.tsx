@@ -1,22 +1,36 @@
 import { useEffect, useState } from 'react'
 import type { Card } from '../lib/cards'
-import { accountAvailable, fetchProfile, fetchRanking, loadSession, type Profile, type RankRow } from '../lib/account'
+import { accountAvailable, fetchProfile, fetchRanking, loadSession, type Champ, type Profile, type RankRow } from '../lib/account'
 
 const fmt = (t: number) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 const pct = (w: number, l: number) => (w + l ? Math.round((w / (w + l)) * 100) : 0)
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
+/** "2026-12" → "dezembro de 2026". */
+const seasonName = (s: string) => (/^\d{4}-\d{2}$/.test(s) ? `${MESES[Number(s.slice(5)) - 1]} de ${s.slice(0, 4)}` : s)
 
 /** Ranking da partida rápida e perfil (com login) com o histórico de partidas online. */
 export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClose: () => void }) {
   const session = loadSession()
   const [tab, setTab] = useState<'rank' | 'me'>('rank')
   const [list, setList] = useState<RankRow[] | null>(null)
+  const [mode, setMode] = useState<'season' | 'all'>('season')
+  const [cur, setCur] = useState('')
+  const [champs, setChamps] = useState<Champ[]>([])
   const [who, setWho] = useState<string | null>(null)
   const [prof, setProf] = useState<Profile | null>(null)
   const [err, setErr] = useState<string | null>(null)
   useEffect(() => {
     if (!accountAvailable) return
-    fetchRanking().then(setList, (e: Error) => setErr(e.message))
-  }, [])
+    setList(null)
+    fetchRanking(mode === 'all' ? 'all' : undefined).then(
+      (r) => {
+        setList(r.list)
+        setCur(r.current)
+        setChamps(r.champions)
+      },
+      (e: Error) => setErr(e.message),
+    )
+  }, [mode])
   const shown = tab === 'me' ? session?.user : who
   useEffect(() => {
     setProf(null)
@@ -44,7 +58,17 @@ export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClos
         {accountAvailable && tab === 'me' && !session && <p className="muted">Entre na sua conta (na tela inicial) para ter um perfil. Partidas online com login entram no seu histórico, e as da ⚡ Partida rápida contam pontos no ranking.</p>}
         {accountAvailable && tab === 'rank' && !who && (
           <>
-            <p className="muted small">Só a ⚡ Partida rápida conta, para quem está com login: vitória +3 pontos, derrota −1. Clique num jogador para ver o perfil.</p>
+            <div className="seg rank-mode">
+              <button className={mode === 'season' ? 'on' : ''} onClick={() => setMode('season')}>
+                📅 Temporada {cur ? `(${seasonName(cur)})` : ''}
+              </button>
+              <button className={mode === 'all' ? 'on' : ''} onClick={() => setMode('all')}>
+                🌐 Geral
+              </button>
+            </div>
+            <p className="muted small">
+              Só a ⚡ Partida rápida conta, para quem está com login: vitória +3 pontos, derrota −1. {mode === 'season' ? 'A temporada zera no dia 1º de cada mês; o top 3 vira campeão do mês.' : 'O geral soma tudo desde o começo.'} Clique num jogador para ver o perfil.
+            </p>
             {list && !list.length && <p className="muted">Ninguém no ranking ainda. Jogue uma Partida rápida com login para aparecer aqui.</p>}
             {list && list.length > 0 && (
               <table className="stats-table rank-table">
@@ -75,6 +99,23 @@ export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClos
               </table>
             )}
             {!list && !err && <p className="muted">Carregando…</p>}
+            {champs.length > 0 && (
+              <>
+                <h3>🏆 Campeões das temporadas</h3>
+                <div className="champs">
+                  {champs.map((c) => (
+                    <div key={c.season} className="champ-row">
+                      <span className="champ-season">{seasonName(c.season)}</span>
+                      {c.top.map((r, i) => (
+                        <span key={r.user} className="champ-user" onClick={() => setWho(r.user)}>
+                          {['🥇', '🥈', '🥉'][i]} {r.user} <span className="muted small">({r.points})</span>
+                        </span>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
           </>
         )}
         {shown && (tab === 'me' || who) && (
@@ -113,6 +154,49 @@ export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClos
                     em todas online
                   </span>
                 </div>
+                {(() => {
+                  const live = prof.season && prof.season === cur
+                  return (
+                    <div className="prof-stats">
+                      <span>
+                        <b>{live ? (prof.sPoints ?? 0) : 0}</b>pontos na temporada
+                      </span>
+                      <span>
+                        <b>
+                          {live ? (prof.sWins ?? 0) : 0}–{live ? (prof.sLosses ?? 0) : 0}
+                        </b>
+                        na temporada ({seasonName(cur || prof.season || '')})
+                      </span>
+                    </div>
+                  )
+                })()}
+                {prof.leaders && Object.keys(prof.leaders).length > 0 && (
+                  <>
+                    <h3>Por líder</h3>
+                    <table className="stats-table">
+                      <thead>
+                        <tr>
+                          <th>Líder</th>
+                          <th>V</th>
+                          <th>D</th>
+                          <th>Vitórias</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {Object.entries(prof.leaders)
+                          .sort((a, b) => b[1].w + b[1].l - (a[1].w + a[1].l))
+                          .map(([id, r]) => (
+                            <tr key={id}>
+                              <td data-card-id={id}>{name(id)}</td>
+                              <td>{r.w}</td>
+                              <td>{r.l}</td>
+                              <td>{pct(r.w, r.l)}%</td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </>
+                )}
                 <h3>Últimas partidas</h3>
                 {!prof.recent.length && <p className="muted">Nenhuma partida online com login ainda.</p>}
                 <div className="hist-list">

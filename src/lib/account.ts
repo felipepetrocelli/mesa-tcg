@@ -77,15 +77,18 @@ export function mergeDecks(local: Deck[], cloud: Deck[]): Deck[] {
 }
 
 export type MatchRow = { at: number; won: boolean; quick: boolean; opp: string; leader: string; oppLeader: string; deck: string; turns: number }
-export type Profile = { user: string; points: number; wins: number; losses: number; rankedWins: number; rankedLosses: number; recent: MatchRow[] }
+export type Profile = { user: string; points: number; wins: number; losses: number; rankedWins: number; rankedLosses: number; recent: MatchRow[]; season?: string; sPoints?: number; sWins?: number; sLosses?: number; leaders?: Record<string, { w: number; l: number }> }
+export type Champ = { season: string; top: RankRow[] }
+export type RankResp = { list: RankRow[]; season: string; current: string; champions: Champ[] }
 export type RankRow = { user: string; points: number; wins: number; losses: number }
 
 /** Partida online terminada com login: entra no perfil (e no ranking, se foi partida rápida). */
 export async function reportResult(s: Session, row: Omit<MatchRow, 'at'>): Promise<Profile> {
   return call<Profile>('/api/result', { method: 'POST', token: s.token, body: JSON.stringify(row) })
 }
-export async function fetchRanking(): Promise<RankRow[]> {
-  return (await call<{ list: RankRow[] }>('/api/ranking')).list
+export async function fetchRanking(season?: string): Promise<RankResp> {
+  const r = await call<Partial<RankResp> & { list: RankRow[] }>(`/api/ranking${season ? `?season=${encodeURIComponent(season)}` : ''}`)
+  return { list: r.list, season: r.season ?? 'all', current: r.current ?? '', champions: r.champions ?? [] }
 }
 export async function fetchProfile(user: string): Promise<Profile> {
   return call<Profile>(`/api/profile?u=${encodeURIComponent(user)}`)

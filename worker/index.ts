@@ -15,7 +15,10 @@ type DONamespace = { idFromName(name: string): unknown; get(id: unknown): { fetc
 type Env = { ADMINS?: string; DB: KV; ASSETS: { fetch(req: Request): Promise<Response> }; MATCH: DONamespace; TOURNEY: DONamespace; STATS: DONamespace }
 type DOState = { storage: { get<T>(k: string): Promise<T | undefined>; put(k: string, v: unknown): Promise<void>; delete(k: string): Promise<boolean>; list<T>(o: { prefix: string }): Promise<Map<string, T>> } }
 type MatchRow = { at: number; won: boolean; quick: boolean; opp: string; leader: string; oppLeader: string; deck: string; turns: number }
-type Profile = { user: string; points: number; wins: number; losses: number; rankedWins: number; rankedLosses: number; recent: MatchRow[] }
+type Profile = { user: string; points: number; wins: number; losses: number; rankedWins: number; rankedLosses: number; recent: MatchRow[]; season?: string; sPoints?: number; sWins?: number; sLosses?: number; leaders?: Record<string, { w: number; l: number }> }
+type Champ = { season: string; top: RankRow[] }
+/** Temporada do ranking: o mês em Brasília (ex.: 2026-12). */
+const seasonOf = (t: number) => new Date(t - 3 * 3600_000).toISOString().slice(0, 7)
 type RankRow = { user: string; points: number; wins: number; losses: number }
 type User = { name: string; salt: string; hash: string; created: number }
 
@@ -250,8 +253,21 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
 
   // Ranking da partida rápida e perfis (leitura pública).
   if (path === '/api/ranking' && req.method === 'GET') {
-    const raw = await env.DB.get('ranking')
-    return json({ list: raw ? JSON.parse(raw) : [] })
+    const now = Date.now()
+    const cur = seasonOf(now)
+    const want = new URL(req.url).searchParams.get('season') ?? cur
+    // Campeões: o top 3 de cada temporada que já acabou fica guardado.
+    const champs: Champ[] = JSON.parse((await env.DB.get('champions')) ?? '[]')
+    const prev = seasonOf(new Date(`${cur}-01T12:00:00Z`).getTime() - 5 * 86400_000)
+    if (!champs.some((c) => c.season === prev)) {
+      const pl: RankRow[] = JSON.parse((await env.DB.get(`ranking:${prev}`)) ?? '[]')
+      if (pl.length) {
+        champs.unshift({ season: prev, top: pl.slice(0, 3) })
+        await env.DB.put('champions', JSON.stringify(champs.slice(0, 36)))
+      }
+    }
+    const raw = want === 'all' ? await env.DB.get('ranking') : await env.DB.get(`ranking:${want.replace(/[^0-9-]/g, '')}`)
+    return json({ list: raw ? JSON.parse(raw) : [], season: want === 'all' ? 'all' : want, current: cur, champions: champs })
   }
   if (path === '/api/profile' && req.method === 'GET') {
     const u = normUser(new URL(req.url).searchParams.get('u'))
@@ -389,20 +405,37 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
     const prof: Profile = raw ? JSON.parse(raw) : { user, points: 0, wins: 0, losses: 0, rankedWins: 0, rankedLosses: 0, recent: [] }
     if (row.won) prof.wins++
     else prof.losses++
+    // Vitórias e derrotas por líder (todas as partidas online).
+    if (/^[A-Z0-9]{1,6}-\d{3}/.test(row.leader)) {
+      prof.leaders = prof.leaders ?? {}
+      const L = (prof.leaders[row.leader] = prof.leaders[row.leader] ?? { w: 0, l: 0 })
+      if (row.won) L.w++
+      else L.l++
+    }
+    const season = seasonOf(row.at)
+    if (prof.season !== season) Object.assign(prof, { season, sPoints: 0, sWins: 0, sLosses: 0 })
     if (row.quick) {
       // Ranking: só a partida rápida conta. Vitória +3 pontos; derrota tira 1 (nunca abaixo de 0).
       if (row.won) prof.rankedWins++
       else prof.rankedLosses++
       prof.points = Math.max(0, prof.points + (row.won ? 3 : -1))
+      if (row.won) prof.sWins = (prof.sWins ?? 0) + 1
+      else prof.sLosses = (prof.sLosses ?? 0) + 1
+      prof.sPoints = Math.max(0, (prof.sPoints ?? 0) + (row.won ? 3 : -1))
     }
     prof.recent = [row, ...prof.recent].slice(0, 30)
     await env.DB.put(`profile:${user}`, JSON.stringify(prof))
     if (row.quick) {
+      const sortR = (l: RankRow[]) => l.sort((a, b) => b.points - a.points || b.wins - a.wins || a.losses - b.losses).slice(0, 100)
       const rr = await env.DB.get('ranking')
       const list: RankRow[] = rr ? JSON.parse(rr) : []
       const me: RankRow = { user, points: prof.points, wins: prof.rankedWins, losses: prof.rankedLosses }
-      const next = [me, ...list.filter((x) => x.user !== user)].sort((a, b) => b.points - a.points || b.wins - a.wins || a.losses - b.losses).slice(0, 100)
-      await env.DB.put('ranking', JSON.stringify(next))
+      await env.DB.put('ranking', JSON.stringify(sortR([me, ...list.filter((x) => x.user !== user)])))
+      // Ranking da temporada (zera todo mês).
+      const sk = `ranking:${season}`
+      const sl: RankRow[] = JSON.parse((await env.DB.get(sk)) ?? '[]')
+      const sm: RankRow = { user, points: prof.sPoints ?? 0, wins: prof.sWins ?? 0, losses: prof.sLosses ?? 0 }
+      await env.DB.put(sk, JSON.stringify(sortR([sm, ...sl.filter((x) => x.user !== user)])))
     }
     return json(prof)
   }

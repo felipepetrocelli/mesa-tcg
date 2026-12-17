@@ -1319,3 +1319,8 @@ body.atk-dragging .video-frame.atk-drop-ok { outline: 3px dashed #ff3b30; outlin
 .df-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid #2c3a57; }
 .df-row > span { flex: 1; }
 .df-pub { display: flex; gap: 6px; align-items: center; }
+.rank-mode { margin: 4px 0 6px; }
+.champs { display: flex; flex-direction: column; gap: 4px; }
+.champ-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 4px 0; border-bottom: 1px solid #2c3a57; }
+.champ-season { font-weight: 700; min-width: 150px; text-transform: capitalize; }
+.champ-user { cursor: pointer; }
