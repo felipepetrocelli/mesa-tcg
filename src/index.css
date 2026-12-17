@@ -1277,3 +1277,9 @@ body.atk-dragging .video-frame.atk-drop-ok { outline: 3px dashed #ff3b30; outlin
 /* Pedidos (revanche, desfazer) */
 .req-bar { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 350; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: min(640px, 96vw); background: #1b2230; border: 2px solid #f5c451; border-radius: 10px; padding: 8px 12px; box-shadow: 0 8px 30px rgba(0,0,0,.55); }
 .req-bar.me { border-color: #4f7bd8; }
+/* Celular: aviso central menor e mais largo (não cobre o tabuleiro todo). */
+@media (max-width: 640px) {
+  .toast { font-size: 1.05rem; padding: 10px 16px; width: max-content; max-width: 88vw; text-align: center; top: 46%; }
+  .req-bar { top: 8px; font-size: .9rem; padding: 6px 10px; }
+  .battle-bar { font-size: .85rem; }
+}

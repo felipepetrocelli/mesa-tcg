@@ -1730,7 +1730,7 @@ export default function App() {
               )}
               {picking && (
                 <div className="battle-bar">
-                  ⚔️ Escolha o alvo de <strong>{byId.get(picking.id)?.name}</strong>: clique no Líder do oponente ou num Personagem descansado.
+                  ⚔️ Escolha o alvo de <strong>{byId.get(picking.id)?.name}</strong>: toque ou solte no Líder do oponente ou num Personagem descansado.
                   <button onClick={() => setPicking(null)}>Cancelar</button>
                 </div>
               )}

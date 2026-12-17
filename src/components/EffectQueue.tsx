@@ -73,6 +73,8 @@ export function EffectQueue(p: Props) {
   const sRef = useRef(s)
   sRef.current = s
   const mark = (k: string) => setDone((d) => [...d, k])
+  /** Olhando a vida: cartas de cima para baixo; toDeck = a que vai para o topo do deck. */
+  const [lifeEdit, setLifeEdit] = useState<{ k: string; a: Extract<Action, { kind: 'lifeLook' }>; order: VCard[]; toDeck: string | null; whose?: 'opp' } | null>(null)
   const tag = ` (efeito de ${name})`
 
   // Partes obrigatórias e simples rodam sozinhas, com aviso no registro.
@@ -155,6 +157,29 @@ export function EffectQueue(p: Props) {
         const k = st.hand.length - a.to
         if (k <= 0) return fin()
         return setChoosing({ idx, a, cands: st.hand.map((c) => ({ c, side: 'mine', where: 'hand' })), max: k, exact: true, picked: [] })
+      }
+      case 'activateEvent': {
+        const ok = (c: VCard) => {
+          const cd = byId.get(c.id)
+          return !!cd && cd.category === 'Event' && matchesFilter(cd, false, a.filter) && parseEffect(effects.get(c.id)).some((g) => g.timing === 'main')
+        }
+        const cands = st.hand.filter(ok).map((c) => ({ c, side: 'mine' as const, where: 'hand' as const }))
+        if (!cands.length) {
+          act(st, { text: `não tinha Evento que sirva na mão${tag}.`, public: false })
+          return fin()
+        }
+        return setChoosing({ idx, a, cands, max: 1, picked: [] })
+      }
+      case 'mainEffect': {
+        const segs = parseEffect(effects.get(prompt.id)).filter((g) => g.timing === 'main').map((g) => ({ ...g, src: { uid: prompt.uid, id: prompt.id } }))
+        setExtraSegs((l) => [...l, ...segs])
+        act(st, { text: `usa o [Main] de ${name}${tag}.`, public: true })
+        return fin()
+      }
+      case 'lifeLook': {
+        if (!st.life.length && !a.either) return alertWarn('Você não tem cartas de vida.')
+        const order = a.all ? [...st.life].reverse() : st.life.slice(-1)
+        return setLifeEdit({ k, a, order, toDeck: null })
       }
       case 'tutor': {
         const cands = st.deck.filter((c) => !!byId.get(c.id) && matchesFilter(byId.get(c.id)!, effects.has(`trigger:${c.id}`), a.filter)).map((c) => ({ c, side: 'mine' as const, where: 'deck' as const }))
@@ -560,6 +585,16 @@ export function EffectQueue(p: Props) {
         st = applyMod(st, prompt.uid, { kind: 'power', value: target - base })
         act(st, { text: `poder base de ${name} virou ${target}, igual a ${nm(x.c)}${tag}.`, public: true })
       }
+    } else if (a.kind === 'activateEvent') {
+      const x = pickedC[0]
+      if (x) {
+        const cd = byId.get(x.c.id)
+        if (cd) p.onReveal?.(cd)
+        st = moveTo(st, x.c.uid, 'trash')
+        const segs = parseEffect(effects.get(x.c.id)).filter((g) => g.timing === 'main').map((g) => ({ ...g, src: { uid: x.c.uid, id: x.c.id } }))
+        setExtraSegs((l) => [...l, ...segs])
+        act(st, { text: `ativou ${names} da mão sem pagar${tag}.`, public: true })
+      }
     } else if (a.kind === 'triggerFromHand') {
       const x = pickedC[0]
       if (x) {
@@ -711,6 +746,16 @@ export function EffectQueue(p: Props) {
   useEffect(() => {
     if (!p.auto) return
     const t = setTimeout(() => {
+      if (lifeEdit) {
+        // Robô: olha a vida e deixa como está (com "1 para o deck", manda a de cima).
+        const L = lifeEdit
+        const st = sRef.current
+        if (L.a.all && L.a.toDeck && L.order.length) act({ ...st, life: st.life.slice(0, -1), deck: [st.life[st.life.length - 1], ...st.deck] }, { text: `olhou a vida e pôs 1 carta no topo do deck${tag}.`, public: true })
+        else act(st, { text: `olhou a vida${tag}.`, public: true })
+        setLifeEdit(null)
+        mark(L.k)
+        return
+      }
       if (overflow) {
         // Robô: manda para o lixo os Personagens mais fracos.
         const pool = overflow.st.chars.filter((c) => !overflow.exclude.includes(c.uid))
@@ -753,7 +798,7 @@ export function EffectQueue(p: Props) {
     }, botMs(700))
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p.auto, done, choosing, warn, tick, overflow])
+  }, [p.auto, done, choosing, warn, tick, overflow, lifeEdit])
 
   return (
     <Movable id="efeitos" className={`effect-queue ${p.auto ? 'auto' : ''}`}>
@@ -845,6 +890,88 @@ export function EffectQueue(p: Props) {
           </div>
         </div>
       )}
+      {lifeEdit && (() => {
+        const L = lifeEdit
+        const close = () => {
+          setLifeEdit(null)
+          mark(L.k)
+        }
+        if (L.a.either && !L.whose && !L.a.all)
+          return (
+            <div className="eq-choose">
+              <div className="small">Olhar a carta de cima da vida de quem?</div>
+              <div className="row">
+                <button className="primary" disabled={!sRef.current.life.length} onClick={() => setLifeEdit({ ...L, whose: undefined, a: { ...L.a, either: false } })}>
+                  Minha vida
+                </button>
+                <button
+                  onClick={() => {
+                    if (p.oppBoard) p.askOpp?.(`Mostre a carta de cima da sua vida: o oponente escolhe se ela fica no topo ou vai para o fundo${tag}`)
+                    act(sRef.current, { text: `olhou a carta de cima da vida do oponente (topo ou fundo)${tag}.`, public: true })
+                    close()
+                  }}
+                >
+                  Vida do oponente
+                </button>
+              </div>
+            </div>
+          )
+        const move = (i: number, d: number) => {
+          const o = [...L.order]
+          const j = i + d
+          if (j < 0 || j >= o.length) return
+          ;[o[i], o[j]] = [o[j], o[i]]
+          setLifeEdit({ ...L, order: o })
+        }
+        const apply = (bottom?: boolean) => {
+          const st = sRef.current
+          let life: VCard[]
+          let deck = st.deck
+          if (!L.a.all) {
+            const top = st.life[st.life.length - 1]
+            life = bottom ? [top, ...st.life.slice(0, -1)] : st.life
+          } else {
+            const keep = L.order.filter((c) => c.uid !== L.toDeck)
+            const toDeck = L.order.find((c) => c.uid === L.toDeck)
+            life = [...keep].reverse()
+            if (toDeck) deck = [toDeck, ...deck]
+          }
+          act({ ...st, life, deck }, { text: L.a.all ? `olhou a vida e reordenou${L.toDeck ? ' (1 carta foi para o topo do deck)' : ''}${tag}.` : `olhou a carta de cima da vida e deixou ${bottom ? 'no fundo' : 'no topo'}${tag}.`, public: true })
+          close()
+        }
+        return (
+          <div className="eq-choose eq-life">
+            <div className="small">{L.a.all ? (L.a.toDeck ? 'Sua vida (de cima para baixo). Escolha 1 para o topo do deck e arrume a ordem do resto:' : 'Sua vida (de cima para baixo). Arrume a ordem:') : 'Carta de cima da sua vida:'}</div>
+            <div className="eq-cands">
+              {L.order.map((c, i) => (
+                <div key={c.uid} className={`eq-cand ${L.toDeck === c.uid ? 'on' : ''}`} data-card-id={c.id}>
+                  <CardImg id={c.id} alt={nm(c)} card={byId.get(c.id)} />
+                  <span className="small">{i === 0 ? 'Topo · ' : ''}{nm(c)}</span>
+                  {L.a.all && (
+                    <span className="row eq-life-btns">
+                      <button className="mini" disabled={i === 0} onClick={() => move(i, -1)} title="Subir">↑</button>
+                      <button className="mini" disabled={i === L.order.length - 1} onClick={() => move(i, 1)} title="Descer">↓</button>
+                      {L.a.toDeck && <button className={`mini ${L.toDeck === c.uid ? 'primary' : ''}`} onClick={() => setLifeEdit({ ...L, toDeck: L.toDeck === c.uid ? null : c.uid })}>Deck</button>}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+            <div className="row">
+              {L.a.all ? (
+                <button className="primary" disabled={!!L.a.toDeck && !L.toDeck && L.order.length > 0} onClick={() => apply()}>
+                  Confirmar
+                </button>
+              ) : (
+                <>
+                  <button className="primary" onClick={() => apply(false)}>Fica no topo</button>
+                  <button onClick={() => apply(true)}>Vai para o fundo</button>
+                </>
+              )}
+            </div>
+          </div>
+        )
+      })()}
       {overflow && (
         <div className="eq-choose eq-overflow">
           <div className="small">
@@ -882,7 +1009,7 @@ export function EffectQueue(p: Props) {
         </div>
       )}
       <div className="row eq-foot">
-        <button className="primary" onClick={finish} disabled={!!choosing || !!overflow || p.auto}>
+        <button className="primary" onClick={finish} disabled={!!choosing || !!overflow || !!lifeEdit || p.auto}>
           {done.length ? 'Concluir efeito' : 'Não usar / já resolvi'}
         </button>
       </div>

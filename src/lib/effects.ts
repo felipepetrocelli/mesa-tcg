@@ -123,6 +123,12 @@ export type Action =
   | { kind: 'trimHand'; to: number }
   /** Procura no deck 1 carta que combina, põe na mão e embaralha. */
   | { kind: 'tutor'; filter: string }
+  /** Ativa um Evento da mão sem pagar (o [Main] dele entra na fila). */
+  | { kind: 'activateEvent'; filter: string }
+  /** [Trigger] "Activate this card's [Main] effect": roda o [Main] da própria carta. */
+  | { kind: 'mainEffect' }
+  /** Olhar a vida: a de cima (topo ou fundo) ou todas (reordenar; toDeck: 1 vai para o topo do deck). either: pode ser a vida do oponente. */
+  | { kind: 'lifeLook'; all: boolean; either?: boolean; toDeck?: boolean }
 
 /** don: só vale com N DON!! anexados ([DON!! xN] antes do momento). */
 export type Segment = { timing: Timing; text: string; actions: Action[]; don?: number; src?: { uid: string; id: string } }
@@ -224,6 +230,15 @@ export function parseActions(t: string, timing: Timing): Action[] {
   claim(/take an extra turn after this one\.?/, () => ({ kind: 'extraTurn' }))
   claim(/[Yy]our opponent's \[On Play\] effects are negated until the end of your opponent's next turn\.?/, () => ({ kind: 'negOppOnPlay' }))
   claim(/(?:Then, i|I)f you do not have (\d+) Characters with a cost of (\d+) or more, place this Character at the bottom of the owner's deck\.?/, (m) => ({ kind: 'selfBottomUnless', n: Number(m[1]), minCost: Number(m[2]) }))
+  claim(/[Aa]ctivate up to 1 ((?:\{[^}]+\} type )?Event(?: with a base cost of \d+ or less)?) from your hand\.?/, (m) => ({ kind: 'activateEvent', filter: m[1] }))
+  claim(/Look at up to 1 card from the top of your or your opponent's Life cards,? and place it at the top or bottom of the Life cards\.?/, () => ({ kind: 'lifeLook', all: false, either: true }))
+  claim(/Look at all of your Life cards and place them back in your Life area in any order\.?/, () => ({ kind: 'lifeLook', all: true }))
+  claim(/[Ll]ook at all your Life cards; place 1 (?:card )?at the top of your deck and place the rest back in your Life area in any order\.?/, () => ({ kind: 'lifeLook', all: true, toDeck: true }))
+  claim(/[Yy]our opponent chooses one: - Trash 1 card from the top of your opponent's Life cards\. - Add 1 card from the top of your deck to the top of your Life cards\.?/, () => ({
+    kind: 'oppAsk',
+    text: 'Escolha uma: mandar 1 carta do topo da SUA vida para o lixo, OU deixar o oponente pôr 1 carta do topo do deck dele na vida dele',
+  }))
+  claim(/[Yy]our opponent chooses one: - (.+?)\. - (.+?)\.(?=\s|$)/, (m) => ({ kind: 'oppAsk', text: `Escolha uma opção do efeito: "${m[1]}" ou "${m[2]}"` }))
   claim(/reveal up to 1 card with (a type including "[^"]+"(?: other than \[[^\]]+\])?) from your hand\. Activate the \[Trigger\] effect of the revealed card\.?/, (m) => ({ kind: 'triggerFromHand', filter: m[1] }))
   claim(/[Yy]ou may trash all of your Life cards/, () => ({ kind: 'trashAllLife' }))
   claim(/\btrash all Characters\b/, () => ({ kind: 'trashAllChars' }))
@@ -290,9 +305,12 @@ export function parseActions(t: string, timing: Timing): Action[] {
     return { kind: 'look', n: Number(m[1]), take: Number(m[3]), filter: m[4], rest, to: m[2].toLowerCase() === 'play' ? 'play' : 'hand' }
   })
   // Vida
-  scan(/add up to (\d+) cards? from the top of your deck to the top of your Life/i, (m) => ({ kind: 'lifeFromDeck', n: Number(m[1]) }))
+  scan(/add (?:up to )?(\d+) cards? from the top of your deck to the top of your Life/i, (m) => ({ kind: 'lifeFromDeck', n: Number(m[1]) }))
   scan(/trash up to 1 card from the top of your opponent's Life/i, () => ({ kind: 'oppLifeTrash' }))
   scan(/add up to 1 card from the top of your opponent's Life cards to the owner's hand/i, () => ({ kind: 'oppLifeToHand' }))
+  scan(/your opponent adds 1 card from their Life area to their hand/i, () => ({ kind: 'oppLifeToHand' }))
+  scan(/your opponent rests 1 of their active DON!! cards at the start of their next Main Phase/i, () => ({ kind: 'oppAsk', text: 'No começo da sua próxima Fase Principal, descanse 1 DON!! ativo' }))
+  scan(/K\.O\. up to 1 of your opponent's Stages with a cost of (\d+) or less/i, (m) => ({ kind: 'oppAsk', text: `Se tiver um Estágio de custo ${m[1]} ou menos, mande ele para o lixo (K.O.)` }))
   // KO
   scan(/K\.O\. up to (\d+) of your opponent's (rested )?Characters?(?: with (?:a (?:base )?cost of (\d+) or less|(\d+) power or less))?/i, (m) => ({
     kind: 'target',
@@ -613,6 +631,12 @@ export function actionLabel(a: Action): string {
       return `Descartar até ficar com ${a.to} na mão`
     case 'tutor':
       return `Procurar no deck: ${filterName(a.filter)}`
+    case 'activateEvent':
+      return `Ativar da mão: ${filterName(a.filter)}`
+    case 'mainEffect':
+      return 'Usar o [Main] desta carta'
+    case 'lifeLook':
+      return a.all ? (a.toDeck ? 'Olhar a vida: 1 para o topo do deck, reordenar o resto' : 'Olhar e reordenar sua vida') : 'Olhar a vida de cima (sua ou do oponente): topo ou fundo'
     case 'lifeToHand':
       return `Vida → mão (${a.n})`
     case 'setActive':
