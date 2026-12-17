@@ -25,7 +25,7 @@ function storeSession(s: Session | null) {
 
 export class AuthError extends Error {}
 
-async function call<T>(path: string, init: RequestInit & { token?: string } = {}): Promise<T> {
+export async function call<T>(path: string, init: RequestInit & { token?: string } = {}): Promise<T> {
   if (BASE === null) throw new Error('Login só funciona no site publicado.')
   const headers: Record<string, string> = { 'content-type': 'application/json' }
   if (init.token) headers.authorization = `Bearer ${init.token}`

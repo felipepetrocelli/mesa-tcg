@@ -7,14 +7,18 @@ type KV = {
   get(key: string): Promise<string | null>
   put(key: string, value: string, opts?: { expirationTtl?: number }): Promise<void>
   delete(key: string): Promise<void>
+  list(opts: { prefix: string; limit?: number; cursor?: string }): Promise<{ keys: { name: string }[]; list_complete: boolean; cursor?: string }>
 }
 type DONamespace = { idFromName(name: string): unknown; get(id: unknown): { fetch(req: Request): Promise<Response> } }
-type Env = { DB: KV; ASSETS: { fetch(req: Request): Promise<Response> }; MATCH: DONamespace; TOURNEY: DONamespace }
+type Env = { ADMINS?: string; DB: KV; ASSETS: { fetch(req: Request): Promise<Response> }; MATCH: DONamespace; TOURNEY: DONamespace }
 type DOState = { storage: { get<T>(k: string): Promise<T | undefined>; put(k: string, v: unknown): Promise<void> } }
 type MatchRow = { at: number; won: boolean; quick: boolean; opp: string; leader: string; oppLeader: string; deck: string; turns: number }
 type Profile = { user: string; points: number; wins: number; losses: number; rankedWins: number; rankedLosses: number; recent: MatchRow[] }
 type RankRow = { user: string; points: number; wins: number; losses: number }
 type User = { name: string; salt: string; hash: string; created: number }
+
+/** Contas que leem os bugs e sugestões (variável ADMINS no wrangler.jsonc, separadas por vírgula). */
+const isAdmin = (env: Env, user: string) => (env.ADMINS ?? 'felipeavp').split(',').map((x) => x.trim().toLowerCase()).includes(user)
 
 const SESSION_TTL = 60 * 60 * 24 * 60 // 60 dias
 const MAX_DECKS_BYTES = 400_000
@@ -125,6 +129,32 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   // e devolve só o texto da lista de cartas.
   if (path === '/api/deckurl' && req.method === 'GET') return deckUrl(new URL(req.url).searchParams.get('u') ?? '')
 
+  // Bugs e sugestões dos jogadores (qualquer um manda; só os admins leem).
+  if (path === '/api/feedback' && req.method === 'POST') {
+    const b = (await req.json().catch(() => ({}))) as { kind?: string; text?: string; contact?: string; info?: string }
+    const text = String(b.text ?? '').trim().slice(0, 3000)
+    if (text.length < 5) return fail('Escreva um pouco mais (pelo menos 5 letras).')
+    const ip = req.headers.get('cf-connecting-ip') ?? 'x'
+    const rk = `fbrate:${ip}`
+    const n = Number((await env.DB.get(rk)) ?? 0)
+    if (n >= 15) return fail('Muitas mensagens seguidas. Tente de novo daqui a uma hora.', 429)
+    await env.DB.put(rk, String(n + 1), { expirationTtl: 3600 })
+    const at = Date.now()
+    const id = `fb:${String(9e15 - at).padStart(16, '0')}:${randomB64(4)}`
+    const row = {
+      id,
+      at,
+      kind: b.kind === 'bug' ? 'bug' : 'ideia',
+      text,
+      contact: String(b.contact ?? '').slice(0, 120),
+      info: String(b.info ?? '').slice(0, 600),
+      user: (await sessionUser(env, req)) ?? null,
+      done: false,
+    }
+    await env.DB.put(id, JSON.stringify(row))
+    return json({ ok: true })
+  }
+
   // Ranking da partida rápida e perfis (leitura pública).
   if (path === '/api/ranking' && req.method === 'GET') {
     const raw = await env.DB.get('ranking')
@@ -174,7 +204,26 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
     await env.DB.delete(`session:${token}`)
     return json({ ok: true })
   }
-  if (path === '/api/me') return json({ user })
+  if (path === '/api/me') return json({ user, admin: isAdmin(env, user) })
+  if (path === '/api/feedback' && req.method === 'GET') {
+    if (!isAdmin(env, user)) return fail('Só para quem cuida do app.', 403)
+    const list = await env.DB.list({ prefix: 'fb:', limit: 300 })
+    const rows = (await Promise.all(list.keys.map((k) => env.DB.get(k.name)))).filter((x): x is string => !!x).map((x) => JSON.parse(x))
+    return json({ list: rows })
+  }
+  if (path === '/api/feedback' && req.method === 'PUT') {
+    if (!isAdmin(env, user)) return fail('Só para quem cuida do app.', 403)
+    const b = (await req.json().catch(() => ({}))) as { id?: string; done?: boolean; remove?: boolean }
+    if (!b.id?.startsWith('fb:')) return fail('Mensagem inválida.')
+    if (b.remove) {
+      await env.DB.delete(b.id)
+      return json({ ok: true })
+    }
+    const raw = await env.DB.get(b.id)
+    if (!raw) return fail('Mensagem não encontrada.', 404)
+    await env.DB.put(b.id, JSON.stringify({ ...JSON.parse(raw), done: !!b.done }))
+    return json({ ok: true })
+  }
   if (path === '/api/result' && req.method === 'POST') {
     const b = (await req.json().catch(() => ({}))) as Partial<MatchRow>
     const row: MatchRow = {

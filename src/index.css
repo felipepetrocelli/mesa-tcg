@@ -1160,3 +1160,19 @@ body:has(.lobby) {
 .tn-clock{font-variant-numeric:tabular-nums;font-weight:600}
 .tn-clock.low{color:#ffb347}
 .tn-clock.over{color:#ff6b6b}
+
+/* Bugs e sugestões */
+.fb-dialog { width: min(620px, 100%); overflow-y: auto; }
+.fb-tabs { display: flex; gap: 6px; }
+.fb-dialog .fb-tabs button, .fb-dialog .row button { flex: 0 0 auto; width: auto; padding: 6px 14px; }
+.fb-kind { display: flex; gap: 16px; flex-wrap: wrap; }
+.fb-kind label, .fb-inbox label { display: inline-flex; align-items: center; gap: 6px; flex-direction: row; }
+.fb-kind input, .fb-inbox label input { width: auto; margin: 0; }
+.fb-text, .fb-contact { width: 100%; padding: 10px; font: inherit; background: #0f1626; color: inherit; border: 1px solid var(--border); border-radius: 8px; box-sizing: border-box; }
+.fb-dialog .fb-ok { color: #7fd99a; margin: 0; }
+.fb-dialog .fb-err { color: #ff8a8a; margin: 0; }
+.fb-inbox { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+.fb-row { border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.fb-row.done { opacity: .55; }
+.fb-meta { font-size: .8rem; color: var(--muted); }
+.fb-body { white-space: pre-wrap; line-height: 1.4; }

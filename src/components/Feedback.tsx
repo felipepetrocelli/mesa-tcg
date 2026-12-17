@@ -1,0 +1,183 @@
+import { useEffect, useState } from 'react'
+import { BASE, call, loadSession } from '../lib/account'
+
+type Row = { id: string; at: number; kind: 'bug' | 'ideia'; text: string; contact: string; info: string; user: string | null; done: boolean }
+
+/** Dados técnicos enviados junto, para ajudar a reproduzir o bug. */
+function autoInfo(where: string) {
+  const ua = navigator.userAgent
+  return `${where} · ${innerWidth}×${innerHeight} · ${location.protocol === 'file:' ? 'arquivo' : 'site'} · ${ua}`.slice(0, 600)
+}
+
+/** Botão "💬 Bugs e sugestões": qualquer jogador manda; quem cuida do app (admin) também lê as recebidas. */
+export function FeedbackButton({ where, compact }: { where: string; compact?: boolean }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button className="fb-open" onClick={() => setOpen(true)} title="Achou um bug ou tem uma ideia? Conte para a gente">
+        {compact ? '💬' : '💬 Bugs e sugestões'}
+      </button>
+      {open && <FeedbackDialog where={where} onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+
+function FeedbackDialog({ where, onClose }: { where: string; onClose: () => void }) {
+  const session = loadSession()
+  const [tab, setTab] = useState<'send' | 'inbox'>('send')
+  const [admin, setAdmin] = useState(false)
+  const [kind, setKind] = useState<'bug' | 'ideia'>('bug')
+  const [text, setText] = useState('')
+  const [contact, setContact] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+
+  useEffect(() => {
+    if (!session || BASE === null) return
+    call<{ admin?: boolean }>('/api/me', { token: session.token })
+      .then((r) => setAdmin(!!r.admin))
+      .catch(() => {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const send = async () => {
+    setBusy(true)
+    setMsg(null)
+    try {
+      await call('/api/feedback', {
+        method: 'POST',
+        token: session?.token,
+        body: JSON.stringify({ kind, text, contact, info: autoInfo(where) }),
+      })
+      setText('')
+      setMsg({ ok: true, text: 'Recebido, obrigado! Vamos olhar com carinho.' })
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div className="dialog fb-dialog" onClick={(e) => e.stopPropagation()}>
+        <div className="dialog-head">
+          <strong>💬 Bugs e sugestões</strong>
+          <button onClick={onClose} title="Fechar">
+            ✕
+          </button>
+        </div>
+        {admin && (
+          <div className="fb-tabs">
+            <button className={tab === 'send' ? 'primary' : ''} onClick={() => setTab('send')}>
+              ✍ Escrever
+            </button>
+            <button className={tab === 'inbox' ? 'primary' : ''} onClick={() => setTab('inbox')}>
+              📬 Recebidas
+            </button>
+          </div>
+        )}
+        {tab === 'inbox' && session ? (
+          <Inbox token={session.token} />
+        ) : BASE === null ? (
+          <p>Para mandar, abra o site publicado (o envio não funciona no arquivo baixado).</p>
+        ) : (
+          <>
+            <div className="fb-kind">
+              <label>
+                <input type="radio" checked={kind === 'bug'} onChange={() => setKind('bug')} /> 🐞 Bug (algo deu errado)
+              </label>
+              <label>
+                <input type="radio" checked={kind === 'ideia'} onChange={() => setKind('ideia')} /> 💡 Melhoria ou ideia
+              </label>
+            </div>
+            <textarea
+              className="fb-text"
+              rows={6}
+              maxLength={3000}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder={kind === 'bug' ? 'O que aconteceu? O que você fez antes? Qual carta ou tela?' : 'O que você gostaria de ver no Playmat Live?'}
+            />
+            <input
+              className="fb-contact"
+              maxLength={120}
+              value={contact}
+              onChange={(e) => setContact(e.target.value)}
+              placeholder="Contato para resposta (opcional): Discord, Instagram, e-mail…"
+            />
+            <p className="small muted">
+              {session ? `Enviado como ${session.user}. ` : ''}Junto vão a tela atual, o tamanho da janela e o navegador, para ajudar a achar o problema.
+            </p>
+            {msg && <p className={msg.ok ? 'fb-ok' : 'fb-err'}>{msg.text}</p>}
+            <div className="row">
+              <button className="primary fb-send" disabled={busy || text.trim().length < 5} onClick={() => void send()}>
+                {busy ? 'Enviando…' : 'Enviar'}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function Inbox({ token }: { token: string }) {
+  const [rows, setRows] = useState<Row[] | null>(null)
+  const [err, setErr] = useState('')
+  const [filter, setFilter] = useState<'open' | 'all'>('open')
+
+  const load = () =>
+    call<{ list: Row[] }>('/api/feedback', { token })
+      .then((r) => setRows(r.list))
+      .catch((e: Error) => setErr(e.message))
+  useEffect(() => {
+    void load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const update = async (id: string, change: { done?: boolean; remove?: boolean }) => {
+    try {
+      await call('/api/feedback', { method: 'PUT', token, body: JSON.stringify({ id, ...change }) })
+      setRows((rs) => (rs ?? []).flatMap((r) => (r.id !== id ? [r] : change.remove ? [] : [{ ...r, done: !!change.done }])))
+    } catch (e) {
+      setErr((e as Error).message)
+    }
+  }
+
+  if (err) return <p className="fb-err">{err}</p>
+  if (!rows) return <p>Carregando…</p>
+  const shown = rows.filter((r) => filter === 'all' || !r.done)
+  return (
+    <div className="fb-inbox">
+      <div className="row small">
+        <span>
+          {rows.filter((r) => !r.done).length} em aberto · {rows.length} no total
+        </span>
+        <span className="spacer" />
+        <label>
+          <input type="checkbox" checked={filter === 'all'} onChange={(e) => setFilter(e.target.checked ? 'all' : 'open')} /> mostrar resolvidas
+        </label>
+        <button onClick={() => void load()}>↻</button>
+      </div>
+      {shown.length === 0 && <p className="muted">Nada por aqui.</p>}
+      {shown.map((r) => (
+        <div key={r.id} className={`fb-row${r.done ? ' done' : ''}`}>
+          <div className="fb-meta">
+            <b>{r.kind === 'bug' ? '🐞 Bug' : '💡 Ideia'}</b> · {new Date(r.at).toLocaleString('pt-BR')} · {r.user ?? 'sem conta'}
+            {r.contact && <> · contato: {r.contact}</>}
+          </div>
+          <div className="fb-body">{r.text}</div>
+          <details className="small muted">
+            <summary>detalhes técnicos</summary>
+            {r.info}
+          </details>
+          <div className="row">
+            <button onClick={() => void update(r.id, { done: !r.done })}>{r.done ? '↩ Reabrir' : '✓ Resolvido'}</button>
+            <button onClick={() => void update(r.id, { remove: true })}>🗑 Apagar</button>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}

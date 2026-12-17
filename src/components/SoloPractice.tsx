@@ -12,6 +12,7 @@ import { BattlePanel } from './BattlePanel'
 import { EffectQueue } from './EffectQueue'
 import type { OppView } from '../lib/contFx'
 import { applyVact, detectEffects, promptFor, withCont, type Prompt, type VAct } from '../lib/effectRun'
+import { FeedbackButton } from './Feedback'
 import { SfxToggle, showDefense } from './FxLayer'
 import { GAME_STEPS, Tutorial, tutSeen } from './Tutorial'
 import { sfx } from '../lib/sfx'
@@ -798,6 +799,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
                 </button>
               )}
               <SfxToggle />
+              <FeedbackButton where="treino" compact />
               <button onClick={() => setTut(true)} title="Passo a passo de como jogar">
                 ❓
               </button>

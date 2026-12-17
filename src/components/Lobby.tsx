@@ -1,3 +1,4 @@
+import { FeedbackButton } from './Feedback'
 import { DeckOptions } from './DeckOptions'
 import { Logo } from './Logo'
 import { APP_NAME, TAGLINE } from '../lib/brand'
@@ -129,6 +130,7 @@ export function Lobby(p: Props) {
           <button className="tut-open" onClick={() => setTut(true)}>
             ❓ Como jogar
           </button>
+          <FeedbackButton where="lobby" />
         </div>
       </header>
       {iosTip && <div className="resume-bar small">No iPhone/iPad: toque em Compartilhar (□↑) no Safari e depois em “Adicionar à Tela de Início”.</div>}

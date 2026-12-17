@@ -18,6 +18,7 @@ import { FxLayer } from './components/FxLayer'
 import { MobileNav } from './components/MobileNav'
 import { GAME_STEPS, Tutorial } from './components/Tutorial'
 import { sfx } from './lib/sfx'
+import { FeedbackButton } from './components/Feedback'
 import { SfxToggle, showDefense } from './components/FxLayer'
 import { TokenBox, type TokenTool } from './components/TokenBox'
 import { AttackArrow } from './components/AttackArrow'
@@ -1425,6 +1426,7 @@ export default function App() {
         {!turnInHand && <span className="turnbar">{turnInner}</span>}
         <span className="spacer" />
         <SfxToggle />
+        <FeedbackButton where={`partida ${room.code}`} compact />
         <button onClick={() => setTut(true)} title="Passo a passo de como jogar">
           ❓
         </button>
