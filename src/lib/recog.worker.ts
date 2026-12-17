@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 import featsData from '../data/cardFeats.json'
 import pathsData from '../data/cardPaths.json'
-import { detectCards, warpCard, feature, quantize, flipQuad, rotQuad, type Img, type Quad } from './vision'
+import { detectCards, warpCard, feature, quantize, flipQuad, rotQuad, makeSat, rectFeature, type Img, type Quad } from './vision'
 import { edgeRectsMulti, rectQuad, iou, type EdgeRect } from './edgeDetect'
 
 const FEAT_LEN: number = featsData.featLen
@@ -91,7 +91,7 @@ function edgeMode(small: Img, full: Img, sc: number): RecogResult[] {
   const rects = edgeRectsMulti(small, 20)
   type R = { r: EdgeRect; top: Match[]; f: Float32Array; q: Quad }
   const found: R[] = []
-  const preferIds = [...prefer].flatMap((b) => ids.filter((id) => baseOf(id) === b)).slice(0, 400)
+  const preferIds: string[] = [...prefer].flatMap((b) => ids.filter((id) => baseOf(id) === b)).slice(0, 400)
   for (const r0 of rects) {
     const big = { ...r0, x: r0.x * sc, y: r0.y * sc, w: r0.w * sc, h: r0.h * sc }
     const pool = new Set<string>(preferIds)
@@ -118,13 +118,109 @@ function edgeMode(small: Img, full: Img, sc: number): RecogResult[] {
   const ok = found
     .filter((x) => {
       const L = Math.max(x.r.w, x.r.h)
+      // Com a lista do deck: o verso/DON!! e cartas fora do deck chegam a ~0,75; as cartas certas passam de 0,8.
+      if (prefer.size && x.top[0].score < 0.78) return false
+      // Sem a lista: nota baixa só vale se ganhar com folga da 2ª carta (o desenho do playmat empata entre várias).
+      if (!prefer.size && x.top[0].score < 0.8 && x.top[0].score - x.top[1].score < 0.09) return false
       if (ref) return L > ref * 0.8 && L < ref * 1.25 && x.top[0].score >= MIN_EDGE + 0.02
       return x.top[0].score >= SURE_EDGE - 0.02
     })
     .sort((a, b) => b.top[0].score - a.top[0].score)
   const kept: R[] = []
   for (const x of ok) if (!kept.some((k) => iou(k.r, x.r) > 0.25)) kept.push(x)
+  // Cartas que o contorno não achou (brilho do sleeve, desenho do playmat por trás): procura por janela deslizante
+  // do tamanho das cartas já reconhecidas, comparando só com as cartas esperadas (deck do oponente e cartas já vistas).
+  // Só entra na lista de "já vistas" quem ganhou com folga (o DON!! e o verso empatam com várias cartas).
+  for (const x of kept) if (x.top[0].score >= 0.85 && x.top[0].score - x.top[1].score >= 0.1) seen.set(x.top[0].id, (seen.get(x.top[0].id) ?? 0) + 1)
+  const portrait = kept.filter((x) => x.top[0].score >= SURE_EDGE && !x.r.landscape)
+  if (portrait.length) {
+    const ws = portrait.map((x) => x.r.w).sort((a, b) => a - b)
+    const hs = portrait.map((x) => x.r.h).sort((a, b) => a - b)
+    const cw = ws[ws.length >> 1]
+    const ch = hs[hs.length >> 1]
+    const pool = new Set<string>([...preferIds, ...learned.map((l) => l.id), ...seen.keys()].map(baseOf))
+    const poolIds = new Set<string>()
+    for (const b of pool) for (const id of ids) if (baseOf(id) === b) poolIds.add(id)
+    const t0 = performance.now()
+    if (poolIds.size && poolIds.size <= 600) for (const x of slideSearch(full, cw, ch, kept.map((k) => k.r), poolIds, prefer.size ? 0.8 : 0.84)) kept.push(x)
+    slideMs = performance.now() - t0
+  }
   return kept.map((x) => ({ quad: rectQuad(x.r), landscape: x.r.landscape, top: x.top, feat: Array.from(quantize(x.f)) }))
+}
+
+export let slideMs = 0
+/** Cartas vistas com segurança nos últimos quadros (entram na busca por janela). */
+const seen = new Map<string, number>()
+
+type Box = { x: number; y: number; w: number; h: number; landscape: boolean; s: number }
+function slideSearch(full: Img, cw: number, ch: number, taken: Box[], pool: Set<string>, thr: number) {
+  type R = { r: Box; top: Match[]; f: Float32Array; q: Quad }
+  const cands: R[] = []
+  const step = Math.max(5, Math.round(cw / 6))
+  const S = makeSat(full)
+  for (const land of [false, true]) {
+    const w = land ? ch : cw
+    const h = land ? cw : ch
+    for (let y = 0; y + h <= full.height; y += step)
+      for (let x = 0; x + w <= full.width; x += step) {
+        const r: Box = { x, y, w, h, landscape: land, s: 0 }
+        if (taken.some((t) => iou(t, r) > 0.2)) continue
+        for (const flip of [false, true]) {
+          const f = rectFeature(S, x, y, w, h, land, flip)
+          const top = matchPool(f, pool)
+          if (top[0].score >= thr - 0.08) cands.push({ r, top, f, q: flip ? flipQuad(rectQuad(r)) : rectQuad(r) })
+        }
+      }
+  }
+  cands.sort((a, b) => b.top[0].score - a.top[0].score)
+  const out: R[] = []
+  let tries = 0
+  for (const c of cands) {
+    if (out.length >= 12 || tries++ > 30) break
+    if (out.some((o) => iou(o.r, c.r) > 0.2) || taken.some((t) => iou(t, c.r) > 0.2)) continue
+    // Ajuste fino em volta do melhor ponto.
+    let best = c
+    for (let dy = -2; dy <= 2; dy++)
+      for (let dx = -2; dx <= 2; dx++) {
+        const r = { ...c.r, x: c.r.x + (dx * step) / 3, y: c.r.y + (dy * step) / 3 }
+        for (const q of [rectQuad(r), flipQuad(rectQuad(r))]) {
+          const f = feature(warpCard(full, q, 0.045))
+          const top = matchPool(f, pool)
+          if (top[0].score > best.top[0].score) best = { r, top, f, q }
+        }
+      }
+    // Precisa ganhar com folga da 2ª carta mais parecida (desenho do playmat costuma empatar entre várias).
+    if (best.top[0].score >= thr && best.top[0].score - best.top[1].score >= 0.12 && !out.some((o) => iou(o.r, best.r) > 0.2)) out.push(best)
+  }
+  return out
+}
+
+
+/** Reconhece as cartas de um quadro (small = reduzido para detectar, full = original para comparar). Exportado para testes. */
+export function recognizeFrame(small: Img, full: Img): RecogResult[] {
+  const sc = full.width / small.width
+  const out: RecogResult[] = []
+  for (const d of detectCards(small, undefined, bgRef)) {
+    const q = d.quad.map((p) => ({ x: p.x * sc, y: p.y * sc })) as Quad
+    const cands = d.landscape ? [rotQuad(q), flipQuad(rotQuad(q)), q, flipQuad(q)] : [q, flipQuad(q)]
+    let best: Match[] | null = null
+    let bestF: Float32Array | null = null
+    for (const c of cands) {
+      const f = feature(warpCard(full, c, 0.05))
+      const mm = match(f)
+      if (!best || mm[0].score > best[0].score) { best = mm; bestF = f }
+    }
+    out.push({ quad: q, landscape: d.landscape, top: best!, feat: Array.from(quantize(bestF!)) })
+  }
+  // Nada reconhecido pelo método da cor de fundo (ex.: playmat ilustrado): tenta pelo contorno das cartas.
+  if (!out.some((r) => r.top[0].score >= 0.7)) {
+    const e = edgeMode(small, full, sc)
+    if (e.length) {
+      out.length = 0
+      out.push(...e)
+    }
+  }
+  return out
 }
 
 function pixels(bmp: ImageBitmap, w: number, h: number): Img {
@@ -211,27 +307,11 @@ self.onmessage = (e: MessageEvent<In>) => {
   const sh = Math.round((bmp.height * sw) / bmp.width)
   const small = sw === bmp.width ? full : pixels(bmp, sw, sh)
   bmp.close()
-  const sc = full.width / small.width
-  const out: RecogResult[] = []
-  for (const d of detectCards(small, undefined, bgRef)) {
-    const q = d.quad.map((p) => ({ x: p.x * sc, y: p.y * sc })) as Quad
-    const cands = d.landscape ? [rotQuad(q), flipQuad(rotQuad(q)), q, flipQuad(q)] : [q, flipQuad(q)]
-    let best: Match[] | null = null
-    let bestF: Float32Array | null = null
-    for (const c of cands) {
-      const f = feature(warpCard(full, c, 0.05))
-      const mm = match(f)
-      if (!best || mm[0].score > best[0].score) { best = mm; bestF = f }
-    }
-    out.push({ quad: q, landscape: d.landscape, top: best!, feat: Array.from(quantize(bestF!)) })
-  }
-  // Nada reconhecido pelo método da cor de fundo (ex.: playmat ilustrado): tenta pelo contorno das cartas.
-  if (!out.some((r) => r.top[0].score >= 0.7)) {
-    const e = edgeMode(small, full, sc)
-    if (e.length) {
-      out.length = 0
-      out.push(...e)
-    }
-  }
+  const out = recognizeFrame(small, full)
   ;(self as unknown as Worker).postMessage({ id, results: out })
+}
+
+/** Testes: dá prioridade a uma lista de cartas (como o deck do oponente). */
+export function setPreferForTest(list: string[]) {
+  prefer = new Set(list)
 }
