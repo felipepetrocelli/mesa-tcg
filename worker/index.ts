@@ -130,6 +130,31 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   if (path === '/api/deckurl' && req.method === 'GET') return deckUrl(new URL(req.url).searchParams.get('u') ?? '')
 
   // Bugs e sugestões dos jogadores (qualquer um manda; só os admins leem).
+  // Correções do reconhecimento compartilhadas: quem corrige uma carta na câmera ensina o app de todos.
+  if (path === '/api/learned' && req.method === 'GET') {
+    const raw = (await env.DB.get('learned:shared')) ?? '[]'
+    return new Response(`{"entries":${raw}}`, { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=900', ...cors } })
+  }
+  if (path === '/api/learned' && req.method === 'POST') {
+    const b = (await req.json().catch(() => ({}))) as { id?: string; feat?: number[] }
+    const id = String(b.id ?? '')
+    const feat = Array.isArray(b.feat) ? b.feat : []
+    if (!/^[A-Z0-9]{1,6}-\d{3}[A-Za-z0-9_]{0,6}$/.test(id) || feat.length < 100 || feat.length > 600 || !feat.every((x) => Number.isInteger(x) && x >= -128 && x <= 127)) return fail('Dados inválidos.')
+    const ip = req.headers.get('cf-connecting-ip') ?? 'x'
+    const rk = `lrnrate:${ip}`
+    const n = Number((await env.DB.get(rk)) ?? 0)
+    if (n >= 60) return fail('Muitas correções seguidas. Tente de novo mais tarde.', 429)
+    await env.DB.put(rk, String(n + 1), { expirationTtl: 3600 })
+    type Row = { id: string; f: string; at: number }
+    const list = JSON.parse((await env.DB.get('learned:shared')) ?? '[]') as Row[]
+    const f = btoa(String.fromCharCode(...feat.map((x) => x & 255)))
+    // Até 4 exemplos por carta e 1000 no total (os mais novos ficam).
+    const same = list.filter((r) => r.id === id)
+    const drop = new Set(same.slice(3).map((r) => r.f))
+    const next = [{ id, f, at: Date.now() }, ...list.filter((r) => !drop.has(r.f) && r.f !== f)].slice(0, 1000)
+    await env.DB.put('learned:shared', JSON.stringify(next))
+    return json({ ok: true })
+  }
   if (path === '/api/feedback' && req.method === 'POST') {
     const b = (await req.json().catch(() => ({}))) as { kind?: string; text?: string; contact?: string; info?: string }
     const text = String(b.text ?? '').trim().slice(0, 3000)

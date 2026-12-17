@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RecogResult } from './recog.worker'
 import type { Quad, Pt } from './vision'
 import { loadCatalog, englishImg, type Card } from './cards'
+import { BASE } from './account'
 
 /** Carrega o worker de reconhecimento (com o índice de ~1,8 MB) só quando a câmera precisa dele.
  *  No arquivo único ele vem embutido; no site é um arquivo separado baixado sob demanda. */
@@ -72,12 +73,25 @@ const readExtra = (): ExtraCache => {
   }
 }
 
+/** Correções enviadas por outros jogadores (site publicado). */
+let sharedLearned: Learned[] = []
+const allLearned = () => [...readLearned(), ...sharedLearned.map((x) => ({ ...x, s: true }))]
+const fromB64 = (b: string) => Array.from(atob(b), (ch) => ((ch.charCodeAt(0) << 24) >> 24))
+
 let shared: LazyWorker | null = null
 const getWorker = () => {
   if (!shared) {
     const w = new LazyWorker()
     shared = w
-    w.postMessage({ type: 'learned', entries: readLearned() })
+    w.postMessage({ type: 'learned', entries: allLearned() })
+    if (BASE !== null)
+      fetch(`${BASE}/api/learned`)
+        .then((r) => (r.ok ? r.json() : { entries: [] }))
+        .then((d: { entries: { id: string; f: string }[] }) => {
+          sharedLearned = d.entries.map((x) => ({ id: x.id, feat: fromB64(x.f) }))
+          if (sharedLearned.length) w.postMessage({ type: 'learned', entries: allLearned() })
+        })
+        .catch(() => {})
     const cache = readExtra()
     w.postMessage({
       type: 'extra',
@@ -241,7 +255,10 @@ export function useRecognition(video: React.RefObject<HTMLVideoElement | null>, 
     if (!feat) return false
     const entries = [{ id: card.id, feat }, ...readLearned()].slice(0, MAX_LEARNED)
     localStorage.setItem(LEARNED_KEY, JSON.stringify(entries))
-    getWorker().postMessage({ type: 'learned', entries })
+    getWorker().postMessage({ type: 'learned', entries: allLearned() })
+    // Compartilha a correção com todos (só no site publicado).
+    if (BASE !== null)
+      fetch(`${BASE}/api/learned`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: card.id, feat: Array.from(feat) }) }).catch(() => {})
     if (tr) {
       Object.assign(tr, { id: card.id, card, confident: true, taught: true, score: 1 })
     } else if (det) {

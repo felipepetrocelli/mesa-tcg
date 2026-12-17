@@ -12,10 +12,12 @@ for (let i = 0; i < bin.length; i++) feats[i] = (bin.charCodeAt(i) << 24) >> 24
 const COUNT = feats.length / FEAT_LEN
 
 /** Cartas ensinadas pelo jogador (correções), vistas pela própria câmera. */
-let learned: { id: string; feat: Int8Array }[] = []
+/** Correções: as deste navegador (bônus maior) e as compartilhadas por outros jogadores (s, bônus menor). */
+let learned: { id: string; feat: Int8Array; bonus: number }[] = []
 /** Cartas que não estavam no índice embutido, indexadas aqui a partir das imagens em inglês. */
 const extra: { id: string; feat: Int8Array }[] = []
 const LEARNED_BONUS = 0.03
+const SHARED_BONUS = 0.01
 /** Cartas do deck que o oponente disse que vai usar: ganham prioridade. */
 let prefer = new Set<string>()
 const PREFER_BONUS = 0.05
@@ -52,7 +54,7 @@ function match(f: Float32Array, topK = 3): Match[] {
   }
   for (let i = 0; i < COUNT; i++) consider(ids[i], dot(f, feats, i * FEAT_LEN) + bonus(ids[i]))
   for (const x of extra) consider(x.id, dot(f, x.feat, 0) + bonus(x.id))
-  for (const l of learned) consider(l.id, dot(f, l.feat, 0) + LEARNED_BONUS + bonus(l.id))
+  for (const l of learned) consider(l.id, dot(f, l.feat, 0) + l.bonus + bonus(l.id))
   while (best.length < 3) best.push({ id: '', score: 0 })
   return best
 }
@@ -74,7 +76,7 @@ function matchPool(f: Float32Array, pool: Set<string>, k = 3): Match[] {
     for (const i of idPos.get(id) ?? []) put(id, dot(f, feats, i * FEAT_LEN) + bonus(id))
   }
   for (const x of extra) if (pool.has(x.id)) put(x.id, dot(f, x.feat, 0) + bonus(x.id))
-  for (const l of learned) if (pool.has(l.id)) put(l.id, dot(f, l.feat, 0) + LEARNED_BONUS + bonus(l.id))
+  for (const l of learned) if (pool.has(l.id)) put(l.id, dot(f, l.feat, 0) + l.bonus + bonus(l.id))
   const best = [...out].map(([id, score]) => ({ id, score })).sort((a, b) => b.score - a.score).slice(0, k)
   while (best.length < k) best.push({ id: '', score: 0 })
   return best
@@ -234,7 +236,7 @@ function pixels(bmp: ImageBitmap, w: number, h: number): Img {
 
 type In =
   | { type: 'frame'; bmp: ImageBitmap; id: number }
-  | { type: 'learned'; entries: { id: string; feat: number[] }[] }
+  | { type: 'learned'; entries: { id: string; feat: number[]; s?: boolean }[] }
   | { type: 'extra'; entries: { id: string; feat: number[] }[] }
   | { type: 'extend'; items: { id: string; url: string }[] }
   | { type: 'prefer'; ids: string[] }
@@ -273,7 +275,7 @@ function pump() {
 self.onmessage = (e: MessageEvent<In>) => {
   const m = e.data
   if (m.type === 'learned') {
-    learned = m.entries.map((x) => ({ id: x.id, feat: Int8Array.from(x.feat) }))
+    learned = m.entries.map((x) => ({ id: x.id, feat: Int8Array.from(x.feat), bonus: x.s ? SHARED_BONUS : LEARNED_BONUS }))
     return
   }
   if (m.type === 'extra') {
