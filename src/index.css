@@ -1176,3 +1176,5 @@ body:has(.lobby) {
 .fb-row.done { opacity: .55; }
 .fb-meta { font-size: .8rem; color: var(--muted); }
 .fb-body { white-space: pre-wrap; line-height: 1.4; }
+.lp-deckinfo { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; background: rgba(245,196,81,.08); border: 1px solid rgba(245,196,81,.25); line-height: 1.35; }
+.lp-deckinfo.need { background: rgba(229,72,62,.12); border-color: rgba(229,72,62,.55); }

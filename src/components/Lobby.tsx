@@ -48,7 +48,13 @@ type Props = {
 
 export function Lobby(p: Props) {
   const [code, setCode] = useState(p.initialCode)
-  const ready = (!!p.preview || p.mode === 'virtual') && p.name.trim().length > 0
+  /** Cartas físicas: o deck escolhido vai para o oponente e guia o reconhecimento, então é obrigatório. */
+  const needDeck = p.mode !== 'virtual' && !p.decks[p.deckIdx]
+  const ready = (!!p.preview || p.mode === 'virtual') && p.name.trim().length > 0 && !needDeck
+  const notReady =
+    p.mode === 'virtual'
+      ? 'Digite seu nome para continuar.'
+      : [!p.preview && 'libere a câmera', !p.name.trim() && 'digite seu nome', needDeck && 'escolha o deck que você vai usar (passo 3)'].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase()) + ' para continuar.'
   const [tut, setTut] = useState(() => !tutSeen('lobby'))
   const [rank, setRank] = useState(false)
   const [tourney, setTourney] = useState<string | null>(() => new URLSearchParams(location.search).get('torneio'))
@@ -179,11 +185,19 @@ export function Lobby(p: Props) {
             </select>
             <button onClick={p.onOpenDecks}>🃏 Meus decks ({p.decks.filter((d) => !d.preset).length})</button>
           </div>
-          <p className="muted small">
-            {p.mode === 'virtual'
-              ? 'Você joga com esse deck na tela.'
-              : 'Com cartas físicas, o oponente recebe a lista desse deck e o reconhecimento dele prioriza essas cartas.'}
-          </p>
+          {p.mode === 'virtual' ? (
+            <p className="muted small">Você joga com esse deck na tela.</p>
+          ) : (
+            <p className={`small lp-deckinfo${needDeck ? ' need' : ''}`}>
+              {needDeck && (
+                <>
+                  <b>⚠ Obrigatório:</b> monte em “🃏 Meus decks” o deck físico que você vai usar (ou escolha um deck pronto igual) e selecione aqui.
+                  <br />
+                </>
+              )}
+              📷 O reconhecimento das cartas pela câmera funciona muito melhor com o deck certo: o oponente recebe a sua lista e a câmera dele procura primeiro essas cartas. Com o deck errado, ela pode errar ou não reconhecer.
+            </p>
+          )}
         </section>
 
         <div className="lp-col">
@@ -234,7 +248,7 @@ export function Lobby(p: Props) {
             </div>
             {!ready && (
               <p className="muted small lp-hint">
-                {p.mode === 'virtual' ? 'Digite seu nome para continuar.' : 'Libere a câmera e digite seu nome para continuar.'}
+                {notReady}
               </p>
             )}
           </section>
@@ -302,7 +316,7 @@ export function Lobby(p: Props) {
           myName={p.name}
           initialCode={tourney}
           ready={ready}
-          notReadyText={p.mode === 'virtual' ? 'Digite seu nome na tela inicial.' : 'Libere a câmera e digite seu nome na tela inicial.'}
+          notReadyText={notReady.replace(' para continuar.', ' na tela inicial.')}
           onPlay={(room, host) => {
             setTourney(null)
             if (host) (p.onHost ?? (() => p.onCreate()))(room)
