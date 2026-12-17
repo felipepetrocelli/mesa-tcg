@@ -1,3 +1,4 @@
+import { RulesButton } from './components/RulesView'
 import { bgNotify, syncPush } from './lib/bgNotify'
 import { ReplacePrompt } from './components/ReplacePrompt'
 import { shareInvite } from './lib/matchmaking'
@@ -25,6 +26,7 @@ import { SfxToggle, showDefense } from './components/FxLayer'
 import { TokenBox, type TokenTool } from './components/TokenBox'
 import { AttackArrow } from './components/AttackArrow'
 import { DragArrow } from './components/DragArrow'
+import { EMOTES, EmoteBubble, EmoteButton, type EmoteShow } from './components/Emotes'
 import { FriendsPanel } from './components/FriendsPanel'
 import { zoneAt } from './lib/zones'
 import { LogText } from './components/LogText'
@@ -122,6 +124,7 @@ export default function App() {
   const [me, setMe] = useState<PlayerState>(() => initialState(name))
   const [opp, setOpp] = useState<PlayerState | null>(null)
   const [turn, setTurn] = useState<Turn>(null)
+  const [emote, setEmote] = useState<EmoteShow | null>(null)
   const reqMsgRef = useRef<((m: Extract<Msg, { type: 'req' }>) => void) | null>(null)
   const [dice, setDice] = useState<{ rounds: [number, number][]; key: number; hidden?: boolean } | null>(null)
   const [log, setLog] = useState<LogEntry[]>([])
@@ -360,6 +363,12 @@ export default function App() {
         }
         case 'chat':
           addLog('oponente', m.text)
+          break
+        case 'emote':
+          if (EMOTES.includes(m.text as (typeof EMOTES)[number])) {
+            setEmote({ text: m.text, from: 'opp', key: Date.now() })
+            addLog('oponente', m.text)
+          }
           break
         case 'coin':
           addLog('sistema', `${m.by} jogou a moeda: ${m.result.toUpperCase()}`)
@@ -1568,6 +1577,7 @@ export default function App() {
         <span className="spacer" />
         <SfxToggle />
         <FeedbackButton where={`partida ${room.code}`} compact />
+        <RulesButton />
         <button onClick={() => setTut(true)} title="Passo a passo de como jogar">
           ❓
         </button>
@@ -2063,6 +2073,16 @@ export default function App() {
           </Movable>
         )
       })()}
+      {status === 'conectado' && (
+        <EmoteButton
+          onSend={(text) => {
+            room?.send({ type: 'emote', text })
+            setEmote({ text, from: 'me', key: Date.now() })
+            addLog('eu', text)
+          }}
+        />
+      )}
+      <EmoteBubble show={emote} />
       {req && (
         <div className={`req-bar ${req.from}`}>
           {req.from === 'opp' ? (

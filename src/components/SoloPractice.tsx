@@ -1,3 +1,4 @@
+import { RulesButton } from './RulesView'
 import { DeckOptions } from './DeckOptions'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { loadDetail, type Card } from '../lib/cards'
@@ -803,6 +804,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
               )}
               <SfxToggle />
               <FeedbackButton where="treino" compact />
+              <RulesButton />
               <button onClick={() => setTut(true)} title="Passo a passo de como jogar">
                 ❓
               </button>

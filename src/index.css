@@ -1296,3 +1296,22 @@ body.atk-dragging .video-frame.atk-drop-ok { outline: 3px dashed #ff3b30; outlin
 .lp-social { display: flex; flex-direction: column; gap: 10px; margin: 2px 0 14px; }
 .lp-social .friends { padding: 8px 10px; }
 .lp-social .friends[open] summary { margin-bottom: 4px; }
+/* Guia de regras */
+.rules-view { width: min(760px, 96vw); max-height: 90dvh; display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.rv-head { justify-content: space-between; align-items: center; }
+.rv-head h2 { margin: 0; font-size: 1.25rem; }
+.rv-search { width: 100%; }
+.rv-body { overflow-y: auto; padding-right: 6px; }
+.rv-body h3 { margin: 14px 0 6px; color: #f5c451; }
+.rv-body ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.rv-kw { display: grid; grid-template-columns: minmax(130px, 210px) 1fr; gap: 10px; padding: 6px 0; border-bottom: 1px solid #2c3a57; }
+.rv-kw dt { font-weight: 700; }
+.rv-kw dd { margin: 0; }
+@media (max-width: 560px) { .rv-kw { grid-template-columns: 1fr; gap: 2px; } }
+.kw-help { margin-top: 6px; border-top: 1px dashed #3a4a6e; padding-top: 6px; display: flex; flex-direction: column; gap: 3px; }
+.kw-help p { margin: 0; color: #c9d4ee; }
+/* PC: o botão de reações fica na borda esquerda, entre os dois tabuleiros (não cobre a mão). */
+@media (min-width: 901px) and (min-height: 561px) {
+  .emote-box { bottom: auto; top: 50%; left: 4px; transform: translateY(-50%); flex-direction: column; }
+  .emote-toggle { width: 36px; height: 36px; font-size: 1.1rem; }
+}

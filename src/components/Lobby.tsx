@@ -1,4 +1,5 @@
 import { FriendsPanel } from './FriendsPanel'
+import { RulesView } from './RulesView'
 import type { Session } from '../lib/account'
 import { askNotif, bgNotify, notifOn, notifSupported, setNotif } from '../lib/bgNotify'
 import { CameraWizard, CAMWIZ_KEY } from './CameraWizard'
@@ -75,6 +76,7 @@ export function Lobby(p: Props) {
   const [installable, setInstallable] = useState(canInstall)
   const [iosTip, setIosTip] = useState(false)
   useEffect(() => onInstallChange(() => setInstallable(canInstall())), [])
+  const [rules, setRules] = useState(false)
   const [quick, setQuick] = useState<{ waiting: number; found?: string; cancel: () => void } | null>(null)
   const quickRef = useRef<(() => void) | null>(null)
   useEffect(() => () => quickRef.current?.(), [])
@@ -157,11 +159,15 @@ export function Lobby(p: Props) {
           <button className="tut-open" onClick={() => setTut(true)}>
             ❓ Como jogar
           </button>
+          <button className="tut-open" onClick={() => setRules(true)}>
+            📖 Regras
+          </button>
           <FeedbackButton where="lobby" />
         </div>
       </header>
       {iosTip && <div className="resume-bar small">No iPhone/iPad: toque em Compartilhar (□↑) no Safari e depois em “Adicionar à Tela de Início”.</div>}
       {tut && <Tutorial id="lobby" steps={LOBBY_STEPS} onClose={() => setTut(false)} />}
+      {rules && <RulesView onClose={() => setRules(false)} />}
 
       {p.resume && (
         <div className="resume-bar">

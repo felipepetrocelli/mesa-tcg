@@ -51,6 +51,8 @@ export type Msg =
   /** Dados para decidir quem começa: cada rodada é [dado do anfitrião, dado do convidado]; empates jogam de novo. */
   /** O atacante terminou os efeitos [When Attacking]: a defesa pode concluir. */
   | { type: 'atkready' }
+  /** Reação rápida (Boa jogada!, GG, emoji). */
+  | { type: 'emote'; text: string }
   /** Pedidos que o outro aceita ou recusa: revanche (nova partida) e desfazer a última ação. */
   | { type: 'req'; kind: 'rematch' | 'undo'; op: 'ask' | 'yes' | 'no' | 'cancel'; text?: string }
   | { type: 'dice'; rounds: [number, number][]; at: number }

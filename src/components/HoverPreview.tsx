@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { loadCatalog, loadDetail, type Card, type CardDetail } from '../lib/cards'
 import { CardImg } from './CardImg'
+import { KeywordHelp } from './RulesView'
 
 /**
  * Mostra a carta grande ao passar o mouse sobre qualquer elemento com data-card-id
@@ -114,6 +115,7 @@ export function HoverPreview() {
               <b>[Trigger]</b> {d.trigger}
             </p>
           )}
+          {d && <KeywordHelp text={`${d.effect ?? ''} ${d.trigger ? '[Trigger]' : ''}`} />}
         </div>
       )}
     </div>

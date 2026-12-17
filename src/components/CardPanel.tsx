@@ -1,3 +1,4 @@
+import { KeywordHelp } from './RulesView'
 import { useEffect, useState } from 'react'
 import { loadDetail, type Card, type CardDetail } from '../lib/cards'
 import { CardImg } from './CardImg'
@@ -41,6 +42,7 @@ export function CardPanel({ focus, recent, onFocus, onCorrect }: Props) {
                 <strong>Trigger:</strong> {detail.trigger}
               </p>
             )}
+            {detail && <KeywordHelp text={`${detail.effect ?? ''} ${detail.trigger ? '[Trigger]' : ''}`} />}
           </div>
         </>
       ) : (
