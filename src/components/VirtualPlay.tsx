@@ -66,6 +66,8 @@ type Props = {
   /** Texto do efeito de cada carta (para palavras-chave como [Blocker] e [Rush]). */
   effects: Map<string, string | null>
   onAttack: (attacker: VCard) => void
+  /** Arrastar um atacante até o alvo: começa (carta) e termina (null) o arraste. */
+  onAttackDrag?: (attacker: VCard | null) => void
   attacking: boolean
   /** Controles extras à direita da mão (turno e marcadores). */
   handExtra?: React.ReactNode
@@ -100,7 +102,15 @@ export function VCardView({
   onDonDrop,
   onCardDrop,
   canAct,
+  onAtkStart,
+  onAtkEnd,
+  onAtkDrop,
 }: {
+  /** Arrastar esta carta para atacar (começa a escolha do alvo). */
+  onAtkStart?: () => void
+  onAtkEnd?: () => void
+  /** Soltar um atacante arrastado em cima desta carta (do oponente): ataca ela. */
+  onAtkDrop?: () => void
   /** Destaque: a carta tem uma ação possível agora (jogar, atacar, ativar efeito). */
   canAct?: boolean
   /** Soltar um DON!! ativo arrastado sobre a carta: anexa. */
@@ -122,16 +132,30 @@ export function VCardView({
   return (
     <button data-card-id={c.id} data-uid={c.uid} onDoubleClick={onDoubleClick} className={`vp-card ${c.rested ? 'rested' : ''} ${selected ? 'sel' : ''} ${small ? 'sm' : ''} ${target ? 'target' : ''} ${canAct ? 'can-act' : ''}`} onClick={onClick}
       title={card ? `${card.name} · ${c.id}` : c.id}
-      draggable={drag}
-      onDragStart={drag ? (e) => { e.dataTransfer.setData('text/x-uid', c.uid); e.dataTransfer.effectAllowed = 'move' } : undefined}
-      onDragOver={onDonDrop || onCardDrop ? (e) => {
-        if (onDonDrop && e.dataTransfer.types.includes('text/x-don')) { e.preventDefault(); e.stopPropagation(); e.currentTarget.classList.add('don-hot') }
+      draggable={drag || !!onAtkStart}
+      onDragStart={drag || onAtkStart ? (e) => {
+        if (drag) e.dataTransfer.setData('text/x-uid', c.uid)
+        if (onAtkStart) {
+          e.dataTransfer.setData('text/x-atk', c.uid)
+          // A seta (DragArrow) mostra o ataque: sem a imagem fantasma da carta.
+          const ghost = new Image()
+          ghost.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+          e.dataTransfer.setDragImage(ghost, 0, 0)
+          onAtkStart()
+        }
+        e.dataTransfer.effectAllowed = 'move'
+      } : undefined}
+      onDragEnd={onAtkEnd}
+      onDragOver={onDonDrop || onCardDrop || onAtkDrop ? (e) => {
+        if (onAtkDrop && e.dataTransfer.types.includes('text/x-atk')) { e.preventDefault(); e.stopPropagation(); e.currentTarget.classList.add('atk-hot') }
+        else if (onDonDrop && e.dataTransfer.types.includes('text/x-don')) { e.preventDefault(); e.stopPropagation(); e.currentTarget.classList.add('don-hot') }
         else if (onCardDrop && e.dataTransfer.types.includes('text/x-uid')) { e.preventDefault(); e.stopPropagation(); e.currentTarget.classList.add('swap-hot') }
       } : undefined}
-      onDragLeave={onDonDrop || onCardDrop ? (e) => e.currentTarget.classList.remove('don-hot', 'swap-hot') : undefined}
-      onDrop={onDonDrop || onCardDrop ? (e) => {
-        e.currentTarget.classList.remove('don-hot', 'swap-hot')
-        if (onDonDrop && e.dataTransfer.types.includes('text/x-don')) { e.preventDefault(); e.stopPropagation(); onDonDrop() }
+      onDragLeave={onDonDrop || onCardDrop || onAtkDrop ? (e) => e.currentTarget.classList.remove('don-hot', 'swap-hot', 'atk-hot') : undefined}
+      onDrop={onDonDrop || onCardDrop || onAtkDrop ? (e) => {
+        e.currentTarget.classList.remove('don-hot', 'swap-hot', 'atk-hot')
+        if (onAtkDrop && e.dataTransfer.types.includes('text/x-atk')) { e.preventDefault(); e.stopPropagation(); onAtkDrop() }
+        else if (onDonDrop && e.dataTransfer.types.includes('text/x-don')) { e.preventDefault(); e.stopPropagation(); onDonDrop() }
         else if (onCardDrop && e.dataTransfer.types.includes('text/x-uid')) {
           const u = e.dataTransfer.getData('text/x-uid')
           if (u && u !== c.uid) { e.preventDefault(); e.stopPropagation(); onCardDrop(u) }
@@ -202,7 +226,7 @@ export function CardBack({ n, label }: { n: number; label: string }) {
   )
 }
 
-export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDeckIdx, onOpenDecks, onFocus, onReveal, onUndo, turnNo, myTurn, effects, onAttack, attacking, handExtra, onEffect, onActivate, strict, fxKey }: Props) {
+export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDeckIdx, onOpenDecks, onFocus, onReveal, onUndo, turnNo, myTurn, effects, onAttack, onAttackDrag, attacking, handExtra, onEffect, onActivate, strict, fxKey }: Props) {
   const [warn, setWarn] = useState<string | null>(null)
   const [manual, setManual] = useState(false)
   const [donNote, setDonNote] = useState<{ name: string; n: number; text: string } | null>(null)
@@ -503,6 +527,8 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
     if (card.category === 'Character' || card.category === 'Stage') return true
     return card.category === 'Event' && parseEffect(effects.get(c.id)).some((g) => g.timing === 'main')
   }
+  const atkDrag = (c: VCard, zone: 'leader' | 'chars') =>
+    onAttackDrag && s.started && !attacking && !canAttack(c, zone) ? { onAtkStart: () => onAttackDrag(c), onAtkEnd: () => onAttackDrag(null) } : {}
   const canActField = (c: VCard, zone: 'leader' | 'chars' | 'stage') =>
     s.started && myTurn && !attacking && ((zone !== 'stage' && !canAttack(c, zone)) || !!fxFor(c))
   const startDisabled = s.started
@@ -576,13 +602,13 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
           <span className="a-label">Personagens · {s.chars.length}/5</span>
           <div className="a-cards">
             {s.chars.map((c) => (
-              <VCardView key={c.uid} drag c={c} card={byId.get(c.id)} selected={sel === c.uid} onClick={() => pick(c)} canAct={canActField(c, 'chars')} power={powerOf(c, byId.get(c.id), myTurn)} onEffect={fxFor(c)} onDonDrop={() => giveDon(c)} onCardDrop={(u) => zoneOf(s, u) !== 'chars' && move('chars', u, s.chars.length >= MAX_CHARS ? c.uid : undefined)} />
+              <VCardView key={c.uid} drag c={c} card={byId.get(c.id)} selected={sel === c.uid} onClick={() => pick(c)} canAct={canActField(c, 'chars')} {...atkDrag(c, 'chars')} power={powerOf(c, byId.get(c.id), myTurn)} onEffect={fxFor(c)} onDonDrop={() => giveDon(c)} onCardDrop={(u) => zoneOf(s, u) !== 'chars' && move('chars', u, s.chars.length >= MAX_CHARS ? c.uid : undefined)} />
             ))}
           </div>
         </div>
         <div className="area a-leader">
           <span className="a-label">Líder</span>
-          {s.leader && <VCardView c={s.leader} card={leaderCard} selected={sel === s.leader.uid} onClick={() => pick(s.leader!)} canAct={canActField(s.leader, 'leader')} power={powerOf(s.leader, leaderCard, myTurn)} onEffect={fxFor(s.leader)} onDonDrop={() => giveDon(s.leader!)} />}
+          {s.leader && <VCardView c={s.leader} card={leaderCard} selected={sel === s.leader.uid} onClick={() => pick(s.leader!)} canAct={canActField(s.leader, 'leader')} {...atkDrag(s.leader, 'leader')} power={powerOf(s.leader, leaderCard, myTurn)} onEffect={fxFor(s.leader)} onDonDrop={() => giveDon(s.leader!)} />}
         </div>
         <div className="area a-stage" {...drop('stage')}>
           <span className="a-label">Estágio</span>
@@ -963,6 +989,7 @@ export function OppBoardView({
                 card={byId.get(c.id)}
                 power={powerOf(c, byId.get(c.id), false)}
                 target={!!onTarget && canHit(c)}
+                onAtkDrop={onTarget && canHit(c) ? () => onTarget(c, 'char') : undefined}
                 onClick={() => (onTarget && canHit(c) ? onTarget(c, 'char') : (f(c), onCardMenu?.(c, 'char')))}
               />
             ))}
@@ -976,6 +1003,7 @@ export function OppBoardView({
               card={byId.get(b.leader.id)}
               power={powerOf(b.leader, byId.get(b.leader.id), false)}
               target={!!onTarget && !taunt}
+              onAtkDrop={onTarget && !taunt ? () => onTarget(b.leader!, 'leader') : undefined}
               onClick={() => (onTarget && !taunt ? onTarget(b.leader!, 'leader') : (f(b.leader!), onCardMenu?.(b.leader!, 'leader')))}
             />
           )}

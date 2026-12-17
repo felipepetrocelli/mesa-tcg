@@ -19,6 +19,8 @@ export type Token = {
   value?: number
   text?: string
   color?: string
+  /** Sinal de ataque: uid da carta digital que está atacando (a seta sai dela). */
+  from?: string
 }
 
 export type Msg =

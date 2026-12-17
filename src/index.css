@@ -1251,3 +1251,10 @@ img { -webkit-touch-callout: none; }
 @keyframes can-act { 50% { box-shadow: 0 0 0 1px #39d98a, 0 0 16px 4px rgba(57,217,138,.35); } }
 .notif-toggle { align-self: flex-start; }
 .notif-toggle.on { border-color: #39d98a; color: #9df0c4; }
+/* Arrastar para atacar: alvo sob o dedo fica vermelho forte; vídeo do oponente aceita soltar. */
+.vp-card.atk-hot { outline: 4px solid #ff3b30; outline-offset: 3px; transform: scale(1.06); }
+.drag-arrow { z-index: 400; }
+body.atk-dragging .video-frame.atk-drop-ok { outline: 3px dashed #ff3b30; outline-offset: -3px; }
+.video-frame.atk-pick { cursor: crosshair; outline: 3px dashed #ff3b30; outline-offset: -3px; }
+.tok-atk-ring { animation: tok-atk 1s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes tok-atk { from { opacity: 1; transform: scale(.5); } to { opacity: 0; transform: scale(1.3); } }

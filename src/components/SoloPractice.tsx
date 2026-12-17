@@ -734,6 +734,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
                 myTurn={myTurn}
                 effects={effects}
                 onAttack={onAttack}
+                onAttackDrag={(c) => setPicking(c)}
                 attacking={!!battle || !!picking}
               />
             ) : (

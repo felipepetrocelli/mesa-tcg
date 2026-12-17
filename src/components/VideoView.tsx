@@ -39,6 +39,10 @@ type Props = {
   /** Marcador escolhido na caixa lateral; clique no vídeo coloca. */
   tool?: Omit<Token, 'id' | 'x' | 'y'> | null
   onToolUsed?: () => void
+  /** Soltar um atacante arrastado no vídeo: ponto (0..1) do quadro onde ele soltou. */
+  onAtkDrop?: (n: { x: number; y: number }) => void
+  /** Escolhendo o alvo do ataque: um clique no vídeo marca o ponto (chama onAtkDrop). */
+  atkPick?: boolean
 }
 
 
@@ -222,6 +226,11 @@ export function VideoView(p: Props) {
 
   const onClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const v = ref.current
+    if (p.atkPick && p.onAtkDrop) {
+      const n = toNorm(e)
+      if (n) p.onAtkDrop(n)
+      return
+    }
     if (tool && editTokens) {
       const n = toNorm(e)
       if (n) editTokens([...tokens, { ...tool, id: Math.random().toString(36).slice(2, 9), ...n }])
@@ -266,7 +275,19 @@ export function VideoView(p: Props) {
 
   return (
     <div className={`video ${className ?? ''}`}>
-      <div ref={frameRef} className={`video-frame ${onPick ? 'pickable' : ''} ${tool ? 'placing' : ''}`} onClick={onClick} onMouseLeave={() => setHover(null)}>
+      <div
+        ref={frameRef}
+        className={`video-frame ${onPick ? 'pickable' : ''} ${tool ? 'placing' : ''} ${p.onAtkDrop ? 'atk-drop-ok' : ''} ${p.atkPick ? 'atk-pick' : ''}`}
+        onClick={onClick}
+        onMouseLeave={() => setHover(null)}
+        onDragOver={p.onAtkDrop ? (e) => { if (e.dataTransfer.types.includes('text/x-atk')) e.preventDefault() } : undefined}
+        onDrop={p.onAtkDrop ? (e) => {
+          if (!e.dataTransfer.types.includes('text/x-atk')) return
+          e.preventDefault()
+          const n = toNorm(e)
+          if (n) p.onAtkDrop!(n)
+        } : undefined}
+      >
         {stream ? (
           <div className={`video-stage ${frameOn ? 'framing' : ''}`} style={{ transform, transformOrigin: `${origin.x * 100}% ${origin.y * 100}%` }}>
             <div className="video-rot" style={{ transform: inner }}>
@@ -325,12 +346,13 @@ export function VideoView(p: Props) {
                   const flip = rotate ? `rotate(180 ${x} ${y})` : undefined
                   const label =
                     t.kind === 'power' ? `${(t.value ?? 0) >= 0 ? '+' : '−'}${Math.abs(t.value ?? 0)}` : t.kind === 'count' ? String(t.value ?? 0) : t.kind === 'label' ? (t.text ?? '') : ''
-                  const fill = t.kind === 'power' ? ((t.value ?? 0) >= 0 ? '#1e8e4e' : '#b83232') : t.kind === 'label' ? '#c9961a' : (t.color ?? '#3498db')
+                  const fill = t.kind === 'power' ? ((t.value ?? 0) >= 0 ? '#1e8e4e' : '#b83232') : t.kind === 'label' ? (t.color ?? '#c9961a') : (t.color ?? '#3498db')
                   const pillW = Math.max(R * 2.4, label.length * R * 0.62 + R)
                   return (
                     <g
                       key={t.id}
-                      className={`tok ${editTokens ? 'editable' : ''}`}
+                      data-tok={t.id}
+                      className={`tok ${editTokens ? 'editable' : ''} ${t.id.startsWith('atk') ? 'tok-atk' : ''}`}
                       transform={flip}
                       onPointerDown={(e) => dragTok(e, t)}
                       onClick={(e) => e.stopPropagation()}
@@ -338,6 +360,7 @@ export function VideoView(p: Props) {
                       onDoubleClick={(e) => removeTok(e, t)}
                     >
                       <title>{editTokens ? 'Arraste para mover · clique: +1 / +1000 (Shift: −) · duplo clique ou botão direito: apagar' : ''}</title>
+                      {t.id.startsWith('atk') && <circle className="tok-atk-ring" cx={x} cy={y} r={R * 2.2} fill="none" stroke="#ff3b30" strokeWidth={R * 0.25} />}
                       {t.kind === 'chip' || t.kind === 'count' ? (
                         <circle cx={x} cy={y} r={R} fill={fill} stroke="#fff" strokeWidth={R * 0.12} />
                       ) : (

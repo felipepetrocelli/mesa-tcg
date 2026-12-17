@@ -24,6 +24,8 @@ import { startUsage } from './lib/usage'
 import { SfxToggle, showDefense } from './components/FxLayer'
 import { TokenBox, type TokenTool } from './components/TokenBox'
 import { AttackArrow } from './components/AttackArrow'
+import { DragArrow } from './components/DragArrow'
+import { zoneAt } from './lib/zones'
 import { LogText } from './components/LogText'
 import { CLOCK_OFF, ChessClock, switchClock, type ClockState } from './components/ChessClock'
 import { Movable } from './components/Movable'
@@ -952,17 +954,51 @@ export default function App() {
   }, [vs?.started, vs?.deck.length, mode, me.name, room, addLog])
   /** Ataque contra quem joga com cartas físicas: pergunta o alvo (Líder ou um Personagem) numa caixa. */
   const [physAtk, setPhysAtk] = useState<VCard | null>(null)
+  const physAtkRef = useRef<VCard | null>(null)
+  physAtkRef.current = physAtk
   const physAttack = (attacker: VCard, target: string | null) => {
     setPhysAtk(null)
     const c = byId.get(attacker.id)
     const pw = powerOf(attacker, c, true)
-    const alvo = target != null ? 'um Personagem' : 'o Líder'
+    const alvo = target == null ? 'o Líder' : target === '?' ? 'a carta marcada no vídeo' : 'um Personagem'
     act(mapCard(vsRef.current!, attacker.uid, (x) => ({ ...x, rested: true })), {
       text: `atacou ${alvo} com ${c?.name ?? attacker.id} (${pw}). O oponente joga com cartas físicas: ele resolve a defesa e confirma.`,
       public: true,
     })
     // Aviso para o jogador da câmera resolver a defesa no tabuleiro físico e confirmar.
-    if (room) askOpp(`⚔️ ${c?.name ?? attacker.id} (${pw}${hasKw(attacker, effects.get(attacker.id), 'Double Attack') ? ', Double Attack' : ''}) está atacando ${target != null ? 'um Personagem seu' : 'o seu Líder'}. Faça bloqueio/counter e confirme quando resolver`)
+    if (room) askOpp(`⚔️ ${c?.name ?? attacker.id} (${pw}${hasKw(attacker, effects.get(attacker.id), 'Double Attack') ? ', Double Attack' : ''}) está atacando ${target == null ? 'o seu Líder' : target === '?' ? 'a carta marcada no seu vídeo' : 'um Personagem seu'}. Faça bloqueio/counter e confirme quando resolver`)
+  }
+  /** Arrastar o atacante: contra deck digital mostra os alvos (como o botão Atacar); contra câmera, solta no vídeo. */
+  const dragAtkRef = useRef<VCard | null>(null)
+  const [dragAtk, setDragAtk] = useState<VCard | null>(null)
+  const onAttackDrag = (c: VCard | null) => {
+    dragAtkRef.current = c
+    setDragAtk(c)
+    if (c && oppBoard) setPicking(c)
+    if (!c) setPicking(null)
+  }
+  /** Soltou o atacante no vídeo do oponente (cartas físicas): a zona diz se é o Líder ou um Personagem, e um sinal marca o ponto nas duas telas. */
+  const dropPhysAttack = (n: { x: number; y: number }) => {
+    const a = dragAtkRef.current ?? physAtkRef.current
+    if (!a) return
+    const z = zoneAt(n.x, n.y)
+    physAttack(a, z === 'leader' ? null : z === 'characters' ? 'char' : '?')
+    const tok: Token = { id: 'atk' + Math.random().toString(36).slice(2, 7), kind: 'label', text: `⚔️ ${byId.get(a.id)?.name ?? 'Ataque'}`, color: '#ff3b30', from: a.uid, ...n }
+    const add = (list: Token[]) => [...list.filter((t) => !t.id.startsWith('atk')), tok]
+    setOppTokens((cur) => {
+      const next = add(cur)
+      room?.send({ type: 'tokens', tokens: next, on: 'receiver' })
+      return next
+    })
+    // O sinal some sozinho depois de um tempo.
+    setTimeout(() => {
+      setOppTokens((cur) => {
+        if (!cur.some((t) => t.id === tok.id)) return cur
+        const next = cur.filter((t) => t.id !== tok.id)
+        roomRef.current?.send({ type: 'tokens', tokens: next, on: 'receiver' })
+        return next
+      })
+    }, 30000)
   }
   const startAttack = (attacker: VCard) => {
     if (!oppBoard) {
@@ -1178,6 +1214,7 @@ export default function App() {
     if (!room || status !== 'conectado') return null
     if (battle?.role === 'defender') return { text: `Você está sendo atacado por ${battle.attack.attackerName} (${battle.attack.power}). Escolha bloqueador e counters na janela de defesa.`, alert: true }
     if (battle?.role === 'attacker') return { text: `Atacando com ${battle.attack.attackerName}: aguarde o oponente decidir bloqueio e counters.` }
+    if (dragAtk && !oppBoard) return { text: `Solte ${byId.get(dragAtk.id)?.name ?? 'o atacante'} no vídeo do oponente, em cima do Líder ou do Personagem que você quer atacar.` }
     if (picking) return { text: `Escolha o alvo de ${byId.get(picking.id)?.name ?? 'seu ataque'}: o Líder do oponente ou um Personagem descansado. Esc cancela.` }
     if (triggers.length) return { text: 'Você revelou um [Trigger]: decida se usa o efeito.', alert: true }
     if (vs && !vs.started) return { text: 'Veja sua mão: mantenha ou faça mulligan (uma vez só).' }
@@ -1189,11 +1226,15 @@ export default function App() {
   })()
 
   // Seta do ataque: do atacante até o alvo, nas duas telas.
+  // Ataque contra câmera: seta da carta digital até o sinal no vídeo (quem ataca vê no vídeo do oponente; quem está na câmera vê no próprio vídeo).
+  const atkTok = oppTokens.find((t) => t.id.startsWith('atk') && t.from) ?? myTokens.find((t) => t.id.startsWith('atk') && t.from)
   const arrow = battle
     ? battle.role === 'attacker'
       ? { from: `.my-half [data-uid="${battle.attack.attackerUid}"]`, to: `.opp-half [data-uid="${battle.attack.target.uid}"]` }
       : { from: `.opp-half [data-uid="${battle.attack.attackerUid}"]`, to: `.my-half [data-uid="${battle.attack.target.uid}"]` }
-    : null
+    : atkTok
+      ? { from: `.vp-card[data-uid="${atkTok.from}"]`, to: `[data-tok="${atkTok.id}"]` }
+      : null
 
   const revealRef = useRef<((id: string) => void) | null>(null)
   revealRef.current = (id: string) => {
@@ -1243,6 +1284,8 @@ export default function App() {
       <>
         <SpectatorView code={watching} byId={byId} onExit={() => setWatching(null)} />
         <HoverPreview />
+      <DragArrow />
+        <DragArrow />
         <FxLayer byId={byId} />
       </>
     )
@@ -1287,6 +1330,8 @@ export default function App() {
         />
         {deckDialog}
         <HoverPreview />
+      <DragArrow />
+        <DragArrow />
         <FxLayer byId={byId} />
         <MobileNav />
       </>
@@ -1346,6 +1391,7 @@ export default function App() {
         />
       )}
       <HoverPreview />
+      <DragArrow />
       </>
     )
   }
@@ -1538,6 +1584,8 @@ export default function App() {
                   }}
                   tool={tokTool}
                   onToolUsed={() => setTokTool(null)}
+                  onAtkDrop={!oppBoard && mode === 'virtual' ? dropPhysAttack : undefined}
+                  atkPick={!!physAtk && !oppBoard}
                   rotateKey="mesa.oppRotate"
                   onFullscreen={() => {
                     if (document.fullscreenElement) void document.exitFullscreen()
@@ -1597,13 +1645,14 @@ export default function App() {
               {physAtk && (
                 <div className="battle-bar cam-atk">
                   <span>
-                    ⚔️ Atacar com <strong>{byId.get(physAtk.id)?.name}</strong> ({powerOf(physAtk, byId.get(physAtk.id), true)}). Qual é o alvo?
+                    ⚔️ Atacar com <strong>{byId.get(physAtk.id)?.name}</strong> ({powerOf(physAtk, byId.get(physAtk.id), true)}): clique no vídeo do oponente, em cima da carta que você quer atacar (Líder ou Personagem).
                   </span>
                   <span className="row">
-                    <button className="primary" onClick={() => physAttack(physAtk, null)}>
+                    <span className="muted small">Sem vídeo?</span>
+                    <button className="mini" onClick={() => physAttack(physAtk, null)}>
                       ❤️ Líder
                     </button>
-                    <button className="primary" onClick={() => physAttack(physAtk, '')}>
+                    <button className="mini" onClick={() => physAttack(physAtk, '')}>
                       🃏 Personagem
                     </button>
                     <button onClick={() => setPhysAtk(null)}>Cancelar</button>
@@ -1706,6 +1755,7 @@ export default function App() {
                 myTurn={myTurn}
                 effects={effects}
                 onAttack={startAttack}
+                onAttackDrag={onAttackDrag}
                 attacking={!!battle || !!picking || !!physAtk}
                 handExtra={
                   turnInHand ? (
@@ -1800,6 +1850,7 @@ export default function App() {
       </main>
       {deckDialog}
       <HoverPreview />
+      <DragArrow />
       <FxLayer byId={byId} />
       <MobileNav />
       {tut && <Tutorial id="game" steps={GAME_STEPS} onClose={() => setTut(false)} />}

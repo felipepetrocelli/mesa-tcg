@@ -42,7 +42,7 @@ export function HoverPreview() {
       const el = t?.closest?.('[data-card-id]') as HTMLElement | null
       if (!el && t?.tagName !== 'IMG') return
       e.preventDefault()
-      if (el && (e as PointerEvent).pointerType !== 'mouse' && (navigator.maxTouchPoints > 0 || 'ontouchstart' in window))
+      if (el && !dragging && (e as PointerEvent).pointerType !== 'mouse' && (navigator.maxTouchPoints > 0 || 'ontouchstart' in window))
         setHover({ id: el.dataset.cardId!, x: e.clientX, y: e.clientY, touch: true })
     }
     const touchClose = (e: Event) => {
