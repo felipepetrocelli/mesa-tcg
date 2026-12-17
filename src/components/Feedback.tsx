@@ -12,19 +12,33 @@ function autoInfo(where: string) {
 /** Botão "💬 Bugs e sugestões": qualquer jogador manda; quem cuida do app (admin) também lê as recebidas. */
 export function FeedbackButton({ where, compact }: { where: string; compact?: boolean }) {
   const [open, setOpen] = useState(false)
+  const [unread, setUnread] = useState(0)
+  // Admin: número de mensagens novas no botão (confere ao abrir a tela e a cada 5 minutos).
+  useEffect(() => {
+    const session = loadSession()
+    if (!session || BASE === null || open) return
+    const check = () =>
+      call<{ unread: number }>('/api/feedback/unread', { token: session.token })
+        .then((r) => setUnread(r.unread))
+        .catch(() => {})
+    void check()
+    const t = setInterval(check, 5 * 60_000)
+    return () => clearInterval(t)
+  }, [open])
   return (
     <>
-      <button className="fb-open" onClick={() => setOpen(true)} title="Achou um bug ou tem uma ideia? Conte para a gente">
+      <button className="fb-open" onClick={() => setOpen(true)} title={unread ? `${unread} mensagem(ns) nova(s) de jogadores` : 'Achou um bug ou tem uma ideia? Conte para a gente'}>
         {compact ? '💬' : '💬 Bugs e sugestões'}
+        {unread > 0 && <span className="fb-badge">{unread > 99 ? '99+' : unread}</span>}
       </button>
-      {open && <FeedbackDialog where={where} onClose={() => setOpen(false)} />}
+      {open && <FeedbackDialog where={where} onClose={() => setOpen(false)} startInbox={unread > 0} />}
     </>
   )
 }
 
-function FeedbackDialog({ where, onClose }: { where: string; onClose: () => void }) {
+function FeedbackDialog({ where, onClose, startInbox }: { where: string; onClose: () => void; startInbox?: boolean }) {
   const session = loadSession()
-  const [tab, setTab] = useState<'send' | 'inbox'>('send')
+  const [tab, setTab] = useState<'send' | 'inbox'>(startInbox ? 'inbox' : 'send')
   const [admin, setAdmin] = useState(false)
   const [kind, setKind] = useState<'bug' | 'ideia'>('bug')
   const [text, setText] = useState('')
@@ -35,7 +49,10 @@ function FeedbackDialog({ where, onClose }: { where: string; onClose: () => void
   useEffect(() => {
     if (!session || BASE === null) return
     call<{ admin?: boolean }>('/api/me', { token: session.token })
-      .then((r) => setAdmin(!!r.admin))
+      .then((r) => {
+        setAdmin(!!r.admin)
+        if (!r.admin) setTab('send')
+      })
       .catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -77,7 +94,7 @@ function FeedbackDialog({ where, onClose }: { where: string; onClose: () => void
             </button>
           </div>
         )}
-        {tab === 'inbox' && session ? (
+        {tab === 'inbox' && admin && session ? (
           <Inbox token={session.token} />
         ) : BASE === null ? (
           <p>Para mandar, abra o site publicado (o envio não funciona no arquivo baixado).</p>

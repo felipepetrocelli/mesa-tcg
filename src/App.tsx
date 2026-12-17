@@ -11,6 +11,7 @@ import { Counters } from './components/Counters'
 import { IdentifyDialog } from './components/IdentifyDialog'
 import { CardPanel } from './components/CardPanel'
 import { VirtualBoard } from './components/VirtualBoard'
+import { zoneAt } from './lib/zones'
 import { AccountBox } from './components/AccountBox'
 import { CardImg } from './components/CardImg'
 import { HoverPreview } from './components/HoverPreview'
@@ -944,15 +945,33 @@ export default function App() {
     room?.send({ type: 'gameover', loser: me.name, reason })
     addLog('sistema', `Fim de jogo: ${reason}`)
   }, [vs?.started, vs?.deck.length, mode, me.name, room, addLog])
+  /** Ataque contra quem joga com cartas físicas: pergunta o alvo (Líder ou um Personagem) numa caixa. */
+  const [physAtk, setPhysAtk] = useState<VCard | null>(null)
+  const physAttack = (attacker: VCard, target: string | null) => {
+    setPhysAtk(null)
+    const c = byId.get(attacker.id)
+    const pw = powerOf(attacker, c, true)
+    const alvo = target ? `o Personagem ${target}` : 'o Líder'
+    act(mapCard(vsRef.current!, attacker.uid, (x) => ({ ...x, rested: true })), {
+      text: `atacou ${alvo} com ${c?.name ?? attacker.id} (${pw}). O oponente joga com cartas físicas: ele resolve a defesa e confirma.`,
+      public: true,
+    })
+    // Aviso para o jogador da câmera resolver a defesa no tabuleiro físico e confirmar.
+    if (room) askOpp(`⚔️ ${c?.name ?? attacker.id} (${pw}${hasKw(attacker, effects.get(attacker.id), 'Double Attack') ? ', Double Attack' : ''}) está atacando ${target ? `o seu Personagem ${target}` : 'o seu Líder (vida)'}. Faça bloqueio/counter e confirme quando resolver`)
+  }
+  /** Personagens do oponente reconhecidos pela câmera (zona de Personagens). */
+  const oppCamChars = (() => {
+    const out: string[] = []
+    for (const t of oppTracks.tracks) {
+      if (!t.card) continue
+      const z = zoneAt((t.quad[0].x + t.quad[2].x) / 2 / oppTracks.size.w, (t.quad[0].y + t.quad[2].y) / 2 / oppTracks.size.h)
+      if (z === 'characters') out.push(t.card.name)
+    }
+    return out
+  })()
   const startAttack = (attacker: VCard) => {
     if (!oppBoard) {
-      const c = byId.get(attacker.id)
-      act(mapCard(vsRef.current!, attacker.uid, (x) => ({ ...x, rested: true })), {
-        text: `atacou com ${c?.name ?? attacker.id} (${powerOf(attacker, c, true)}). O oponente joga com cartas físicas: resolvam na voz.`,
-        public: true,
-      })
-      // Aviso para o jogador da câmera resolver a defesa no tabuleiro físico e confirmar.
-      if (room) askOpp(`⚔️ ${c?.name ?? attacker.id} (${powerOf(attacker, c, true)}${hasKw(attacker, effects.get(attacker.id), 'Double Attack') ? ', Double Attack' : ''}) está atacando. Combinem o alvo, faça bloqueio/counter e confirme quando resolver`)
+      setPhysAtk(attacker)
       return
     }
     setPicking(attacker)
@@ -1566,8 +1585,34 @@ export default function App() {
           )}
           {mode === 'virtual' && (
             <div className={`half my-half ${vs ? '' : 'idle'}`}>
-              {(picking || battle?.role === 'attacker' || (triggers.length > 0 && vs)) && (
+              {(picking || physAtk || battle?.role === 'attacker' || (triggers.length > 0 && vs)) && (
               <Movable id="avisos" className="float-stack">
+              {physAtk && (
+                <div className="battle-bar cam-atk">
+                  <span>
+                    ⚔️ Atacar com <strong>{byId.get(physAtk.id)?.name}</strong> ({powerOf(physAtk, byId.get(physAtk.id), true)}). Qual é o alvo?
+                  </span>
+                  <span className="row">
+                    <button className="primary" onClick={() => physAttack(physAtk, null)}>
+                      ❤️ Líder (vida)
+                    </button>
+                    {oppCamChars.map((n, i) => (
+                      <button key={n + i} onClick={() => physAttack(physAtk, n)}>
+                        🃏 {n}
+                      </button>
+                    ))}
+                    <input
+                      className="cam-atk-name"
+                      placeholder={oppCamChars.length ? 'Outro Personagem (nome)' : 'Personagem (nome)'}
+                      onKeyDown={(e) => {
+                        const v = e.currentTarget.value.trim()
+                        if (e.key === 'Enter' && v) physAttack(physAtk, v)
+                      }}
+                    />
+                    <button onClick={() => setPhysAtk(null)}>Cancelar</button>
+                  </span>
+                </div>
+              )}
               {picking && (
                 <div className="battle-bar">
                   ⚔️ Escolha o alvo de <strong>{byId.get(picking.id)?.name}</strong>: clique no Líder do oponente ou num Personagem descansado.
@@ -1618,6 +1663,7 @@ export default function App() {
                     effects={effects}
                     onResolve={resolveDefense}
                     onClose={() => setBattleHidden(true)}
+                    turnNo={turn?.turn ?? 0}
                     attacker={oppBoard ? ([oppBoard.leader, ...oppBoard.chars].find((c) => c?.uid === battle.attack.attackerUid) ?? null) : null}
                     waiting={battle.attack.waitFx ? `${opp?.name ?? 'O oponente'} ainda está usando o efeito [When Attacking] do atacante.` : null}
                   />
@@ -1662,7 +1708,7 @@ export default function App() {
                 myTurn={myTurn}
                 effects={effects}
                 onAttack={startAttack}
-                attacking={!!battle || !!picking}
+                attacking={!!battle || !!picking || !!physAtk}
                 handExtra={
                   turnInHand ? (
                     <div className="hand-extra">

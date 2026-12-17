@@ -122,6 +122,7 @@ export function EffectQueue(p: Props) {
     if (a.maxPower != null && powerOf(c, cd, mine ? p.myTurn : !p.myTurn) > a.maxPower) return false
     if (a.maxBase != null && (cd?.power ?? 0) > a.maxBase) return false
     if (a.rested && !c.rested) return false
+    if (a.minDon && (c.don ?? 0) < a.minDon) return false
     // Proteção: "cannot be removed from the field / K.O.'d by your opponent's effects".
     if (!mine && p.oppBoard) {
       const ob = p.oppBoard
@@ -343,8 +344,34 @@ export function EffectQueue(p: Props) {
         act(n2, { text: `+${a.value} de poder em ${hit.join(', ') || 'nenhum Personagem'}${tag}.`, public: true })
         return fin()
       }
-      case 'handToLife':
-        return setChoosing({ idx, a, cands: st.hand.map((c) => ({ c, side: 'mine', where: 'hand' })), max: a.n, picked: [] })
+      case 'handToLife': {
+        const ok = (c: VCard) => !a.filter || (!!byId.get(c.id) && matchesFilter(byId.get(c.id)!, effects.has(`trigger:${c.id}`), a.filter))
+        return setChoosing({ idx, a, cands: st.hand.filter(ok).map((c) => ({ c, side: 'mine', where: 'hand' })), max: a.n, picked: [] })
+      }
+      case 'oppGiveDon': {
+        if (!p.oppBoard || !p.applyOpp) {
+          p.askOpp?.(`${askText(a)}: dê ${a.n} DON!!${a.rested ? ' descansado' : ''} da sua área de custo a 1 Personagem seu, que eu escolho`)
+          act(st, { text: `pediu ao oponente: ${actionLabel(a)}${tag}.`, public: false })
+          return fin()
+        }
+        const ob = p.oppBoard
+        if (!(a.rested ? ob.donRested : ob.donActive + ob.donRested)) {
+          act(st, { text: `o oponente não tem DON!!${a.rested ? ' descansado' : ''} para receber${tag}.`, public: true })
+          return fin()
+        }
+        const cands = oppField(ob).map((c) => ({ c, side: 'opp' as const, where: 'field' as const }))
+        if (!cands.length) {
+          act(st, { text: `o oponente não tem Personagem para receber DON!!${tag}.`, public: true })
+          return fin()
+        }
+        return setChoosing({ idx, a, cands, max: 1, picked: [] })
+      }
+      case 'lifeFlip':
+        act(st, { text: `virou 1 carta da vida para ${a.up ? 'cima' : 'baixo'} (custo)${tag}.`, public: true })
+        return fin()
+      case 'redirect':
+        alertWarn(`Mudar o alvo é feito na janela de defesa, quando o oponente atacar: botão “↪ Mudar o alvo”.`)
+        return fin()
       case 'oppTrashHand':
         if (p.oppBoard && p.applyOpp) {
           // Oponente com deck virtual: ele escolhe as cartas na tela dele (o robô escolhe sozinho).
@@ -458,6 +485,10 @@ export function EffectQueue(p: Props) {
     } else if (a.kind === 'handToDeck') {
       for (const x of pickedC) st = moveTo(st, x.c.uid, a.where === 'top' ? 'deckTop' : 'deckBottom')
       act(st, { text: `colocou ${pickedC.length} carta da mão no ${a.where === 'top' ? 'topo' : 'fundo'} do deck${tag}.`, public: true })
+    } else if (a.kind === 'oppGiveDon') {
+      const u = pickedC[0]?.c.uid
+      if (u) p.applyOpp?.({ op: 'giveDon', uids: [u], n: a.n, rested: a.rested, src: name })
+      act(st, { text: `deu DON!! do oponente para ${names}${tag}.`, public: false })
     } else if (a.kind === 'handToLife') {
       for (const x of pickedC) st = moveTo(st, x.c.uid, 'life')
       act(st, { text: `colocou ${pickedC.length} carta da mão no topo da vida${tag}.`, public: true })
@@ -567,7 +598,7 @@ export function EffectQueue(p: Props) {
 
   const matchLook = (c: VCard) => {
     const a = choosing?.a
-    if (!a || (a.kind !== 'look' && !(a.kind === 'trashHand' && a.filter))) return true
+    if (!a || (a.kind !== 'look' && !((a.kind === 'trashHand' || a.kind === 'handToLife') && a.filter))) return true
     const cd = byId.get(c.id)
     return !!cd && matchesFilter(cd, effects.has(`trigger:${c.id}`), a.filter ?? '')
   }

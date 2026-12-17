@@ -587,6 +587,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
                 key={battle.n}
                 auto={isBot(battle.defender)}
                 botLevel={levelOf(battle.defender)}
+                turnNo={g.turn}
                 attack={battle.attack}
                 state={defender}
                 byId={byId}

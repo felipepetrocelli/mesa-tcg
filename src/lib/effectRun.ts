@@ -12,7 +12,7 @@ export type Prompt = { key: string; uid: string; id: string; timing: Timing; seg
 
 /** Efeito que um jogador aplica no tabuleiro do outro (mensagem 'vact'). */
 export type VAct = {
-  op: 'ko' | 'rest' | 'bounce' | 'bottom' | 'power' | 'label' | 'restAll' | 'lifeTrash' | 'lifeToHand' | 'cost' | 'trash' | 'toLife' | 'restDon' | 'returnDon' | 'handTrash' | 'negOnPlay' | 'choose' | 'draw'
+  op: 'ko' | 'rest' | 'bounce' | 'bottom' | 'power' | 'label' | 'restAll' | 'lifeTrash' | 'lifeToHand' | 'cost' | 'trash' | 'toLife' | 'restDon' | 'returnDon' | 'handTrash' | 'negOnPlay' | 'choose' | 'draw' | 'giveDon'
   uids?: string[]
   value?: number
   label?: string
@@ -26,6 +26,8 @@ export type VAct = {
   n?: number
   /** 'choose': quantas o oponente descarta se escolher descartar. */
   trash?: number
+  /** 'giveDon': só DON!! descansados. */
+  rested?: boolean
 }
 
 let pk = 0
@@ -131,6 +133,16 @@ export function applyVact(s: VState, a: VAct, byId: Map<string, Card>): { next: 
     case 'choose':
       // Quem recebe decide na tela (App/Prática); aqui não muda nada.
       return { next: n, text: `precisa escolher${src}.` }
+    case 'giveDon': {
+      // Efeito do oponente dá DON!! da nossa área de custo a um Personagem nosso (deck do Krieg).
+      const u = a.uids?.[0]
+      if (!u) return { next: n, text: `nenhum Personagem recebeu DON!!${src}.` }
+      const want = a.n ?? 1
+      const fromA = a.rested ? 0 : Math.min(want, n.donActive)
+      const fromR = Math.min(want - fromA, n.donRested)
+      n = { ...mapCard(n, u, (c) => ({ ...c, don: (c.don ?? 0) + fromA + fromR })), donActive: n.donActive - fromA, donRested: n.donRested - fromR }
+      return { next: n, text: `${nm(u)} recebeu ${fromA + fromR} DON!! seu${fromA + fromR > 1 ? 's' : ''}${src}.` }
+    }
     case 'returnDon': {
       let k = a.n ?? 1
       const fromA = Math.min(k, n.donActive)

@@ -26,10 +26,15 @@ type Props = {
   /** Robô defende sozinho (Prática solo contra o robô). */
   auto?: boolean
   botLevel?: BotLevel
+  /** Turno atual ([Once Per Turn] de "mudar o alvo do ataque"). */
+  turnNo?: number
 }
 
+/** "[On Your Opponent's Attack] [Once Per Turn] You may turn 1 card … face-down: Change the target of the attack to your [X] with N base power or more" (ST36-005). */
+const REDIRECT = /\[On Your Opponent's Attack\] \[Once Per Turn\] You may turn 1 card from the top or bottom of your Life cards face-down: Change the target of the attack to your \[([^\]]+)\] with (\d+) base power or more/
+
 /** Defesa: bloqueador, counters da mão, bônus de efeitos; depois resolve o dano. */
-export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, onClose, attacker, waiting, auto, botLevel }: Props) {
+export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, onClose, attacker, waiting, auto, botLevel, turnNo = 0 }: Props) {
   // Poder e palavras-chave do atacante ao vivo (efeitos [When Attacking] mudam durante a batalha).
   const atkEff = effects.get(atk0.attackerId)
   const attack: AttackMsg = attacker
@@ -91,11 +96,20 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
   const [paying, setPaying] = useState<{ uid: string; n: number; picked: string[] } | null>(null)
   const payUsed = new Set(Object.values(evPay).flat())
   const counterCards = counterCards0.filter((c) => !payUsed.has(c.uid))
+  // Mudar o alvo do ataque (não descansa, vale contra [Unblockable]): custo virar 1 vida para baixo.
+  const [redirect, setRedirect] = useState<{ src: string; to: string } | null>(null)
+  const redirects = s.life.length
+    ? [s.leader, s.stage, ...s.chars].flatMap((src) => {
+        const m = src && src.opt !== turnNo ? REDIRECT.exec(effects.get(src.id) ?? '') : null
+        if (!src || !m) return []
+        return s.chars.filter((c) => c.uid !== atk0.target.uid && byId.get(c.id)?.name === m[1] && (byId.get(c.id)?.power ?? 0) >= Number(m[2])).map((c) => ({ src: src.uid, to: c.uid }))
+      })
+    : []
   const [step, setStep] = useState<'block' | 'counter'>('block')
-  const curStep = blockers.length && !auto ? step : 'counter'
+  const curStep = (blockers.length || redirects.length) && !auto ? step : 'counter'
   const evCost = events.reduce((t, uid) => t + (counterEvents.find((e) => e.c.uid === uid)?.cost ?? 0), 0)
   const evPower = events.reduce((t, uid) => t + (counterEvents.find((e) => e.c.uid === uid)?.value ?? 0), 0)
-  const targetUid = blocker ?? attack.target.uid
+  const targetUid = blocker ?? redirect?.to ?? attack.target.uid
   const target = s.leader?.uid === targetUid ? s.leader : s.chars.find((c) => c.uid === targetUid)
   const targetIsLeader = s.leader?.uid === targetUid
   /** "If this Character would be K.O.'d, you may … instead": formas de ficar em campo se perder a batalha. */
@@ -169,6 +183,10 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
     }
     let n: VState = s
     const parts: string[] = []
+    if (redirect) {
+      n = mapCard(n, redirect.src, (c) => ({ ...c, opt: turnNo }))
+      parts.push(`mudou o alvo para ${name(s.chars.find((c) => c.uid === redirect.to))} (efeito de ${name([s.leader, s.stage, ...s.chars].find((c) => c?.uid === redirect.src))}, virou 1 vida para baixo)`)
+    }
     if (blocker) {
       n = mapCard(n, blocker, (c) => ({ ...c, rested: true }))
       parts.push(`bloqueou com ${name(target)}`)
@@ -291,6 +309,16 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
                 </button>
               ))}
             </div>
+            {redirects.length > 0 && (
+              <div className="row">
+                {redirects.map((r) => (
+                  <button key={r.src + r.to} className={redirect?.to === r.to ? 'primary' : ''} onClick={() => setRedirect(redirect?.to === r.to ? null : r)} title="Efeito da carta: vira 1 carta da vida para baixo e o ataque passa a mirar este Personagem">
+                    ↪ Mudar o alvo para {name(s.chars.find((c) => c.uid === r.to))}
+                    {redirect?.to === r.to ? ' ✓' : ''}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="row">
               <button className="primary" onClick={() => { setBlocker(null); setStep('counter') }}>
                 Não bloquear →
@@ -312,9 +340,9 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
       )}
       {!auto && curStep === 'counter' && (
       <div className="battle-body">
-        {blockers.length > 0 && (
+        {(blockers.length > 0 || redirects.length > 0) && (
           <div className="battle-col">
-            <span className="a-label">Bloqueio</span>
+            <span className="a-label">Bloqueio{redirect ? ` · alvo: ${name(s.chars.find((c) => c.uid === redirect.to))}` : ''}</span>
             <span className="small">
               {blocker ? <>🛡 Bloqueando com <b>{name(s.chars.find((c) => c.uid === blocker))}</b></> : 'Sem bloqueio'}{' '}
               <button className="link-btn" onClick={() => setStep('block')}>

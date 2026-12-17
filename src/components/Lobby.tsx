@@ -49,12 +49,12 @@ type Props = {
 export function Lobby(p: Props) {
   const [code, setCode] = useState(p.initialCode)
   /** Cartas físicas: o deck escolhido vai para o oponente e guia o reconhecimento, então é obrigatório. */
-  const needDeck = p.mode !== 'virtual' && !p.decks[p.deckIdx]
+  const needDeck = p.mode !== 'virtual' && (!p.decks[p.deckIdx] || !!p.decks[p.deckIdx].preset)
   const ready = (!!p.preview || p.mode === 'virtual') && p.name.trim().length > 0 && !needDeck
   const notReady =
     p.mode === 'virtual'
       ? 'Digite seu nome para continuar.'
-      : [!p.preview && 'libere a câmera', !p.name.trim() && 'digite seu nome', needDeck && 'escolha o deck que você vai usar (passo 3)'].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase()) + ' para continuar.'
+      : [!p.preview && 'libere a câmera', !p.name.trim() && 'digite seu nome', needDeck && 'escolha um deck montado por você (passo 3)'].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase()) + ' para continuar.'
   const [tut, setTut] = useState(() => !tutSeen('lobby'))
   const [rank, setRank] = useState(false)
   const [tourney, setTourney] = useState<string | null>(() => new URLSearchParams(location.search).get('torneio'))
@@ -191,7 +191,7 @@ export function Lobby(p: Props) {
             <p className={`small lp-deckinfo${needDeck ? ' need' : ''}`}>
               {needDeck && (
                 <>
-                  <b>⚠ Obrigatório:</b> monte em “🃏 Meus decks” o deck físico que você vai usar (ou escolha um deck pronto igual) e selecione aqui.
+                  <b>⚠ Obrigatório:</b> monte em “🃏 Meus decks” o deck físico que você vai usar e selecione aqui. Decks prontos não valem para cartas físicas (dá para abrir um pronto no “Meus decks”, ajustar e salvar como seu).
                   <br />
                 </>
               )}

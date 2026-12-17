@@ -205,8 +205,17 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
     return json({ ok: true })
   }
   if (path === '/api/me') return json({ user, admin: isAdmin(env, user) })
+  // Quantas mensagens chegaram depois da última vez que o admin abriu "Recebidas" (só lista as chaves, que já trazem a hora).
+  if (path === '/api/feedback/unread' && req.method === 'GET') {
+    if (!isAdmin(env, user)) return json({ unread: 0 })
+    const seen = Number((await env.DB.get(`fbseen:${user}`)) ?? 0)
+    const list = await env.DB.list({ prefix: 'fb:', limit: 300 })
+    const unread = list.keys.filter((k) => 9e15 - Number(k.name.split(':')[1]) > seen).length
+    return json({ unread })
+  }
   if (path === '/api/feedback' && req.method === 'GET') {
     if (!isAdmin(env, user)) return fail('Só para quem cuida do app.', 403)
+    await env.DB.put(`fbseen:${user}`, String(Date.now()))
     const list = await env.DB.list({ prefix: 'fb:', limit: 300 })
     const rows = (await Promise.all(list.keys.map((k) => env.DB.get(k.name)))).filter((x): x is string => !!x).map((x) => JSON.parse(x))
     return json({ list: rows })
