@@ -425,6 +425,13 @@ export default function App() {
           notify(`Efeito do oponente: ${m.text}`)
           break
         case 'vaskdone':
+          // Oponente de câmera concluiu: a marca e a seta do ataque somem.
+          setOppTokens((cur) => {
+            if (!cur.some((t) => t.id.startsWith('atk'))) return cur
+            const next = cur.filter((t) => !t.id.startsWith('atk'))
+            roomRef.current?.send({ type: 'tokens', tokens: next, on: 'receiver' })
+            return next
+          })
           addLog('oponente', `concluiu: ${m.text}`)
           notify(`${oppNameRef.current} concluiu: ${m.text}`)
           break
@@ -802,6 +809,12 @@ export default function App() {
     if (a) {
       room?.send({ type: 'vaskdone', id, text: a.text })
       addLog('eu', `concluiu: ${a.text}`)
+      setMyTokens((cur) => {
+        if (!cur.some((t) => t.id.startsWith('atk'))) return cur
+        const next = cur.filter((t) => !t.id.startsWith('atk'))
+        room?.send({ type: 'tokens', tokens: next, on: 'sender' })
+        return next
+      })
     }
   }
   // Manda o tabuleiro público ao oponente sempre que muda.
@@ -1842,6 +1855,7 @@ export default function App() {
                 onAttack={startAttack}
                 onAttackDrag={onAttackDrag}
                 attacking={!!battle || !!picking || !!physAtk}
+                inBattle={!!battle}
                 handExtra={
                   turnInHand ? (
                     <div className="hand-extra">

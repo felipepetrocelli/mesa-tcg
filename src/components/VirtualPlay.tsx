@@ -69,6 +69,8 @@ type Props = {
   /** Arrastar um atacante até o alvo: começa (carta) e termina (null) o arraste. */
   onAttackDrag?: (attacker: VCard | null) => void
   attacking: boolean
+  /** Há uma batalha em andamento (escolher alvo não conta: arrastar de novo troca o atacante). */
+  inBattle?: boolean
   /** Controles extras à direita da mão (turno e marcadores). */
   handExtra?: React.ReactNode
   /** Abre a janela de efeitos da carta (ex.: [Activate: Main]). */
@@ -239,7 +241,7 @@ export function CardBack({ n, label }: { n: number; label: string }) {
   )
 }
 
-export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDeckIdx, onOpenDecks, onFocus, onReveal, onUndo, turnNo, myTurn, effects, onAttack, onAttackDrag, attacking, handExtra, onEffect, onActivate, strict, fxKey }: Props) {
+export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDeckIdx, onOpenDecks, onFocus, onReveal, onUndo, turnNo, myTurn, effects, onAttack, onAttackDrag, attacking, inBattle, handExtra, onEffect, onActivate, strict, fxKey }: Props) {
   const [warn, setWarn] = useState<string | null>(null)
   const [manual, setManual] = useState(false)
   const [donNote, setDonNote] = useState<{ name: string; n: number; text: string } | null>(null)
@@ -541,7 +543,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
     return card.category === 'Event' && parseEffect(effects.get(c.id)).some((g) => g.timing === 'main')
   }
   const atkDrag = (c: VCard, zone: 'leader' | 'chars') =>
-    onAttackDrag && s.started && !attacking && !canAttack(c, zone) ? { onAtkStart: () => onAttackDrag(c), onAtkEnd: () => onAttackDrag(null) } : {}
+    onAttackDrag && s.started && !inBattle && !canAttack(c, zone) ? { onAtkStart: () => onAttackDrag(c), onAtkEnd: () => onAttackDrag(null) } : {}
   const canActField = (c: VCard, zone: 'leader' | 'chars' | 'stage') =>
     s.started && myTurn && !attacking && ((zone !== 'stage' && !canAttack(c, zone)) || !!fxFor(c))
   const startDisabled = s.started

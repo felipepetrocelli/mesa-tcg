@@ -33,13 +33,23 @@ function under(x: number, y: number): HTMLElement | null {
   return (document.elementFromPoint(x, y) as HTMLElement | null) ?? null
 }
 
+let frame = 0
+
 function move(e: MouseEvent) {
   const d = cur
   if (!d) return
   if (!(e.buttons & 1)) return finish(e.clientX, e.clientY, false)
   d.x = e.clientX
   d.y = e.clientY
-  if (d.ghost) d.ghost.style.transform = `translate(${e.clientX - d.dx}px, ${e.clientY - d.dy}px)`
+  // A carta segue o mouse na hora; procurar a zona embaixo dele só uma vez por quadro (mouses rápidos mandam centenas de eventos).
+  if (d.ghost) d.ghost.style.transform = `translate3d(${d.x - d.dx}px, ${d.y - d.dy}px, 0)`
+  if (!frame) frame = requestAnimationFrame(tick)
+}
+
+function tick() {
+  frame = 0
+  const d = cur
+  if (!d) return
   fire(d.src, 'drag', d, d.x, d.y)
   const el = under(d.x, d.y)
   if (el !== d.over) {
@@ -48,13 +58,16 @@ function move(e: MouseEvent) {
     d.over = el
   }
   d.accepted = el ? fire(el, 'dragover', d, d.x, d.y) : false
-  document.body.style.cursor = d.accepted ? 'grabbing' : 'no-drop'
+  const cursor = d.accepted ? 'grabbing' : 'no-drop'
+  if (document.body.style.cursor !== cursor) document.body.style.cursor = cursor
 }
 
 function finish(x: number, y: number, drop: boolean) {
   const d = cur
   if (!d) return
   cur = null
+  if (frame) cancelAnimationFrame(frame)
+  frame = 0
   window.removeEventListener('mousemove', move, true)
   window.removeEventListener('mouseup', up, true)
   window.removeEventListener('keydown', key, true)
@@ -110,12 +123,13 @@ function start(e: DragEvent) {
   if (!dt.types.includes('text/x-atk')) {
     const r = src.getBoundingClientRect()
     const g = src.cloneNode(true) as HTMLElement
+    g.classList.remove('can-act', 'sel', 'target', 'atk-hot', 'swap-hot')
     g.classList.add('mouse-ghost')
     for (const n of [g, ...g.querySelectorAll('[data-uid],[data-card-id]')]) {
       n.removeAttribute('data-uid')
       n.removeAttribute('data-card-id')
     }
-    g.style.cssText = `position:fixed;left:0;top:0;width:${r.width}px;height:${r.height}px;margin:0;pointer-events:none;z-index:9999;opacity:.8;transform:translate(${r.left}px,${r.top}px)`
+    g.style.cssText = `position:fixed;left:0;top:0;width:${r.width}px;height:${r.height}px;margin:0;pointer-events:none;z-index:9999;opacity:.85;will-change:transform;transition:none;animation:none;transform:translate3d(${r.left}px,${r.top}px,0)`
     document.body.appendChild(g)
     d.ghost = g
     d.dx = e.clientX - r.left
