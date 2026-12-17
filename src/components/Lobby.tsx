@@ -1,3 +1,5 @@
+import { FriendsPanel } from './FriendsPanel'
+import type { Session } from '../lib/account'
 import { askNotif, bgNotify, notifOn, notifSupported, setNotif } from '../lib/bgNotify'
 import { CameraWizard, CAMWIZ_KEY } from './CameraWizard'
 import { hit } from '../lib/usage'
@@ -17,6 +19,10 @@ import { VideoView } from './VideoView'
 import { TourneyView, RankingView } from './lazy'
 
 type Props = {
+  /** Lista de amigos (precisa de login). */
+  session?: Session | null
+  /** Cria a sala e devolve o código (para chamar um amigo). */
+  onCreateCode?: () => Promise<string | null>
   name: string
   setName: (n: string) => void
   cameras: CamDevice[]
@@ -219,6 +225,7 @@ export function Lobby(p: Props) {
           <section className="panel lp-online">
             <h2>🌐 Jogar online</h2>
             <NotifToggle />
+            <FriendsPanel session={p.session ?? null} mode={p.mode} disabled={!ready} onInvite={p.onCreateCode} open={new URLSearchParams(location.search).has('amigos')} />
             <button className="primary" disabled={!ready} onClick={() => { hit('room', ux()); void askNotif(); p.onCreate() }}>
               Criar sala
             </button>

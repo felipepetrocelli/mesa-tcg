@@ -1258,3 +1258,19 @@ body.atk-dragging .video-frame.atk-drop-ok { outline: 3px dashed #ff3b30; outlin
 .video-frame.atk-pick { cursor: crosshair; outline: 3px dashed #ff3b30; outline-offset: -3px; }
 .tok-atk-ring { animation: tok-atk 1s ease-out infinite; transform-box: fill-box; transform-origin: center; }
 @keyframes tok-atk { from { opacity: 1; transform: scale(.5); } to { opacity: 0; transform: scale(1.3); } }
+/* Amigos */
+.friends { border: 1px solid #2c3a57; border-radius: 8px; padding: 6px 8px; background: rgba(0,0,0,.15); }
+.friends summary { cursor: pointer; font-weight: 600; }
+.friends .fr-add { margin: 6px 0; gap: 6px; }
+.friends .fr-add input { flex: 1; min-width: 0; }
+.fr-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow-y: auto; }
+.fr-list li { display: flex; align-items: center; gap: 6px; }
+.fr-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fr-dot { width: 9px; height: 9px; border-radius: 50%; background: #555f75; flex-shrink: 0; }
+.fr-dot.on { background: #39d98a; box-shadow: 0 0 6px #39d98a; }
+.fr-msg { display: block; margin-top: 4px; color: #9df0c4; }
+.room .friends { position: relative; display: inline-block; }
+.room .friends[open] > :not(summary) { min-width: 240px; }
+.friends .fr-list li > button, .friends .fr-add > button { width: auto; flex: 0 0 auto; padding: 3px 10px; font-size: .85rem; min-height: 0; }
+.friends .fr-name { flex: 1 1 auto; min-width: 40px; }
+.lp-online .notif-toggle { width: auto; }

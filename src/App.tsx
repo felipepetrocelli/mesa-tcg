@@ -1,4 +1,4 @@
-import { bgNotify } from './lib/bgNotify'
+import { bgNotify, syncPush } from './lib/bgNotify'
 import { ReplacePrompt } from './components/ReplacePrompt'
 import { shareInvite } from './lib/matchmaking'
 import { HandTrashPrompt } from './components/HandTrashPrompt'
@@ -25,6 +25,7 @@ import { SfxToggle, showDefense } from './components/FxLayer'
 import { TokenBox, type TokenTool } from './components/TokenBox'
 import { AttackArrow } from './components/AttackArrow'
 import { DragArrow } from './components/DragArrow'
+import { FriendsPanel } from './components/FriendsPanel'
 import { zoneAt } from './lib/zones'
 import { LogText } from './components/LogText'
 import { CLOCK_OFF, ChessClock, switchClock, type ClockState } from './components/ChessClock'
@@ -185,6 +186,10 @@ export default function App() {
   }, [])
   // Logado: o nome do jogador vem da conta.
   const sessionUser = session?.user
+  // Liga este aparelho à conta para receber avisos com o app fechado (convites de amigos, torneio).
+  useEffect(() => {
+    void syncPush()
+  }, [sessionUser])
   useEffect(() => {
     if (sessionUser) {
       setNameRaw(sessionUser)
@@ -1285,7 +1290,6 @@ export default function App() {
         <SpectatorView code={watching} byId={byId} onExit={() => setWatching(null)} />
         <HoverPreview />
       <DragArrow />
-        <DragArrow />
         <FxLayer byId={byId} />
       </>
     )
@@ -1331,7 +1335,6 @@ export default function App() {
         {deckDialog}
         <HoverPreview />
       <DragArrow />
-        <DragArrow />
         <FxLayer byId={byId} />
         <MobileNav />
       </>
@@ -1361,6 +1364,13 @@ export default function App() {
           }
         })()}
         onCreate={() => void startRoom(true, newRoomCode())}
+        session={session}
+        onCreateCode={async () => {
+          if (!local && mode !== 'virtual') return null
+          const c = newRoomCode()
+          await startRoom(true, c)
+          return c
+        }}
         onJoin={(code) => void startRoom(false, code)}
         onHost={(code) => void startRoom(true, code)}
         mode={mode}
@@ -1489,6 +1499,7 @@ export default function App() {
           <button onClick={() => void shareInvite(shareUrl, room.code, isFile).then((r) => r === 'copied' && notify('Convite copiado: cole no WhatsApp ou onde quiser.'))} title="Mandar o convite da sala para um amigo">
             📨 Convidar
           </button>
+          {session && status === 'aguardando' && <FriendsPanel session={session} roomCode={room.code} mode={mode} />}
           {room.isHost && (
             <label className="small spec-allow" title="Quem tiver o código pode assistir pelo botão 👁 Assistir do lobby, sem jogar">
               <input type="checkbox" defaultChecked={room.allowSpectators} onChange={(e) => (room.allowSpectators = e.target.checked)} /> 👁 {spectators ? `${spectators} assistindo` : 'Espectadores'}

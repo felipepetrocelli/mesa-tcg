@@ -1,3 +1,5 @@
+import { dropSub, okEndpoint, publicKey, saveSub, sendPush, takeInbox } from './push'
+
 /**
  * API de contas da Mesa TCG (Cloudflare Worker + KV).
  * Contas com usuário e senha; os decks de cada conta ficam salvos no KV.
@@ -26,7 +28,7 @@ const MAX_DECKS_BYTES = 400_000
 const cors = {
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'access-control-allow-headers': 'content-type, authorization',
+  'access-control-allow-headers': 'content-type, authorization, x-cid',
 }
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...cors } })
@@ -100,9 +102,31 @@ async function deckUrl(u: string): Promise<Response> {
 
 async function api(req: Request, env: Env, path: string): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors })
+  const origin = new URL(req.url).origin
 
   // Uso do app (sem dados pessoais): visitas, partidas por tipo, líderes, quem está online agora.
-  if (path === '/api/stats/hit' && req.method === 'POST') return env.STATS.get(env.STATS.idFromName('uso')).fetch(req)
+  // Com login, marca também a conta como online (para a lista de amigos).
+  if (path === '/api/stats/hit' && req.method === 'POST') {
+    const u = await sessionUser(env, req)
+    return env.STATS.get(env.STATS.idFromName('uso')).fetch(new Request('https://s/hit', { method: 'POST', body: await req.text(), headers: u ? { 'x-user': u } : {} }))
+  }
+
+  // Avisos com o app fechado (Web Push).
+  if (path === '/api/push/key' && req.method === 'GET') return json({ key: await publicKey(env.DB) })
+  if ((path === '/api/push/sub' || path === '/api/push/unsub') && req.method === 'POST') {
+    const b = (await req.json().catch(() => ({}))) as { endpoint?: string; cid?: string }
+    if (!okEndpoint(b.endpoint)) return fail('Aparelho inválido.')
+    const cid = String(b.cid ?? '').replace(/[^a-z0-9]/gi, '').slice(0, 20)
+    const u = await sessionUser(env, req)
+    const keysFor = [cid ? `cid:${cid}` : '', u ? `user:${u}` : ''].filter(Boolean)
+    for (const k of keysFor) await (path === '/api/push/sub' ? saveSub(env.DB, k, b.endpoint) : dropSub(env.DB, k, b.endpoint))
+    return json({ ok: true })
+  }
+  if (path === '/api/push/inbox' && req.method === 'POST') {
+    const b = (await req.json().catch(() => ({}))) as { endpoint?: string }
+    if (!okEndpoint(b.endpoint)) return json({ msgs: [] })
+    return json({ msgs: await takeInbox(env.DB, b.endpoint) })
+  }
 
   // Fila para achar oponente: um único Durable Object guarda quem está esperando.
   if (path === '/api/queue') {
@@ -125,7 +149,23 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   const tm = path.match(/^\/api\/tourney\/([A-Z0-9]{5})$/)
   if (tm) {
     const stub = env.TOURNEY.get(env.TOURNEY.idFromName(tm[1]))
-    return stub.fetch(new Request(`https://t/${tm[1]}`, { method: req.method, body: req.method === 'PUT' ? await req.text() : undefined }))
+    if (req.method !== 'PUT') return stub.fetch(new Request(`https://t/${tm[1]}`, { method: req.method }))
+    // Rodada nova: aviso para os outros jogadores (mesmo com o app fechado).
+    type TD = { name?: string; rounds?: unknown[]; status?: string; pids?: string[] }
+    const before = (await (await stub.fetch(new Request(`https://t/${tm[1]}`))).json().catch(() => null)) as { data?: TD } | null
+    const r = await stub.fetch(new Request(`https://t/${tm[1]}`, { method: 'PUT', body: await req.text() }))
+    if (r.ok) {
+      const after = (await r.clone().json().catch(() => null)) as { data?: TD } | null
+      const a = after?.data, b = before?.data
+      const nr = a?.rounds?.length ?? 0
+      const me = (req.headers.get('x-cid') ?? '').replace(/[^a-z0-9]/gi, '')
+      const to = (a?.pids ?? []).filter((p) => typeof p === 'string' && !p.startsWith('bot:') && p !== me).map((p) => `cid:${p.replace(/[^a-z0-9]/gi, '')}`)
+      const url = `/?torneio=${tm[1]}`
+      if (a && b && to.length) {
+        if (nr > (b.rounds?.length ?? 0)) await sendPush(env.DB, to, { title: `Rodada ${nr} começou`, body: `Torneio "${a.name ?? ''}": sua mesa está pronta.`, url, tag: `t${tm[1]}` }, origin)
+      }
+    }
+    return r
   }
 
   // Importar deck de um link de outro site: busca a página aqui (o navegador não pode, por CORS)
@@ -258,6 +298,49 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
     return json({ ok: true })
   }
   if (path === '/api/me') return json({ user, admin: isAdmin(env, user) })
+
+  // Amigos: lista da conta, quem está online e convite para jogar (chega como aviso no aparelho do amigo).
+  if (path === '/api/friends') {
+    const fk = `friends:${user}`
+    const list = JSON.parse((await env.DB.get(fk)) ?? '[]') as string[]
+    if (req.method === 'GET') {
+      const r = await env.STATS.get(env.STATS.idFromName('uso')).fetch(new Request(`https://s/seen?users=${encodeURIComponent(list.join(','))}`))
+      const seen = (await r.json().catch(() => ({}))) as Record<string, number>
+      return json({ friends: list.map((u) => ({ user: u, seen: seen[u] ?? 0 })) })
+    }
+    if (req.method === 'POST') {
+      const b = (await req.json().catch(() => ({}))) as { name?: string }
+      const name = normUser(b.name)
+      if (!name || name === user) return fail('Nome de conta inválido.')
+      if (!(await env.DB.get(`user:${name}`))) return fail('Não achei essa conta. Confira o nome.', 404)
+      if (list.includes(name)) return json({ ok: true })
+      if (list.length >= 100) return fail('Lista de amigos cheia (100).')
+      await env.DB.put(fk, JSON.stringify([...list, name]))
+      await sendPush(env.DB, [`user:${name}`], { title: 'Novo amigo', body: `${user} adicionou você como amigo no Playmat Live.`, url: '/?amigos=1', tag: `amigo-${user}` }, origin)
+      return json({ ok: true })
+    }
+    if (req.method === 'DELETE') {
+      const name = normUser(new URL(req.url).searchParams.get('u'))
+      await env.DB.put(fk, JSON.stringify(list.filter((x) => x !== name)))
+      return json({ ok: true })
+    }
+  }
+  if (path === '/api/friends/invite' && req.method === 'POST') {
+    const b = (await req.json().catch(() => ({}))) as { to?: string; code?: string; mode?: string }
+    const to = normUser(b.to)
+    const code = String(b.code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12)
+    if (!to || !code) return fail('Convite inválido.')
+    const mine = JSON.parse((await env.DB.get(`friends:${user}`)) ?? '[]') as string[]
+    const theirs = JSON.parse((await env.DB.get(`friends:${to}`)) ?? '[]') as string[]
+    if (!mine.includes(to) && !theirs.includes(user)) return fail('Só dá para convidar amigos.', 403)
+    const rk = `invrate:${user}`
+    const n = Number((await env.DB.get(rk)) ?? 0)
+    if (n >= 30) return fail('Muitos convites seguidos. Espere um pouco.', 429)
+    await env.DB.put(rk, String(n + 1), { expirationTtl: 3600 })
+    const modo = b.mode === 'fisico' ? 'com cartas físicas' : b.mode === 'virtual' ? 'com deck digital' : ''
+    const sent = await sendPush(env.DB, [`user:${to}`], { title: 'Convite para jogar', body: `${user} chamou você para uma partida ${modo}. Toque para entrar na sala.`, url: `/?sala=${code}`, tag: `convite-${user}` }, origin)
+    return json({ sent })
+  }
   if (path === '/api/stats' && req.method === 'GET') {
     if (!isAdmin(env, user)) return fail('Só para quem cuida do app.', 403)
     return env.STATS.get(env.STATS.idFromName('uso')).fetch(new Request(new URL('/api/stats', req.url)))
@@ -403,6 +486,14 @@ export class Stats {
   async fetch(req: Request): Promise<Response> {
     const now = Date.now()
     const day = (t: number) => new Date(t - 3 * 3600_000).toISOString().slice(0, 10) // dia em Brasília
+    if (new URL(req.url).pathname === '/seen') {
+      const out: Record<string, number> = {}
+      for (const u of (new URL(req.url).searchParams.get('users') ?? '').split(',').filter(Boolean).slice(0, 100)) {
+        const t = await this.state.storage.get<number>(`ou:${u}`)
+        if (t) out[u] = t
+      }
+      return json(out)
+    }
     if (req.method === 'GET') {
       const days: { day: string; s: DayStats }[] = []
       for (let i = 0; i < 30; i++) {
@@ -422,6 +513,8 @@ export class Stats {
     const cid = String(b.cid ?? '').slice(0, 40)
     if (!cid) return fail('Pedido inválido.')
     await this.state.storage.put(`on:${cid}`, now)
+    const xu = req.headers.get('x-user')
+    if (xu) await this.state.storage.put(`ou:${xu}`, now)
     const ev = String(b.ev ?? '')
     if (ev === 'online' || !STAT_EVENTS.has(ev)) return json({ ok: true })
     const d = day(now)

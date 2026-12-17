@@ -311,7 +311,7 @@ export function forgetTourney(code: string) {
 }
 
 async function call(path: string, init?: RequestInit): Promise<Response> {
-  return fetch(`${BASE}${path}`, { ...init, headers: { 'content-type': 'application/json' } })
+  return fetch(`${BASE}${path}`, { ...init, headers: { 'content-type': 'application/json', 'x-cid': clientId() } })
 }
 
 export async function createRemote(t: Tourney): Promise<string> {

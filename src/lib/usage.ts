@@ -1,4 +1,4 @@
-import { BASE } from './account'
+import { BASE, loadSession } from './account'
 import { clientId } from './tourney'
 
 /** Conta o uso do app para o painel do admin (só um número aleatório deste navegador, nada pessoal). */
@@ -7,7 +7,7 @@ export function hit(ev: 'visit' | 'online' | 'room' | 'join' | 'quick' | 'solo' 
   try {
     void fetch(`${BASE}/api/stats/hit`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...(loadSession() ? { authorization: `Bearer ${loadSession()!.token}` } : {}) },
       body: JSON.stringify({ cid: clientId(), ev, leader: extra.leader ?? undefined, mode: extra.mode }),
       keepalive: true,
     }).catch(() => {})
