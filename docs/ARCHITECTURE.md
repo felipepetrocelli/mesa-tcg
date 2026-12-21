@@ -48,6 +48,6 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 ## Próximos passos de organização (por etapas, sem parar o jogo)
 1. **Site em módulos por assunto**: mover `src/lib` para `src/features/{game,vision,online,account,decks}` com um `index.ts` por pasta. Fazer num momento sem outra tarefa mexendo nos mesmos arquivos (muitos imports mudam).
 2. **Quebrar o `App.tsx`** (≈2.200 linhas) em hooks (`useOnlineMatch`, `useCloudDecks`, `useRoom`) e telas.
-3. **Testes do motor de jogo** com o mesmo `node --test` (efeitos de cartas e partidas robô × robô no CI).
+3. **Mais testes do motor de jogo**: `tests/unit` já cobre os efeitos de todas as cartas e `e2e/` o campeonato de robôs; falta cobrir telas principais.
 4. **D1 (SQL)** para estatísticas por deck/líder e busca de jogadores, quando o KV ficar limitado.
 5. **Monetização**: contas com plano (ex.: Premium sem anúncios, torneios com inscrição), pagamentos via Stripe no Worker — começar pelo agente `tech-lead`.

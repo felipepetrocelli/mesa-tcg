@@ -5,14 +5,17 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && npm test && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
     "build:arquivo": "tsc -b && vite build --mode arquivo",
     "check": "tsc -b && tsc -p tsconfig.worker.json",
     "check:worker": "tsc -p tsconfig.worker.json",
+    "test": "tsx --test tests/unit/*.test.ts worker/test/*.test.ts",
     "test:worker": "tsx --test worker/test/*.test.ts",
-    "test": "npm run test:worker"
+    "test:update": "UPDATE=1 tsx --test tests/unit/effects.test.ts",
+    "test:e2e": "node e2e/run.mjs",
+    "build:e2e": "VITE_PEER_HOST=127.0.0.1 VITE_PEER_PORT=9000 VITE_PEER_SECURE=false VITE_PEER_PATH=/ vite build --mode arquivo --outDir dist-e2e --emptyOutDir"
   },
   "dependencies": {
     "@fontsource/bangers": "^5.3.1",
@@ -28,6 +31,8 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "oxlint": "^1.97.0",
+    "peer": "^1.0.2",
+    "playwright-core": "^1.66.0",
     "sharp": "^0.35.6",
     "tsx": "^4.23.16",
     "typescript": "~7.0.2",

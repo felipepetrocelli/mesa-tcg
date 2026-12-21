@@ -13,7 +13,8 @@ Site: https://mesa-tcg.favpetrocelli.workers.dev (deploy automático da Cloudfla
 ## Comandos
 - `npm run dev` — site local (a API só existe no deploy ou com `wrangler dev`).
 - `npm run check` — tipos do site e do servidor.
-- `npm run test:worker` — testes da API (sem Cloudflare; KV e Durable Objects falsos).
+- `npm test` — efeitos das cartas (`tests/unit`) e API (`worker/test`, sem Cloudflare).
+- `npm run build:e2e && npm run test:e2e` — bugs já reportados e campeonato de robôs no navegador.
 - `npm run lint`, `npm run build`, `npm run build:arquivo`.
 
 ## Regras que valem sempre

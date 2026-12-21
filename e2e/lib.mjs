@@ -1,0 +1,88 @@
+// Ajudantes dos testes de navegador (Playwright). APP = página do jogo (build de teste, PeerJS local).
+import { chromium, devices } from 'playwright-core'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+export const APP = process.env.APP ?? `file://${ROOT}/dist-e2e/index.html`
+
+export function launch(extra = []) {
+  return chromium.launch({
+    executablePath: process.env.CHROME || undefined,
+    ...(process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY, bypass: '127.0.0.1,localhost' } } : {}),
+    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--no-sandbox', '--autoplay-policy=no-user-gesture-required', ...extra],
+  })
+}
+
+/** Página nova sem tutorial, sem assistente da câmera e sem imagens de cartas (mais rápido). */
+export async function page(browser, { mobile = false, decks = null, errs = [] } = {}) {
+  const c = await browser.newContext(mobile ? { ...devices['Pixel 7'], deviceScaleFactor: 1 } : { viewport: { width: 1520, height: 820 }, permissions: ['camera', 'microphone'] })
+  await c.addInitScript((d) => {
+    localStorage.setItem('mesa.tut.lobby', '1')
+    localStorage.setItem('mesa.tut.game', '1')
+    localStorage.setItem('mesa.camwiz', '1')
+    localStorage.setItem('mesa.sfx', '0')
+    if (d) localStorage.setItem('mesa.decks.v1', JSON.stringify(d))
+  }, decks)
+  await c.route(/dotgg|optcgapi|digitaloceanspaces|limitless/, (r) => r.abort())
+  const p = await c.newPage()
+  p.on('pageerror', (e) => errs.push(e.message))
+  p.on('console', (m) => m.type() === 'error' && !/Failed to load resource|ERR_FAILED|net::/.test(m.text()) && errs.push('console: ' + m.text()))
+  return p
+}
+
+export const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+
+/** Passa o turno (confirma se o jogo perguntar). */
+export async function pass(P) {
+  await P.click('.turnbar button.primary')
+  await P.waitForTimeout(250)
+  if (await P.locator('.end-confirm').count()) await P.click('.end-confirm >> text=Sim')
+}
+
+/** Arrasta com o mouse de um ponto a outro, em passos (como uma pessoa). */
+export async function drag(P, from, to, mid) {
+  await P.mouse.move(from.x, from.y)
+  await P.mouse.down()
+  await P.mouse.move(from.x + 30, from.y - 30, { steps: 5 })
+  if (mid) await mid()
+  await P.mouse.move(to.x, to.y, { steps: 15 })
+  await P.waitForTimeout(150)
+  await P.mouse.up()
+}
+export const center = async (loc) => {
+  const b = await loc.boundingBox()
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
+}
+
+/** Sala online entre duas páginas com deck virtual (Nico Robin), as duas mantêm a mão; A começa. */
+export async function digitalRoom(A, B) {
+  for (const [P, name] of [[A, 'Felipe'], [B, 'Rival']]) {
+    await P.goto(APP)
+    await P.click('.mode-pick >> text=Deck virtual')
+    await P.locator('select').filter({ has: P.locator('option', { hasText: 'Nico Robin' }) }).first().selectOption({ label: 'Nico Robin (50 cartas)' })
+    await P.fill('input[placeholder="Ex.: Felipe"]', name)
+    if (P === A) {
+      await A.click('text=Criar sala')
+      await A.waitForSelector('.status.aguardando', { timeout: 20000 })
+    }
+  }
+  const code = (await A.textContent('.room code')).trim()
+  await B.fill('input[placeholder="Código da sala"]', code)
+  await B.click('text=Entrar')
+  await A.waitForSelector('.status.conectado', { timeout: 30000 })
+  for (const P of [A, B]) {
+    await P.click('text=Embaralhar e comprar 5')
+    await P.click('text=/Manter mão e colocar \\d+ vidas/')
+  }
+  for (let i = 0; i < 60 && !(await A.locator('.dice-btns').count()) && !(await B.locator('.dice-btns').count()); i++) await A.waitForTimeout(250)
+  if (await A.locator('.dice-btns').count()) await A.click('.dice-btns button:text-is("Eu começo")')
+  await B.waitForTimeout(1500)
+  if (await B.locator('.dice-btns').count()) await B.click('.dice-btns button >> nth=0')
+  await A.waitForTimeout(1500)
+}
+
+/** Quem está com o turno agora. */
+export async function active(A, B) {
+  return (await A.locator('.turnbar button.primary:enabled').count()) ? [A, B] : [B, A]
+}
