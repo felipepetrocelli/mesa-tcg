@@ -244,6 +244,11 @@ button.on { background: var(--accent-2); color: #111; border-color: var(--accent
 .file-btn input { display: none; }
 .deck-import summary { cursor: pointer; font-weight: 600; margin-top: 6px; }
 .account { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 8px 10px; background: var(--panel-2); border-radius: 8px; margin: 6px 0; }
+.account-note { flex-basis: 100%; margin: 0; }
+.recovery { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid #e0b34a; border-radius: 8px; }
+.recovery p { margin: 0; }
+.recovery-code { font: 700 17px/1.4 ui-monospace, Consolas, monospace; letter-spacing: 1px; user-select: all; overflow-wrap: anywhere; }
+.link-btn { align-self: flex-start; background: none; border: 0; padding: 4px 0; color: inherit; text-decoration: underline; cursor: pointer; }
 .account-form { display: flex; flex-direction: column; gap: 6px; padding: 10px; background: var(--panel-2); border-radius: 8px; margin: 6px 0; }
 .peek-n { min-width: 30px; padding: 4px 6px; }
 .hover-preview { position: fixed; z-index: 50; pointer-events: none; border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.7); background: #000; }
@@ -1163,7 +1168,7 @@ body:has(.lobby) {
 
 /* Bugs e sugestões */
 .fb-dialog { width: min(620px, 100%); overflow-y: auto; }
-.fb-tabs { display: flex; gap: 6px; }
+.fb-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
 .fb-dialog .fb-tabs button, .fb-dialog .row button { flex: 0 0 auto; width: auto; padding: 6px 14px; }
 .fb-kind { display: flex; gap: 16px; flex-wrap: wrap; }
 .fb-kind label, .fb-inbox label { display: inline-flex; align-items: center; gap: 6px; flex-direction: row; }

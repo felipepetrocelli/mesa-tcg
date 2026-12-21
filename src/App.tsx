@@ -31,7 +31,7 @@ import { zoneAt } from './lib/zones'
 import { LogText } from './components/LogText'
 import { CLOCK_OFF, ChessClock, switchClock, type ClockState } from './components/ChessClock'
 import { Movable } from './components/Movable'
-import { AuthError, fetchCloudDecks, forgetSession, loadSession, mergeDecks, pushCloudDecks, reportResult, signIn, signOut, type Session } from './lib/account'
+import { AuthError, fetchCloudDecks, forgetSession, loadSession, mergeDecks, pushCloudDecks, reportResult, signOut, type Session } from './lib/account'
 import { OppBoardView, VirtualPlay, type Act } from './components/VirtualPlay'
 import { loadDecks, saveDecks, type Deck } from './lib/decks'
 import { PRESET_DECKS } from './data/presetDecks'
@@ -214,7 +214,7 @@ export default function App() {
       session={session}
       sync={sync}
       syncError={syncError}
-      onSignIn={async (u, p, create) => setSession(await signIn(u, p, create))}
+      onSession={setSession}
       onSignOut={() => {
         if (session) void signOut(session)
         setSession(null)

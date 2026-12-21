@@ -43,7 +43,7 @@ test('login com Google: cria conta, depois reaproveita a mesma', async (t) => {
   }
   const a = await login()
   assert.match(a.user, /^ana\d+$/)
-  assert.deepEqual((await call('GET', '/api/me', undefined, { authorization: `Bearer ${a.token}` })).data, { user: a.user, admin: false })
+  assert.deepEqual((await call('GET', '/api/me', undefined, { authorization: `Bearer ${a.token}` })).data, { user: a.user, admin: false, recovery: false })
   const b = await login()
   assert.equal(b.user, a.user)
   assert.equal(DB.data.get('social:google:g-123'), a.user)
