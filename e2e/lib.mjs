@@ -71,14 +71,16 @@ export async function digitalRoom(A, B) {
   await B.fill('input[placeholder="Código da sala"]', code)
   await B.click('text=Entrar')
   await A.waitForSelector('.status.conectado', { timeout: 30000 })
+  // 1º os dados (rolam sozinhos entre dois decks digitais), A escolhe começar; 2º a mão inicial.
+  for (let i = 0; i < 60 && !(await A.locator('.dice-btns').count()) && !(await B.locator('.dice-btns').count()); i++) await A.waitForTimeout(250)
+  await A.waitForTimeout(1500)
+  if (await A.locator('.dice-btns button:text-is("Eu começo")').count()) await A.click('.dice-btns button:text-is("Eu começo")')
+  else await B.click('.dice-btns button >> nth=1')
+  await A.waitForTimeout(800)
   for (const P of [A, B]) {
     await P.click('text=Embaralhar e comprar 5')
     await P.click('text=/Manter mão e colocar \\d+ vidas/')
   }
-  for (let i = 0; i < 60 && !(await A.locator('.dice-btns').count()) && !(await B.locator('.dice-btns').count()); i++) await A.waitForTimeout(250)
-  if (await A.locator('.dice-btns').count()) await A.click('.dice-btns button:text-is("Eu começo")')
-  await B.waitForTimeout(1500)
-  if (await B.locator('.dice-btns').count()) await B.click('.dice-btns button >> nth=0')
   await A.waitForTimeout(1500)
 }
 

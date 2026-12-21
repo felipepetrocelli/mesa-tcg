@@ -1334,3 +1334,4 @@ body.atk-dragging .video-frame.atk-drop-ok { outline: 3px dashed #ff3b30; outlin
 .game-float .gf-title { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: #e0a32e; }
 .game-float .turnbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 1rem; }
 .game-float .turnbar button { font-size: 1rem; padding: 8px 16px; }
+.solo-first { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; margin-bottom: 8px; border: 1px solid #e0a32e; border-radius: 10px; background: rgba(224, 163, 46, 0.1); }

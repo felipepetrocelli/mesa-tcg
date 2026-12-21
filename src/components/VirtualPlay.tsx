@@ -69,6 +69,8 @@ type Props = {
   /** Arrastar um atacante até o alvo: começa (carta) e termina (null) o arraste. */
   onAttackDrag?: (attacker: VCard | null) => void
   attacking: boolean
+  /** Ainda não pode embaralhar (ex.: primeiro os dados decidem quem começa). */
+  startLock?: string
   /** Há uma batalha em andamento (escolher alvo não conta: arrastar de novo troca o atacante). */
   inBattle?: boolean
   /** Controles extras à direita da mão (turno e marcadores). */
@@ -241,7 +243,7 @@ export function CardBack({ n, label }: { n: number; label: string }) {
   )
 }
 
-export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDeckIdx, onOpenDecks, onFocus, onReveal, onUndo, turnNo, myTurn, effects, onAttack, onAttackDrag, attacking, inBattle, handExtra, onEffect, onActivate, strict, fxKey }: Props) {
+export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDeckIdx, onOpenDecks, onFocus, onReveal, onUndo, turnNo, myTurn, effects, onAttack, onAttackDrag, attacking, inBattle, startLock, handExtra, onEffect, onActivate, strict, fxKey }: Props) {
   const [warn, setWarn] = useState<string | null>(null)
   const [manual, setManual] = useState(false)
   const [donNote, setDonNote] = useState<{ name: string; n: number; text: string } | null>(null)
@@ -325,11 +327,13 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
             </select>
             <button
               className="primary"
-              disabled={!d || errs.length > 0}
+              disabled={!d || errs.length > 0 || !!startLock}
+              title={startLock}
               onClick={() => d && act(newGame(d), { text: `embaralhou o deck "${d.name}" e comprou 5 cartas.`, public: true })}
             >
               Embaralhar e comprar 5
             </button>
+            {startLock && <span className="small muted">{startLock}</span>}
           </div>
         )}
         {errs.length > 0 && (

@@ -23,12 +23,18 @@ async function twoDigital(errs) {
 
 test('arrastar carta da mão para o campo (17/12)', async (errs) => {
   const { P } = await twoDigital(errs)
-  const before = await P.locator('.vplay:not(.opp) .a-chars .vp-card').count()
-  const card = P.locator('.vhand .vp-card.can-act').first()
-  assert.ok(await card.count(), 'nenhuma carta jogável na mão')
-  await drag(P, await center(card), await center(P.locator('.vplay:not(.opp) .a-chars').first()))
-  await P.waitForTimeout(1200)
-  assert.equal(await P.locator('.vplay:not(.opp) .a-chars .vp-card').count(), before + 1)
+  const chars = () => P.locator('.vplay:not(.opp) .a-chars .vp-card').count()
+  const before = await chars()
+  const n = await P.locator('.vhand .vp-card.can-act').count()
+  assert.ok(n, 'nenhuma carta jogável na mão')
+  // Pode ser Evento ou Estágio: tenta as cartas jogáveis até uma entrar como Personagem.
+  for (let i = 0; i < n && (await chars()) === before; i++) {
+    const card = P.locator('.vhand .vp-card.can-act').nth(i)
+    await drag(P, await center(card), await center(P.locator('.vplay:not(.opp) .a-chars').first()))
+    await P.waitForTimeout(1200)
+    for (const b of ['.effect-queue button:has-text("Não usar")', '.effect-queue button:has-text("Concluir")']) if (await P.locator(b).count()) await P.locator(b).first().click().catch(() => {})
+  }
+  assert.equal(await chars(), before + 1)
 })
 
 test('seta de ataque: arrastar o Líder até o Líder do oponente (17/12)', async (errs) => {
@@ -94,21 +100,28 @@ test('ataque arrastado até o vídeo da câmera; Concluído apaga a marca (17/12
   await B.fill('input[placeholder="Código da sala"]', code)
   await B.click('text=Entrar')
   await A.waitForSelector('.status.conectado', { timeout: 30000 })
+  // 1º os dados (o jogador da câmera rola), o digital escolhe começar; 2º a mão inicial do digital.
+  await B.click('button:has-text("Jogar dados")')
+  await A.waitForTimeout(3500)
+  for (const P of [A, B]) {
+    const eu = P.locator('.dice-btns button', { hasText: /Eu começo/ })
+    if (await eu.count()) { if (P === A) await eu.click(); else await P.locator('.dice-btns button').nth(1).click(); break }
+  }
+  await A.waitForTimeout(1000)
   await A.click('text=Embaralhar e comprar 5')
   await A.click('text=/Manter mão e colocar \\d+ vidas/')
-  await A.waitForTimeout(1000)
-  for (const P of [A, B]) { const d = P.locator('button', { hasText: /Jogar dados/ }).first(); if (await d.count()) { await d.click(); break } }
-  await A.waitForTimeout(4000)
-  for (const P of [A, B]) { const d = P.locator('.dice-btns button').first(); if (await d.count()) { const eu = P.locator('.dice-btns button', { hasText: /Eu começo/ }); if (P === A && (await eu.count())) await eu.click(); else await d.click() } }
   await A.waitForTimeout(1500)
-  for (let i = 0; i < 4; i++) {
-    const t = (await A.locator('.turnbar').textContent().catch(() => '')) ?? ''
+  for (let i = 0; i < 10; i++) {
+    await A.waitForTimeout(800)
+    const t = (await A.locator('.turnbar').first().textContent().catch(() => '')) ?? ''
     const m = t.match(/Turno (\d+): (\w+)/)
     if (m && +m[1] >= 3 && m[2] === 'seu') break
     const P = (await A.locator('.turnbar button.primary:enabled').count()) ? A : B
     await pass(P)
     await P.waitForTimeout(1500)
   }
+  assert.match((await A.locator('.turnbar').first().textContent()) ?? '', /Turno \d+: seu/, 'não chegou o turno do jogador digital')
+  await A.locator('.video-frame').first().waitFor({ state: 'visible', timeout: 10000 })
   await drag(A, await center(A.locator('.vplay:not(.opp) .a-leader .vp-card').first()), await center(A.locator('.video-frame').first()))
   await A.waitForTimeout(1500)
   if (process.env.SHOT) { await A.screenshot({ path: process.env.SHOT }); await B.screenshot({ path: process.env.SHOT.replace('.png', '-b.png') }) }
@@ -135,6 +148,52 @@ test('celular: segurar e arrastar com o dedo ataca (17/12)', async (errs) => {
   await P.waitForTimeout(2000)
   assert.match(await P.textContent('body'), /atacou o Líder/)
   assert.equal(await Q.locator('.battle').count(), 1)
+})
+
+test('ordem do começo: dados antes da mão inicial (21/12)', async (errs) => {
+  const A = await page(browser, { errs }), B = await page(browser, { errs })
+  for (const [P, name] of [[A, 'Felipe'], [B, 'Rival']]) {
+    await P.goto(APP)
+    await P.click('.mode-pick >> text=Deck virtual')
+    await P.locator('select').filter({ has: P.locator('option', { hasText: 'Nico Robin' }) }).first().selectOption({ label: 'Nico Robin (50 cartas)' })
+    await P.fill('input[placeholder="Ex.: Felipe"]', name)
+  }
+  await A.click('text=Criar sala')
+  await A.waitForSelector('.status.aguardando', { timeout: 20000 })
+  assert.ok(await A.locator('button:has-text("Embaralhar e comprar 5")').isDisabled(), 'deu para embaralhar sem oponente')
+  await B.fill('input[placeholder="Código da sala"]', (await A.textContent('.room code')).trim())
+  await B.click('text=Entrar')
+  await A.waitForSelector('.status.conectado', { timeout: 30000 })
+  assert.ok(await A.locator('button:has-text("Embaralhar e comprar 5")').isDisabled(), 'deu para embaralhar antes dos dados')
+  await A.waitForSelector('.dice-btns', { timeout: 15000 }).catch(() => B.waitForSelector('.dice-btns', { timeout: 5000 }))
+  await A.waitForTimeout(1500)
+  if (await A.locator('.dice-btns button:text-is("Eu começo")').count()) await A.click('.dice-btns button:text-is("Eu começo")')
+  else await B.click('.dice-btns button >> nth=1')
+  await A.waitForTimeout(800)
+  assert.ok(await A.locator('button:has-text("Embaralhar e comprar 5")').isEnabled(), 'não liberou a mão inicial depois dos dados')
+  assert.equal(await A.locator('.turnbar .primary:has-text("Passar turno")').count(), 0, 'turno começou antes da mão')
+  for (const P of [A, B]) {
+    await P.click('text=Embaralhar e comprar 5')
+    await P.click('text=/Manter mão e colocar \\d+ vidas/')
+  }
+  await A.waitForTimeout(2000)
+  assert.match((await A.locator('.turnbar').first().textContent()) ?? '', /Turno 1: seu/)
+})
+
+test('prática contra o robô: escolhe quem começa, depois a mão (21/12)', async (errs) => {
+  const P = await page(browser, { errs })
+  await P.goto(APP)
+  await P.click('.mode-pick >> text=Deck virtual')
+  await P.click('text=🤖 Contra o robô')
+  assert.ok(await P.locator('.my-half button:has-text("Embaralhar e comprar 5")').isDisabled())
+  await P.locator('.solo-first button').first().click()
+  await P.locator('.opp-half select').selectOption({ index: 1 }).catch(() => {})
+  await P.click('.opp-half >> text=Embaralhar e comprar 5')
+  await P.locator('.my-half select').first().selectOption({ index: 1 }).catch(() => {})
+  await P.click('.my-half >> text=Embaralhar e comprar 5')
+  await P.click('text=/Manter mão e colocar \\d+ vidas/')
+  await P.waitForTimeout(2500)
+  assert.ok(await P.evaluate(() => window.__solo?.turn >= 1), 'a partida não começou')
 })
 
 let fail = 0

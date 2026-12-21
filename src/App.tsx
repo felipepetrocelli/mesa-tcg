@@ -128,6 +128,8 @@ export default function App() {
   const [emote, setEmote] = useState<EmoteShow | null>(null)
   const reqMsgRef = useRef<((m: Extract<Msg, { type: 'req' }>) => void) | null>(null)
   const [dice, setDice] = useState<{ rounds: [number, number][]; key: number; hidden?: boolean } | null>(null)
+  /** Quem começa, já escolhido nos dados (a partida começa quando todos decidirem a mão). */
+  const [first, setFirst] = useState<boolean | null>(null)
   const [log, setLog] = useState<LogEntry[]>([])
   const [chat, setChat] = useState('')
   const [crop, setCrop] = useState<string | null>(null)
@@ -381,6 +383,9 @@ export default function App() {
         case 'turn':
           setTurn({ activeIsHost: m.activeIsHost, turn: m.turn })
           break
+        case 'first':
+          setFirst(m.activeIsHost)
+          break
         case 'vmod': {
           const cur = vsRef.current
           const card = cur ? findField(cur, m.uid) : null
@@ -631,8 +636,16 @@ export default function App() {
   useEffect(() => {
     if (turn) setDice(null)
   }, [turn])
-  // Os dois com deck digital: depois que ambos decidem a mão, os dados rolam sozinhos (o anfitrião joga).
-  const autoDice = !!room?.isHost && status === 'conectado' && mode === 'virtual' && !!vs?.started && !!oppBoard?.started && !turn && !dice
+  // Ordem do começo: 1) os dois entram, 2) dados e quem começa, 3) mão inicial e mulligan, 4) turno 1.
+  // Os dois com deck digital: os dados rolam sozinhos assim que o oponente entra (o anfitrião joga).
+  const autoDice = !!room?.isHost && status === 'conectado' && mode === 'virtual' && !!oppBoard && !turn && !dice && first == null
+  // Quem começa já foi escolhido: o anfitrião começa o turno 1 quando todos com deck digital decidiram a mão.
+  const handsReady = (mode !== 'virtual' || !!vs?.started) && (!oppBoard || oppBoard.started !== false)
+  useEffect(() => {
+    if (!room?.isHost || first == null || turn || !handsReady || status !== 'conectado') return
+    setTurn({ activeIsHost: first, turn: 1 })
+    room.send({ type: 'turn', activeIsHost: first, turn: 1 })
+  }, [room, first, turn, handsReady, status])
   const throwDiceRef = useRef<() => void>(() => {})
   throwDiceRef.current = throwDice
   useEffect(() => {
@@ -640,12 +653,8 @@ export default function App() {
     const t = window.setTimeout(() => throwDiceRef.current(), 600)
     return () => window.clearTimeout(t)
   }, [autoDice])
-  const diceWait =
-    mode === 'virtual' && !vs?.started
-      ? 'Mantenha a mão (ou faça mulligan) antes de começar.'
-      : oppBoard && oppBoard.started === false
-        ? `Esperando ${opp?.name ?? 'o oponente'} decidir a mão.`
-        : null
+  // Esperando a mão inicial (depois dos dados).
+  const diceWait = first == null ? null : mode === 'virtual' && !vs?.started ? 'Mantenha a mão (ou faça mulligan) para começar.' : oppBoard && oppBoard.started === false ? `Esperando ${opp?.name ?? 'o oponente'} decidir a mão.` : null
 
   // Como ver o oponente que joga com câmera: vídeo, vídeo com cartas digitais por cima ou só o tabuleiro digital.
   const oppCamRef = useRef<HTMLDivElement>(null)
@@ -959,6 +968,7 @@ export default function App() {
     setEnded(false)
     setTurn(null)
     setDice(null)
+    setFirst(null)
     setBattle(null)
     setPrompts([])
     setTriggers([])
@@ -1300,8 +1310,9 @@ export default function App() {
     if (dragAtk && !oppBoard) return { text: `Solte ${byId.get(dragAtk.id)?.name ?? 'o atacante'} no vídeo do oponente, em cima do Líder ou do Personagem que você quer atacar.` }
     if (picking) return { text: `Escolha o alvo de ${byId.get(picking.id)?.name ?? 'seu ataque'}: o Líder do oponente ou um Personagem descansado. Esc cancela.` }
     if (triggers.length) return { text: 'Você revelou um [Trigger]: decida se usa o efeito.', alert: true }
-    if (vs && !vs.started) return { text: 'Veja sua mão: mantenha ou faça mulligan (uma vez só).' }
-    if (!turn) return { text: mode === 'virtual' && oppBoard ? 'Depois que os dois decidirem a mão, os dados rolam sozinhos: quem tirar o maior escolhe quem começa.' : 'Clique em 🎲 Jogar dados: quem tirar o maior escolhe quem começa.' }
+    if (!turn && first == null) return { text: mode === 'virtual' && oppBoard ? 'Os dados rolam sozinhos: quem tirar o maior escolhe quem começa. Depois vem a mão inicial.' : 'Clique em 🎲 Jogar dados: quem tirar o maior escolhe quem começa. Depois vem a mão inicial.' }
+    if (vs && !vs.started) return { text: vs.hand.length ? 'Veja sua mão: mantenha ou faça mulligan (uma vez só).' : 'Escolha o deck e clique em Embaralhar e comprar 5.' }
+    if (!turn) return { text: diceWait ?? 'Começando…' }
     if (!myTurn) return { text: vs ? 'Turno do oponente. Quando ele atacar, a janela de defesa abre para você.' : 'Turno do oponente. Acompanhe pela câmera e use os marcadores se precisar.' }
     if (!vs) return { text: 'Seu turno. Os DON!! do turno já entraram. Use os marcadores para efeitos de poder.' }
     if (turn.turn <= 2) return { text: 'Seu primeiro turno: jogue cartas e dê DON!!. Ninguém ataca ainda. Duplo clique numa carta da mão joga ela.' }
@@ -1345,6 +1356,7 @@ export default function App() {
     setRemote(null)
     setOpp(null)
     setTurn(null)
+    setFirst(null)
     setLog([])
     setFocus(null)
     setRecent([])
@@ -1529,6 +1541,12 @@ export default function App() {
             </>
           ) : (
             <>
+              {first != null ? (
+                <span>
+                  {first === room.isHost ? 'Você começa.' : `${opp?.name ?? 'O oponente'} começa.`} {diceWait ?? ''}
+                </span>
+              ) : (
+              <>
               <span>Quem começa?</span>
               {dice ? (
                 <button onClick={() => setDice({ ...dice, hidden: false })} disabled={!dice.hidden}>
@@ -1543,6 +1561,8 @@ export default function App() {
                 >
                   🎲 Jogar dados
                 </button>
+              )}
+              </>
               )}
             </>
           )}
@@ -1868,6 +1888,7 @@ export default function App() {
                 onAttackDrag={onAttackDrag}
                 attacking={!!battle || !!picking || !!physAtk}
                 inBattle={!!battle}
+                startLock={room && !turn && first == null ? (status !== 'conectado' ? 'Esperando o oponente entrar na sala.' : 'Primeiro os dados decidem quem começa.') : undefined}
                 handExtra={
                   turnInHand ? (
                     <div className="hand-extra">
@@ -2031,16 +2052,18 @@ export default function App() {
           onPick={answerRep}
         />
       )}
-      {dice && !dice.hidden && !turn && (
+      {dice && !dice.hidden && !turn && first == null && (
         <DiceRoll
           rounds={dice.rounds}
           rollKey={dice.key}
           iAmHost={room.isHost}
           myName={me.name}
           oppName={opp?.name ?? 'Oponente'}
-          waitMsg={diceWait}
+          waitMsg={null}
           onChoose={(meFirst) => {
-            setTurnAndSend({ activeIsHost: meFirst ? room.isHost : !room.isHost, turn: 1 })
+            const f = meFirst ? room.isHost : !room.isHost
+            setFirst(f)
+            room.send({ type: 'first', activeIsHost: f })
             addLog('sistema', meFirst ? `${me.name} escolheu começar.` : `${me.name} escolheu que ${opp?.name ?? 'o oponente'} começa.`)
             room.send({ type: 'vlog', text: meFirst ? `${me.name} escolheu começar.` : `${me.name} escolheu que você começa.` })
           }}

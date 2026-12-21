@@ -34,6 +34,8 @@ type Snap = {
   turn: number
   log: { side: Side | null; text: string }[]
   winner: Side | null
+  /** Quem começa, escolhido antes da mão inicial (dados/escolha vêm primeiro). */
+  first?: Side
 }
 
 const START: Snap = { p: [null, null], side: 0, active: 0, turn: 0, log: [], winner: null }
@@ -104,6 +106,8 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
   }
   const side = g.side
   const other: Side = side === 0 ? 1 : 0
+  /** Ainda falta escolher quem começa (vem antes de embaralhar). */
+  const needFirst = g.turn === 0 && g.first == null && !(bot && both)
   const s = g.p[side]
   const o = g.p[other]
   const myTurn = g.turn > 0 && g.active === side
@@ -268,6 +272,8 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
     commit((cur) => ({ ...cur, side: cur.side === 0 ? 1 : 0 }))
   }
 
+  // 1º passo da partida: escolher quem começa (antes de embaralhar e da mão inicial).
+  const chooseFirst = (f: Side) => commit((cur) => ({ ...cur, first: f, log: [...cur.log, { side: null, text: `${NAMES[f]} começa (decidido antes da mão inicial).` }] }))
   // Quem começa: mantém as mãos que faltam, aplica o 1º turno.
   const begin = (first: Side) =>
     commit((cur) => {
@@ -539,9 +545,17 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
     reported.current = true
     match.onResult(g.winner === 0)
   }, [match, g.winner])
+  // Quem começa já escolhido: a partida começa quando cada jogador de verdade decidiu a mão (o robô mantém sozinho).
+  useEffect(() => {
+    if (g.turn !== 0 || g.first == null || !g.p[0] || !g.p[1] || g.winner != null) return
+    if (([0, 1] as Side[]).some((sd) => !isBot(sd) && !g.p[sd]!.started)) return
+    const t = setTimeout(() => begin(g.first!), botMs(500))
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [g.turn, g.first, g.p[0], g.p[1]])
   // Robô contra robô: quando os dois decks estão prontos, sorteia quem começa.
   useEffect(() => {
-    if (!bot || !both || g.turn !== 0 || !g.p[0] || !g.p[1] || g.winner != null) return
+    if (!bot || !both || g.turn !== 0 || !g.p[0] || !g.p[1] || g.winner != null || g.first != null) return
     const t = setTimeout(() => begin(Math.random() < 0.5 ? 0 : 1), botMs(900))
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -555,8 +569,9 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
 
   const guide = (() => {
     if (g.winner != null) return `${NAMES[g.winner]} venceu! Volte jogadas (◀) para testar outra linha, ou recomece.`
+    if (g.turn === 0 && g.first == null && !(bot && both)) return 'Primeiro: escolha quem começa (ou sorteie). Depois cada lado embaralha e decide a mão.'
     if (!g.p[0] || !g.p[1]) return 'Escolha o deck de cada lado e clique em "Embaralhar".'
-    if (g.turn === 0) return 'Veja as mãos (⇄ troca o lado), faça mulligan se quiser e escolha quem começa.'
+    if (g.turn === 0) return 'Veja as mãos (⇄ troca o lado) e mantenha ou faça mulligan: a partida começa quando todos decidirem.'
     if (bot && isBot(g.active) && !battle) return 'O robô está jogando. Acompanhe pelo registro.'
     if (battle) return isBot(battle.defender) ? 'O robô está defendendo.' : `${NAMES[battle.defender]} defende: escolha bloqueador e counters.`
     if (picking) return 'Escolha o alvo no tabuleiro de cima. Esc cancela.'
@@ -576,7 +591,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
               <div className="panel solo-setup">
                 <strong>{NAMES[other]}</strong>
                 <DeckPick decks={decks} idx={deckIdx[other]} setIdx={(i) => setDeckIdx((d) => (other === 0 ? [i, d[1]] : [d[0], i]))} />
-                <button className="primary" disabled={!decks.length} onClick={() => setupSide(other)}>
+                <button className="primary" disabled={!decks.length || needFirst} title={needFirst ? 'Primeiro escolha quem começa' : undefined} onClick={() => setupSide(other)}>
                   Embaralhar e comprar 5
                 </button>
               </div>
@@ -689,23 +704,33 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
                 handExtra={
           <div className="solo-turn hand-turn">
             {g.turn === 0 ? (
+              g.first != null ? (
+                <>
+                  <span>
+                    <strong>{NAMES[g.first]}</strong> começa.
+                  </span>
+                  <button className="primary" disabled={!g.p[0] || !g.p[1]} onClick={() => begin(g.first!)} title="Mantém as mãos que faltam e começa o turno 1">
+                    Começar partida
+                  </button>
+                </>
+              ) : (
               <>
                 <span>Quem começa?</span>
                 {match ? (
-                  <button className="primary" disabled={!g.p[0] || !g.p[1]} onClick={() => begin(Math.random() < 0.5 ? 0 : 1)}>
+                  <button className="primary" onClick={() => chooseFirst(Math.random() < 0.5 ? 0 : 1)}>
                     🎲 Sortear
                   </button>
                 ) : (
                   <>
-                    <button disabled={!g.p[0] || !g.p[1]} onClick={() => begin(0)}>
-                      {NAMES[0]}
-                    </button>
-                    <button disabled={!g.p[0] || !g.p[1]} onClick={() => begin(1)}>
-                      {NAMES[1]}
+                    <button onClick={() => chooseFirst(0)}>{NAMES[0]}</button>
+                    <button onClick={() => chooseFirst(1)}>{NAMES[1]}</button>
+                    <button onClick={() => chooseFirst(Math.random() < 0.5 ? 0 : 1)} title="Sorteia quem começa">
+                      🎲
                     </button>
                   </>
                 )}
               </>
+              )
             ) : (
               <>
                 <span>
@@ -740,9 +765,27 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
               />
             ) : (
               <div className="panel solo-setup">
+                {needFirst && (
+                  <div className="solo-first">
+                    <span>1º passo: quem começa?</span>
+                    {match ? (
+                      <button className="primary" onClick={() => chooseFirst(Math.random() < 0.5 ? 0 : 1)}>
+                        🎲 Sortear
+                      </button>
+                    ) : (
+                      <>
+                        <button onClick={() => chooseFirst(0)}>{NAMES[0]}</button>
+                        <button onClick={() => chooseFirst(1)}>{NAMES[1]}</button>
+                        <button className="primary" onClick={() => chooseFirst(Math.random() < 0.5 ? 0 : 1)}>
+                          🎲 Sortear
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
                 <strong>{NAMES[side]}</strong>
                 <DeckPick decks={decks} idx={deckIdx[side]} setIdx={(i) => setDeckIdx((d) => (side === 0 ? [i, d[1]] : [d[0], i]))} />
-                <button className="primary" disabled={!decks.length} onClick={() => setupSide(side)}>
+                <button className="primary" disabled={!decks.length || needFirst} title={needFirst ? 'Primeiro escolha quem começa' : undefined} onClick={() => setupSide(side)}>
                   Embaralhar e comprar 5
                 </button>
                 <button onClick={onOpenDecks}>Meus decks</button>
