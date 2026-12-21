@@ -624,6 +624,8 @@ export default function App() {
   }, [])
 
   const myTurn = !!room && !!turn && turn.activeIsHost === room.isHost
+  const myTurnRef = useRef(myTurn)
+  myTurnRef.current = myTurn
 
   // Dados: a janela some quando alguém escolhe quem começa.
   useEffect(() => {
@@ -694,7 +696,7 @@ export default function App() {
   // Partida virtual: toda ação guarda o estado anterior (para desfazer) e avisa o oponente.
   const act: Act = useCallback(
     (next, log) => {
-      const found = detectEffects(vsRef.current, next, log?.text, cardsRef.current, effectsRef.current)
+      const found = detectEffects(vsRef.current, next, log?.text, cardsRef.current, effectsRef.current, myTurnRef.current)
       if (found.length) setPrompts((l) => [...l, ...found])
       fireRxRef.current(diffMine(vsRef.current, next, cardsRef.current, log?.text), next)
       if (vsRef.current) undoStack.current = [...undoStack.current.slice(-39), vsRef.current]

@@ -32,15 +32,16 @@ export type VAct = {
 
 let pk = 0
 /** Partes do efeito da carta para um momento ([On Play], [On K.O.]…). Só as que têm algo para fazer. */
-export function promptFor(c: VCard, timing: Timing | Timing[], effects: Map<string, string | null>, turn?: number): Prompt | null {
+export function promptFor(c: VCard, timing: Timing | Timing[], effects: Map<string, string | null>, turn?: number, myTurn?: boolean): Prompt | null {
   const ts = Array.isArray(timing) ? timing : [timing]
-  const segs = parseEffect(effects.get(c.id), effects.get(`trigger:${c.id}`)).filter((s) => ts.includes(s.timing) && (!s.don || (c.don ?? 0) >= s.don) && !(turn != null && c.opt === turn && /\[Once Per Turn\]/.test(s.text)))
+  const segs = parseEffect(effects.get(c.id), effects.get(`trigger:${c.id}`)).filter((s) => ts.includes(s.timing) && (!s.don || (c.don ?? 0) >= s.don) && !(s.turn && myTurn != null && (s.turn === 'mine') !== myTurn) && !(turn != null && c.opt === turn && /\[Once Per Turn\]/.test(s.text)))
   if (!segs.length) return null
   return { key: `p${++pk}`, uid: c.uid, id: c.id, timing: ts[0], segs }
 }
 
 /** Compara o estado antes/depois de uma ação e devolve os efeitos que dispararam (Ao jogar, Ao ser KO, evento usado). */
-export function detectEffects(prev: VState | null, next: VState, logText: string | undefined, byId: Map<string, Card>, effects: Map<string, string | null>): Prompt[] {
+/** myTurn: é o turno do dono destas cartas? ([Your Turn] / [Opponent's Turn] só disparam no turno certo.) */
+export function detectEffects(prev: VState | null, next: VState, logText: string | undefined, byId: Map<string, Card>, effects: Map<string, string | null>, myTurn?: boolean): Prompt[] {
   if (!prev) return []
   const out: Prompt[] = []
   const inHand = new Set(prev.hand.map((c) => c.uid))
@@ -49,13 +50,13 @@ export function detectEffects(prev: VState | null, next: VState, logText: string
   const push = (p: Prompt | null) => p && out.push(p)
   // Jogou da mão para o campo: [On Play]. Negados pelo próprio Líder ("Your [On Play] effects are negated") ou por efeito do oponente.
   const negated = /(?:^|\. )Your \[On Play\] effects are negated/.test(effects.get(next.leader?.id ?? '') ?? '') || (next.noOnPlay != null && next.lastTurnDone <= next.noOnPlay)
-  if (!negated) for (const c of [next.stage, ...next.chars]) if (c && (inHand.has(c.uid) || wasTrash.has(c.uid))) push(promptFor(c, 'onPlay', effects))
+  if (!negated) for (const c of [next.stage, ...next.chars]) if (c && (inHand.has(c.uid) || wasTrash.has(c.uid))) push(promptFor(c, 'onPlay', effects, undefined, myTurn))
   for (const c of next.trash) {
     if (wasTrash.has(c.uid)) continue
     // Personagem que saiu do campo para o lixo: [On K.O.].
-    if (onField.has(c.uid) && byId.get(c.id)?.category === 'Character') push(promptFor(c, 'onKO', effects))
+    if (onField.has(c.uid) && byId.get(c.id)?.category === 'Character') push(promptFor(c, 'onKO', effects, undefined, myTurn))
     // Evento usado da mão: [Main] (ou [Counter] no turno do oponente).
-    if (inHand.has(c.uid) && byId.get(c.id)?.category === 'Event' && logText?.startsWith('usou o evento')) push(promptFor(c, ['main', 'counter'], effects))
+    if (inHand.has(c.uid) && byId.get(c.id)?.category === 'Event' && logText?.startsWith('usou o evento')) push(promptFor(c, ['main', 'counter'], effects, undefined, myTurn))
   }
   return out
 }

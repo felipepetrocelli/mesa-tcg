@@ -155,7 +155,8 @@ export type Action =
   | { kind: 'lifeLook'; all: boolean; either?: boolean; toDeck?: boolean }
 
 /** don: só vale com N DON!! anexados ([DON!! xN] antes do momento). */
-export type Segment = { timing: Timing; text: string; actions: Action[]; don?: number; src?: { uid: string; id: string } }
+/** turn: só vale no seu turno / no turno do oponente ([Your Turn] / [Opponent's Turn] antes do momento). */
+export type Segment = { timing: Timing; text: string; actions: Action[]; don?: number; turn?: 'mine' | 'opp'; src?: { uid: string; id: string } }
 
 const TAGS: [RegExp, Timing][] = [
   [/\[On Play\]/, 'onPlay'],
@@ -174,7 +175,7 @@ const SPLIT = /(?<=^|[.)\]]\s*|\n)(\[(?:On Play|When Attacking|On K\.O\.|Activat
 /** Separa o texto em partes por momento ([On Play], [Counter]…). Cada parte vira uma lista de ações. */
 export function parseEffect(effect: string | null | undefined, trigger?: string | null): Segment[] {
   const out: Segment[] = []
-  const add = (timing: Timing, text: string, don?: number) => {
+  const add = (timing: Timing, text: string, don?: number, turn?: 'mine' | 'opp') => {
     let t = text.trim()
     if (!t) return
     // Frase contínua depois do efeito ("… [Once Per Turn] When …", "… If X would be removed … instead."): é outra parte.
@@ -185,20 +186,25 @@ export function parseEffect(effect: string | null | undefined, trigger?: string 
         t = t.slice(0, cut.index + 1)
       }
     }
-    out.push({ timing, text: t, actions: parseActions(t, timing), ...(don ? { don } : {}) })
+    out.push({ timing, text: t, actions: parseActions(t, timing), ...(don ? { don } : {}), ...(turn ? { turn } : {}) })
   }
   if (effect) {
     const parts = effect.split(SPLIT)
     // parts: [antes, tag, texto, tag, texto...]
-    if (parts[0].trim()) add('continuous', parts[0])
+    // Etiquetas soltas antes do 1º momento ([Your Turn], [DON!! x1]) pertencem a ele, não são efeito contínuo.
+    const head = parts.length > 1 ? parts[0].replace(/(?:\[(?:DON!! x\d+|Your Turn|Opponent's Turn|Once Per Turn)\]\s*)+$/, '') : parts[0]
+    if (head.trim()) add('continuous', head)
     for (let i = 1; i < parts.length; i += 2) {
       const tag = parts[i]
       let text = parts[i + 1] ?? ''
       // "[DON!! x1]" logo antes do momento: condição dele.
-      const dm = /\[DON!! x(\d+)\]\s*$/.exec(parts[i - 1] ?? '')
-      // e um "[DON!! x2]" no fim deste texto pertence ao próximo momento
-      if (i + 2 < parts.length) text = text.replace(/\[DON!! x\d+\]\s*$/, '')
-      for (const [re, tm] of TAGS) if (re.test(tag)) add(tm, text, dm ? Number(dm[1]) : undefined)
+      const dm = /\[DON!! x(\d+)\]\s*(?:\[(?:Your Turn|Opponent's Turn|Once Per Turn)\]\s*)*$/.exec(parts[i - 1] ?? '')
+      // "[Your Turn] [On Play]": só dispara no seu turno ("[Opponent's Turn]": só no do oponente).
+      const tw = /\[(Your Turn|Opponent's Turn)\]\s*(?:\[(?:DON!! x\d+|Once Per Turn)\]\s*)*$/.exec(parts[i - 1] ?? '')
+      const turn = tw ? (tw[1] === 'Your Turn' ? 'mine' : 'opp') : undefined
+      // e um "[DON!! x2]" / "[Your Turn]" no fim deste texto pertence ao próximo momento
+      if (i + 2 < parts.length) text = text.replace(/(?:\[(?:DON!! x\d+|Your Turn|Opponent's Turn)\]\s*)+$/, '')
+      for (const [re, tm] of TAGS) if (re.test(tag)) add(tm, text, dm ? Number(dm[1]) : undefined, turn)
     }
   }
   if (trigger) add('trigger', trigger.replace(/^\[Trigger\]\s*/, ''))

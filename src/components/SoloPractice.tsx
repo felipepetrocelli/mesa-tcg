@@ -158,7 +158,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
   }
   const actSide = (sd: Side) => (next: VState, log?: { text: string; public?: boolean }) => {
     const prev = gRef.current.p[sd]
-    const found = detectEffects(prev, next, log?.text, byId, effects)
+    const found = detectEffects(prev, next, log?.text, byId, effects, gRef.current.turn > 0 && gRef.current.active === sd)
     if (found.length) setPrompts((l) => [...l, ...found.map((f) => ({ ...f, side: sd }))])
     fireRx(sd, diffMine(prev, next, byId, log?.text), next)
     const os: Side = sd === 0 ? 1 : 0
@@ -360,7 +360,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
     // Quem atacou vê o que o defensor usou (no modo robô, só quando o robô defende).
     if (!bot || isBot(b.defender)) showDefense(result, NAMES[b.defender])
     const prevDef = gRef.current.p[b.defender]
-    const found = detectEffects(prevDef, next, undefined, byId, effects)
+    const found = detectEffects(prevDef, next, undefined, byId, effects, gRef.current.active === b.defender)
     if (found.length) setPrompts((l) => [...l, ...found.map((f) => ({ ...f, side: b.defender }))])
     const atkSide: Side = b.defender === 0 ? 1 : 0
     const leaderHit = result.hit && b.attack.target.kind === 'leader'
