@@ -47,7 +47,7 @@ type Props = {
   onOpenDecks: () => void
   account?: React.ReactNode
   /** Partida salva neste navegador para a sala do link. */
-  resume?: { text: string; onResume: () => void }
+  resume?: { text: string; onResume: () => void; onDismiss?: () => void }
   /** Abre a prática solo (você joga pelos dois lados). */
   onSolo?: () => void
   onHistory?: () => void
@@ -166,6 +166,7 @@ export function Lobby(p: Props) {
           <FeedbackButton where="lobby" />
         </div>
       </header>
+      {p.account && <section className="panel lp-account">{p.account}</section>}
       {iosTip && <div className="resume-bar small">No iPhone/iPad: toque em Compartilhar (□↑) no Safari e depois em “Adicionar à Tela de Início”.</div>}
       {tut && <Tutorial id="lobby" steps={LOBBY_STEPS} onClose={() => setTut(false)} />}
       {rules && <RulesView onClose={() => setRules(false)} />}
@@ -176,6 +177,11 @@ export function Lobby(p: Props) {
           <button className="primary" disabled={!ready} onClick={p.resume.onResume}>
             ↩ Voltar à partida
           </button>
+          {p.resume.onDismiss && (
+            <button className="mini" title="Fechar o aviso (a partida não aparece mais aqui)" onClick={p.resume.onDismiss}>
+              ✕
+            </button>
+          )}
         </div>
       )}
       <div className="lobby-grid">
@@ -340,7 +346,6 @@ export function Lobby(p: Props) {
         {camera}
       </details>
 
-      {p.account && <section className="panel lp-account">{p.account}</section>}
 
       {camWiz && <CameraWizard stream={p.preview} onClose={() => setCamWiz(false)} />}
       {rank && p.byId && <RankingView byId={p.byId} onClose={() => setRank(false)} />}
