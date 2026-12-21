@@ -12,6 +12,7 @@ import {
   mulligan,
   newGame,
   shuffle,
+  setLifeUp,
   startGame,
   takeLife,
   type PublicBoard,
@@ -224,12 +225,27 @@ export function VCardView({
 }
 
 /** Pilha de vida (cartas viradas, sobrepostas). */
-export function LifeStack({ n }: { n: number }) {
+/** Pilha da vida (de baixo para cima). up[i] = id da carta virada para cima; onFlip vira a carta i (só nas suas). */
+export function LifeStack({ n, up, byId, onFlip }: { n: number; up?: (string | null)[]; byId?: Map<string, Card>; onFlip?: (i: number) => void }) {
   return (
     <div className="life-stack" style={{ height: `calc(var(--cw) * 0.66 + ${Math.max(0, n - 1)} * var(--cw) * 0.12)` }}>
-      {Array.from({ length: n }, (_, i) => (
-        <span key={i} className="life-card" style={{ top: `calc(${i} * var(--cw) * 0.12)` }} />
-      ))}
+      {Array.from({ length: n }, (_, i) => {
+        const id = up?.[i] ?? null
+        const name = id ? (byId?.get(id)?.name ?? id) : ''
+        const pos = i === n - 1 ? 'de cima' : i === 0 ? 'de baixo' : `${n - i}ª de cima`
+        const title = id ? `${name} (virada para cima, ${pos})` : onFlip ? `Vida ${pos}: dois cliques para virar para cima (o oponente vê)` : undefined
+        const style = { top: `calc(${i} * var(--cw) * 0.12)` }
+        const inner = id ? <CardImg id={id} alt={name} className="life-up-img" /> : null
+        return onFlip ? (
+          <button key={i} type="button" className={`life-card${id ? ' up' : ''}`} style={style} title={title} onDoubleClick={() => onFlip(i)}>
+            {inner}
+          </button>
+        ) : (
+          <span key={i} className={`life-card${id ? ' up' : ''}`} style={style} title={title}>
+            {inner}
+          </span>
+        )
+      })}
     </div>
   )
 }
@@ -607,7 +623,16 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
       <div className="mat mine">
         <div className="area a-life" {...drop('life')}>
           <span className="a-label">Vida · {s.life.length}</span>
-          <LifeStack n={s.life.length} />
+          <LifeStack
+            n={s.life.length}
+            up={s.life.map((c) => (c.up ? c.id : null))}
+            byId={byId}
+            onFlip={(i) => {
+              const c = s.life[i]
+              const nm = byId.get(c.id)?.name ?? c.id
+              act(setLifeUp(s, c.uid, !c.up), { text: c.up ? 'virou 1 carta da vida para baixo.' : `virou ${nm} da vida para cima.`, public: true })
+            }}
+          />
           <div className="a-btns">
             <button className="mini" disabled={!s.life.length} title="Tomar dano: a carta de cima da vida vai para a mão" onClick={() => act(takeLife(s), { text: `tomou 1 de dano (vida ${s.life.length} → ${s.life.length - 1}).`, public: true })}>
               Dano
@@ -999,7 +1024,7 @@ export function OppBoardView({
       <div className="mat theirs">
         <div className="area a-life">
           <span className="a-label">Vida · {b.lifeCount}</span>
-          <LifeStack n={b.lifeCount} />
+          <LifeStack n={b.lifeCount} up={b.lifeUp} byId={byId} />
         </div>
         <div className="area a-chars">
           <span className="a-label">Personagens · {b.chars.length}/5</span>

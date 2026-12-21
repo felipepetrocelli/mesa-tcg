@@ -64,6 +64,8 @@ export type Action =
       costEqDon?: boolean
       /** Só Personagens sem efeito (vanilla). */
       noEffect?: boolean
+      /** Vai para a vida virada para cima ("… Life cards face-up"). */
+      up?: boolean
       /** Só cartas com pelo menos N DON!! dados ("with a DON!! card given", "that has 2 or more DON!! cards given"). */
       minDon?: number
     }
@@ -79,7 +81,7 @@ export type Action =
   | { kind: 'playSelf' }
   | { kind: 'fromTrash'; n: number; filter: string }
   | { kind: 'oppTrashHand'; n: number }
-  | { kind: 'handToLife'; n: number; filter?: string }
+  | { kind: 'handToLife'; n: number; filter?: string; up?: boolean }
   | { kind: 'lifeToHand'; n: number }
   | { kind: 'setActive'; who: 'leader' | 'self' }
   | { kind: 'powerAll'; value: number; filter: string; leader?: boolean }
@@ -122,7 +124,7 @@ export type Action =
   /** Dá DON!! do OPONENTE a 1 Personagem dele (deck do Krieg): da área de custo ou só descansados. */
   | { kind: 'oppGiveDon'; n: number; rested?: boolean }
   /** Custo: virar 1 carta da vida para cima/baixo (só registro; o app não guarda vida virada). */
-  | { kind: 'lifeFlip'; up: boolean }
+  | { kind: 'lifeFlip'; up: boolean; n?: number; all?: boolean }
   /** "Change the target of the attack to your [X]": feito na janela de defesa. */
   | { kind: 'redirect'; name: string; minBase: number }
   /** Devolve a mão inteira ao deck (embaralha ou fundo) e compra o mesmo número. */
@@ -277,7 +279,6 @@ export function parseActions(t: string, timing: Timing): Action[] {
   // Deck do Krieg: DON!! do oponente para os Personagens dele.
   claim(/[Gg]ive (?:up to )?(\d+) (?:of your opponent's (rested )?DON!! cards?|DON!! cards? from your opponent's cost area) to 1 of your opponent's Characters/, (m) => ({ kind: 'oppGiveDon', n: Number(m[1]), ...(m[2] ? { rested: true } : {}) }))
   claim(/[Gg]ive up to (\d+) DON!! cards? from its owner's cost area to its owner's Leader or 1 of their Characters/, (m) => ({ kind: 'giveDon', n: Number(m[1]) }))
-  claim(/[Yy]ou may turn 1 card from the top or bottom of your Life cards face-(up|down)/, (m) => ({ kind: 'lifeFlip', up: m[1] === 'up' }))
   claim(/Change the target of the attack to your \[([^\]]+)\] with (\d+) base power or more/, (m) => ({ kind: 'redirect', name: m[1], minBase: Number(m[2]) }))
   // "give −1000 power during this turn to up to 1 of your opponent's Characters with a DON!! card given" (ordem invertida).
   claim(/give [−-](\d+) power during this turn to up to (\d+) of your opponent's Characters((?: with [^.]*?)?)(?=\.|$)/, (m) => ({ kind: 'target', op: 'power', who: 'opp', n: Number(m[2]), value: -Number(m[1]), filter: m[3], ...lim(m[3]) }))
@@ -301,7 +302,7 @@ export function parseActions(t: string, timing: Timing): Action[] {
   // Escolha uma opção: cada opção é lida como um efeito à parte.
   claim(/Choose one: • (.+?) • (.+?)$/, (m) => ({ kind: 'choose', opts: [m[1], m[2]].map((o) => ({ label: o.trim(), actions: parseActions(o.trim(), timing) })) }))
   claim(/Look at all of your opponent's Life cards and place them back in their Life area in any order\.?/, () => ({ kind: 'oppAsk', text: 'Mostre todas as suas cartas de vida ao oponente e recoloque na ordem que ele disser' }))
-  claim(/Turn all of your Life cards face-down\.?/, () => ({ kind: 'note', text: 'virou todas as cartas de vida para baixo' }))
+  claim(/[Tt]urn all of your Life cards face-down\.?/, () => ({ kind: 'lifeFlip', up: false, all: true }))
   claim(/the next time you play a ((?:\{[^}]+\} type )?Character card) with a cost of (\d+) or more from your hand during this turn, the cost will be reduced by (\d+)\.?/, (m) => ({ kind: 'discountNext', filter: m[1], minCost: Number(m[2]), n: Number(m[3]) }))
   claim(/Set the cost of up to (\d+) of your opponent's Characters with no base effect to 0 during this turn\.?/, (m) => ({ kind: 'target', op: 'cost', who: 'opp', n: Number(m[1]), value: -99, noEffect: true }))
   claim(/You may trash 1 (\[[^\]]+\]) from your hand and place 1 Character with a cost of (\d+) or less at the bottom of the owner's deck: Play 1 (\[[^\]]+\]) from your trash\.?/, (m) => ({ kind: 'choose', opts: [{ label: `Descartar 1 ${m[1]} da mão, mandar 1 Personagem de custo ${m[2]} ou menos para o fundo do deck e jogar 1 ${m[3]} do lixo`, actions: [{ kind: 'trashHand', n: 1, filter: m[1] }, { kind: 'target', op: 'bottom', who: 'any', n: 1, maxCost: Number(m[2]) }, { kind: 'play', from: 'trash', n: 1, filter: m[3] }] }] }))
@@ -316,7 +317,7 @@ export function parseActions(t: string, timing: Timing): Action[] {
   claim(/Trash all your face-up Life cards\.?/, () => ({ kind: 'trashLifePick' }))
   claim(/[Tt]rash cards from your hand until you have (\d+) cards in your hand\.?/, (m) => ({ kind: 'trimHand', to: Number(m[1]) }))
   claim(/Reveal up to 1 ((?:\[[^\]]+\]|[^.[])*?) from your deck and add it to your hand\. Then, shuffle your deck\.?/, (m) => ({ kind: 'tutor', filter: m[1] }))
-  claim(/Reveal up to (\d+) (Character card with [^.]*?) from your hand and add it to the top of your Life cards(?: face-(?:up|down))?/, (m) => ({ kind: 'handToLife', n: Number(m[1]), filter: m[2] }))
+  claim(/Reveal up to (\d+) (Character card with [^.]*?) from your hand and add it to the top of your Life cards(?: face-(?:up|down))?/, (m) => ({ kind: 'handToLife', n: Number(m[1]), filter: m[2], ...(/face-up/.test(m[0]) ? { up: true } : {}) }))
   claim(/Give your Leader and 1 Character up to 1 rested DON!! card each\.?/, () => ({ kind: 'giveDon', n: 2, each: true }))
   claim(/Set all of your DON!! cards as active\.?/, () => ({ kind: 'donActive', n: 10 }))
   claim(/Set this Character or up to 1 of your DON!! cards as active\.?/, () => ({ kind: 'setActive', who: 'self' }))
@@ -464,10 +465,12 @@ export function parseActions(t: string, timing: Timing): Action[] {
   scan(/give up to (\d+) of your opponent's (Leader or )?Characters? with [^.]*?[−-](\d+) power/i, (m) => ({ kind: 'target', op: 'power', who: 'opp', n: Number(m[1]), leader: !!m[2], value: -Number(m[3]) }))
   scan(/deal (\d+) damage to your opponent/i, () => ({ kind: 'oppLifeToHand' }))
   // Vida ↔ mão
-  scan(/[Aa]dd up to (\d+) ((?:[^.]*? )?cards?) ([^.]*?)from your hand to the top(?: or bottom)? of your Life cards/, (m) => {
+  scan(/[Aa]dd up to (\d+) ((?:[^.]*? )?cards?) ([^.]*?)from your hand to the top(?: or bottom)? of your Life cards( face-up)?/, (m) => {
     const f = /\S/.test(m[2].replace(/cards?$/, '')) || /\S/.test(m[3]) ? `${m[2]} ${m[3]}`.trim() : ''
-    return { kind: 'handToLife', n: Number(m[1]), ...(f ? { filter: f } : {}) }
+    return { kind: 'handToLife', n: Number(m[1]), ...(f ? { filter: f } : {}), ...(m[4] ? { up: true } : {}) }
   })
+  // Custo: virar cartas da vida ("You may turn 1 card from the top of your Life cards face-up:").
+  scan(/\b[Tt]urn (\d+) cards? from the top(?: or bottom)? of your Life cards face-(up|down)(?=\s*:)/, (m) => ({ kind: 'lifeFlip', up: m[2] === 'up', n: Number(m[1]) }))
   scan(/[Aa]dd all of your Life cards to your hand/, () => ({ kind: 'lifeToHand', n: 5 }))
   scan(/[Aa]dd (\d+) cards? from the top(?: or bottom)? of your Life cards to your hand/, (m) => ({ kind: 'lifeToHand', n: Number(m[1]) }))
   // Desvirar Líder / esta carta
@@ -508,7 +511,7 @@ export function parseActions(t: string, timing: Timing): Action[] {
   scan(/Return up to (\d+) Characters? with a cost of (\d+) or less to the bottom of the owner's deck/, (m) => ({ kind: 'target', op: 'bottom', who: 'any', n: Number(m[1]), maxCost: Number(m[2]) }))
   scan(/[Rr]eturn this Character to the owner's hand/, () => ({ kind: 'selfBounce' }))
   // Personagem do oponente para a vida dele (virada para cima).
-  scan(/(?:[Aa]dd|[Pp]lace) up to (\d+) (of your opponent's |of your )?((?:\[[^\]]*\]|[^.[])*?)Characters?((?: with| other than)[^.]*?)? (?:to|at) the top(?: or bottom)? of (?:your opponent's|the owner's) Life cards/, (m) => ({ kind: 'target', op: 'toLife', who: m[2] === 'of your ' ? 'mine' : m[2] ? 'opp' : 'any', n: Number(m[1]), filter: m[3] + (m[4] ?? ''), ...lim(m[4]) }))
+  scan(/(?:[Aa]dd|[Pp]lace) up to (\d+) (of your opponent's |of your )?((?:\[[^\]]*\]|[^.[])*?)Characters?((?: with| other than)[^.]*?)? (?:to|at) the top(?: or bottom)? of (?:your opponent's|the owner's) Life cards( face-up)?/, (m) => ({ kind: 'target', op: 'toLife', who: m[2] === 'of your ' ? 'mine' : m[2] ? 'opp' : 'any', n: Number(m[1]), filter: m[3] + (m[4] ?? ''), ...lim(m[4]), ...(m[5] ? { up: true } : {}) }))
   // Poder na própria carta.
   scan(/\b[Tt]his (?:Character|Leader|card|Stage)(?: and [^.]*?)? gains? (?:\[[^\]]+\] and )?\+(\d+) power/, (m) => ({ kind: 'selfPower', value: Number(m[1]) }))
   scan(/This Character's base power becomes the same as your opponent's Leader/, () => ({ kind: 'selfPower', value: 0, asOppLeader: true }))
@@ -682,7 +685,7 @@ export function actionLabel(a: Action): string {
     case 'oppGiveDon':
       return `Dar ${a.n} DON!!${a.rested ? ' descansado' : ''} do oponente a 1 Personagem dele`
     case 'lifeFlip':
-      return `Virar 1 carta da vida para ${a.up ? 'cima' : 'baixo'} (custo)`
+      return a.all ? `Virar todas as cartas da vida para ${a.up ? 'cima' : 'baixo'}` : `Virar ${a.n ?? 1} carta${(a.n ?? 1) > 1 ? 's' : ''} da vida para ${a.up ? 'cima' : 'baixo'} (custo)`
     case 'redirect':
       return `Mudar o alvo do ataque para ${a.name} (na defesa)`
     case 'handReshuffle':

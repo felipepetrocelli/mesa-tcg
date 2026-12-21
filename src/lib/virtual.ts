@@ -5,10 +5,11 @@ import type { Deck } from './decks'
 /** playedTurn: turno em que entrou em campo; boost: bônus de poder de efeitos até o fim do turno. */
 /** tags: etiquetas de texto ou fichas coloridas postas na carta (marcadores); cnt: contador. */
 /** fx: turno em que um efeito pôs a etiqueta (some 2 turnos depois). */
+/** up: carta da vida virada para cima (o oponente vê). */
 /** cm: mudança de custo por efeito (−4 custo…), vale até o fim do turno cmUntil. */
 /** lb: poder que dura mais de um turno ("until the end of your opponent's next turn"), até o turno lbUntil. opt: turno em que usou o efeito [Once Per Turn]. */
 export type CardTag = { t?: string; c?: string; fx?: number }
-export type VCard = { uid: string; id: string; rested?: boolean; don?: number; playedTurn?: number; boost?: number; tags?: CardTag[]; cnt?: number; cb?: number; cm?: number; cmUntil?: number; cc?: number; ck?: string[]; lb?: number; lbUntil?: number; opt?: number; ropt?: number }
+export type VCard = { uid: string; id: string; rested?: boolean; don?: number; playedTurn?: number; boost?: number; tags?: CardTag[]; cnt?: number; cb?: number; cm?: number; cmUntil?: number; cc?: number; ck?: string[]; lb?: number; lbUntil?: number; opt?: number; ropt?: number; up?: boolean }
 
 /** Efeito contínuo que um jogador aplica nos Personagens do outro ("give all of your opponent's Characters −1 cost"). */
 export type Aura = { power: number; cost: number }
@@ -49,6 +50,8 @@ export type PublicBoard = {
   donActive: number
   donRested: number
   revealed: VCard | null
+  /** Vida de baixo para cima: id da carta se estiver virada para cima, null se virada para baixo (só quando há alguma para cima). */
+  lifeUp?: (string | null)[]
   /** Já decidiu a mão (manteve ou fez mulligan). */
   started?: boolean
   aura?: Aura
@@ -148,6 +151,7 @@ export function toPublic(s: VState, revealed: VCard | null = null): PublicBoard 
     stage: s.stage,
     trash: s.trash,
     lifeCount: s.life.length,
+    ...(s.life.some((c) => c.up) ? { lifeUp: s.life.map((c) => (c.up ? c.id : null)) } : {}),
     handCount: s.hand.length,
     deckCount: s.deck.length,
     donDeck: s.donDeck,
@@ -227,7 +231,29 @@ export function attachDon(s: VState, uidv: string): VState {
 export function takeLife(s: VState): VState {
   if (!s.life.length) return s
   const top = s.life[s.life.length - 1]
-  return { ...s, life: s.life.slice(0, -1), hand: [...s.hand, top] }
+  return { ...s, life: s.life.slice(0, -1), hand: [...s.hand, { uid: top.uid, id: top.id }] }
+}
+
+/** Vira uma carta da vida para cima ou para baixo. */
+export function setLifeUp(s: VState, uidv: string, up: boolean): VState {
+  return { ...s, life: s.life.map((c) => (c.uid === uidv ? { uid: c.uid, id: c.id, ...(up ? { up: true } : {}) } : c)) }
+}
+
+/**
+ * Vira n cartas da vida a partir do topo (as primeiras que ainda estão do outro lado), ou todas.
+ * Devolve o estado e quantas cartas viraram.
+ */
+export function flipLife(s: VState, up: boolean, n: number | 'all'): [VState, number] {
+  let left = n === 'all' ? s.life.length : n
+  let k = 0
+  const life = [...s.life]
+  for (let i = life.length - 1; i >= 0 && left > 0; i--) {
+    if (!!life[i].up === up) continue
+    life[i] = { uid: life[i].uid, id: life[i].id, ...(up ? { up: true } : {}) }
+    left--
+    k++
+  }
+  return [{ ...s, life }, k]
 }
 
 /** Marcador da caixa lateral aplicado a uma carta digital: poder muda o valor, texto e fichas viram etiqueta. */

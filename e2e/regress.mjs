@@ -196,6 +196,20 @@ test('prática contra o robô: escolhe quem começa, depois a mão (21/12)', asy
   assert.ok(await P.evaluate(() => window.__solo?.turn >= 1), 'a partida não começou')
 })
 
+test('vida virada para cima aparece para o oponente (21/12)', async (errs) => {
+  const A = await page(browser, { errs }), B = await page(browser, { errs })
+  await digitalRoom(A, B)
+  const top = A.locator('.vplay:not(.opp) .a-life .life-card').last()
+  await top.dblclick()
+  await A.waitForTimeout(1500)
+  assert.equal(await A.locator('.vplay:not(.opp) .a-life .life-card.up').count(), 1, 'minha vida não virou')
+  assert.equal(await B.locator('.vplay.opp .a-life .life-card.up').count(), 1, 'o oponente não vê a vida virada')
+  if (process.env.SHOT) await B.screenshot({ path: process.env.SHOT })
+  await A.locator('.vplay:not(.opp) .a-life .life-card.up').dblclick()
+  await A.waitForTimeout(1500)
+  assert.equal(await B.locator('.vplay.opp .a-life .life-card.up').count(), 0, 'não desvirou para o oponente')
+})
+
 let fail = 0
 for (const c of cases) {
   if (only && !c.name.includes(only)) continue

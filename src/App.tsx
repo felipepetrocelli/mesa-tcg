@@ -52,6 +52,7 @@ import { hasKw, powerOf, type AttackMsg } from './lib/rules'
 import { listCameras, openCamera, stopStream, voiceOnlyStream, type CamDevice } from './lib/media'
 import { Room, newRoomCode, normalizeCode, type RoomStatus } from './lib/room'
 import { DiceRoll, rollDice } from './components/DiceRoll'
+import { BUILD, versionNote } from './lib/version'
 import { initialState, type LogEntry, type Msg, type PlayerState, type Token } from './lib/types'
 
 type Panels = { side: boolean; card: boolean; log: boolean; myCam: boolean; oppCam: boolean; oppRecog: boolean; tokens: boolean }
@@ -130,6 +131,8 @@ export default function App() {
   const [dice, setDice] = useState<{ rounds: [number, number][]; key: number; hidden?: boolean } | null>(null)
   /** Quem começa, já escolhido nos dados (a partida começa quando todos decidirem a mão). */
   const [first, setFirst] = useState<boolean | null>(null)
+  /** Aviso de versões diferentes do app entre os dois jogadores. */
+  const [verWarn, setVerWarn] = useState<string | null>(null)
   const [log, setLog] = useState<LogEntry[]>([])
   const [chat, setChat] = useState('')
   const [crop, setCrop] = useState<string | null>(null)
@@ -354,6 +357,11 @@ export default function App() {
       switch (m.type) {
         case 'hello':
           addLog('sistema', `${m.name} entrou na mesa.`)
+          {
+            const note = versionNote(BUILD, m.v, m.name)
+            setVerWarn(note)
+            if (note) addLog('sistema', note)
+          }
           break
         case 'state': {
           const prev = oppRef.current
@@ -574,7 +582,7 @@ export default function App() {
   turnRef.current = turn
   useEffect(() => {
     if (status !== 'conectado' || !room) return
-    room.send({ type: 'hello', name: meRef.current.name })
+    room.send({ type: 'hello', name: meRef.current.name, v: BUILD })
     room.send({ type: 'state', state: meRef.current })
     if (room.isHost && turnRef.current) room.send({ type: 'turn', ...turnRef.current })
     room.send({ type: 'tokens', tokens: myTokensRef.current, on: 'sender' })
@@ -2051,6 +2059,19 @@ export default function App() {
           opts={repAsk.opts}
           onPick={answerRep}
         />
+      )}
+      {verWarn && room && (
+        <div className="ver-warn" role="alert">
+          <span>⚠ {verWarn}</span>
+          {verWarn.startsWith('Seu app') && (
+            <button className="mini primary" onClick={() => location.reload()}>
+              Recarregar
+            </button>
+          )}
+          <button className="mini" onClick={() => setVerWarn(null)} title="Fechar">
+            ✕
+          </button>
+        </div>
       )}
       {dice && !dice.hidden && !turn && first == null && (
         <DiceRoll
