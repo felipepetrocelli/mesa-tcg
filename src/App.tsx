@@ -1591,7 +1591,14 @@ export default function App() {
             </label>
           )}
         </span>
-        {!turnInHand && <span className="turnbar">{turnInner}</span>}
+        {/* Modo câmera: turno, dados e Passar turno ficam numa janela flutuante, fácil de ver e de mover. */}
+        {!turnInHand && mode === 'virtual' && <span className="turnbar">{turnInner}</span>}
+        {!turnInHand && mode !== 'virtual' && (
+          <Movable id="partida-cam" className="game-float">
+            <span className="gf-title">Partida</span>
+            <span className="turnbar">{turnInner}</span>
+          </Movable>
+        )}
         <span className="spacer" />
         <SfxToggle />
         <FeedbackButton where={`partida ${room.code}`} compact />

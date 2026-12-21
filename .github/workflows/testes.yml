@@ -1,0 +1,26 @@
+# Testes automáticos a cada envio para o GitHub: regras dos efeitos, bugs já reportados e um campeonato curto de robôs.
+name: Testes
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tipos, lint e efeitos de todas as cartas
+        run: npx tsc -b && npm run lint && npm test
+      - name: Navegador para os testes
+        run: npx playwright-core install --with-deps chromium
+      - name: Build de teste (PeerJS local)
+        run: npm run build:e2e
+      - name: Bugs já reportados + campeonato de robôs
+        run: npm run test:e2e

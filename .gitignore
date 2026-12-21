@@ -24,3 +24,4 @@ dist-ssr
 *.sw?
 dist-arquivo
 .wrangler
+dist-e2e

@@ -1328,3 +1328,9 @@ body.atk-dragging .video-frame.atk-drop-ok { outline: 3px dashed #ff3b30; outlin
 .end-confirm.floating { position: fixed; left: 50%; top: 45%; transform: translate(-50%, -50%); width: auto; min-width: 240px; max-width: 90vw; z-index: 900; font-size: 0.95rem; padding: 12px 16px; gap: 10px; box-shadow: 0 8px 30px #000c; }
 .end-confirm.floating .ec-btns { justify-content: center; }
 .end-confirm.floating .ec-btns button { padding: 6px 22px; }
+/* Janela flutuante da partida no modo câmera (turno, dados, Passar turno). */
+.game-float { position: fixed; z-index: 80; bottom: 14px; left: 42%; background: rgba(14, 22, 40, 0.94); border: 1px solid #e0a32e; border-radius: 12px; padding: 8px 10px; box-shadow: 0 10px 34px rgba(0, 0, 0, 0.65); max-width: 94vw; }
+.game-float .movable-body { flex-direction: column; align-items: stretch; gap: 6px; }
+.game-float .gf-title { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: #e0a32e; }
+.game-float .turnbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 1rem; }
+.game-float .turnbar button { font-size: 1rem; padding: 8px 16px; }
