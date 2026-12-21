@@ -70,7 +70,7 @@ export async function digitalRoom(A, B, app = APP) {
   }
   const code = (await A.textContent('.room code')).trim()
   await B.fill('input[placeholder="Código da sala"]', code)
-  await B.click('text=Entrar')
+  await B.click('.join button:text-is("Entrar")')
   await A.waitForSelector('.status.conectado', { timeout: 30000 })
   // 1º os dados (rolam sozinhos entre dois decks digitais), A escolhe começar; 2º a mão inicial.
   for (let i = 0; i < 60 && !(await A.locator('.dice-btns').count()) && !(await B.locator('.dice-btns').count()); i++) await A.waitForTimeout(250)

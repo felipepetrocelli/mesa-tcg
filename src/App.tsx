@@ -101,6 +101,8 @@ export default function App() {
   const [verWarn, setVerWarn] = useState<string | null>(null)
   /** Saiu uma versão nova do app enquanto esta aba estava aberta. */
   const [newVersion, setNewVersion] = useState(false)
+  /** Muda quando o jogador fecha o aviso de partida em andamento (recalcula o aviso). */
+  const [, setResumeHidden] = useState(0)
   useEffect(() => watchNewVersion(() => setNewVersion(true)), [])
   const [log, setLog] = useState<LogEntry[]>([])
   const [chat, setChat] = useState('')
@@ -1278,6 +1280,15 @@ export default function App() {
           return {
             text: `Você tem uma partida em andamento na sala ${c}${g.turn ? ` (turno ${g.turn.turn})` : ''}.`,
             onResume: () => void startRoom(host, c),
+            onDismiss: () => {
+              // Fechar o aviso: a partida não é mais oferecida (fica marcada como encerrada).
+              try {
+                localStorage.setItem(gameKey(c), JSON.stringify({ ...g, over: true }))
+              } catch {
+                /* segue */
+              }
+              setResumeHidden((n) => n + 1)
+            },
           }
         })()}
         onCreate={() => void startRoom(true, newRoomCode())}

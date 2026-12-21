@@ -1036,7 +1036,7 @@ body:has(.lobby) {
 .lp-cam summary h2::after { content: '▾'; margin-left: auto; color: var(--muted); transition: transform .15s; }
 .lp-cam:not([open]) summary h2::after { transform: rotate(-90deg); }
 .lp-cam[open] summary { margin-bottom: 10px; }
-.lp-account { margin-top: 16px; }
+.lp-account { margin-bottom: 16px; }
 .lp-cam-body { display: grid; grid-template-columns: 1fr 1.6fr; gap: 18px; align-items: start; }
 .join button { white-space: nowrap; }
 @media (max-width: 760px) { .lp-cam-body { grid-template-columns: 1fr; } }
