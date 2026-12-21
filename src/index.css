@@ -1372,3 +1372,20 @@ button.life-card { padding: 0; cursor: pointer; }
 /* Login com rede social */
 .google-btn { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 6px; background: #fff; color: #1f1f1f; border: 1px solid #dadce0; font-weight: 600; font-size: 13px; text-decoration: none; }
 .google-btn:hover { background: #f3f4f6; }
+
+/* Janela flutuante de escolha de efeito ([Trigger] e outras): imagem da carta + opções */
+.card-choice { position: fixed; left: 50%; top: 90px; z-index: 82; width: min(540px, 94vw); max-height: 80vh; overflow: auto; background: #1b2230; border: 1px solid #f5c451; border-radius: 12px; padding: 10px; box-shadow: 0 10px 34px rgba(0,0,0,.65); overscroll-behavior: contain; }
+.card-choice.trigger { border-color: #6f93e4; background: #1c2742; }
+.card-choice .movable-body { flex-wrap: nowrap; align-items: flex-start; gap: 12px; }
+.cc-card { flex: 0 0 auto; cursor: zoom-in; }
+.cc-img, .cc-card img { width: 150px; border-radius: 8px; display: block; box-shadow: 0 4px 14px rgba(0,0,0,.5); }
+.cc-body { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
+.cc-title { font-size: 1.02rem; }
+.cc-text { font-size: .9rem; line-height: 1.35; background: rgba(0,0,0,.25); border-radius: 8px; padding: 8px 10px; }
+.cc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.cc-actions > button { flex: 1 1 auto; padding: 8px 12px; }
+.card-choice .eq-cands { max-height: 40vh; }
+@media (max-width: 560px) {
+  .cc-img, .cc-card img { width: 92px; }
+  .card-choice { top: 60px; }
+}

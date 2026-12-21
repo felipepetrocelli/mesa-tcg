@@ -1,23 +1,18 @@
+import type { Card } from '../lib/cards'
+import { CardChoice, cardByName } from './CardChoice'
+
 /** Efeito do oponente em que você escolhe uma opção ("Your opponent chooses one"). */
-export function ChoicePrompt({ title, src, options, onPick }: { title: string; src?: string; options: string[]; onPick: (i: number) => void }) {
+export function ChoicePrompt({ title, src, options, onPick, byId }: { title: string; src?: string; options: string[]; onPick: (i: number) => void; byId?: Map<string, Card> }) {
+  const card = cardByName(byId, src)
   return (
-    <div className="swap-win rep-win choice-win">
-      <div className="eq-head">
-        <div>
-          <strong>🤔 {title}</strong>
-          <div className="muted small">Efeito do oponente{src ? ` (${src})` : ''}. Você escolhe uma.</div>
-        </div>
-      </div>
-      <div className="row choice-opts">
-        {options.map((o, i) => (
-          <button key={i} className={i === 0 ? 'primary' : ''} onClick={() => onPick(i)}>
-            {o}
-          </button>
-        ))}
-      </div>
-    </div>
+    <CardChoice id="opcao" cardId={card?.id} card={card} title={<>🤔 {title}</>} sub={`Efeito do oponente${src ? ` (${src})` : ''}. Você escolhe uma.`}>
+      {options.map((o, i) => (
+        <button key={i} className={i === 0 ? 'primary' : ''} onClick={() => onPick(i)}>
+          {o}
+        </button>
+      ))}
+    </CardChoice>
   )
 }
-
 /** Robô escolhendo entre "o oponente compra N" (0) e "eu descarto K" (1): descarta se tiver mão de sobra. */
 export const botChoosesTrash = (handSize: number, k: number) => handSize - k >= 3
