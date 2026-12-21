@@ -1,0 +1,74 @@
+/** Imitações em memória do KV e dos Durable Objects da Cloudflare, para testar a API sem deploy. */
+import worker, { Matchmaker, Stats, Tournament } from '../index.ts'
+
+export class MemoryKV {
+  data = new Map<string, string>()
+  async get(key: string) {
+    return this.data.get(key) ?? null
+  }
+  async put(key: string, value: string) {
+    this.data.set(key, value)
+  }
+  async delete(key: string) {
+    this.data.delete(key)
+  }
+  async list(opts: { prefix: string; limit?: number }) {
+    const keys = [...this.data.keys()].filter((k) => k.startsWith(opts.prefix)).sort().slice(0, opts.limit ?? 1000).map((name) => ({ name }))
+    return { keys, list_complete: true }
+  }
+}
+
+class MemoryStorage {
+  m = new Map<string, unknown>()
+  async get<T>(k: string) {
+    return this.m.get(k) as T | undefined
+  }
+  async put(k: string, v: unknown) {
+    this.m.set(k, structuredClone(v))
+  }
+  async delete(k: string) {
+    return this.m.delete(k)
+  }
+  async list<T>(o: { prefix: string }) {
+    return new Map([...this.m].filter(([k]) => k.startsWith(o.prefix))) as Map<string, T>
+  }
+}
+
+type DO = { fetch(req: Request): Promise<Response> }
+function namespace(make: (state: { storage: MemoryStorage }) => DO) {
+  const objs = new Map<string, DO>()
+  return {
+    idFromName: (name: string) => name,
+    get: (id: unknown) => {
+      const k = String(id)
+      if (!objs.has(k)) objs.set(k, make({ storage: new MemoryStorage() }))
+      return objs.get(k)!
+    },
+  }
+}
+
+export function makeEnv() {
+  const DB = new MemoryKV()
+  const env = {
+    ADMINS: 'admin1',
+    DB,
+    ASSETS: { fetch: async () => new Response('site', { status: 200 }) },
+    MATCH: namespace(() => new Matchmaker()),
+    TOURNEY: namespace((s) => new Tournament(s)),
+    STATS: namespace((s) => new Stats(s)),
+  }
+  const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
+    const init: RequestInit = { method, headers: { 'content-type': 'application/json', ...headers } }
+    if (body !== undefined) init.body = typeof body === 'string' ? body : JSON.stringify(body)
+    const r = await worker.fetch(new Request(`https://app.test${path}`, init), env as never)
+    const text = await r.text()
+    let data: any = text
+    try {
+      data = JSON.parse(text)
+    } catch {
+      /* texto puro */
+    }
+    return { status: r.status, data }
+  }
+  return { env, DB, call }
+}

@@ -1,0 +1,53 @@
+# Arquitetura do Playmat Live
+
+## Visão geral
+
+```
+Navegador (React + Vite)                       Cloudflare
+┌───────────────────────────────┐   /api/*   ┌──────────────────────────────┐
+│ src/components  telas         │──────────▶│ worker/  API (Worker)         │
+│ src/lib         lógica        │            │   routes/   rotas por assunto │
+│   jogo: rules, effects, bot   │            │   services/ push, OAuth, deck │
+│   câmera: vision, recog.worker│            │   db/       acesso ao KV ─────┼──▶ KV (DB)
+│   rede: room (PeerJS/WebRTC)  │◀─────────▶│   durable/  fila, torneio,    │──▶ Durable Objects
+└───────────────────────────────┘  P2P vídeo └──────────────────────────────┘
+        ▲ e dados entre jogadores               dist/ servido como estático
+```
+
+- Partida entre dois jogadores: vídeo, áudio e jogadas vão **direto** entre os navegadores (WebRTC via PeerJS). O servidor não vê a partida.
+- Servidor (Worker): contas, decks na nuvem, amigos, convites, avisos push, ranking, torneios, fila da partida rápida, feedback, replays e estatísticas.
+
+## Servidor (`worker/`)
+
+| Pasta | O que tem | Regra |
+|---|---|---|
+| `index.ts` | junta as rotas e exporta os Durable Objects | sem regra de negócio |
+| `core/` | `env.ts` bindings, `http.ts` respostas, `router.ts`, `validate.ts`, `crypto.ts` | genérico, sem assunto do jogo |
+| `routes/` | `auth`, `oauth`, `profile`, `friends`, `decks`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
+| `db/` | `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `social`, `feedback` | rotas não montam chave na mão |
+| `durable/` | `Matchmaker`, `Tournament`, `Stats` | classe nova ⇒ nova `migration` no `wrangler.jsonc` |
+| `services/` | `push.ts` (Web Push VAPID), `deckImport.ts` + `deckText.ts`, `oauth.ts` (Google) | integrações externas |
+| `test/` | `fakes.ts` (KV e DO em memória) + testes | rodam com `npm run test:worker` |
+
+Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a sessão (`Authorization: Bearer`) → rota com login → senão 404.
+
+### Login
+- Usuário e senha: PBKDF2 (100 mil rodadas), sessão de 60 dias no KV, trava após 10 erros.
+- Rede social (Google): `/api/oauth/google/start` → Google → `/api/oauth/google/callback` cria ou reaproveita a conta ligada (`social:google:<id>`) e volta para o app com `#login=<token>`. Configuração: `docs/login-social.md`. Para outro provedor (Discord, Facebook, Apple), adicione um `Provider` em `services/oauth.ts`.
+
+## Site (`src/`)
+- `App.tsx` — tela e estado da partida online (grande; ver próximos passos).
+- `components/` — telas e janelas; telas pesadas carregadas sob demanda em `components/lazy.tsx`.
+- `lib/` — lógica:
+  - jogo: `rules`, `effects`, `effectRun`, `contFx`, `replace`, `reactions`, `virtual`, `zones`, `history`, `bot`, `formats`, `tourney`
+  - câmera: `vision`, `edgeDetect`, `recog.worker`, `useRecognition`, `cardIndex`, `handCounter`, `media`
+  - rede e conta: `room`, `matchmaking`, `account`, `pwa`, `bgNotify`, `usage`, `stats`
+  - interface: `fx`, `sfx`, `mouseDrag`, `touch`, `brand`
+- `data/` — cartas, índice de reconhecimento, decks prontos, banlist.
+
+## Próximos passos de organização (por etapas, sem parar o jogo)
+1. **Site em módulos por assunto**: mover `src/lib` para `src/features/{game,vision,online,account,decks}` com um `index.ts` por pasta. Fazer num momento sem outra tarefa mexendo nos mesmos arquivos (muitos imports mudam).
+2. **Quebrar o `App.tsx`** (≈2.200 linhas) em hooks (`useOnlineMatch`, `useCloudDecks`, `useRoom`) e telas.
+3. **Mais testes do motor de jogo**: `tests/unit` já cobre os efeitos de todas as cartas e `e2e/` o campeonato de robôs; falta cobrir telas principais.
+4. **D1 (SQL)** para estatísticas por deck/líder e busca de jogadores, quando o KV ficar limitado.
+5. **Monetização**: contas com plano (ex.: Premium sem anúncios, torneios com inscrição), pagamentos via Stripe no Worker — começar pelo agente `tech-lead`.

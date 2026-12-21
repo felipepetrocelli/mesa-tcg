@@ -9,7 +9,10 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "build:arquivo": "tsc -b && vite build --mode arquivo",
-    "test": "tsx --test tests/unit/*.test.ts",
+    "check": "tsc -b && tsc -p tsconfig.worker.json",
+    "check:worker": "tsc -p tsconfig.worker.json",
+    "test": "tsx --test tests/unit/*.test.ts worker/test/*.test.ts",
+    "test:worker": "tsx --test worker/test/*.test.ts",
     "test:update": "UPDATE=1 tsx --test tests/unit/effects.test.ts",
     "test:e2e": "node e2e/run.mjs",
     "build:e2e": "VITE_PEER_HOST=127.0.0.1 VITE_PEER_PORT=9000 VITE_PEER_SECURE=false VITE_PEER_PATH=/ vite build --mode arquivo --outDir dist-e2e --emptyOutDir"

@@ -1,0 +1,23 @@
+# Playmat Live (repositório mesa-tcg)
+
+App para jogar TCG à distância (começando por One Piece): com cartas físicas pela câmera ou com deck digital, contra amigos, partida rápida, robô ou em torneio.
+Site: https://mesa-tcg.favpetrocelli.workers.dev (deploy automático da Cloudflare a cada push no `main`).
+
+## Como trabalhar aqui
+- Pedidos grandes: comece pelo agente `tech-lead` (`.claude/agents/`), que divide o trabalho entre os especialistas:
+  `frontend`, `backend`, `database`, `game-engine`, `vision` e `qa`. Se faltar um especialista, crie outro agente lá.
+- Mapa do código e decisões: `docs/ARCHITECTURE.md`.
+- Textos do app em português do Brasil, para jogador (não para programador).
+- O dono do projeto não instala Node no PC: entregas para ele testar são o site publicado ou o arquivo único (`npm run build:arquivo`).
+
+## Comandos
+- `npm run dev` — site local (a API só existe no deploy ou com `wrangler dev`).
+- `npm run check` — tipos do site e do servidor.
+- `npm test` — efeitos das cartas (`tests/unit`) e API (`worker/test`, sem Cloudflare).
+- `npm run build:e2e && npm run test:e2e` — bugs já reportados e campeonato de robôs no navegador.
+- `npm run lint`, `npm run build`, `npm run build:arquivo`.
+
+## Regras que valem sempre
+- Não mude o formato de dado salvo em produção (chaves em `worker/db/keys.ts`) sem migração.
+- Segredos só em segredos do Worker (painel da Cloudflare ou `wrangler secret put`), nunca no código.
+- Rota nova ou alterada na API ⇒ teste em `worker/test/`.
