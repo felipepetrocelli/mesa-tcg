@@ -325,6 +325,43 @@ test('aviso de partida em andamento pode ser fechado; conta no topo (21/12)', as
   }
 })
 
+test('[Trigger] abre janela flutuante com a imagem da carta (21/12)', async (errs) => {
+  const { P: A, Q: B } = await twoDigital(errs)
+  let seen = false
+  for (let turn = 0; turn < 24 && !seen; turn++) {
+    const [P, Q] = await active(A, B)
+    const lead = P.locator('.vplay:not(.opp) .a-leader .vp-card:not(.rested)').first()
+    if (turn >= 1 && (await lead.count())) {
+      await drag(P, await center(lead), await center(P.locator('.vplay.opp .a-leader .vp-card').first()))
+      await P.waitForTimeout(800)
+      // [When Attacking] ou outros efeitos do atacante: não usa
+      for (let i = 0; i < 3 && (await P.locator('.effect-queue .eq-foot button').count()); i++) await P.click('.effect-queue .eq-foot button').catch(() => {})
+      for (let i = 0; i < 8 && (await Q.locator('.battle').count()); i++) {
+        await Q.locator('.battle button.primary').last().click().catch(() => {})
+        await Q.waitForTimeout(400)
+      }
+      await Q.waitForTimeout(800)
+      if (await Q.locator('.card-choice.trigger').count()) {
+        seen = true
+        const win = Q.locator('.card-choice.trigger')
+        assert.equal(await win.locator('.cc-card img, .cc-card .img-missing, .cc-card .text-card').count(), 1, 'sem imagem da carta')
+        assert.match(await win.innerText(), /\[Trigger\]/)
+        assert.equal(await Q.locator('.battle-bar.trigger').count(), 0, 'a faixa antiga ainda aparece')
+        await Q.screenshot({ path: '/tmp/trigger-win.png' })
+        await win.locator('button:has-text("Deixar na mão")').click()
+        await Q.waitForTimeout(300)
+        assert.equal(await Q.locator('.card-choice.trigger').count(), 0)
+        break
+      }
+      for (const X of [A, B]) for (let i = 0; i < 3 && (await X.locator('.effect-queue .eq-foot button').count()); i++) await X.click('.effect-queue .eq-foot button').catch(() => {})
+    }
+    if (await P.locator('.game-over, .go-dialog').count()) break
+    await pass(P)
+    await P.waitForTimeout(600)
+  }
+  assert.ok(seen, 'nenhum [Trigger] apareceu em 24 turnos')
+})
+
 test('aba aberta avisa quando sai versão nova (21/12)', async (errs) => {
   const f = `${ROOT}/dist-e2e/version.json`
   fs.writeFileSync(f, JSON.stringify({ build: '1' }))

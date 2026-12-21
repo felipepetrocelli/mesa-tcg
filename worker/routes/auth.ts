@@ -1,9 +1,15 @@
-import { hashPass, randomB64, sameStr } from '../core/crypto.ts'
-import { body, fail, json } from '../core/http.ts'
+import { hashCode, hashPass, randomB64, randomCode, sameStr } from '../core/crypto.ts'
+import { body, clientIp, fail, json } from '../core/http.ts'
 import type { AuthCtx, Ctx, Route } from '../core/router.ts'
-import { normUser, USER_RE } from '../core/validate.ts'
+import { cleanCode, normUser, USER_RE } from '../core/validate.ts'
 import { K } from '../db/keys.ts'
-import { dropSession, getUser, isAdmin, newSession, saveUser, userExists } from '../db/users.ts'
+import { rateLimit } from '../db/store.ts'
+import { dropAllSessions, dropSession, getUser, isAdmin, newSession, saveUser, userExists } from '../db/users.ts'
+
+const RESET_TTL = 24 * 60 * 60
+/** Aceita o código com ou sem traços, em maiúsculas ou minúsculas. */
+const codeHash = (code: unknown) => hashCode(cleanCode(code, 40))
+const badPass = (pass: string) => pass.length < 6 || pass.length > 200
 
 /** Cadastro e login com usuário e senha, com trava depois de muitas tentativas erradas. */
 async function registerOrLogin({ req, env, path }: Ctx) {
@@ -11,13 +17,14 @@ async function registerOrLogin({ req, env, path }: Ctx) {
   const user = normUser(b.user)
   const pass = typeof b.pass === 'string' ? b.pass : ''
   if (!USER_RE.test(user)) return fail('Usuário deve ter de 3 a 24 letras, números, ponto, traço ou sublinhado.')
-  if (pass.length < 6 || pass.length > 200) return fail('A senha deve ter pelo menos 6 caracteres.')
+  if (badPass(pass)) return fail('A senha deve ter pelo menos 6 caracteres.')
 
   if (path === '/api/register') {
     if (await userExists(env.DB, user)) return fail('Esse usuário já existe. Escolha outro ou entre.', 409)
     const salt = randomB64(16)
-    await saveUser(env.DB, { name: user, salt, hash: await hashPass(pass, salt), created: Date.now() })
-    return json({ user, token: await newSession(env.DB, user) })
+    const recovery = randomCode()
+    await saveUser(env.DB, { name: user, salt, hash: await hashPass(pass, salt), created: Date.now(), recovery: await codeHash(recovery) })
+    return json({ user, token: await newSession(env.DB, user), recovery })
   }
 
   const lockKey = K.loginFails(user)
@@ -32,9 +39,33 @@ async function registerOrLogin({ req, env, path }: Ctx) {
   return json({ user, token: await newSession(env.DB, user) })
 }
 
+/**
+ * Esqueci a senha: troca a senha com o código de recuperação do jogador ou com o temporário do admin.
+ * O código usado deixa de valer, as sessões abertas caem e a resposta traz um código novo.
+ */
+async function resetPassword({ req, env }: Ctx) {
+  const b = await body<{ user: string; code: string; pass: string }>(req)
+  const user = normUser(b.user)
+  const pass = typeof b.pass === 'string' ? b.pass : ''
+  if (badPass(pass)) return fail('A senha deve ter pelo menos 6 caracteres.')
+  if (!(await rateLimit(env.DB, K.rate('rcrate', clientIp(req)), 20))) return fail('Muitas tentativas. Tente de novo daqui a uma hora.', 429)
+  const u = USER_RE.test(user) ? await getUser(env.DB, user) : null
+  const given = await codeHash(b.code)
+  const temp = u ? await env.DB.get(K.resetCode(user)) : null
+  if (!u || !((u.recovery && sameStr(given, u.recovery)) || (temp && sameStr(given, temp)))) return fail('Usuário ou código incorretos.', 401)
+  const salt = randomB64(16)
+  const recovery = randomCode()
+  await saveUser(env.DB, { ...u, salt, hash: await hashPass(pass, salt), recovery: await codeHash(recovery) })
+  await dropAllSessions(env.DB, user)
+  await env.DB.delete(K.resetCode(user))
+  await env.DB.delete(K.loginFails(user))
+  return json({ user, token: await newSession(env.DB, user), recovery })
+}
+
 export const publicRoutes: Route<Ctx>[] = [
   { method: 'POST', path: '/api/register', handler: registerOrLogin },
   { method: 'POST', path: '/api/login', handler: registerOrLogin },
+  { method: 'POST', path: '/api/reset', handler: resetPassword },
 ]
 
 export const authRoutes: Route<AuthCtx>[] = [
@@ -46,5 +77,30 @@ export const authRoutes: Route<AuthCtx>[] = [
       return json({ ok: true })
     },
   },
-  { method: '*', path: '/api/me', handler: ({ env, user }) => json({ user, admin: isAdmin(env, user) }) },
+  { method: '*', path: '/api/me', handler: async ({ env, user }) => json({ user, admin: isAdmin(env, user), recovery: !!(await getUser(env.DB, user))?.recovery }) },
+  {
+    // Gera um código de recuperação novo para a própria conta (o anterior deixa de valer).
+    method: 'POST',
+    path: '/api/recovery',
+    handler: async ({ env, user }) => {
+      const u = await getUser(env.DB, user)
+      if (!u) return fail('Conta não encontrada.', 404)
+      const recovery = randomCode()
+      await saveUser(env.DB, { ...u, recovery: await codeHash(recovery) })
+      return json({ recovery })
+    },
+  },
+  {
+    // Admin: código temporário para quem perdeu a senha e o código de recuperação.
+    method: 'POST',
+    path: '/api/admin/reset',
+    handler: async ({ req, env, user }) => {
+      if (!isAdmin(env, user)) return fail('Só para quem cuida do app.', 403)
+      const target = normUser((await body<{ user: string }>(req)).user)
+      if (!USER_RE.test(target) || !(await userExists(env.DB, target))) return fail('Essa conta não existe. Confira o usuário.', 404)
+      const code = randomCode()
+      await env.DB.put(K.resetCode(target), await codeHash(code), { expirationTtl: RESET_TTL })
+      return json({ user: target, code })
+    },
+  },
 ]

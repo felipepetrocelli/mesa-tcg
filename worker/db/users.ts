@@ -10,6 +10,8 @@ export type User = {
   created: number
   /** Redes sociais ligadas à conta (ex.: { google: "<id do Google>" }). Conta só social não tem senha útil. */
   social?: Record<string, string>
+  /** Hash do código de recuperação que o jogador guardou. Contas antigas só têm depois de gerar um. */
+  recovery?: string
 }
 const SESSION_TTL = 60 * 60 * 24 * 60 // 60 dias
 
@@ -18,16 +20,24 @@ export const userExists = async (db: KV, name: string) => !!(await db.get(K.user
 export const saveUser = (db: KV, u: User) => putJson(db, K.user(u.name), u)
 
 export async function newSession(db: KV, user: string) {
-  const token = randomB64(32)
+  // A hora vai no próprio token (o valor salvo continua sendo só o nome da conta).
+  const token = `${Date.now()}.${randomB64(32)}`
   await db.put(K.session(token), user, { expirationTtl: SESSION_TTL })
   return token
 }
+/** Derruba todas as sessões abertas até agora (depois de trocar a senha). */
+export const dropAllSessions = (db: KV, user: string) => db.put(K.sessionsSince(user), String(Date.now()), { expirationTtl: SESSION_TTL })
 export const dropSession = (db: KV, token: string) => db.delete(K.session(token))
 /** Conta logada pelo cabeçalho "Authorization: Bearer <token>". */
 export async function sessionUser(env: Env, req: Request) {
   const m = (req.headers.get('authorization') ?? '').match(/^Bearer (.+)$/)
   if (!m) return null
-  return env.DB.get(K.session(m[1]))
+  const user = await env.DB.get(K.session(m[1]))
+  if (!user) return null
+  const since = Number((await env.DB.get(K.sessionsSince(user))) ?? 0)
+  // Tokens antigos, sem a hora, contam como criados antes de qualquer troca de senha.
+  const created = m[1].includes('.') ? Number(m[1].split('.')[0]) : 0
+  return created < since ? null : user
 }
 
 /** Contas que leem os bugs e sugestões (variável ADMINS no wrangler.jsonc). */

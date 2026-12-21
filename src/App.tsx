@@ -31,7 +31,7 @@ import { zoneAt } from './lib/zones'
 import { LogText } from './components/LogText'
 import { CLOCK_OFF, ChessClock, switchClock, type ClockState } from './components/ChessClock'
 import { Movable } from './components/Movable'
-import { AuthError, fetchCloudDecks, forgetSession, loadSession, mergeDecks, pushCloudDecks, reportResult, signIn, signOut, type Session } from './lib/account'
+import { AuthError, fetchCloudDecks, forgetSession, loadSession, mergeDecks, pushCloudDecks, reportResult, signOut, type Session } from './lib/account'
 import { OppBoardView, VirtualPlay, type Act } from './components/VirtualPlay'
 import { loadDecks, saveDecks, type Deck } from './lib/decks'
 import { PRESET_DECKS } from './data/presetDecks'
@@ -44,6 +44,7 @@ import { applyVact, detectEffects, promptFor, withCont, type Prompt, type VAct }
 import { diffMine, reactionPrompts, type RxEvent } from './lib/reactions'
 import { loadHistory, pushFrame, saveMatch, type Match } from './lib/history'
 import { ChoicePrompt } from './components/ChoicePrompt'
+import { CardChoice } from './components/CardChoice'
 import { reportFromRoom, setResult, updateRemote } from './lib/tourney'
 import type { BotMatch } from './components/TourneyView'
 import { hasKw, powerOf, type AttackMsg } from './lib/rules'
@@ -216,7 +217,7 @@ export default function App() {
       session={session}
       sync={sync}
       syncError={syncError}
-      onSignIn={async (u, p, create) => setSession(await signIn(u, p, create))}
+      onSession={setSession}
       onSignOut={() => {
         if (session) void signOut(session)
         setSession(null)
@@ -1603,7 +1604,7 @@ export default function App() {
           )}
           {mode === 'virtual' && (
             <div className={`half my-half ${vs ? '' : 'idle'}`}>
-              {(picking || physAtk || battle?.role === 'attacker' || (triggers.length > 0 && vs)) && (
+              {(picking || physAtk || battle?.role === 'attacker') && (
               <Movable id="avisos" className="float-stack">
               {physAtk && (
                 <div className="battle-bar cam-atk">
@@ -1637,26 +1638,6 @@ export default function App() {
                 </div>
               )}
 
-              {triggers.length > 0 && vs && (
-                <div className="battle-bar trigger">
-                  ✨ <strong>{byId.get(triggers[0].id)?.name}</strong> tem [Trigger]: {effects.get(`trigger:${triggers[0].id}`)}
-                  <button
-                    className="primary"
-                    onClick={() => {
-                      const t = triggers[0]
-                      const c = byId.get(t.id)
-                      act(moveTo(vsRef.current!, t.uid, 'trash'), { text: `ativou o [Trigger] de ${c?.name ?? t.id} (resolvam o efeito na voz).`, public: true })
-                      if (c) reveal(c, true)
-                      pushPrompt(promptFor(t, 'trigger', effects))
-                      fireRx([{ kind: 'trigger' }])
-                      setTriggers((l) => l.slice(1))
-                    }}
-                  >
-                    Ativar
-                  </button>
-                  <button onClick={() => setTriggers((l) => l.slice(1))}>Deixar na mão</button>
-                </div>
-              )}
               </Movable>
               )}
               {battle?.role === 'defender' && vs &&
@@ -1828,10 +1809,38 @@ export default function App() {
       <HandPopWindow cards={handPop} oppName={opp?.name ?? 'Oponente'} byId={byId} onClose={() => setHandPop([])} />
       {toast && <div className="toast">{toast}</div>}
       <OppAskBox asks={asks} onDone={answerAsk} />
+      {triggers.length > 0 && vs && (
+        <CardChoice
+          id="trigger"
+          className="trigger"
+          cardId={triggers[0].id}
+          card={byId.get(triggers[0].id)}
+          title={<>✨ [Trigger] de {byId.get(triggers[0].id)?.name ?? triggers[0].id}</>}
+          sub="Esta carta saiu da sua vida. Use o efeito ou guarde a carta na mão."
+          text={effects.get(`trigger:${triggers[0].id}`)}
+        >
+          <button
+            className="primary"
+            onClick={() => {
+              const t = triggers[0]
+              const c = byId.get(t.id)
+              act(moveTo(vsRef.current!, t.uid, 'trash'), { text: `ativou o [Trigger] de ${c?.name ?? t.id} (resolvam o efeito na voz).`, public: true })
+              if (c) reveal(c, true)
+              pushPrompt(promptFor(t, 'trigger', effects))
+              fireRx([{ kind: 'trigger' }])
+              setTriggers((l) => l.slice(1))
+            }}
+          >
+            ✨ Ativar o efeito
+          </button>
+          <button onClick={() => setTriggers((l) => l.slice(1))}>✋ Deixar na mão</button>
+        </CardChoice>
+      )}
       {chooseAsk && vs && (
         <ChoicePrompt
           title="Escolha uma opção"
           src={chooseAsk.src}
+          byId={byId}
           options={[`O oponente compra ${chooseAsk.n ?? 1} carta${(chooseAsk.n ?? 1) > 1 ? 's' : ''}`, `Eu descarto ${chooseAsk.trash ?? 1} da mão`]}
           onPick={(i) => {
             const a = chooseAsk
@@ -1862,6 +1871,8 @@ export default function App() {
       {repAsk && (
         <ReplacePrompt
           targetName={byId.get(vs?.chars.find((c) => c.uid === repAsk.uid)?.id ?? '')?.name ?? '?'}
+          targetId={vs?.chars.find((c) => c.uid === repAsk.uid)?.id}
+          byId={byId}
           how="Efeito do oponente"
           opts={repAsk.opts}
           onPick={answerRep}

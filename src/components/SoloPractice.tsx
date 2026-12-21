@@ -24,6 +24,7 @@ import { OppBoardView, VirtualPlay } from './VirtualPlay'
 import { ReplacePrompt } from './ReplacePrompt'
 import { HandTrashPrompt } from './HandTrashPrompt'
 import { ChoicePrompt } from './ChoicePrompt'
+import { CardChoice } from './CardChoice'
 import { REMOVE_OPS, applyReplace, botPicksReplace, replaceOptions, type RepOpt } from '../lib/replace'
 
 type Side = 0 | 1
@@ -676,13 +677,20 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
               />
             )}
             {triggers && (
-              <div className="battle-bar trigger solo-trigger">
-                ✨ {NAMES[triggers.side]}: <strong>{byId.get(triggers.cards[0].id)?.name}</strong> tem [Trigger]: {effects.get(`trigger:${triggers.cards[0].id}`)}
+              <CardChoice
+                id="trigger"
+                className="trigger"
+                cardId={triggers.cards[0].id}
+                card={byId.get(triggers.cards[0].id)}
+                title={<>✨ {NAMES[triggers.side]}: [Trigger] de {byId.get(triggers.cards[0].id)?.name ?? triggers.cards[0].id}</>}
+                sub="Esta carta saiu da vida. Use o efeito ou guarde a carta na mão."
+                text={effects.get(`trigger:${triggers.cards[0].id}`)}
+              >
                 <button className="primary" onClick={() => resolveTrigger(true)}>
-                  Ativar
+                  ✨ Ativar o efeito
                 </button>
-                <button onClick={() => resolveTrigger(false)}>Deixar na mão</button>
-              </div>
+                <button onClick={() => resolveTrigger(false)}>✋ Deixar na mão</button>
+              </CardChoice>
             )}
             {prompts[0] && g.p[prompts[0].side] && (
               <EffectQueue
@@ -709,6 +717,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
               <ChoicePrompt
                 title={`${NAMES[chooseAsk.side]}: escolha uma opção`}
                 src={chooseAsk.act.src}
+                byId={byId}
                 options={[`O oponente compra ${chooseAsk.act.n ?? 1}`, `Descartar ${chooseAsk.act.trash ?? 1} da mão`]}
                 onPick={(i) => {
                   const c = chooseAsk
@@ -740,6 +749,8 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
             {repAsk && (
               <ReplacePrompt
                 targetName={byId.get(g.p[repAsk.side]?.chars.find((c) => c.uid === repAsk.uid)?.id ?? '')?.name ?? '?'}
+                targetId={g.p[repAsk.side]?.chars.find((c) => c.uid === repAsk.uid)?.id}
+                byId={byId}
                 how={`${NAMES[repAsk.side]}: efeito do oponente`}
                 opts={repAsk.opts}
                 onPick={(o) => {

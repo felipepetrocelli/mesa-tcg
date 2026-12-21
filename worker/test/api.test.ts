@@ -25,7 +25,7 @@ test('cadastro, login, sessão e logout', async () => {
   assert.equal(log.status, 200)
   assert.equal(DB.data.has('fails:ana'), false)
   const me = await call('GET', '/api/me', undefined, auth(log.data.token))
-  assert.deepEqual(me.data, { user: 'ana', admin: false })
+  assert.deepEqual(me.data, { user: 'ana', admin: false, recovery: true })
   assert.equal((await call('POST', '/api/logout', undefined, auth(log.data.token))).status, 200)
   assert.equal((await call('GET', '/api/me', undefined, auth(log.data.token))).status, 401)
 })
@@ -97,7 +97,7 @@ test('feedback: qualquer um manda, só admin lê', async () => {
   assert.equal((await call('POST', '/api/feedback', { kind: 'bug', text: 'Carta sumiu' }, auth(u))).status, 200)
   assert.equal((await call('GET', '/api/feedback', undefined, auth(u))).status, 403)
   assert.deepEqual((await call('GET', '/api/feedback/unread', undefined, auth(u))).data, { unread: 0 })
-  assert.deepEqual((await call('GET', '/api/me', undefined, auth(adm))).data, { user: 'admin1', admin: true })
+  assert.deepEqual((await call('GET', '/api/me', undefined, auth(adm))).data, { user: 'admin1', admin: true, recovery: true })
   assert.equal((await call('GET', '/api/feedback/unread', undefined, auth(adm))).data.unread, 1)
   const list = (await call('GET', '/api/feedback', undefined, auth(adm))).data.list
   assert.equal(list.length, 1)
