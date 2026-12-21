@@ -22,19 +22,27 @@ async function twoDigital(errs) {
 }
 
 test('arrastar carta da mão para o campo (17/12)', async (errs) => {
-  const { P } = await twoDigital(errs)
-  const chars = () => P.locator('.vplay:not(.opp) .a-chars .vp-card').count()
-  const before = await chars()
-  const n = await P.locator('.vhand .vp-card.can-act').count()
-  assert.ok(n, 'nenhuma carta jogável na mão')
-  // Pode ser Evento ou Estágio: tenta as cartas jogáveis até uma entrar como Personagem.
-  for (let i = 0; i < n && (await chars()) === before; i++) {
-    const card = P.locator('.vhand .vp-card.can-act').nth(i)
-    await drag(P, await center(card), await center(P.locator('.vplay:not(.opp) .a-chars').first()))
-    await P.waitForTimeout(1200)
-    for (const b of ['.effect-queue button:has-text("Não usar")', '.effect-queue button:has-text("Concluir")']) if (await P.locator(b).count()) await P.locator(b).first().click().catch(() => {})
+  const { A, B } = await twoDigital(errs)
+  // A mão é sorteada: se nenhuma carta jogável for Personagem, passa a vez e tenta no próximo turno (até 4 vezes).
+  let ok = false
+  for (let tries = 0; tries < 4 && !ok; tries++) {
+    const [P, Q] = await active(A, B)
+    const chars = () => P.locator('.vplay:not(.opp) .a-chars .vp-card').count()
+    const before = await chars()
+    const n = await P.locator('.vhand .vp-card.can-act').count()
+    for (let i = 0; i < n && (await chars()) === before; i++) {
+      const card = P.locator('.vhand .vp-card.can-act').nth(i)
+      await drag(P, await center(card), await center(P.locator('.vplay:not(.opp) .a-chars').first()))
+      await P.waitForTimeout(1200)
+      for (const b of ['.effect-queue button:has-text("Não usar")', '.effect-queue button:has-text("Concluir")']) if (await P.locator(b).count()) await P.locator(b).first().click().catch(() => {})
+    }
+    ok = (await chars()) === before + 1
+    if (!ok) {
+      await pass(P)
+      await Q.waitForTimeout(2500)
+    }
   }
-  assert.equal(await chars(), before + 1)
+  assert.ok(ok, 'nenhuma carta da mão entrou como Personagem arrastando')
 })
 
 test('seta de ataque: arrastar o Líder até o Líder do oponente (17/12)', async (errs) => {

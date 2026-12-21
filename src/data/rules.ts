@@ -49,8 +49,10 @@ export const RULES: RuleSection[] = [
   {
     title: 'Começo da partida',
     items: [
-      'Embaralhe e compre 5 cartas. Uma vez, você pode devolver a mão inteira e comprar 5 de novo (mulligan).',
+      'Primeiro os dados: quem tirar o maior escolhe quem começa.',
+      'Depois, embaralhe e compre 5 cartas. Uma vez, você pode devolver a mão inteira e comprar 5 de novo (mulligan).',
       'Coloque cartas do topo do deck, viradas para baixo, como vida: a quantidade é a vida do seu Líder.',
+      'Alguns efeitos viram cartas da vida para cima: os dois jogadores veem essas cartas. No app, dois cliques numa vida sua viram a carta.',
       'Quem começa não compra carta e recebe só 1 DON!! no primeiro turno.',
     ],
   },
