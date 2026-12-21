@@ -50,7 +50,7 @@ import { hasKw, powerOf, type AttackMsg } from './lib/rules'
 import { listCameras, openCamera, stopStream, voiceOnlyStream, type CamDevice } from './lib/media'
 import { Room, newRoomCode, normalizeCode, type RoomStatus } from './lib/room'
 import { DiceRoll, rollDice } from './components/DiceRoll'
-import { BUILD, versionNote } from './lib/version'
+import { BUILD, versionNote, watchNewVersion } from './lib/version'
 import { initialState, type LogEntry, type Msg, type PlayerState, type Token } from './lib/types'
 import { Fold, RemoteAudio } from './components/Fold'
 import { GameOverDialog, HandPopWindow, OppCardMenu, REQ_NAME, ReqBar, VersionWarning, type CamAttack, type GameReq, type OppMenuTarget } from './components/GameDialogs'
@@ -98,6 +98,9 @@ export default function App() {
   const [first, setFirst] = useState<boolean | null>(null)
   /** Aviso de versões diferentes do app entre os dois jogadores. */
   const [verWarn, setVerWarn] = useState<string | null>(null)
+  /** Saiu uma versão nova do app enquanto esta aba estava aberta. */
+  const [newVersion, setNewVersion] = useState(false)
+  useEffect(() => watchNewVersion(() => setNewVersion(true)), [])
   const [log, setLog] = useState<LogEntry[]>([])
   const [chat, setChat] = useState('')
   const [crop, setCrop] = useState<string | null>(null)
@@ -1353,11 +1356,13 @@ export default function App() {
 
   const deckDialog = showDecks && <DeckBuilder decks={decks} presets={PRESET_DECKS} onSave={setDecks} onClose={closeDecks} account={accountBox} session={session} />
 
+  const newVerEl = newVersion && <VersionWarning text={`Saiu uma versão nova do app. Seu app está numa versão mais antiga: recarregue para atualizar${room ? ' (a partida volta sozinha)' : ''}.`} onClose={() => setNewVersion(false)} />
   if (!room && watching) {
     return (
       <>
         <SpectatorView code={watching} byId={byId} onExit={() => setWatching(null)} />
         <HoverPreview />
+        {newVerEl}
       <DragArrow />
         <FxLayer byId={byId} />
       </>
@@ -1403,6 +1408,7 @@ export default function App() {
         />
         {deckDialog}
         <HoverPreview />
+        {newVerEl}
       <DragArrow />
         <FxLayer byId={byId} />
         <MobileNav />
@@ -1472,6 +1478,7 @@ export default function App() {
         />
       )}
       <HoverPreview />
+        {newVerEl}
       <DragArrow />
       </>
     )
@@ -2009,7 +2016,11 @@ export default function App() {
           onPick={answerRep}
         />
       )}
-      {room && <VersionWarning text={verWarn} onClose={() => setVerWarn(null)} />}
+      {room && verWarn ? (
+        <VersionWarning text={verWarn} onClose={() => setVerWarn(null)} />
+      ) : (
+        newVerEl
+      )}
       {dice && !dice.hidden && !turn && first == null && (
         <DiceRoll
           rounds={dice.rounds}

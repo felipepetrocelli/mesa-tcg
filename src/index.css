@@ -1358,6 +1358,12 @@ body.atk-dragging .video-frame.atk-drop-ok { outline: 3px dashed #ff3b30; outlin
 button.life-card { padding: 0; cursor: pointer; }
 .life-card.up { border: 2px solid #e8b931; overflow: hidden; z-index: 1; background: #111; }
 .life-card.up .life-up-img { position: absolute; top: 50%; left: 50%; width: calc(var(--cw) * 0.72); height: auto; transform: translate(-50%, -50%) rotate(90deg); }
+/* Celular: o botão de reações fica no alto, ao lado do ☰ (embaixo cobria a área de custo e a mão). */
+@media (max-width: 900px), (max-height: 560px) {
+  .emote-box { bottom: auto; top: 8px; left: auto; right: 58px; flex-direction: column; align-items: flex-end; z-index: 95; }
+  .emote-toggle { width: 38px; height: 38px; font-size: 1.1rem; }
+}
+.solo-setup select { max-width: 100%; }
 /* Login com rede social */
 .google-btn { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 6px; background: #fff; color: #1f1f1f; border: 1px solid #dadce0; font-weight: 600; font-size: 13px; text-decoration: none; }
 .google-btn:hover { background: #f3f4f6; }

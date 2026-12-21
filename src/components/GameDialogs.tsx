@@ -39,7 +39,7 @@ export function VersionWarning({ text, onClose }: { text: string | null; onClose
   return (
     <div className="ver-warn" role="alert">
       <span>⚠ {text}</span>
-      {text.startsWith('Seu app') && (
+      {/Seu app|versão nova/.test(text) && (
         <button className="mini primary" onClick={() => location.reload()}>
           Recarregar
         </button>

@@ -57,20 +57,20 @@ export const LOBBY_STEPS: TutStep[] = [
   { title: '2 · Como você vai jogar', sel: '.mode-pick', text: '"Cartas físicas": aponte a câmera para o seu playmat e o app reconhece as cartas. "Deck virtual": as cartas ficam na tela e as regras e efeitos correm sozinhos.' },
   { title: '3 · Seu deck', sel: '.lobby .deck-row, .lobby select', text: 'Escolha o deck aqui. Em "Meus decks" você monta o seu ou importa um deck de outro site. Os "Decks prontos" do meta já estão na lista.' },
   { title: '🌐 Jogar online', sel: '.lp-online', text: '"Criar sala" gera um código para mandar ao seu amigo; ele digita o código e clica em "Entrar". "⚡ Partida rápida" acha alguém para jogar agora e vale pontos no ranking.' },
-  { title: '🎯 Treinar', sel: '.lp-train', text: '"🤖 Contra o robô": partida completa contra o computador, com nível Fácil, Normal ou Difícil. "🧪 Prática solo": você joga pelos dois lados e pode voltar jogadas.' },
+  { title: '🎯 Treinar', sel: '.lp-train', text: '"🤖 Contra o robô": partida completa contra o computador, com nível Fácil, Normal ou Difícil. "🧪 Prática solo": você joga pelos dois lados e pode voltar jogadas. A partida fica guardada: se fechar a aba, clique em "Continuar" na próxima vez.' },
   { title: '🏆 Torneio, ranking e histórico', sel: '.lp-tiles', text: '"Torneio entre amigos": crie a sala, mande o link e complete as vagas com robôs se quiser. "Ranking e perfil": pontos da partida rápida. "Histórico": reveja partidas e veja estatísticas por deck.' },
   { title: '👤 Sua conta', sel: '.lp-account', text: 'Entre na conta para guardar seus decks na nuvem, usar em qualquer aparelho e aparecer no ranking.' },
 ]
 
 export const GAME_STEPS: TutStep[] = [
-  { title: 'O tabuleiro', text: 'Em cima fica o oponente; embaixo, você. A sua mão fica na parte de baixo da tela e só você vê.' },
-  { title: 'Líder e vidas', sel: '.my-half .a-leader', text: 'O Líder é a sua carta principal. A cada ataque que passa no Líder, você perde 1 vida (a carta de vida vai para a mão). Sem vidas e levando mais um ataque, você perde.' },
+  { title: 'O tabuleiro', text: 'Em cima fica o oponente; embaixo, você. A sua mão fica na parte de baixo da tela e só você vê. Antes de tudo, os dados decidem quem começa; depois cada um compra a mão inicial.' },
+  { title: 'Líder e vidas', sel: '.my-half .a-leader', text: 'O Líder é a sua carta principal. A cada ataque que passa no Líder, você perde 1 vida (a carta de vida vai para a mão). Sem vidas e levando mais um ataque, você perde. Efeitos que viram a vida para cima mostram a carta aos dois; dois cliques numa vida sua viram a carta.' },
   { title: 'Personagens', sel: '.my-half .a-chars', text: 'Até 5 Personagens em campo. Com o campo cheio, solte a carta nova em cima de um Personagem para trocar (o antigo vai para o lixo).' },
   { title: 'DON!!', sel: '.my-half .a-cost', text: 'DON!! paga o custo das cartas. Você ganha 2 por turno (1 no primeiro turno de quem começa). Dar um DON!! a uma carta (arraste ou "+1 DON!!") soma +1000 de poder no seu turno.' },
-  { title: 'Jogar uma carta', sel: '.my-half .vhand', text: 'Clique na carta da mão para ver o que dá para fazer, ou dê duplo clique para jogar. O app só mostra as jogadas permitidas e paga o DON!! sozinho.' },
+  { title: 'Jogar uma carta', sel: '.my-half .vhand', text: 'Clique na carta da mão para ver o que dá para fazer, dê duplo clique para jogar ou arraste para o campo. No celular, segure a carta um instante e arraste. O app só mostra as jogadas permitidas e paga o DON!! sozinho.' },
   { title: 'Atacar', sel: '.my-half .a-leader', text: 'Clique no Líder ou num Personagem ativo e em "⚔️ Atacar"; depois clique no alvo: o Líder do oponente ou um Personagem descansado. Ninguém ataca no primeiro turno de cada um.' },
   { title: 'Defender', text: 'Quando o oponente ataca, a defesa tem 2 etapas: 1) bloquear com um [Blocker] (botão 🛡 Bloquear na carta) e 2) usar counters da mão e eventos [Counter]. O oponente vê em destaque o que você usou.' },
   { title: 'Efeitos', text: 'Efeitos de [On Play], [When Attacking], [On K.O.] e outros abrem uma janela: o que é obrigatório acontece sozinho e o que é opcional ("you may", "up to") pergunta antes. Cartas com efeito para usar mostram o botão "⚡ Ativar".' },
   { title: 'Passar o turno', sel: '.solo-turn, .turnbar', text: 'Quando terminar, clique em "Passar turno". No turno seguinte tudo desvira, você compra 1 carta e ganha DON!! automaticamente.' },
-  { title: 'Dicas', text: 'O registro mostra tudo o que aconteceu (passe o mouse no nome da carta para vê-la). Na Prática solo, ◀ volta jogadas. 🔊 liga e desliga os sons. No celular, ☰ abre o painel. Bom jogo!' },
+  { title: 'Dicas', text: 'O registro mostra tudo o que aconteceu (passe o mouse no nome da carta para vê-la). Na Prática solo, ◀ volta jogadas. 🔊 liga e desliga os sons. 😀 manda reações rápidas ao oponente. No celular, ☰ abre o painel. Se fechar a aba sem querer, abra o site de novo e clique em "↩ Voltar à partida". Bom jogo!' },
 ]
