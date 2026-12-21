@@ -23,6 +23,29 @@ function storeSession(s: Session | null) {
   else localStorage.removeItem(KEY)
 }
 
+/**
+ * Volta do login com rede social: o servidor manda para "/#login=<token>&user=<nome>"
+ * (ou "#loginerro=<mensagem>"). Guarda a sessão e limpa o endereço antes do app ler a conta.
+ */
+export let socialLoginError: string | null = null
+function takeSocialLogin() {
+  if (typeof location === 'undefined' || !/^#login(erro)?=/.test(location.hash)) return
+  const h = new URLSearchParams(location.hash.slice(1))
+  const token = h.get('login')
+  const user = h.get('user')
+  if (token && user) storeSession({ user, token })
+  else socialLoginError = h.get('loginerro')
+  history.replaceState(null, '', location.pathname + location.search)
+}
+takeSocialLogin()
+
+/** Redes sociais ligadas no servidor (o botão só aparece se estiver configurada). */
+export async function socialProviders(): Promise<Record<string, boolean>> {
+  if (BASE === null) return {}
+  return call<Record<string, boolean>>('/api/oauth/providers').catch(() => ({}))
+}
+export const socialLoginUrl = (provider: string) => `${BASE ?? ''}/api/oauth/${provider}/start?back=${encodeURIComponent(location.pathname)}`
+
 export class AuthError extends Error {}
 
 export async function call<T>(path: string, init: RequestInit & { token?: string } = {}): Promise<T> {

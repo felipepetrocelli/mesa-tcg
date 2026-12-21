@@ -1,0 +1,28 @@
+/** Tipos do ambiente da Cloudflare (bindings do wrangler.jsonc). */
+export type KV = {
+  get(key: string): Promise<string | null>
+  put(key: string, value: string, opts?: { expirationTtl?: number }): Promise<void>
+  delete(key: string): Promise<void>
+  list(opts: { prefix: string; limit?: number; cursor?: string }): Promise<{ keys: { name: string }[]; list_complete: boolean; cursor?: string }>
+}
+export type DONamespace = { idFromName(name: string): unknown; get(id: unknown): { fetch(req: Request): Promise<Response> } }
+export type DOState = {
+  storage: {
+    get<T>(k: string): Promise<T | undefined>
+    put(k: string, v: unknown): Promise<void>
+    delete(k: string): Promise<boolean>
+    list<T>(o: { prefix: string }): Promise<Map<string, T>>
+  }
+}
+export type Env = {
+  /** Contas que leem os bugs e sugestões (separadas por vírgula). */
+  ADMINS?: string
+  /** Login com Google (opcional): sem essas duas variáveis o botão "Entrar com Google" não aparece. */
+  GOOGLE_CLIENT_ID?: string
+  GOOGLE_CLIENT_SECRET?: string
+  DB: KV
+  ASSETS: { fetch(req: Request): Promise<Response> }
+  MATCH: DONamespace
+  TOURNEY: DONamespace
+  STATS: DONamespace
+}

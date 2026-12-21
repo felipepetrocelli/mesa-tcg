@@ -1,0 +1,170 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { makeEnv } from './fakes.ts'
+
+const auth = (token: string) => ({ authorization: `Bearer ${token}` })
+
+test('site estático e rota desconhecida', async () => {
+  const { call } = makeEnv()
+  assert.equal((await call('GET', '/')).data, 'site')
+  assert.equal((await call('GET', '/api/nada', undefined)).status, 401)
+  assert.equal((await call('OPTIONS', '/api/decks')).status, 200)
+})
+
+test('cadastro, login, sessão e logout', async () => {
+  const { call, DB } = makeEnv()
+  assert.equal((await call('POST', '/api/register', { user: 'ab', pass: '123456' })).status, 400)
+  assert.equal((await call('POST', '/api/register', { user: 'Ana', pass: '123' })).status, 400)
+  const reg = await call('POST', '/api/register', { user: 'Ana', pass: 'segredo1' })
+  assert.equal(reg.status, 200)
+  assert.equal(reg.data.user, 'ana')
+  assert.equal((await call('POST', '/api/register', { user: 'ana', pass: 'segredo1' })).status, 409)
+  assert.equal((await call('POST', '/api/login', { user: 'ana', pass: 'errada1' })).status, 401)
+  assert.equal(DB.data.get('fails:ana'), '1')
+  const log = await call('POST', '/api/login', { user: 'ANA', pass: 'segredo1' })
+  assert.equal(log.status, 200)
+  assert.equal(DB.data.has('fails:ana'), false)
+  const me = await call('GET', '/api/me', undefined, auth(log.data.token))
+  assert.deepEqual(me.data, { user: 'ana', admin: false })
+  assert.equal((await call('POST', '/api/logout', undefined, auth(log.data.token))).status, 200)
+  assert.equal((await call('GET', '/api/me', undefined, auth(log.data.token))).status, 401)
+})
+
+test('trava de login depois de 10 erros', async () => {
+  const { call } = makeEnv()
+  await call('POST', '/api/register', { user: 'bia', pass: 'segredo1' })
+  for (let i = 0; i < 10; i++) await call('POST', '/api/login', { user: 'bia', pass: 'errada1' })
+  assert.equal((await call('POST', '/api/login', { user: 'bia', pass: 'segredo1' })).status, 429)
+})
+
+test('decks salvos, amigos e deck compartilhado', async () => {
+  const { call } = makeEnv()
+  const a = (await call('POST', '/api/register', { user: 'ana', pass: 'segredo1' })).data.token
+  const b = (await call('POST', '/api/register', { user: 'beto', pass: 'segredo1' })).data.token
+  assert.deepEqual((await call('GET', '/api/decks', undefined, auth(a))).data, { decks: [] })
+  const decks = [{ name: 'Vermelho', leader: 'OP01-001', cards: { 'OP01-016': 4 }, public: true }, { name: 'Secreto', cards: {} }]
+  assert.equal((await call('PUT', '/api/decks', { decks }, auth(a))).status, 200)
+  assert.deepEqual((await call('GET', '/api/decks', undefined, auth(a))).data, { decks })
+  assert.equal((await call('PUT', '/api/decks', 'x{', auth(a))).status, 400)
+
+  assert.equal((await call('GET', '/api/decks/friend?u=ana', undefined, auth(b))).status, 403)
+  assert.equal((await call('POST', '/api/friends', { name: 'ninguem' }, auth(b))).status, 404)
+  assert.equal((await call('POST', '/api/friends', { name: 'ana' }, auth(b))).status, 200)
+  const fr = await call('GET', '/api/friends', undefined, auth(b))
+  assert.deepEqual(fr.data, { friends: [{ user: 'ana', seen: 0 }] })
+  const pub = await call('GET', '/api/decks/friend?u=ana', undefined, auth(b))
+  assert.deepEqual(pub.data, { decks: [{ name: 'Vermelho', leader: 'OP01-001', cards: { 'OP01-016': 4 } }] })
+
+  assert.equal((await call('POST', '/api/decks/share', { to: 'ana', deck: { name: 'Presente', cards: { 'OP01-016': 4, lixo: 2 } } }, auth(b))).status, 200)
+  const inbox = await call('GET', '/api/decks/inbox', undefined, auth(a))
+  assert.equal(inbox.data.decks.length, 1)
+  assert.equal(inbox.data.decks[0].from, 'beto')
+  assert.deepEqual(inbox.data.decks[0].deck, { name: 'Presente', leader: null, cards: { 'OP01-016': 4 } })
+  await call('DELETE', `/api/decks/inbox?id=${inbox.data.decks[0].id}`, undefined, auth(a))
+  assert.deepEqual((await call('GET', '/api/decks/inbox', undefined, auth(a))).data, { decks: [] })
+
+  assert.equal((await call('POST', '/api/friends/invite', { to: 'ana', code: 'abc123' }, auth(b))).data.sent, 0)
+  await call('DELETE', '/api/friends?u=ana', undefined, auth(b))
+  assert.deepEqual((await call('GET', '/api/friends', undefined, auth(b))).data, { friends: [] })
+})
+
+test('resultado, perfil e ranking', async () => {
+  const { call } = makeEnv()
+  const a = (await call('POST', '/api/register', { user: 'ana', pass: 'segredo1' })).data.token
+  const r1 = await call('POST', '/api/result', { won: true, quick: true, opp: 'x', leader: 'OP01-001', turns: 7 }, auth(a))
+  assert.equal(r1.data.points, 3)
+  const r2 = await call('POST', '/api/result', { won: false, quick: true, leader: 'OP01-001' }, auth(a))
+  assert.equal(r2.data.points, 2)
+  await call('POST', '/api/result', { won: true, quick: false }, auth(a))
+  const prof = (await call('GET', '/api/profile?u=ana')).data
+  assert.equal(prof.wins, 2)
+  assert.equal(prof.losses, 1)
+  assert.deepEqual(prof.leaders, { 'OP01-001': { w: 1, l: 1 } })
+  assert.equal(prof.recent.length, 3)
+  const rank = (await call('GET', '/api/ranking?season=all')).data
+  assert.deepEqual(rank.list, [{ user: 'ana', points: 2, wins: 1, losses: 1 }])
+  const cur = (await call('GET', '/api/ranking')).data
+  assert.equal(cur.season, cur.current)
+  assert.equal(cur.list[0].points, 2)
+  assert.equal((await call('GET', '/api/profile?u=zzz')).status, 404)
+})
+
+test('feedback: qualquer um manda, só admin lê', async () => {
+  const { call } = makeEnv()
+  const adm = (await call('POST', '/api/register', { user: 'admin1', pass: 'segredo1' })).data.token
+  const u = (await call('POST', '/api/register', { user: 'ana', pass: 'segredo1' })).data.token
+  assert.equal((await call('POST', '/api/feedback', { text: 'oi' })).status, 400)
+  assert.equal((await call('POST', '/api/feedback', { kind: 'bug', text: 'Carta sumiu' }, auth(u))).status, 200)
+  assert.equal((await call('GET', '/api/feedback', undefined, auth(u))).status, 403)
+  assert.deepEqual((await call('GET', '/api/feedback/unread', undefined, auth(u))).data, { unread: 0 })
+  assert.deepEqual((await call('GET', '/api/me', undefined, auth(adm))).data, { user: 'admin1', admin: true })
+  assert.equal((await call('GET', '/api/feedback/unread', undefined, auth(adm))).data.unread, 1)
+  const list = (await call('GET', '/api/feedback', undefined, auth(adm))).data.list
+  assert.equal(list.length, 1)
+  assert.equal(list[0].user, 'ana')
+  assert.equal(list[0].kind, 'bug')
+  await call('PUT', '/api/feedback', { id: list[0].id, done: true }, auth(adm))
+  assert.equal((await call('GET', '/api/feedback', undefined, auth(adm))).data.list[0].done, true)
+  await call('PUT', '/api/feedback', { id: list[0].id, remove: true }, auth(adm))
+  assert.deepEqual((await call('GET', '/api/feedback', undefined, auth(adm))).data.list, [])
+})
+
+test('replay e correções do reconhecimento', async () => {
+  const { call } = makeEnv()
+  assert.equal((await call('POST', '/api/replay', { match: { frames: 1 } })).status, 400)
+  const rp = await call('POST', '/api/replay', { match: { frames: [1], log: ['a'] } })
+  assert.equal(rp.status, 200)
+  assert.deepEqual((await call('GET', `/api/replay/${rp.data.id}`)).data, { match: { frames: [1], log: ['a'] } })
+  assert.equal((await call('GET', '/api/replay/naoexiste')).status, 404)
+
+  assert.equal((await call('POST', '/api/learned', { id: 'OP01-016', feat: [1, 2] })).status, 400)
+  const feat = Array.from({ length: 128 }, (_, i) => (i % 200) - 100)
+  assert.equal((await call('POST', '/api/learned', { id: 'OP01-016', feat })).status, 200)
+  const got = (await call('GET', '/api/learned')).data
+  assert.equal(got.entries.length, 1)
+  assert.equal(got.entries[0].id, 'OP01-016')
+})
+
+test('fila da partida rápida', async () => {
+  const { call } = makeEnv()
+  assert.equal((await call('POST', '/api/queue', { id: 'p1', name: 'Ana', mode: 'virtual', code: 'AAAA' })).data.status, 'waiting')
+  assert.deepEqual((await call('GET', '/api/queue')).data, { waiting: 1 })
+  const g = (await call('POST', '/api/queue', { id: 'p2', name: 'Beto', mode: 'virtual', code: 'BBBB' })).data
+  assert.deepEqual(g, { status: 'matched', role: 'guest', code: 'AAAA', opp: 'Ana' })
+  const h = (await call('POST', '/api/queue', { id: 'p1', name: 'Ana', mode: 'virtual', code: 'AAAA' })).data
+  assert.deepEqual(h, { status: 'matched', role: 'host', code: 'AAAA', opp: 'Beto' })
+})
+
+test('torneio com controle de versão', async () => {
+  const { call } = makeEnv()
+  const c = await call('POST', '/api/tourney', { name: 'Copa', rounds: [], pids: ['a', 'b'] })
+  assert.match(c.data.code, /^[A-Z0-9]{5}$/)
+  const t = (await call('GET', `/api/tourney/${c.data.code}`)).data
+  assert.equal(t.v, 1)
+  assert.equal(t.data.name, 'Copa')
+  const ok = await call('PUT', `/api/tourney/${c.data.code}`, { v: 1, data: { ...t.data, rounds: [[]] } }, { 'x-cid': 'a' })
+  assert.equal(ok.data.v, 2)
+  const stale = await call('PUT', `/api/tourney/${c.data.code}`, { v: 1, data: t.data })
+  assert.equal(stale.status, 409)
+  assert.equal((await call('GET', '/api/tourney/ZZZZZ')).status, 404)
+})
+
+test('estatísticas de uso e online', async () => {
+  const { call } = makeEnv()
+  const adm = (await call('POST', '/api/register', { user: 'admin1', pass: 'segredo1' })).data.token
+  await call('POST', '/api/stats/hit', { cid: 'c1', ev: 'visit' })
+  await call('POST', '/api/stats/hit', { cid: 'c1', ev: 'quick', leader: 'OP01-001', mode: 'virtual' }, auth(adm))
+  const s = (await call('GET', '/api/stats', undefined, auth(adm))).data
+  assert.equal(s.online, 1)
+  assert.equal(s.days[0].s.users, 1)
+  assert.deepEqual(s.days[0].s.ev, { visit: 1, quick: 1 })
+  assert.deepEqual(s.days[0].s.leaders, { 'OP01-001': 1 })
+})
+
+test('push: chave pública e aparelho inválido', async () => {
+  const { call } = makeEnv()
+  const k = await call('GET', '/api/push/key')
+  assert.equal(typeof k.data.key, 'string')
+  assert.equal((await call('POST', '/api/push/sub', { endpoint: 'http://mal' })).status, 400)
+  assert.deepEqual((await call('POST', '/api/push/inbox', { endpoint: 'x' })).data, { msgs: [] })
+})

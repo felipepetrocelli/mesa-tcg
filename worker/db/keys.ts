@@ -1,0 +1,25 @@
+/**
+ * Mapa de TODAS as chaves do KV (binding DB). Mudar um formato aqui muda o que já está salvo
+ * em produção: crie uma chave nova e migre, nunca reaproveite o nome com outro formato.
+ */
+export const K = {
+  user: (u: string) => `user:${u}`, // User (conta e senha)
+  session: (token: string) => `session:${token}`, // nome da conta; expira em 60 dias
+  loginFails: (u: string) => `fails:${u}`, // tentativas erradas (15 min)
+  profile: (u: string) => `profile:${u}`, // Profile (vitórias, pontos, últimas partidas)
+  ranking: 'ranking', // RankRow[] geral (top 100)
+  seasonRanking: (season: string) => `ranking:${season}`, // RankRow[] do mês
+  champions: 'champions', // Champ[] (top 3 de cada temporada)
+  decks: (u: string) => `decks:${u}`, // decks salvos da conta (JSON livre do app)
+  deckInbox: (u: string) => `dinbox:${u}`, // SharedDeck[] recebidos (30 dias)
+  friends: (u: string) => `friends:${u}`, // string[]
+  feedback: (at: number, rnd: string) => `fb:${String(9e15 - at).padStart(16, '0')}:${rnd}`, // ordem: mais novo primeiro
+  feedbackPrefix: 'fb:',
+  feedbackSeen: (u: string) => `fbseen:${u}`,
+  replay: (id: string) => `replay:${id}`, // partida compartilhada (180 dias)
+  learned: 'learned:shared', // correções do reconhecimento
+  rate: (kind: string, who: string) => `${kind}:${who}`, // limites por hora (rprate, lrnrate, fbrate, invrate, dsrate)
+  oauthState: (s: string) => `oauth:${s}`, // login social em andamento (10 min)
+  social: (provider: string, sub: string) => `social:${provider}:${sub}`, // conta ligada à rede social
+  // Push (worker/services/push.ts): vapid, push:<cid|user>, pin:<hash>
+} as const
