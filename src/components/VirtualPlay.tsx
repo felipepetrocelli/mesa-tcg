@@ -1,7 +1,7 @@
 import { parseEffect } from '../lib/effects'
 import { playCost, tagDiscount } from '../lib/contFx'
 import { DeckOptions } from './DeckOptions'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Card } from '../lib/cards'
 import type { Deck } from '../lib/decks'
 import {
@@ -12,6 +12,7 @@ import {
   mulligan,
   newGame,
   shuffle,
+  setLifeUp,
   startGame,
   takeLife,
   type PublicBoard,
@@ -69,6 +70,8 @@ type Props = {
   /** Arrastar um atacante até o alvo: começa (carta) e termina (null) o arraste. */
   onAttackDrag?: (attacker: VCard | null) => void
   attacking: boolean
+  /** Ainda não pode embaralhar (ex.: primeiro os dados decidem quem começa). */
+  startLock?: string
   /** Há uma batalha em andamento (escolher alvo não conta: arrastar de novo troca o atacante). */
   inBattle?: boolean
   /** Controles extras à direita da mão (turno e marcadores). */
@@ -222,12 +225,30 @@ export function VCardView({
 }
 
 /** Pilha de vida (cartas viradas, sobrepostas). */
-export function LifeStack({ n }: { n: number }) {
+/** Pilha da vida (de baixo para cima). up[i] = id da carta virada para cima; onFlip vira a carta i (só nas suas). */
+/** Qual mesa escreveu --hand-h por último. */
+let handOwner: object | null = null
+
+export function LifeStack({ n, up, byId, onFlip }: { n: number; up?: (string | null)[]; byId?: Map<string, Card>; onFlip?: (i: number) => void }) {
   return (
     <div className="life-stack" style={{ height: `calc(var(--cw) * 0.66 + ${Math.max(0, n - 1)} * var(--cw) * 0.12)` }}>
-      {Array.from({ length: n }, (_, i) => (
-        <span key={i} className="life-card" style={{ top: `calc(${i} * var(--cw) * 0.12)` }} />
-      ))}
+      {Array.from({ length: n }, (_, i) => {
+        const id = up?.[i] ?? null
+        const name = id ? (byId?.get(id)?.name ?? id) : ''
+        const pos = i === n - 1 ? 'de cima' : i === 0 ? 'de baixo' : `${n - i}ª de cima`
+        const title = id ? `${name} (virada para cima, ${pos})` : onFlip ? `Vida ${pos}: dois cliques para virar para cima (o oponente vê)` : undefined
+        const style = { top: `calc(${i} * var(--cw) * 0.12)` }
+        const inner = id ? <CardImg id={id} alt={name} className="life-up-img" /> : null
+        return onFlip ? (
+          <button key={i} type="button" className={`life-card${id ? ' up' : ''}`} style={style} title={title} onDoubleClick={() => onFlip(i)}>
+            {inner}
+          </button>
+        ) : (
+          <span key={i} className={`life-card${id ? ' up' : ''}`} style={style} title={title}>
+            {inner}
+          </span>
+        )
+      })}
     </div>
   )
 }
@@ -241,7 +262,7 @@ export function CardBack({ n, label }: { n: number; label: string }) {
   )
 }
 
-export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDeckIdx, onOpenDecks, onFocus, onReveal, onUndo, turnNo, myTurn, effects, onAttack, onAttackDrag, attacking, inBattle, handExtra, onEffect, onActivate, strict, fxKey }: Props) {
+export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDeckIdx, onOpenDecks, onFocus, onReveal, onUndo, turnNo, myTurn, effects, onAttack, onAttackDrag, attacking, inBattle, startLock, handExtra, onEffect, onActivate, strict, fxKey }: Props) {
   const [warn, setWarn] = useState<string | null>(null)
   const [manual, setManual] = useState(false)
   const [donNote, setDonNote] = useState<{ name: string; n: number; text: string } | null>(null)
@@ -264,19 +285,24 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
     return () => window.removeEventListener('keydown', onKey)
   }, [])
   // Altura real da barra da mão (no celular ela fica fixa embaixo): a mesa ganha esse espaço para rolar até o fim.
-  const handRef = useRef<HTMLDivElement | null>(null)
+  const [handEl, handRef] = useState<HTMLDivElement | null>(null)
   useEffect(() => {
-    const el = handRef.current
+    const el = handEl
     if (!el || typeof ResizeObserver === 'undefined') return
-    const set = () => document.documentElement.style.setProperty('--hand-h', `${Math.ceil(el.getBoundingClientRect().height)}px`)
+    // Mais de uma mesa pode existir por um instante (troca de tela): só quem escreveu por último apaga.
+    const me = {}
+    const set = () => {
+      handOwner = me
+      document.documentElement.style.setProperty('--hand-h', `${Math.ceil(el.getBoundingClientRect().height)}px`)
+    }
     set()
     const ro = new ResizeObserver(set)
     ro.observe(el)
     return () => {
       ro.disconnect()
-      document.documentElement.style.removeProperty('--hand-h')
+      if (handOwner === me) document.documentElement.style.removeProperty('--hand-h')
     }
-  }, [])
+  }, [handEl])
   const [handMin, setHandMinState] = useState(() => localStorage.getItem('mesa.handMin') === '1')
   const setHandMin = (f: (m: boolean) => boolean) =>
     setHandMinState((m) => {
@@ -325,11 +351,13 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
             </select>
             <button
               className="primary"
-              disabled={!d || errs.length > 0}
+              disabled={!d || errs.length > 0 || !!startLock}
+              title={startLock}
               onClick={() => d && act(newGame(d), { text: `embaralhou o deck "${d.name}" e comprou 5 cartas.`, public: true })}
             >
               Embaralhar e comprar 5
             </button>
+            {startLock && <span className="small muted">{startLock}</span>}
           </div>
         )}
         {errs.length > 0 && (
@@ -603,7 +631,16 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
       <div className="mat mine">
         <div className="area a-life" {...drop('life')}>
           <span className="a-label">Vida · {s.life.length}</span>
-          <LifeStack n={s.life.length} />
+          <LifeStack
+            n={s.life.length}
+            up={s.life.map((c) => (c.up ? c.id : null))}
+            byId={byId}
+            onFlip={(i) => {
+              const c = s.life[i]
+              const nm = byId.get(c.id)?.name ?? c.id
+              act(setLifeUp(s, c.uid, !c.up), { text: c.up ? 'virou 1 carta da vida para baixo.' : `virou ${nm} da vida para cima.`, public: true })
+            }}
+          />
           <div className="a-btns">
             <button className="mini" disabled={!s.life.length} title="Tomar dano: a carta de cima da vida vai para a mão" onClick={() => act(takeLife(s), { text: `tomou 1 de dano (vida ${s.life.length} → ${s.life.length - 1}).`, public: true })}>
               Dano
@@ -995,7 +1032,7 @@ export function OppBoardView({
       <div className="mat theirs">
         <div className="area a-life">
           <span className="a-label">Vida · {b.lifeCount}</span>
-          <LifeStack n={b.lifeCount} />
+          <LifeStack n={b.lifeCount} up={b.lifeUp} byId={byId} />
         </div>
         <div className="area a-chars">
           <span className="a-label">Personagens · {b.chars.length}/5</span>

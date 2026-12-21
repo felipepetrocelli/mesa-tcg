@@ -1,5 +1,6 @@
 // Ajudantes dos testes de navegador (Playwright). APP = página do jogo (build de teste, PeerJS local).
 import { chromium, devices } from 'playwright-core'
+import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -56,9 +57,9 @@ export const center = async (loc) => {
 }
 
 /** Sala online entre duas páginas com deck virtual (Nico Robin), as duas mantêm a mão; A começa. */
-export async function digitalRoom(A, B) {
+export async function digitalRoom(A, B, app = APP) {
   for (const [P, name] of [[A, 'Felipe'], [B, 'Rival']]) {
-    await P.goto(APP)
+    await P.goto(app)
     await P.click('.mode-pick >> text=Deck virtual')
     await P.locator('select').filter({ has: P.locator('option', { hasText: 'Nico Robin' }) }).first().selectOption({ label: 'Nico Robin (50 cartas)' })
     await P.fill('input[placeholder="Ex.: Felipe"]', name)
@@ -71,18 +72,36 @@ export async function digitalRoom(A, B) {
   await B.fill('input[placeholder="Código da sala"]', code)
   await B.click('text=Entrar')
   await A.waitForSelector('.status.conectado', { timeout: 30000 })
+  // 1º os dados (rolam sozinhos entre dois decks digitais), A escolhe começar; 2º a mão inicial.
+  for (let i = 0; i < 60 && !(await A.locator('.dice-btns').count()) && !(await B.locator('.dice-btns').count()); i++) await A.waitForTimeout(250)
+  await A.waitForTimeout(1500)
+  if (await A.locator('.dice-btns button:text-is("Eu começo")').count()) await A.click('.dice-btns button:text-is("Eu começo")')
+  else await B.click('.dice-btns button >> nth=1')
+  await A.waitForTimeout(800)
   for (const P of [A, B]) {
     await P.click('text=Embaralhar e comprar 5')
     await P.click('text=/Manter mão e colocar \\d+ vidas/')
   }
-  for (let i = 0; i < 60 && !(await A.locator('.dice-btns').count()) && !(await B.locator('.dice-btns').count()); i++) await A.waitForTimeout(250)
-  if (await A.locator('.dice-btns').count()) await A.click('.dice-btns button:text-is("Eu começo")')
-  await B.waitForTimeout(1500)
-  if (await B.locator('.dice-btns').count()) await B.click('.dice-btns button >> nth=0')
   await A.waitForTimeout(1500)
 }
 
 /** Quem está com o turno agora. */
 export async function active(A, B) {
   return (await A.locator('.turnbar button.primary:enabled').count()) ? [A, B] : [B, A]
+}
+
+/** Serve dist-e2e por http (localhost), como o site de verdade. Alguns testes precisam: no file:// o Chromium de teste às vezes perde o localStorage. */
+export async function serveDist() {
+  const http = await import('node:http')
+  const dir = path.join(ROOT, 'dist-e2e')
+  const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
+  const srv = http.createServer((req, res) => {
+    const u = decodeURIComponent(new URL(req.url, 'http://x').pathname)
+    const f = path.join(dir, u === '/' ? 'index.html' : u)
+    if (!f.startsWith(dir) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return res.writeHead(404).end()
+    res.writeHead(200, { 'content-type': types[path.extname(f)] ?? 'application/octet-stream' })
+    fs.createReadStream(f).pipe(res)
+  })
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r))
+  return { url: `http://127.0.0.1:${srv.address().port}/`, close: () => srv.close() }
 }

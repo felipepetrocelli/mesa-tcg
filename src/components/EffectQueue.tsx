@@ -3,7 +3,7 @@ import type { Card } from '../lib/cards'
 import { actionLabel, effCost, IMMUNE_KO, matchesFilter, NEGATED, parseEffect, TIMING_NAME, type Action, type Segment } from '../lib/effects'
 import type { Prompt, VAct } from '../lib/effectRun'
 import { costOf, hasKeyword, MAX_CHARS, powerOf } from '../lib/rules'
-import { applyMod, draw, findField, mapCard, moveTo, shuffle, takeLife, type PublicBoard, type VCard, type VState } from '../lib/virtual'
+import { applyMod, draw, findField, flipLife, mapCard, moveTo, setLifeUp, shuffle, takeLife, type PublicBoard, type VCard, type VState } from '../lib/virtual'
 import { checkCond, discountText } from '../lib/contFx'
 import { isProtected } from '../lib/replace'
 import { CardImg } from './CardImg'
@@ -207,9 +207,11 @@ export function EffectQueue(p: Props) {
         return fin()
       }
       case 'trashLifePick': {
-        if (!st.life.length) return fin()
-        const cands = [...st.life].reverse().map((c) => ({ c, side: 'mine' as const, where: 'life' as const }))
-        return setChoosing({ idx, a, cands, max: cands.length, picked: [], msg: 'Marque as vidas que estão viradas para cima' })
+        const ups = st.life.filter((c) => c.up)
+        let n2 = st
+        for (const c of ups) n2 = moveTo(n2, c.uid, 'trash')
+        act(n2, { text: ups.length ? `mandou ${ups.length} vida${ups.length > 1 ? 's' : ''} virada${ups.length > 1 ? 's' : ''} para cima para o lixo (${ups.map(nm).join(', ')})${tag}.` : `não tinha vida virada para cima${tag}.`, public: true })
+        return fin()
       }
       case 'handReshuffle': {
         const k = st.hand.length
@@ -481,9 +483,12 @@ export function EffectQueue(p: Props) {
         }
         return setChoosing({ idx, a, cands, max: 1, picked: [] })
       }
-      case 'lifeFlip':
-        act(st, { text: `virou 1 carta da vida para ${a.up ? 'cima' : 'baixo'} (custo)${tag}.`, public: true })
+      case 'lifeFlip': {
+        const [n2, k2] = flipLife(st, a.up, a.all ? 'all' : (a.n ?? 1))
+        const shown = a.up ? n2.life.filter((c) => c.up && !st.life.find((o) => o.uid === c.uid)?.up).map(nm) : []
+        act(n2, { text: k2 ? `virou ${k2} carta${k2 > 1 ? 's' : ''} da vida para ${a.up ? 'cima' : 'baixo'}${shown.length ? ` (${shown.join(', ')})` : ''}${tag}.` : `nenhuma carta da vida para virar para ${a.up ? 'cima' : 'baixo'}${tag}.`, public: true })
         return fin()
+      }
       case 'redirect':
         alertWarn(`Mudar o alvo é feito na janela de defesa, quando o oponente atacar: botão “↪ Mudar o alvo”.`)
         return fin()
@@ -612,8 +617,8 @@ export function EffectQueue(p: Props) {
       if (u) p.applyOpp?.({ op: 'giveDon', uids: [u], n: a.n, rested: a.rested, src: name })
       act(st, { text: `deu DON!! do oponente para ${names}${tag}.`, public: false })
     } else if (a.kind === 'handToLife') {
-      for (const x of pickedC) st = moveTo(st, x.c.uid, 'life')
-      act(st, { text: `colocou ${pickedC.length} carta da mão no topo da vida${tag}.`, public: true })
+      for (const x of pickedC) st = a.up ? setLifeUp(moveTo(st, x.c.uid, 'life'), x.c.uid, true) : moveTo(st, x.c.uid, 'life')
+      act(st, { text: `colocou ${a.up ? names : pickedC.length + ' carta'} da mão no topo da vida${a.up ? ' virada para cima' : ''}${tag}.`, public: true })
     } else if (a.kind === 'fromTrash') {
       for (const x of pickedC) st = moveTo(st, x.c.uid, 'hand')
       act(st, { text: `pegou ${names} do lixo para a mão${tag}.`, public: true })
@@ -724,7 +729,7 @@ export function EffectQueue(p: Props) {
         if (a.op === 'power') st = applyMod(st, u, { kind: 'power', value: a.zero ? -powerOf(x.c, byId.get(x.c.id), p.myTurn) : a.value, until: a.long ? p.turnNo + 1 : undefined })
         else if (a.op === 'cost') st = applyMod(st, u, { kind: 'cost', value: a.value, fx: p.turnNo + (a.long ? 1 : 0) })
         else if (a.op === 'trash') st = moveTo(st, u, 'trash')
-        else if (a.op === 'toLife') st = moveTo(st, u, 'life')
+        else if (a.op === 'toLife') st = a.up ? setLifeUp(moveTo(st, u, 'life'), u, true) : moveTo(st, u, 'life')
         else if (a.op === 'label') st = applyMod(st, u, { kind: 'label', text: a.label, fx: a.label === NEGATED ? p.turnNo - 1 : p.turnNo })
         else if (a.op === 'active') st = mapCard(st, u, (c) => ({ ...c, rested: false }))
         else if (a.op === 'rest') st = mapCard(st, u, (c) => ({ ...c, rested: true }))
@@ -735,7 +740,7 @@ export function EffectQueue(p: Props) {
       if (oppP.length && p.applyOpp) {
         const op = a.op === 'active' ? 'rest' : a.op
         if (a.zero) for (const x of oppP) p.applyOpp({ op: 'power', uids: [x.c.uid], value: -powerOf(x.c, byId.get(x.c.id), !p.myTurn), src: name, turn: p.turnNo })
-        else p.applyOpp({ op, uids: oppP.map((x) => x.c.uid), value: a.value, label: a.label, src: name, turn: p.turnNo, until: p.turnNo + (a.long ? 1 : 0) })
+        else p.applyOpp({ op, uids: oppP.map((x) => x.c.uid), value: a.value, label: a.label, src: name, turn: p.turnNo, until: p.turnNo + (a.long ? 1 : 0), ...(a.op === 'toLife' && a.up ? { up: true } : {}) })
       }
       act(st, { text: `${actionLabel(a).split(' (')[0]}: ${names}${tag}.`, public: !!mineP.length })
     }

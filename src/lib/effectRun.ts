@@ -5,7 +5,7 @@
 import type { Card } from './cards'
 import { NEGATED, parseEffect, type Segment, type Timing } from './effects'
 import { computeCont, type OppView } from './contFx'
-import { applyMod, mapCard, moveTo, takeLife, type Aura, type VCard, type VState } from './virtual'
+import { applyMod, mapCard, moveTo, setLifeUp, takeLife, type Aura, type VCard, type VState } from './virtual'
 
 /** Um efeito esperando o jogador decidir (fila de efeitos). */
 export type Prompt = { key: string; uid: string; id: string; timing: Timing; segs: Segment[] }
@@ -16,6 +16,8 @@ export type VAct = {
   uids?: string[]
   value?: number
   label?: string
+  /** toLife: entra na vida virada para cima. */
+  up?: boolean
   /** Nome da carta que causou o efeito (para o registro). */
   src?: string
   /** Turno em que o efeito foi usado (etiquetas expiram). */
@@ -111,8 +113,8 @@ export function applyVact(s: VState, a: VAct, byId: Map<string, Card>): { next: 
       for (const u of a.uids ?? []) n = moveTo(n, u, 'trash')
       return { next: n, text: `mandou ${names} para o seu lixo${src}.` }
     case 'toLife':
-      for (const u of a.uids ?? []) n = mapCard(moveTo(n, u, 'life'), u, (c) => ({ uid: c.uid, id: c.id }))
-      return { next: n, text: `colocou ${names} no topo da sua vida${src}.` }
+      for (const u of a.uids ?? []) n = a.up ? setLifeUp(moveTo(n, u, 'life'), u, true) : moveTo(n, u, 'life')
+      return { next: n, text: `colocou ${names} no topo da sua vida${a.up ? ' virada para cima' : ''}${src}.` }
     case 'restDon': {
       const k = Math.min(a.n ?? 1, n.donActive)
       return { next: { ...n, donActive: n.donActive - k, donRested: n.donRested + k }, text: `descansou ${k} DON!! seu${src}.` }

@@ -26,7 +26,7 @@ export type Token = {
 export type Msg =
   /** on: 'sender' = marcadores sobre a câmera de quem manda; 'receiver' = sobre a câmera de quem recebe. */
   | { type: 'tokens'; tokens: Token[]; on?: 'sender' | 'receiver' }
-  | { type: 'hello'; name: string }
+  | { type: 'hello'; name: string; v?: string }
   | { type: 'state'; state: PlayerState }
   | { type: 'chat'; text: string; at: number }
   | { type: 'coin'; result: 'cara' | 'coroa'; by: string; at: number }
@@ -56,6 +56,8 @@ export type Msg =
   /** Pedidos que o outro aceita ou recusa: revanche (nova partida) e desfazer a última ação. */
   | { type: 'req'; kind: 'rematch' | 'undo'; op: 'ask' | 'yes' | 'no' | 'cancel'; text?: string }
   | { type: 'dice'; rounds: [number, number][]; at: number }
+  /** Quem começa (decidido nos dados, antes da mão inicial). */
+  | { type: 'first'; activeIsHost: boolean }
 
 export type LogEntry = { id: number; at: number; from: 'eu' | 'oponente' | 'sistema'; text: string }
 
