@@ -241,6 +241,9 @@ test('vida virada para cima aparece para o oponente (21/12)', async (errs) => {
   assert.equal(await A.locator('.vplay:not(.opp) .a-life .life-card.up').count(), 1, 'minha vida não virou')
   assert.equal(await B.locator('.vplay.opp .a-life .life-card.up').count(), 1, 'o oponente não vê a vida virada')
   if (process.env.SHOT) await B.screenshot({ path: process.env.SHOT })
+  await B.locator('.vplay.opp .a-life .life-card.up').hover()
+  await B.waitForTimeout(600)
+  assert.equal(await B.locator('.hover-preview').count(), 1, 'a carta grande não abriu na vida virada')
   await A.locator('.vplay:not(.opp) .a-life .life-card.up').dblclick()
   await A.waitForTimeout(1500)
   assert.equal(await B.locator('.vplay.opp .a-life .life-card.up').count(), 0, 'não desvirou para o oponente')
@@ -287,6 +290,25 @@ test('voltar à partida depois de fechar a aba: online e contra o robô (21/12)'
     assert.ok((await R.locator('.my-half .vhand .vp-card').count()) > 0)
   } finally {
     web.close()
+  }
+})
+
+test('aba aberta avisa quando sai versão nova (21/12)', async (errs) => {
+  const f = `${ROOT}/dist-e2e/version.json`
+  fs.writeFileSync(f, JSON.stringify({ build: '1' }))
+  const web = await serveDist()
+  try {
+    const P = await page(browser, { errs })
+    await P.goto(web.url)
+    await P.waitForTimeout(1500)
+    assert.equal(await P.locator('.ver-warn').count(), 0)
+    fs.writeFileSync(f, JSON.stringify({ build: String(Date.now() + 1e9) }))
+    await P.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await P.waitForTimeout(1500)
+    assert.match((await P.locator('.ver-warn').innerText().catch(() => '')) ?? '', /versão nova/)
+  } finally {
+    web.close()
+    fs.rmSync(f, { force: true })
   }
 })
 

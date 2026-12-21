@@ -240,11 +240,11 @@ export function LifeStack({ n, up, byId, onFlip }: { n: number; up?: (string | n
         const style = { top: `calc(${i} * var(--cw) * 0.12)` }
         const inner = id ? <CardImg id={id} alt={name} className="life-up-img" /> : null
         return onFlip ? (
-          <button key={i} type="button" className={`life-card${id ? ' up' : ''}`} style={style} title={title} onDoubleClick={() => onFlip(i)}>
+          <button key={i} type="button" className={`life-card${id ? ' up' : ''}`} style={style} title={title} data-card-id={id ?? undefined} onDoubleClick={() => onFlip(i)}>
             {inner}
           </button>
         ) : (
-          <span key={i} className={`life-card${id ? ' up' : ''}`} style={style} title={title}>
+          <span key={i} className={`life-card${id ? ' up' : ''}`} style={style} title={title} data-card-id={id ?? undefined}>
             {inner}
           </span>
         )
