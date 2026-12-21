@@ -38,6 +38,19 @@ type Snap = {
   first?: Side
 }
 
+/** Partida solo guardada para voltar depois de fechar a aba (não vale para torneio nem robô × robô). */
+const SOLO_SAVE = 'mesa.solo.save'
+type SoloSave = { at: number; g: Snap; bot: boolean }
+function loadSolo(): SoloSave | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(SOLO_SAVE) ?? 'null') as SoloSave | null
+    if (!v || !v.g || v.g.turn < 1 || v.g.winner != null || Date.now() - v.at > 3 * 24 * 3600_000) return null
+    return v
+  } catch {
+    return null
+  }
+}
+
 const START: Snap = { p: [null, null], side: 0, active: 0, turn: 0, log: [], winner: null }
 const DEFAULT_NAMES = ['Jogador 1', 'Jogador 2']
 /** Lado do robô quando a Prática solo é contra o robô. */
@@ -82,6 +95,26 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
   }
 
   const [deckIdx, setDeckIdx] = useState<[number, number]>([0, 0])
+  // Guarda a partida em andamento; a que acabou é apagada.
+  const [saved, setSaved] = useState<SoloSave | null>(() => (match ? null : loadSolo()))
+  useEffect(() => {
+    if (match || both) return
+    if (g.winner != null) localStorage.removeItem(SOLO_SAVE)
+    else if (g.turn > 0) {
+      try {
+        localStorage.setItem(SOLO_SAVE, JSON.stringify({ at: Date.now(), g, bot } satisfies SoloSave))
+      } catch {
+        /* sem espaço */
+      }
+    }
+  }, [g, bot, both, match])
+  const resumeSolo = () => {
+    if (!saved) return
+    setBot(saved.bot)
+    setBoth(false)
+    setHist({ steps: [saved.g], at: 0 })
+    setSaved(null)
+  }
   // Sons: fim de partida e começo do seu turno contra o robô.
   useEffect(() => {
     if (g.winner != null) sfx(!bot || both || g.winner === 0 ? 'win' : 'lose')
@@ -799,7 +832,24 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
         <aside className="side2 solo-side">
           <div className="side-top">
             <strong>🧪 Prática solo</strong>
-            <span className="muted small">{bot ? 'Você contra o robô. Nada é salvo.' : 'Você joga pelos dois lados. Nada é salvo.'}</span>
+            <span className="muted small">{bot ? 'Você contra o robô.' : 'Você joga pelos dois lados.'} A partida fica guardada se fechar a aba.</span>
+            {saved && g.turn === 0 && (
+              <div className="resume-bar small">
+                <span>Partida salva {saved.bot ? 'contra o robô' : 'solo'} (turno {saved.g.turn}).</span>
+                <button className="primary mini" onClick={resumeSolo}>
+                  ↩ Continuar
+                </button>
+                <button
+                  className="mini"
+                  onClick={() => {
+                    localStorage.removeItem(SOLO_SAVE)
+                    setSaved(null)
+                  }}
+                >
+                  Descartar
+                </button>
+              </div>
+            )}
             <span className="small">
               Embaixo: <strong>{NAMES[side]}</strong> · Em cima: <strong>{NAMES[other]}</strong>
             </span>

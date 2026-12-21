@@ -1,7 +1,7 @@
 // Testes de navegador dos bugs já reportados. Cada caso falha (exit 1) se o problema voltar.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { APP, ROOT, active, center, digitalRoom, drag, launch, page, pass } from './lib.mjs'
+import { APP, ROOT, active, center, digitalRoom, drag, launch, page, pass, serveDist } from './lib.mjs'
 
 const only = process.argv[2]
 const browser = await launch()
@@ -102,11 +102,16 @@ test('ataque arrastado até o vídeo da câmera; Concluído apaga a marca (17/12
   await A.waitForSelector('.status.conectado', { timeout: 30000 })
   // 1º os dados (o jogador da câmera rola), o digital escolhe começar; 2º a mão inicial do digital.
   await B.click('button:has-text("Jogar dados")')
-  await A.waitForTimeout(3500)
-  for (const P of [A, B]) {
-    const eu = P.locator('.dice-btns button', { hasText: /Eu começo/ })
-    if (await eu.count()) { if (P === A) await eu.click(); else await P.locator('.dice-btns button').nth(1).click(); break }
+  // Espera os dados pararem (o botão de escolher aparece para quem ganhou).
+  let chose = false
+  for (let i = 0; i < 40 && !chose; i++) {
+    await A.waitForTimeout(500)
+    for (const P of [A, B]) {
+      const eu = P.locator('.dice-btns button:enabled', { hasText: /Eu começo/ })
+      if (await eu.count()) { if (P === A) await eu.click(); else await P.locator('.dice-btns button').nth(1).click(); chose = true; break }
+    }
   }
+  assert.ok(chose, 'ninguém pôde escolher quem começa')
   await A.waitForTimeout(1000)
   await A.click('text=Embaralhar e comprar 5')
   await A.click('text=/Manter mão e colocar \\d+ vidas/')
@@ -239,6 +244,50 @@ test('vida virada para cima aparece para o oponente (21/12)', async (errs) => {
   await A.locator('.vplay:not(.opp) .a-life .life-card.up').dblclick()
   await A.waitForTimeout(1500)
   assert.equal(await B.locator('.vplay.opp .a-life .life-card.up').count(), 0, 'não desvirou para o oponente')
+})
+
+test('voltar à partida depois de fechar a aba: online e contra o robô (21/12)', async (errs) => {
+  // Por http, como o site (no file:// o Chromium de teste às vezes perde o localStorage ao recarregar).
+  const web = await serveDist()
+  try {
+    const A = await page(browser, { errs }), B = await page(browser, { errs })
+    await digitalRoom(A, B, web.url)
+    const [P] = await active(A, B)
+    const hand = await P.locator('.vhand .vp-card').count()
+    // Fecha a aba e abre o app de novo sem o link da sala.
+    await P.waitForTimeout(1000)
+    await P.goto(web.url)
+    await P.waitForSelector('.resume-bar button:has-text("Voltar à partida")', { timeout: 10000 })
+    await P.click('.resume-bar button:has-text("Voltar à partida")')
+    await P.waitForSelector('.status.conectado', { timeout: 40000 })
+    await P.waitForTimeout(2000)
+    assert.equal(await P.locator('.vhand .vp-card').count(), hand, 'a mão não voltou')
+    assert.match((await P.locator('.turnbar').first().textContent()) ?? '', /Turno 1/)
+    // Contra o robô
+    const R = await page(browser, { errs })
+    await R.goto(web.url)
+    await R.click('.mode-pick >> text=Deck virtual')
+    await R.click('text=🤖 Contra o robô')
+    await R.locator('.solo-first button').first().click()
+    await R.locator('.opp-half select').selectOption({ index: 1 }).catch(() => {})
+    await R.click('.opp-half >> text=Embaralhar e comprar 5')
+    await R.locator('.my-half select').first().selectOption({ index: 1 }).catch(() => {})
+    await R.click('.my-half >> text=Embaralhar e comprar 5')
+    await R.click('text=/Manter mão e colocar \\d+ vidas/')
+    await R.waitForTimeout(2500)
+    const t = await R.evaluate(() => window.__solo?.turn)
+    assert.ok(t >= 1)
+    await R.waitForTimeout(1000)
+    await R.goto(web.url)
+    await R.click('.mode-pick >> text=Deck virtual')
+    await R.click('text=🤖 Contra o robô')
+    await R.click('.resume-bar button:has-text("Continuar")')
+    await R.waitForTimeout(1000)
+    assert.ok((await R.evaluate(() => window.__solo?.turn)) >= t, 'a partida contra o robô não voltou')
+    assert.ok((await R.locator('.my-half .vhand .vp-card').count()) > 0)
+  } finally {
+    web.close()
+  }
 })
 
 let fail = 0

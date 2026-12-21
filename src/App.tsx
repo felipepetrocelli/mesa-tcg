@@ -82,7 +82,7 @@ function RemoteAudio({ stream }: { stream: MediaStream | null }) {
 type Turn = { activeIsHost: boolean; turn: number } | null
 
 /** Partida salva no navegador: recarregar a página ou cair a conexão não perde o jogo. */
-type SavedGame = { at: number; isHost: boolean; me: PlayerState; vs: VState | null; turn: Turn; battle?: { role: 'attacker' | 'defender'; attack: AttackMsg } | null; log?: LogEntry[] }
+type SavedGame = { at: number; isHost: boolean; me: PlayerState; vs: VState | null; turn: Turn; battle?: { role: 'attacker' | 'defender'; attack: AttackMsg } | null; log?: LogEntry[]; over?: boolean }
 const gameKey = (code: string) => `mesa.game.${code}`
 function loadGame(code: string, isHost: boolean): SavedGame | null {
   try {
@@ -92,6 +92,22 @@ function loadGame(code: string, isHost: boolean): SavedGame | null {
   } catch {
     return null
   }
+}
+/** Partida online mais recente que ainda não acabou (para voltar depois de fechar a aba sem o link da sala). */
+function latestGame(): { code: string; g: SavedGame } | null {
+  let best: { code: string; g: SavedGame } | null = null
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i)
+    if (!k?.startsWith('mesa.game.')) continue
+    try {
+      const g = JSON.parse(localStorage.getItem(k) ?? 'null') as SavedGame | null
+      if (!g || g.over || (!g.vs && !g.turn) || Date.now() - g.at > 12 * 3600_000) continue
+      if (!best || g.at > best.g.at) best = { code: k.slice('mesa.game.'.length), g }
+    } catch {
+      /* ignora */
+    }
+  }
+  return best
 }
 
 const STATUS_TEXT: Record<RoomStatus, string> = {
@@ -923,10 +939,11 @@ export default function App() {
   const [battle, setBattle] = useState<{ role: 'attacker' | 'defender'; attack: AttackMsg } | null>(null)
   const battleRef = useRef(battle)
   battleRef.current = battle
-  // Guarda a partida a cada mudança.
+  // Guarda a partida a cada mudança (a que acabou fica marcada e não é oferecida para voltar).
+  const gameOverRef = useRef(false)
   useEffect(() => {
     if (!room) return
-    const g: SavedGame = { at: Date.now(), isHost: room.isHost, me, vs, turn, battle, log: log.slice(-150) }
+    const g: SavedGame = { at: Date.now(), isHost: room.isHost, me, vs, turn, battle, log: log.slice(-150), ...(gameOverRef.current ? { over: true } : {}) }
     try {
       localStorage.setItem(gameKey(room.code), JSON.stringify(g))
     } catch {
@@ -967,7 +984,15 @@ export default function App() {
   const [ended, setEnded] = useState(false)
   useEffect(() => {
     if (gameOver) setEnded(true)
-  }, [gameOver])
+    gameOverRef.current = !!gameOver
+    if (!room) return
+    try {
+      const g = JSON.parse(localStorage.getItem(gameKey(room.code)) ?? 'null') as SavedGame | null
+      if (g) localStorage.setItem(gameKey(room.code), JSON.stringify({ ...g, over: !!gameOver || undefined }))
+    } catch {
+      /* segue */
+    }
+  }, [gameOver, room])
   /** Pedido em andamento (revanche ou desfazer): de mim (aguardando) ou do oponente (aceitar/recusar). */
   const [req, setReq] = useState<{ kind: 'rematch' | 'undo'; from: 'me' | 'opp'; text?: string } | null>(null)
   const REQ_NAME = { rematch: 'revanche (jogar de novo)', undo: 'desfazer a última ação' } as const
@@ -1452,9 +1477,11 @@ export default function App() {
         camError={camError}
         initialCode={params.get('sala') ?? ''}
         resume={(() => {
-          const c = normalizeCode(params.get('sala') ?? '')
-          const g = c ? (loadGame(c, true) ?? loadGame(c, false)) : null
-          if (!g || (!g.vs && !g.turn)) return undefined
+          const fromUrl = normalizeCode(params.get('sala') ?? '')
+          const last = fromUrl ? null : latestGame()
+          const c = fromUrl || last?.code || ''
+          const g = fromUrl ? (loadGame(c, true) ?? loadGame(c, false)) : (last?.g ?? null)
+          if (!g || g.over || (!g.vs && !g.turn)) return undefined
           const host = g.isHost
           return {
             text: `Você tem uma partida em andamento na sala ${c}${g.turn ? ` (turno ${g.turn.turn})` : ''}.`,
