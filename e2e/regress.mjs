@@ -150,6 +150,37 @@ test('celular: segurar e arrastar com o dedo ataca (17/12)', async (errs) => {
   assert.equal(await Q.locator('.battle').count(), 1)
 })
 
+test('celular: segurar e arrastar carta da mão para o campo; mexer cedo só rola (21/12)', async (errs) => {
+  const A = await page(browser, { errs, mobile: true }), B = await page(browser, { errs, mobile: true })
+  await digitalRoom(A, B)
+  for (let i = 0; i < 2; i++) { const [P, Q] = await active(A, B); await pass(P); await Q.waitForTimeout(2500) }
+  const [P] = await active(A, B)
+  const cdp = await P.context().newCDPSession(P)
+  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+  const chars = () => P.locator('.vplay:not(.opp) .a-chars .vp-card').count()
+  const before = await chars()
+  const swipe = async (s, t, holdMs) => {
+    await touch('touchStart', s.x, s.y)
+    await P.waitForTimeout(holdMs)
+    for (let k = 1; k <= 12; k++) { await touch('touchMove', s.x + ((t.x - s.x) * k) / 12, s.y + ((t.y - s.y) * k) / 12); await P.waitForTimeout(30) }
+    await touch('touchEnd', t.x, t.y)
+    await P.waitForTimeout(1500)
+  }
+  const zone = await center(P.locator('.vplay:not(.opp) .a-chars').first())
+  // O botão de reações não pode cobrir as cartas da mão.
+  const eb = await P.locator('.emote-toggle').boundingBox(), hb = await P.locator('.vhand').boundingBox()
+  if (eb && hb) assert.ok(eb.y + eb.height <= hb.y + 2, `botão de reações em cima da mão (${eb.y + eb.height} > ${hb.y})`)
+  // Mexer o dedo logo de cara: não arrasta.
+  await swipe(await center(P.locator('.vhand .vp-card.can-act').first()), zone, 20)
+  assert.equal(await chars(), before, 'arrastou sem segurar')
+  const n = await P.locator('.vhand .vp-card.can-act').count()
+  for (let i = 0; i < n && (await chars()) === before; i++) {
+    await swipe(await center(P.locator('.vhand .vp-card.can-act').nth(i)), zone, 400)
+    for (const b of ['.effect-queue button:has-text("Não usar")', '.effect-queue button:has-text("Concluir")']) if (await P.locator(b).count()) await P.locator(b).first().click().catch(() => {})
+  }
+  assert.equal(await chars(), before + 1, 'a carta não entrou com o dedo')
+})
+
 test('ordem do começo: dados antes da mão inicial (21/12)', async (errs) => {
   const A = await page(browser, { errs }), B = await page(browser, { errs })
   for (const [P, name] of [[A, 'Felipe'], [B, 'Rival']]) {

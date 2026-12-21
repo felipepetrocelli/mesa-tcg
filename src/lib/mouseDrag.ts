@@ -5,7 +5,8 @@
  * mas nada acontece ao soltar). Aqui o arraste nativo é cancelado e o jogo mesmo simula os eventos
  * (dragstart, dragenter, dragover, dragleave, drop, dragend) com um DataTransfer próprio, a partir do mouse.
  * Os componentes continuam usando onDragStart/onDragOver/onDrop normalmente.
- * No toque (celular) quem cuida é o polyfill de touch.ts; os eventos dele não são "isTrusted" e passam direto.
+ * No toque (celular/tablet) o mesmo sistema vale: segurar a carta ~0,25 s e mover o dedo começa o arraste;
+ * mexer o dedo antes disso rola a tela normalmente; segurar parado (sem mover) deixa a carta grande abrir.
  */
 
 type Drag = {
@@ -39,8 +40,14 @@ function move(e: MouseEvent) {
   const d = cur
   if (!d) return
   if (!(e.buttons & 1)) return finish(e.clientX, e.clientY, false)
-  d.x = e.clientX
-  d.y = e.clientY
+  moveTo(e.clientX, e.clientY)
+}
+
+function moveTo(x: number, y: number) {
+  const d = cur
+  if (!d) return
+  d.x = x
+  d.y = y
   // A carta segue o mouse na hora; procurar a zona embaixo dele só uma vez por quadro (mouses rápidos mandam centenas de eventos).
   if (d.ghost) d.ghost.style.transform = `translate3d(${d.x - d.dx}px, ${d.y - d.dy}px, 0)`
   if (!frame) frame = requestAnimationFrame(tick)
@@ -71,6 +78,9 @@ function finish(x: number, y: number, drop: boolean) {
   window.removeEventListener('mousemove', move, true)
   window.removeEventListener('mouseup', up, true)
   window.removeEventListener('keydown', key, true)
+  window.removeEventListener('touchmove', tmove, true)
+  window.removeEventListener('touchend', tend, true)
+  window.removeEventListener('touchcancel', tcancel, true)
   d.ghost?.remove()
   document.body.classList.remove('mouse-dragging')
   document.body.style.cursor = ''
@@ -106,18 +116,30 @@ function key(e: KeyboardEvent) {
 }
 
 function start(e: DragEvent) {
-  // Só o arraste nativo do mouse; os eventos que nós mesmos (ou o polyfill de toque) disparamos passam.
-  if (!e.isTrusted || cur || lastPointer !== 'mouse') return
+  // Só o arraste nativo do mouse; os eventos que nós mesmos disparamos passam. No toque o arraste nativo é cancelado (o nosso cuida).
+  if (!e.isTrusted || cur) return
+  if (lastPointer !== 'mouse') {
+    if (lastPointer === 'touch') e.preventDefault()
+    return
+  }
   const src = (e.target as HTMLElement | null)?.closest?.('[draggable="true"]') as HTMLElement | null
   if (!src) return
   e.preventDefault()
   e.stopImmediatePropagation()
+  if (!begin(src, e.clientX, e.clientY)) return
+  window.addEventListener('mousemove', move, true)
+  window.addEventListener('mouseup', up, true)
+  window.addEventListener('keydown', key, true)
+}
+
+/** Começa o arraste da carta src no ponto (x, y). Devolve false se a carta não quis ser arrastada. */
+function begin(src: HTMLElement, x: number, y: number): boolean {
   const dt = new DataTransfer()
-  const d: Drag = { src, dt, over: null, accepted: false, ghost: null, dx: 0, dy: 0, x: e.clientX, y: e.clientY }
+  const d: Drag = { src, dt, over: null, accepted: false, ghost: null, dx: 0, dy: 0, x, y }
   cur = d
-  if (fire(src, 'dragstart', d, e.clientX, e.clientY) || !dt.types.length) {
+  if (fire(src, 'dragstart', d, x, y) || !dt.types.length) {
     cur = null
-    return
+    return false
   }
   // Imagem que segue o mouse: a própria carta (menos no ataque, que mostra a seta).
   if (!dt.types.includes('text/x-atk')) {
@@ -132,13 +154,77 @@ function start(e: DragEvent) {
     g.style.cssText = `position:fixed;left:0;top:0;width:${r.width}px;height:${r.height}px;margin:0;pointer-events:none;z-index:9999;opacity:.85;will-change:transform;transition:none;animation:none;transform:translate3d(${r.left}px,${r.top}px,0)`
     document.body.appendChild(g)
     d.ghost = g
-    d.dx = e.clientX - r.left
-    d.dy = e.clientY - r.top
+    d.dx = x - r.left
+    d.dy = y - r.top
   }
   document.body.classList.add('mouse-dragging')
-  window.addEventListener('mousemove', move, true)
-  window.addEventListener('mouseup', up, true)
-  window.addEventListener('keydown', key, true)
+  return true
+}
+
+// ---------- Toque ----------
+/** Tempo segurando antes de poder arrastar, e quanto o dedo pode mexer antes disso sem virar rolagem. */
+const HOLD_MS = 250
+const SLOP = 8
+let hold: { src: HTMLElement; id: number; x0: number; y0: number; ready: boolean; timer: number } | null = null
+
+function clearHold() {
+  if (hold) clearTimeout(hold.timer)
+  hold = null
+}
+
+function tstart(e: TouchEvent) {
+  if (cur || e.touches.length !== 1) return clearHold()
+  const t = e.touches[0]
+  const src = (e.target as HTMLElement | null)?.closest?.('[draggable="true"]') as HTMLElement | null
+  clearHold()
+  if (!src) return
+  const h = { src, id: t.identifier, x0: t.clientX, y0: t.clientY, ready: false, timer: 0 }
+  h.timer = window.setTimeout(() => (h.ready = true), HOLD_MS)
+  hold = h
+}
+
+const touchOf = (e: TouchEvent, id: number) => [...e.changedTouches].find((t) => t.identifier === id)
+
+/** Antes do arraste: decide se o dedo está rolando a tela (soltou cedo) ou arrastando a carta (segurou e mexeu). */
+function tpre(e: TouchEvent) {
+  const h = hold
+  if (!h || cur) return
+  const t = touchOf(e, h.id)
+  if (!t) return
+  const far = Math.hypot(t.clientX - h.x0, t.clientY - h.y0) > SLOP
+  if (!far) {
+    if (h.ready) e.preventDefault() // segurando: a tela não rola
+    return
+  }
+  if (!h.ready) return clearHold() // mexeu cedo: é rolagem
+  e.preventDefault()
+  clearHold()
+  touchId = h.id
+  if (!begin(h.src, h.x0, h.y0)) return
+  window.addEventListener('touchmove', tmove, { capture: true, passive: false })
+  window.addEventListener('touchend', tend, { capture: true, passive: false })
+  window.addEventListener('touchcancel', tcancel, true)
+  moveTo(t.clientX, t.clientY)
+}
+
+let touchId = -1
+function tmove(e: TouchEvent) {
+  if (!cur) return
+  const t = [...e.touches].find((x) => x.identifier === touchId) ?? e.touches[0]
+  if (!t) return
+  e.preventDefault()
+  moveTo(t.clientX, t.clientY)
+}
+
+function tend(e: TouchEvent) {
+  if (!cur) return
+  e.preventDefault() // sem o clique que o navegador simula depois do toque
+  const t = [...e.changedTouches].find((x) => x.identifier === touchId) ?? e.changedTouches[0]
+  finish(t?.clientX ?? cur.x, t?.clientY ?? cur.y, true)
+}
+
+function tcancel() {
+  if (cur) finish(cur.x, cur.y, false)
 }
 
 export function enableMouseDrag() {
@@ -150,4 +236,17 @@ export function enableMouseDrag() {
   }
   window.addEventListener('pointerdown', (e) => (lastPointer = e.pointerType), true)
   document.addEventListener('dragstart', start, true)
+  window.addEventListener(
+    'touchstart',
+    (e) => {
+      lastPointer = 'touch'
+      tstart(e)
+    },
+    { capture: true, passive: true },
+  )
+  window.addEventListener('touchmove', tpre, { capture: true, passive: false })
+  window.addEventListener('touchend', clearHold, true)
+  window.addEventListener('touchcancel', clearHold, true)
+  // Durante o arraste com o dedo, o "segurar" não abre a carta grande nem o menu do navegador.
+  window.addEventListener('contextmenu', (e) => cur && e.preventDefault(), true)
 }

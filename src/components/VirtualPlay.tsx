@@ -1,7 +1,7 @@
 import { parseEffect } from '../lib/effects'
 import { playCost, tagDiscount } from '../lib/contFx'
 import { DeckOptions } from './DeckOptions'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Card } from '../lib/cards'
 import type { Deck } from '../lib/decks'
 import {
@@ -226,6 +226,9 @@ export function VCardView({
 
 /** Pilha de vida (cartas viradas, sobrepostas). */
 /** Pilha da vida (de baixo para cima). up[i] = id da carta virada para cima; onFlip vira a carta i (só nas suas). */
+/** Qual mesa escreveu --hand-h por último. */
+let handOwner: object | null = null
+
 export function LifeStack({ n, up, byId, onFlip }: { n: number; up?: (string | null)[]; byId?: Map<string, Card>; onFlip?: (i: number) => void }) {
   return (
     <div className="life-stack" style={{ height: `calc(var(--cw) * 0.66 + ${Math.max(0, n - 1)} * var(--cw) * 0.12)` }}>
@@ -282,19 +285,24 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
     return () => window.removeEventListener('keydown', onKey)
   }, [])
   // Altura real da barra da mão (no celular ela fica fixa embaixo): a mesa ganha esse espaço para rolar até o fim.
-  const handRef = useRef<HTMLDivElement | null>(null)
+  const [handEl, handRef] = useState<HTMLDivElement | null>(null)
   useEffect(() => {
-    const el = handRef.current
+    const el = handEl
     if (!el || typeof ResizeObserver === 'undefined') return
-    const set = () => document.documentElement.style.setProperty('--hand-h', `${Math.ceil(el.getBoundingClientRect().height)}px`)
+    // Mais de uma mesa pode existir por um instante (troca de tela): só quem escreveu por último apaga.
+    const me = {}
+    const set = () => {
+      handOwner = me
+      document.documentElement.style.setProperty('--hand-h', `${Math.ceil(el.getBoundingClientRect().height)}px`)
+    }
     set()
     const ro = new ResizeObserver(set)
     ro.observe(el)
     return () => {
       ro.disconnect()
-      document.documentElement.style.removeProperty('--hand-h')
+      if (handOwner === me) document.documentElement.style.removeProperty('--hand-h')
     }
-  }, [])
+  }, [handEl])
   const [handMin, setHandMinState] = useState(() => localStorage.getItem('mesa.handMin') === '1')
   const setHandMin = (f: (m: boolean) => boolean) =>
     setHandMinState((m) => {
