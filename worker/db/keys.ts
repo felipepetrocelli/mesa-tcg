@@ -5,6 +5,8 @@
 export const K = {
   user: (u: string) => `user:${u}`, // User (conta e senha)
   session: (token: string) => `session:${token}`, // nome da conta; expira em 60 dias
+  sessionsSince: (u: string) => `since:${u}`, // troca de senha: sessões criadas antes desta hora (ms) não valem mais; expira em 60 dias
+  resetCode: (u: string) => `reset:${u}`, // hash do código temporário que o admin gerou (24 h, uso único)
   loginFails: (u: string) => `fails:${u}`, // tentativas erradas (15 min)
   profile: (u: string) => `profile:${u}`, // Profile (vitórias, pontos, últimas partidas)
   ranking: 'ranking', // RankRow[] geral (top 100)
@@ -18,7 +20,7 @@ export const K = {
   feedbackSeen: (u: string) => `fbseen:${u}`,
   replay: (id: string) => `replay:${id}`, // partida compartilhada (180 dias)
   learned: 'learned:shared', // correções do reconhecimento
-  rate: (kind: string, who: string) => `${kind}:${who}`, // limites por hora (rprate, lrnrate, fbrate, invrate, dsrate)
+  rate: (kind: string, who: string) => `${kind}:${who}`, // limites por hora (rprate, lrnrate, fbrate, invrate, dsrate, rcrate)
   oauthState: (s: string) => `oauth:${s}`, // login social em andamento (10 min)
   social: (provider: string, sub: string) => `social:${provider}:${sub}`, // conta ligada à rede social
   // Push (worker/services/push.ts): vapid, push:<cid|user>, pin:<hash>

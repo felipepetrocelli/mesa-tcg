@@ -11,6 +11,8 @@
   },
   // Contas que leem os bugs e sugestões dos jogadores (separadas por vírgula).
   "vars": { "ADMINS": "felipeavp" },
+  // Não apaga as variáveis criadas no painel da Cloudflare (ex.: GOOGLE_CLIENT_ID) a cada publicação.
+  "keep_vars": true,
   // Contas e decks salvos. Sem "id": o Wrangler cria o namespace KV sozinho no primeiro deploy.
   "kv_namespaces": [{ "binding": "DB" }],
   // Fila para achar oponente (partida rápida).

@@ -33,6 +33,7 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 
 ### Login
 - Usuário e senha: PBKDF2 (100 mil rodadas), sessão de 60 dias no KV, trava após 10 erros.
+- Senha esquecida (sem e-mail, porque a conta não guarda nenhum): cadastro devolve um código de recuperação (só o hash fica salvo); `POST /api/reset` troca a senha com ele, derruba as sessões antigas (`since:<conta>`) e devolve um código novo. Conta sem código gera um logada (`POST /api/recovery`); quem perdeu tudo pede ao admin, que gera um temporário de 24 h na aba "🔑 Senhas" (`POST /api/admin/reset`).
 - Rede social (Google): `/api/oauth/google/start` → Google → `/api/oauth/google/callback` cria ou reaproveita a conta ligada (`social:google:<id>`) e volta para o app com `#login=<token>`. Configuração: `docs/login-social.md`. Para outro provedor (Discord, Facebook, Apple), adicione um `Provider` em `services/oauth.ts`.
 
 ## Site (`src/`)

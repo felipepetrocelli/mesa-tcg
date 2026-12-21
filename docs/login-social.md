@@ -13,7 +13,7 @@ O código já está pronto. O botão só aparece depois de cadastrar duas creden
 
 ## 2. Guardar no Worker (Cloudflare)
 Painel da Cloudflare → **Workers e Pages → mesa-tcg → Configurações → Variáveis e segredos → Adicionar**:
-- `GOOGLE_CLIENT_ID` = ID do cliente (tipo Texto)
+- `GOOGLE_CLIENT_ID` = ID do cliente (tipo **Segredo** também: variável de texto criada no painel pode sumir na próxima publicação)
 - `GOOGLE_CLIENT_SECRET` = chave secreta (tipo **Segredo**)
 
 Salve e faça o deploy. Pronto: o botão "Entrar com Google" aparece em "Entrar / criar conta".

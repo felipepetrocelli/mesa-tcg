@@ -1,26 +1,65 @@
 import { useEffect, useState } from 'react'
-import { accountAvailable, socialLoginError, socialLoginUrl, socialProviders, type Session } from '../lib/account'
+import { accountAvailable, hasRecovery, newRecovery, resetPassword, signIn, socialLoginError, socialLoginUrl, socialProviders, type Session, type SignInResult } from '../lib/account'
+import { RecoveryCode } from './RecoveryCode'
 import { PrivacyLink, TermsLink } from './LegalLinks'
 
 type Props = {
   session: Session | null
   sync: 'idle' | 'saving' | 'saved' | 'error'
   syncError?: string | null
-  onSignIn: (user: string, pass: string, create: boolean) => Promise<void>
+  onSession: (s: Session) => void
   onSignOut: () => void
 }
 
 /** Entrar / criar conta para salvar os decks na nuvem. */
-export function AccountBox({ session, sync, syncError, onSignIn, onSignOut }: Props) {
+export function AccountBox({ session, sync, syncError, onSession, onSignOut }: Props) {
   const [open, setOpen] = useState(false)
   const [user, setUser] = useState('')
   const [pass, setPass] = useState('')
+  const [forgot, setForgot] = useState(false)
+  const [code, setCode] = useState('')
+  // Código recém-gerado, na tela até o jogador dizer que guardou.
+  const [recovery, setRecovery] = useState<string | null>(null)
+  const [needsCode, setNeedsCode] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(socialLoginError)
   const [google, setGoogle] = useState(false)
   useEffect(() => {
     if (accountAvailable && !session) void socialProviders().then((p) => setGoogle(!!p.google))
   }, [session])
+
+  useEffect(() => {
+    if (!session) return
+    let alive = true
+    hasRecovery(session)
+      .then((has) => alive && setNeedsCode(!has))
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [session])
+
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true)
+    setErr(null)
+    try {
+      await action()
+    } catch (e) {
+      setErr((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const enter = (action: () => Promise<SignInResult>) =>
+    run(async () => {
+      const r = await action()
+      setRecovery(r.recovery ?? null)
+      setPass('')
+      setCode('')
+      setForgot(false)
+      setOpen(false)
+      onSession(r.session)
+    })
 
   if (!accountAvailable) return <p className="muted small">Para salvar decks na conta, use o site publicado (no arquivo local os decks ficam só neste navegador).</p>
 
@@ -33,25 +72,41 @@ export function AccountBox({ session, sync, syncError, onSignIn, onSignOut }: Pr
             {sync === 'saving' ? 'salvando…' : sync === 'error' ? `não salvou: ${syncError ?? ''}` : 'decks salvos na nuvem'}
           </span>
         </span>
-        <button className="small-btn" onClick={onSignOut}>
-          Sair da conta
-        </button>
+        <span className="row">
+          {!recovery && (
+            <button
+              className="small-btn"
+              disabled={busy}
+              title="Serve para criar uma senha nova se você esquecer a sua. Gerar outro cancela o anterior."
+              onClick={() =>
+                void run(async () => {
+                  setRecovery(await newRecovery(session))
+                  setNeedsCode(false)
+                })
+              }
+            >
+              🔑 {needsCode ? 'Criar código de recuperação' : 'Novo código de recuperação'}
+            </button>
+          )}
+          <button
+            className="small-btn"
+            onClick={() => {
+              setRecovery(null)
+              setNeedsCode(false)
+              setErr(null)
+              onSignOut()
+            }}
+          >
+            Sair da conta
+          </button>
+        </span>
+        {needsCode && !recovery && <p className="muted small account-note">Crie seu código de recuperação: sem ele, se esquecer a senha, você pode perder a conta e os decks.</p>}
+        {recovery && <RecoveryCode user={session.user} code={recovery} onDone={() => setRecovery(null)} />}
+        {err && <div className="error">{err}</div>}
       </div>
     )
 
-  const go = async (create: boolean) => {
-    setBusy(true)
-    setErr(null)
-    try {
-      await onSignIn(user, pass, create)
-      setPass('')
-      setOpen(false)
-    } catch (e) {
-      setErr((e as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
+  const go = (create: boolean) => enter(() => signIn(user, pass, create))
 
   const googleBtn = google && (
     <a className="google-btn" href={socialLoginUrl('google')}>
@@ -87,6 +142,41 @@ export function AccountBox({ session, sync, syncError, onSignIn, onSignOut }: Pr
       </div>
     )
 
+  if (forgot)
+    return (
+      <form
+        className="account-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void enter(() => resetPassword(user, code, pass))
+        }}
+      >
+        <strong>Criar uma senha nova</strong>
+        <input value={user} placeholder="Usuário" autoComplete="username" maxLength={24} onChange={(e) => setUser(e.target.value)} />
+        <input value={code} placeholder="Código de recuperação" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={40} onChange={(e) => setCode(e.target.value)} />
+        <input value={pass} placeholder="Senha nova (mín. 6)" type="password" autoComplete="new-password" onChange={(e) => setPass(e.target.value)} />
+        <div className="row">
+          <button className="primary" type="submit" disabled={busy || !user || !code || !pass}>
+            Trocar senha e entrar
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setForgot(false)
+              setErr(null)
+            }}
+          >
+            Voltar
+          </button>
+        </div>
+        {err && <div className="error">{err}</div>}
+        <p className="muted small">
+          O código apareceu quando você criou a conta. Não tem? Se ainda estiver com a conta aberta em outro aparelho, crie um por lá. Senão, escreva em “💬 Bugs e sugestões” com seu usuário e um
+          contato, e mandamos um código temporário.
+        </p>
+      </form>
+    )
+
   return (
     <form
       className="account-form"
@@ -108,6 +198,17 @@ export function AccountBox({ session, sync, syncError, onSignIn, onSignOut }: Pr
           Cancelar
         </button>
       </div>
+      <button
+        type="button"
+        className="link-btn"
+        onClick={() => {
+          setForgot(true)
+          setPass('')
+          setErr(null)
+        }}
+      >
+        Esqueci a senha
+      </button>
       {googleBtn}
       {err && <div className="error">{err}</div>}
       <p className="muted small">Seus decks deste navegador são juntados aos da conta.</p>
