@@ -106,7 +106,7 @@ test('ataque arrastado até o vídeo da câmera; Concluído apaga a marca (17/12
   const sel = B.locator('select').filter({ has: B.locator('option', { hasText: 'Meu deck' }) }).first()
   if (await sel.count()) await sel.selectOption({ label: (await sel.locator('option', { hasText: 'Meu deck' }).first().textContent()) ?? '' })
   await B.fill('input[placeholder="Código da sala"]', code)
-  await B.click('text=Entrar')
+  await B.click('.join button:text-is("Entrar")')
   await A.waitForSelector('.status.conectado', { timeout: 30000 })
   // 1º os dados (o jogador da câmera rola), o digital escolhe começar; 2º a mão inicial do digital.
   await B.click('button:has-text("Jogar dados")')
@@ -206,7 +206,7 @@ test('ordem do começo: dados antes da mão inicial (21/12)', async (errs) => {
   await A.waitForSelector('.status.aguardando', { timeout: 20000 })
   assert.ok(await A.locator('button:has-text("Embaralhar e comprar 5")').isDisabled(), 'deu para embaralhar sem oponente')
   await B.fill('input[placeholder="Código da sala"]', (await A.textContent('.room code')).trim())
-  await B.click('text=Entrar')
+  await B.click('.join button:text-is("Entrar")')
   await A.waitForSelector('.status.conectado', { timeout: 30000 })
   assert.ok(await A.locator('button:has-text("Embaralhar e comprar 5")').isDisabled(), 'deu para embaralhar antes dos dados')
   await A.waitForSelector('.dice-btns', { timeout: 15000 }).catch(() => B.waitForSelector('.dice-btns', { timeout: 5000 }))
@@ -296,6 +296,30 @@ test('voltar à partida depois de fechar a aba: online e contra o robô (21/12)'
     await R.waitForTimeout(1000)
     assert.ok((await R.evaluate(() => window.__solo?.turn)) >= t, 'a partida contra o robô não voltou')
     assert.ok((await R.locator('.my-half .vhand .vp-card').count()) > 0)
+  } finally {
+    web.close()
+  }
+})
+
+test('aviso de partida em andamento pode ser fechado; conta no topo (21/12)', async (errs) => {
+  const web = await serveDist()
+  try {
+    const P = await page(browser, { errs })
+    await P.goto(web.url)
+    // Uma partida salva neste navegador (como se a aba tivesse sido fechada no meio).
+    await P.evaluate(() => localStorage.setItem('mesa.game.ABCD', JSON.stringify({ isHost: true, at: Date.now(), vs: null, turn: { turn: 3 } })))
+    await P.reload()
+    await P.waitForSelector('.resume-bar button:has-text("Voltar à partida")', { timeout: 10000 })
+    // A conta fica logo abaixo do topo, antes de "Seu nome".
+    const yAcc = (await P.locator('.lp-account').boundingBox())?.y ?? 1e9
+    const yName = (await P.locator('input[placeholder="Ex.: Felipe"]').boundingBox())?.y ?? 0
+    assert.ok(yAcc < yName, 'a conta não está no topo')
+    await P.click('.resume-bar button[title^="Fechar o aviso"]')
+    await P.waitForTimeout(300)
+    assert.equal(await P.locator('.resume-bar button:has-text("Voltar à partida")').count(), 0, 'o aviso não fechou')
+    await P.reload()
+    await P.waitForTimeout(1000)
+    assert.equal(await P.locator('.resume-bar button:has-text("Voltar à partida")').count(), 0, 'o aviso voltou depois de recarregar')
   } finally {
     web.close()
   }
