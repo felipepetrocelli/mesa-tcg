@@ -1,0 +1,22 @@
+import { useEffect, useRef, type ReactNode } from 'react'
+
+/** Seção do painel lateral que abre e fecha. */
+export function Fold({ title, open, onToggle, grow, children }: { title: string; open: boolean; onToggle: () => void; grow?: boolean; children: ReactNode }) {
+  return (
+    <section className={`fold ${open ? 'open' : ''} ${grow && open ? 'grow' : ''}`}>
+      <button className="fold-head" onClick={onToggle}>
+        <span>{open ? '▾' : '▸'}</span> {title}
+      </button>
+      {open && <div className="fold-body">{children}</div>}
+    </section>
+  )
+}
+
+/** Toca a voz do oponente mesmo com o vídeo dele escondido. */
+export function RemoteAudio({ stream }: { stream: MediaStream | null }) {
+  const ref = useRef<HTMLAudioElement>(null)
+  useEffect(() => {
+    if (ref.current) ref.current.srcObject = stream
+  }, [stream])
+  return <audio ref={ref} autoPlay />
+}

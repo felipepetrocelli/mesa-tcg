@@ -6,7 +6,6 @@ import { shareInvite } from './lib/matchmaking'
 import { HandTrashPrompt } from './components/HandTrashPrompt'
 import { REMOVE_OPS, applyReplace, replaceOptions, type RepOpt } from './lib/replace'
 import { useMemo, useCallback, useEffect, useRef, useState } from 'react'
-import type React from 'react'
 import { Lobby } from './components/Lobby'
 import { DeckBuilder, SoloPractice, HistoryView, SpectatorView, SharedReplay } from './components/lazy'
 import { VideoView, type Teach } from './components/VideoView'
@@ -15,7 +14,6 @@ import { IdentifyDialog } from './components/IdentifyDialog'
 import { CardPanel } from './components/CardPanel'
 import { VirtualBoard } from './components/VirtualBoard'
 import { AccountBox } from './components/AccountBox'
-import { CardImg } from './components/CardImg'
 import { HoverPreview } from './components/HoverPreview'
 import { FxLayer } from './components/FxLayer'
 import { MobileNav } from './components/MobileNav'
@@ -54,61 +52,12 @@ import { Room, newRoomCode, normalizeCode, type RoomStatus } from './lib/room'
 import { DiceRoll, rollDice } from './components/DiceRoll'
 import { BUILD, versionNote } from './lib/version'
 import { initialState, type LogEntry, type Msg, type PlayerState, type Token } from './lib/types'
+import { Fold, RemoteAudio } from './components/Fold'
+import { GameOverDialog, HandPopWindow, OppCardMenu, REQ_NAME, ReqBar, VersionWarning, type CamAttack, type GameReq, type OppMenuTarget } from './components/GameDialogs'
+import { gameKey, latestGame, loadGame, type SavedGame, type Turn } from './lib/savedGame'
 
 type Panels = { side: boolean; card: boolean; log: boolean; myCam: boolean; oppCam: boolean; oppRecog: boolean; tokens: boolean }
 const DEFAULT_PANELS: Panels = { side: true, card: true, log: true, myCam: true, oppCam: false, oppRecog: true, tokens: true }
-
-/** Seção do painel lateral que abre e fecha. */
-function Fold({ title, open, onToggle, grow, children }: { title: string; open: boolean; onToggle: () => void; grow?: boolean; children: React.ReactNode }) {
-  return (
-    <section className={`fold ${open ? 'open' : ''} ${grow && open ? 'grow' : ''}`}>
-      <button className="fold-head" onClick={onToggle}>
-        <span>{open ? '▾' : '▸'}</span> {title}
-      </button>
-      {open && <div className="fold-body">{children}</div>}
-    </section>
-  )
-}
-
-/** Toca a voz do oponente mesmo com o vídeo dele escondido. */
-function RemoteAudio({ stream }: { stream: MediaStream | null }) {
-  const ref = useRef<HTMLAudioElement>(null)
-  useEffect(() => {
-    if (ref.current) ref.current.srcObject = stream
-  }, [stream])
-  return <audio ref={ref} autoPlay />
-}
-
-type Turn = { activeIsHost: boolean; turn: number } | null
-
-/** Partida salva no navegador: recarregar a página ou cair a conexão não perde o jogo. */
-type SavedGame = { at: number; isHost: boolean; me: PlayerState; vs: VState | null; turn: Turn; battle?: { role: 'attacker' | 'defender'; attack: AttackMsg } | null; log?: LogEntry[]; over?: boolean }
-const gameKey = (code: string) => `mesa.game.${code}`
-function loadGame(code: string, isHost: boolean): SavedGame | null {
-  try {
-    const g = JSON.parse(localStorage.getItem(gameKey(code)) ?? 'null') as SavedGame | null
-    if (!g || g.isHost !== isHost || Date.now() - g.at > 12 * 3600_000) return null
-    return g
-  } catch {
-    return null
-  }
-}
-/** Partida online mais recente que ainda não acabou (para voltar depois de fechar a aba sem o link da sala). */
-function latestGame(): { code: string; g: SavedGame } | null {
-  let best: { code: string; g: SavedGame } | null = null
-  for (let i = 0; i < localStorage.length; i++) {
-    const k = localStorage.key(i)
-    if (!k?.startsWith('mesa.game.')) continue
-    try {
-      const g = JSON.parse(localStorage.getItem(k) ?? 'null') as SavedGame | null
-      if (!g || g.over || (!g.vs && !g.turn) || Date.now() - g.at > 12 * 3600_000) continue
-      if (!best || g.at > best.g.at) best = { code: k.slice('mesa.game.'.length), g }
-    } catch {
-      /* ignora */
-    }
-  }
-  return best
-}
 
 const STATUS_TEXT: Record<RoomStatus, string> = {
   conectando: 'Conectando ao servidor de salas…',
@@ -952,9 +901,8 @@ export default function App() {
   }, [room, me, vs, turn, battle, log])
   const [picking, setPicking] = useState<VCard | null>(null)
   // Jogador da câmera contra deck digital: menu de ações numa carta do oponente.
-  const [oppMenu, setOppMenu] = useState<{ c: VCard; kind: 'leader' | 'char' | 'stage' } | null>(null)
-  const [camAtk, setCamAtk] = useState({ name: '', power: 5000, da: false, banish: false, unblock: false, open: false })
-  const camAttack = () => {
+  const [oppMenu, setOppMenu] = useState<OppMenuTarget | null>(null)
+  const camAttack = (camAtk: CamAttack) => {
     const m = oppMenu
     if (!m || m.kind === 'stage') return
     const attack: AttackMsg = {
@@ -971,7 +919,6 @@ export default function App() {
     setBattle({ role: 'attacker', attack })
     addLog('eu', `atacou ${m.kind === 'leader' ? 'o Líder' : attack.target.name} com ${attack.attackerName} (${attack.power}).`)
     setOppMenu(null)
-    setCamAtk((a) => ({ ...a, open: false }))
   }
   const camEffect = (a: VAct, text: string) => {
     room?.send({ type: 'vact', act: { ...a, src: 'carta física', turn: turn?.turn } })
@@ -994,8 +941,7 @@ export default function App() {
     }
   }, [gameOver, room])
   /** Pedido em andamento (revanche ou desfazer): de mim (aguardando) ou do oponente (aceitar/recusar). */
-  const [req, setReq] = useState<{ kind: 'rematch' | 'undo'; from: 'me' | 'opp'; text?: string } | null>(null)
-  const REQ_NAME = { rematch: 'revanche (jogar de novo)', undo: 'desfazer a última ação' } as const
+  const [req, setReq] = useState<GameReq | null>(null)
   const rematch = () => {
     setGameOver(null)
     setEnded(false)
@@ -2021,31 +1967,7 @@ export default function App() {
       <FxLayer byId={byId} />
       <MobileNav />
       {tut && <Tutorial id="game" steps={GAME_STEPS} onClose={() => setTut(false)} />}
-      {handPop.length > 0 && (
-        <div className="hand-pop" onClick={() => setHandPop([])}>
-          <div className="hand-pop-box" onClick={(e) => e.stopPropagation()}>
-            <h3>
-              {opp?.name ?? 'Oponente'} adicionou à mão{handPop.every((c) => c.from === 'trash') ? ' (do lixo)' : handPop.every((c) => c.from === 'deck') ? ' (do deck)' : ''}
-            </h3>
-            <div className="hand-pop-cards">
-              {handPop.map((c, i) => {
-                const card = byId.get(c.id)
-                return (
-                  <div key={i} className="hand-pop-card" data-card-id={c.id}>
-                    <CardImg id={c.id} alt={c.name} card={card} />
-                    <span>
-                      {c.name} <small className="muted">{c.from === 'trash' ? 'do lixo' : 'do deck'}</small>
-                    </span>
-                  </div>
-                )
-              })}
-            </div>
-            <button className="primary" onClick={() => setHandPop([])}>
-              OK
-            </button>
-          </div>
-        </div>
-      )}
+      <HandPopWindow cards={handPop} oppName={opp?.name ?? 'Oponente'} byId={byId} onClose={() => setHandPop([])} />
       {toast && <div className="toast">{toast}</div>}
       <OppAskBox asks={asks} onDone={answerAsk} />
       {chooseAsk && vs && (
@@ -2087,19 +2009,7 @@ export default function App() {
           onPick={answerRep}
         />
       )}
-      {verWarn && room && (
-        <div className="ver-warn" role="alert">
-          <span>⚠ {verWarn}</span>
-          {verWarn.startsWith('Seu app') && (
-            <button className="mini primary" onClick={() => location.reload()}>
-              Recarregar
-            </button>
-          )}
-          <button className="mini" onClick={() => setVerWarn(null)} title="Fechar">
-            ✕
-          </button>
-        </div>
-      )}
+      {room && <VersionWarning text={verWarn} onClose={() => setVerWarn(null)} />}
       {dice && !dice.hidden && !turn && first == null && (
         <DiceRoll
           rounds={dice.rounds}
@@ -2118,58 +2028,17 @@ export default function App() {
           onClose={() => setDice({ ...dice, hidden: true })}
         />
       )}
-      {oppMenu && (() => {
-        const m = oppMenu
-        const nm = byId.get(m.c.id)?.name ?? m.c.id
-        const atkWhy = !myTurn ? 'só no seu turno' : (turn?.turn ?? 0) <= 2 ? 'ninguém ataca no 1º turno de cada jogador' : battle ? 'já há uma batalha' : m.kind === 'stage' ? 'Estágio não é alvo' : m.kind === 'char' && !m.c.rested ? 'só Personagem descansado pode ser atacado' : null
-        const u = [m.c.uid]
-        return (
-          <Movable id="menu-oponente" className="effect-queue opp-menu">
-            <div className="eq-head">
-              <strong>{nm}</strong>
-              <span className="muted small">carta do oponente (deck digital)</span>
-              <button className="va-x" onClick={() => setOppMenu(null)}>✕</button>
-            </div>
-            {!atkWhy ? (
-              camAtk.open ? (
-                <div className="eq-choose">
-                  <label className="small">Sua carta que ataca <input value={camAtk.name} placeholder="ex.: Líder, Zoro" onChange={(e) => setCamAtk({ ...camAtk, name: e.target.value })} /></label>
-                  <label className="small">Poder do ataque <input type="number" step={1000} value={camAtk.power} onChange={(e) => setCamAtk({ ...camAtk, power: Number(e.target.value) || 0 })} /></label>
-                  <div className="row small">
-                    <label><input type="checkbox" checked={camAtk.da} onChange={(e) => setCamAtk({ ...camAtk, da: e.target.checked })} /> Double Attack</label>
-                    <label><input type="checkbox" checked={camAtk.banish} onChange={(e) => setCamAtk({ ...camAtk, banish: e.target.checked })} /> Banish</label>
-                    <label><input type="checkbox" checked={camAtk.unblock} onChange={(e) => setCamAtk({ ...camAtk, unblock: e.target.checked })} /> Unblockable</label>
-                  </div>
-                  <div className="row">
-                    <button className="primary attack-btn" onClick={camAttack}>⚔️ Declarar ataque</button>
-                    <button onClick={() => setCamAtk({ ...camAtk, open: false })}>Voltar</button>
-                  </div>
-                </div>
-              ) : (
-                <button className="attack-btn" onClick={() => setCamAtk({ ...camAtk, open: true })}>⚔️ Atacar esta carta</button>
-              )
-            ) : (
-              <span className="muted small">Ataque: {atkWhy}.</span>
-            )}
-            <div className="small muted">Efeitos das suas cartas físicas nesta carta:</div>
-            <div className="eq-actions">
-              {m.kind === 'char' && <button onClick={() => camEffect({ op: 'ko', uids: u }, `KO em ${nm}`)}>KO</button>}
-              {m.kind !== 'stage' && !m.c.rested && <button onClick={() => camEffect({ op: 'rest', uids: u }, `descansou ${nm}`)}>Descansar</button>}
-              {m.kind === 'char' && <button onClick={() => camEffect({ op: 'bounce', uids: u }, `devolveu ${nm} para a mão do oponente`)}>Voltar para a mão</button>}
-              {m.kind === 'char' && <button onClick={() => camEffect({ op: 'bottom', uids: u }, `mandou ${nm} para o fundo do deck`)}>Fundo do deck</button>}
-              {m.kind !== 'stage' && [-3000, -2000, -1000, 1000].map((v) => (
-                <button key={v} className="mini" onClick={() => camEffect({ op: 'power', uids: u, value: v }, `${v > 0 ? '+' : '−'}${Math.abs(v)} de poder em ${nm}`)}>{v > 0 ? '+' : '−'}{Math.abs(v)}</button>
-              ))}
-              {m.kind === 'char' && <button onClick={() => camEffect({ op: 'label', uids: u, label: 'Não ataca' }, `${nm} não pode atacar`)}>Não ataca</button>}
-              {m.kind !== 'stage' && <button onClick={() => camEffect({ op: 'label', uids: u, label: 'Efeito negado' }, `negou o efeito de ${nm}`)}>Negar efeito</button>}
-            </div>
-            <div className="eq-actions">
-              <button onClick={() => camEffect({ op: 'lifeTrash' }, 'mandou 1 vida do oponente para o lixo')}>1 vida dele → lixo</button>
-              <button onClick={() => camEffect({ op: 'lifeToHand' }, 'causou 1 de dano (vida para a mão)')}>Causar 1 dano</button>
-            </div>
-          </Movable>
-        )
-      })()}
+      {oppMenu && (
+        <OppCardMenu
+          key={oppMenu.c.uid}
+          m={oppMenu}
+          name={byId.get(oppMenu.c.id)?.name ?? oppMenu.c.id}
+          atkWhy={!myTurn ? 'só no seu turno' : (turn?.turn ?? 0) <= 2 ? 'ninguém ataca no 1º turno de cada jogador' : battle ? 'já há uma batalha' : oppMenu.kind === 'stage' ? 'Estágio não é alvo' : oppMenu.kind === 'char' && !oppMenu.c.rested ? 'só Personagem descansado pode ser atacado' : null}
+          onClose={() => setOppMenu(null)}
+          onAttack={camAttack}
+          onEffect={camEffect}
+        />
+      )}
       {status === 'conectado' && (
         <EmoteButton
           onSend={(text) => {
@@ -2180,50 +2049,16 @@ export default function App() {
         />
       )}
       <EmoteBubble show={emote} />
-      {req && (
-        <div className={`req-bar ${req.from}`}>
-          {req.from === 'opp' ? (
-            <>
-              <span>
-                🙋 <strong>{opp?.name ?? 'O oponente'}</strong> pediu {REQ_NAME[req.kind]}
-                {req.text ? <span className="muted small"> ({req.text})</span> : null}.
-              </span>
-              <button className="primary" onClick={() => answerReq(true)}>
-                Aceitar
-              </button>
-              <button onClick={() => answerReq(false)}>Recusar</button>
-            </>
-          ) : (
-            <>
-              <span>⏳ Pedido enviado: {REQ_NAME[req.kind]}. Aguardando {opp?.name ?? 'o oponente'}…</span>
-              <button
-                onClick={() => {
-                  room?.send({ type: 'req', kind: req.kind, op: 'cancel' })
-                  setReq(null)
-                }}
-              >
-                Cancelar
-              </button>
-            </>
-          )}
-        </div>
-      )}
-      {gameOver && (
-        <div className="overlay" onClick={() => setGameOver(null)}>
-          <div className={`dialog gameover ${gameOver.won ? 'won' : 'lost'}`}>
-            <h2>{gameOver.won ? '🏆 Vitória!' : 'Derrota'}</h2>
-            <p>{gameOver.text}</p>
-            <div className="row" style={{ justifyContent: 'center' }} onClick={(e) => e.stopPropagation()}>
-              {room && status === 'conectado' && (
-                <button className="primary" disabled={req?.from === 'me'} onClick={() => askReq('rematch')}>
-                  {req?.from === 'me' ? 'Aguardando o oponente…' : '🔁 Revanche'}
-                </button>
-              )}
-              <button onClick={() => setGameOver(null)}>Fechar</button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ReqBar
+        req={req}
+        oppName={opp?.name ?? 'o oponente'}
+        onAnswer={answerReq}
+        onCancel={() => {
+          if (req) room?.send({ type: 'req', kind: req.kind, op: 'cancel' })
+          setReq(null)
+        }}
+      />
+      <GameOverDialog result={gameOver} canRematch={!!room && status === 'conectado'} waiting={req?.from === 'me'} onRematch={() => askReq('rematch')} onClose={() => setGameOver(null)} />
       {crop && <IdentifyDialog crop={crop} onChoose={chooseCard} onClose={closeIdentify} />}
     </div>
   )
