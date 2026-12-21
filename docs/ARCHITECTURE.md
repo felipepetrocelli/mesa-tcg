@@ -43,6 +43,7 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
   - câmera: `vision`, `edgeDetect`, `recog.worker`, `useRecognition`, `cardIndex`, `handCounter`, `media`
   - rede e conta: `room`, `matchmaking`, `account`, `pwa`, `bgNotify`, `usage`, `stats`
   - interface: `fx`, `sfx`, `mouseDrag`, `touch`, `brand`
+- `public/privacidade.html` e `public/termos.html` (endereços `/privacidade` e `/termos`) — páginas estáticas, sem o app. **Guardar um dado novo, mudar um prazo ou usar um serviço externo novo ⇒ atualize a política de privacidade e a data no topo.**
 - `data/` — cartas, índice de reconhecimento, decks prontos, banlist.
 
 ## Próximos passos de organização (por etapas, sem parar o jogo)

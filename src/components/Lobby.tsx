@@ -6,6 +6,7 @@ import { CameraWizard, CAMWIZ_KEY } from './CameraWizard'
 import { hit } from '../lib/usage'
 import { FeedbackButton } from './Feedback'
 import { DeckOptions } from './DeckOptions'
+import { PrivacyLink, TermsLink } from './LegalLinks'
 import { Logo } from './Logo'
 import { APP_NAME, TAGLINE } from '../lib/brand'
 import { LOBBY_STEPS, Tutorial, tutSeen } from './Tutorial'
@@ -380,6 +381,10 @@ export function Lobby(p: Props) {
 
       <footer className="lp-foot">
         {APP_NAME} é um projeto de fãs, sem ligação com a Bandai. One Piece Card Game e suas cartas pertencem aos seus donos.
+        <nav className="lp-legal" aria-label="Páginas legais">
+          <PrivacyLink />
+          <TermsLink />
+        </nav>
       </footer>
     </div>
   )
