@@ -1,4 +1,15 @@
-import Peer, { type DataConnection, type MediaConnection } from 'peerjs'
+import type Peer from 'peerjs'
+import type { DataConnection, MediaConnection } from 'peerjs'
+
+/** PeerJS (WebRTC) só é baixado quando o jogador entra numa sala: o lobby abre mais rápido. */
+let PeerCls: typeof Peer | null = null
+let peerLoading: Promise<void> | null = null
+function loadPeer(): Promise<void> {
+  peerLoading ??= import('peerjs').then((m) => {
+    PeerCls = m.default
+  })
+  return peerLoading
+}
 import type { Msg } from './types'
 
 const PREFIX = 'mesatcg-'
@@ -254,7 +265,11 @@ export class Room {
       }, 3000)
     }
     this.ev.onStatus(this.wasConnected ? 'reconectando' : 'conectando')
-    const peer = this.isHost ? new Peer(PREFIX + this.code, peerOptions()) : new Peer(peerOptions())
+    if (!PeerCls) {
+      void loadPeer().then(() => !this.closed && this.start())
+      return
+    }
+    const peer = this.isHost ? new PeerCls(PREFIX + this.code, peerOptions()) : new PeerCls(peerOptions())
     this.peer = peer
 
     peer.on('open', () => {
@@ -484,7 +499,11 @@ export class Spectator {
   }
   start() {
     this.ev.onStatus('conectando')
-    const peer = new Peer(peerOptions())
+    if (!PeerCls) {
+      void loadPeer().then(() => this.start())
+      return
+    }
+    const peer = new PeerCls(peerOptions())
     this.peer = peer
     peer.on('open', () => this.connect())
     peer.on('call', (call) => {
