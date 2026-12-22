@@ -693,6 +693,32 @@ test('bloqueio online: o efeito do atacante resolve antes do dano (22/12)', asyn
   }
 })
 
+test('Nico Olvia: +3000 no Líder; sem carta escolhida não dá para confirmar por engano (22/12)', async (errs) => {
+  const web = await serveDist()
+  try {
+    const R = await page(browser, { errs })
+    const s = await soloSave(R, web.url)
+    Object.assign(s.g, { turn: 8, active: 0, side: 0 })
+    Object.assign(s.g.p[0], { hand: [{ uid: 'ol', id: 'OP09-106' }], donActive: 6, donDeck: 4 })
+    s.g.p[0].leader.id = 'EB05-010'
+    await soloLoad(R, web.url, s)
+    await R.locator('.vhand .vp-card').first().dblclick()
+    await R.click('.effect-queue button:has-text("+3000")')
+    const ok = R.locator('.eq-choose button:text-is("Confirmar")')
+    assert.equal(await R.locator('.eq-choose .eq-cand.on').count(), 1, 'a única carta que serve não veio escolhida')
+    await R.locator('.eq-choose .eq-cand').click()
+    assert.ok(await ok.isDisabled(), 'dá para confirmar sem escolher')
+    assert.equal(await R.locator('.eq-choose button:has-text("Não escolher nenhuma")').count(), 1)
+    await R.locator('.eq-choose .eq-cand').click()
+    await ok.click()
+    await R.waitForTimeout(500)
+    assert.equal(await R.evaluate(() => window.__solo.p[0].leader.boost), 3000)
+    assert.match(await R.locator('.my-half .a-leader').innerText(), /8000/)
+  } finally {
+    web.close()
+  }
+})
+
 test('[End of Your Turn] abre ao passar o turno; Nico Robin descansada fica em campo (22/12)', async (errs) => {
   const web = await serveDist()
   try {
