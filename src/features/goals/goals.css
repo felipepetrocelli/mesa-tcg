@@ -35,5 +35,6 @@
 .goals-toast-x { position: absolute; top: 8px; right: 8px; }
 .goals-toast-line { display: flex; gap: 10px; align-items: center; }
 .goals-toast-line strong, .goals-toast-line small { display: block; }
+.goals-toast-line button { margin-left: auto; flex: none; }
 .goals-toast small { color: var(--muted); }
 .goals-week { color: var(--accent-2); }

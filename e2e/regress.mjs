@@ -586,6 +586,10 @@ test('botão "Perdi" encerra a partida e manda a conta do oponente para o placar
     await A.click('.end-confirm >> text=Sim, perdi')
     await B.waitForSelector('.gameover.won', { timeout: 5000 })
     assert.equal(await A.locator('.gameover.lost').count(), 1)
+    // Só quem venceu tem a imagem para os stories.
+    assert.equal(await A.locator('.gameover button:has-text("Compartilhar vitória")').count(), 0)
+    await B.click('.gameover button:has-text("Compartilhar vitória")')
+    await B.waitForSelector('.share-prev img')
     await A.waitForTimeout(500)
     assert.deepEqual([sent.ana?.won, sent.ana?.vs, sent.beto?.won, sent.beto?.vs], [false, 'beto', true, 'ana'])
   } finally {
@@ -640,12 +644,21 @@ test('conquistas e missões: vitória contra o robô conta uma vez, assistir rob
     await R.waitForSelector('.goals-toast', { timeout: 5000 })
     assert.match(await R.locator('.goals-toast').innerText(), /Içar velas/)
     assert.equal((await goals()).length, 1)
+    // Imagem para os stories: 1080 × 1920, da vitória e da conquista (sem rede para as cartas, vai com o nome do líder).
+    const storySize = () => R.locator('.share-prev img').evaluate(async (i) => (await i.decode(), [i.naturalWidth, i.naturalHeight]))
+    await R.click('.gameover button:has-text("Compartilhar vitória")')
+    assert.deepEqual(await storySize(), [1080, 1920])
+    await R.click('.share-story >> text=Fechar')
+    assert.equal(await R.locator('.gameover').count(), 1, 'fechar a imagem fechou o fim de partida')
     await R.goto(web.url)
     await R.waitForSelector('.missions li')
     assert.equal(await R.locator('.missions li').count(), 3)
     await R.click('.lp-goals button')
     await R.waitForSelector('.medals li.got')
     assert.equal(await R.locator('.medals li.got').count(), 3, 'primeira partida, primeira vitória e vitória rápida')
+    await R.locator('.medals li.got button').first().click()
+    assert.deepEqual(await storySize(), [1080, 1920])
+    assert.match(await R.locator('.share-dl').getAttribute('download'), /conquista/)
   } finally {
     web.close()
   }

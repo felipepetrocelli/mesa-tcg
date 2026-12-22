@@ -2,7 +2,8 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { ACHIEVEMENTS, liveStreak, missionsOf, weekEnd, weekState, type GoalNews, type GoalState } from '../../../shared/goals'
 import { accountAvailable, type Session } from '../account/account'
 import { goalView, onGoalNews, onGoalView, refreshGoals } from './goals'
-import { GoalsView } from '../../app/lazy'
+import { GoalsView, ShareStory } from '../../app/lazy'
+import { medalStory, type Story } from '../share/story'
 import './goals.css'
 
 const DAY = 86400_000
@@ -82,6 +83,7 @@ export function GoalsPanel({ session }: { session: Session | null }) {
 /** Aviso de missão ou conquista cumprida, por cima de qualquer tela. */
 export function GoalsToast() {
   const [news, setNews] = useState<GoalNews | null>(null)
+  const [story, setStory] = useState<Story | null>(null)
   // Uma novidade que chega com o aviso aberto entra no mesmo aviso.
   useEffect(
     () =>
@@ -95,17 +97,20 @@ export function GoalsToast() {
     const t = setTimeout(() => setNews(null), 9000)
     return () => clearTimeout(t)
   }, [news])
-  if (!news) return null
+  // A imagem continua aberta depois que o aviso some.
+  const share = story && <ShareStory story={story} onClose={() => setStory(null)} />
+  if (!news) return share
   const s = goalView().state
   const missions = s ? missionsOf(s.week.id || weekState(s, Date.now()).id).filter((m) => news.missions.includes(m.id)) : []
   const medals = ACHIEVEMENTS.filter((a) => news.achievements.includes(a.id))
   const lines = [
-    ...missions.map((m) => ({ id: `m-${m.id}`, icon: '🎯', title: 'Missão cumprida', text: m.text })),
-    ...medals.map((a) => ({ id: `a-${a.id}`, icon: a.icon, title: `Conquista: ${a.name}`, text: a.text })),
+    ...missions.map((m) => ({ id: `m-${m.id}`, icon: '🎯', title: 'Missão cumprida', text: m.text, medal: null })),
+    ...medals.map((a) => ({ id: `a-${a.id}`, icon: a.icon, title: `Conquista: ${a.name}`, text: a.text, medal: a })),
   ]
-  if (!lines.length) return null
+  if (!lines.length) return share
   const more = lines.length - 3
   return (
+    <>
     <div className="goals-toast" role="status">
       <button className="mini goals-toast-x" title="Fechar" aria-label="Fechar" onClick={() => setNews(null)}>
         ✕
@@ -117,10 +122,17 @@ export function GoalsToast() {
             <strong>{l.title}</strong>
             <small>{l.text}</small>
           </span>
+          {l.medal && (
+            <button className="mini" title="Compartilhar nos stories" aria-label={`Compartilhar a conquista ${l.medal.name} nos stories`} onClick={() => setStory(medalStory(l.medal, Date.now()))}>
+              📸
+            </button>
+          )}
         </div>
       ))}
       {more > 0 && <small>e mais {more}. Veja todas em “🏅 Conquistas”, na tela inicial.</small>}
       {news.weekDone && <strong className="goals-week">🔥 Você completou as missões da semana!</strong>}
     </div>
+    {share}
+    </>
   )
 }

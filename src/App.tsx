@@ -8,7 +8,7 @@ import { applyReplace, nextReplace, replaceVact, type RepAsk, type RepOpt } from
 import { boardView } from './features/game/contFx'
 import { useMemo, useCallback, useEffect, useRef, useState } from 'react'
 import { Lobby } from './app/Lobby'
-import { DeckBuilder, SoloPractice, HistoryView, SpectatorView, SharedReplay, Replay } from './app/lazy'
+import { DeckBuilder, SoloPractice, HistoryView, SpectatorView, SharedReplay, ShareStory, Replay } from './app/lazy'
 import { VideoView, type Teach } from './features/camera/VideoView'
 import { Counters } from './features/game/Counters'
 import { IdentifyDialog } from './features/camera/IdentifyDialog'
@@ -58,6 +58,7 @@ import { BUILD, watchNewVersion } from './features/online/version'
 import { handleRoomMessage, modText, type MsgCtx } from './features/online/roomMessages'
 import { initialState, type LogEntry, type Msg, type PlayerState, type Token } from './shared/types'
 import { Fold, RemoteAudio } from './shared/Fold'
+import { winStory, type Story } from './features/share/story'
 import { GameOverDialog, HandPopWindow, OppCardMenu, REQ_NAME, ReqBar, VersionWarning, type CamAttack, type GameReq, type OppMenuTarget } from './features/online/GameDialogs'
 import { gameKey, latestGame, loadGame, type SavedGame, type Turn } from './features/game/savedGame'
 
@@ -1124,6 +1125,9 @@ export default function App() {
   const matchRef = useRef<Match | null>(null)
   /** Análise aberta no fim da partida. */
   const [review, setReview] = useState<Match | null>(null)
+  /** Imagem da vitória para os stories. */
+  const [story, setStory] = useState<Story | null>(null)
+  const shareWin = () => matchRef.current && setStory(winStory(matchRef.current, byId))
   const matchLogId = useRef(0)
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => {
@@ -2130,7 +2134,8 @@ export default function App() {
           setReq(null)
         }}
       />
-      <GameOverDialog result={gameOver} canRematch={!!room && status === 'conectado'} waiting={req?.from === 'me'} onRematch={() => askReq('rematch')} onAnalyze={vs && oppBoard ? () => setReview(matchRef.current) : undefined} onClose={() => setGameOver(null)} />
+      <GameOverDialog result={gameOver} canRematch={!!room && status === 'conectado'} waiting={req?.from === 'me'} onRematch={() => askReq('rematch')} onAnalyze={vs && oppBoard ? () => setReview(matchRef.current) : undefined} onShare={gameOver?.won ? shareWin : undefined} onClose={() => setGameOver(null)} />
+      {story && <ShareStory story={story} onClose={() => setStory(null)} />}
       {review && <Replay m={review} byId={byId} analysis onClose={() => setReview(null)} />}
       {crop && <IdentifyDialog crop={crop} onChoose={chooseCard} onClose={closeIdentify} />}
     </div>
