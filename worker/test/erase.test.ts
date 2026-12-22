@@ -13,6 +13,7 @@ test('apagar conta: some tudo o que é dela e o resto fica', async () => {
   const outra = (await call('POST', '/api/login', { user: 'ana', pass: 'segredo1' })).data.token
   // Usa tudo o que guarda dado da conta.
   await call('PUT', '/api/decks', { decks: [{ name: 'Vermelho', cards: {} }] }, auth(ana))
+  await call('PUT', '/api/collection', { base: 0, cards: { 'OP01-016': 4 } }, auth(ana))
   await call('POST', '/api/friends', { name: 'ana' }, auth(beto))
   await call('POST', '/api/friends', { name: 'admin1' }, auth(beto))
   await call('POST', '/api/friends', { name: 'beto' }, auth(ana))
@@ -26,7 +27,7 @@ test('apagar conta: some tudo o que é dela e o resto fica', async () => {
   await call('POST', '/api/stats/hit', { cid: 'c1', ev: 'visit' }, auth(ana))
   await call('POST', '/api/admin/reset', { user: 'ana' }, auth(adm))
   DB.data.set('champions', JSON.stringify([{ season: '2026-10', top: [{ user: 'ana', points: 9 }, { user: 'beto', points: 3 }] }]))
-  for (const k of ['user', 'decks', 'dinbox', 'friends', 'profile', 'reset', 'push:user', 'invrate']) assert.ok(DB.data.has(`${k}:ana`), `faltou preparar ${k}`)
+  for (const k of ['user', 'decks', 'coll', 'dinbox', 'friends', 'profile', 'reset', 'push:user', 'invrate']) assert.ok(DB.data.has(`${k}:ana`), `faltou preparar ${k}`)
 
   assert.equal((await call('POST', del, { confirm: 'ana', pass: 'segredo1' })).status, 401)
   assert.equal((await call('POST', del, { confirm: 'beto', pass: 'segredo1' }, auth(ana))).status, 400)
@@ -51,6 +52,7 @@ test('apagar conta: some tudo o que é dela e o resto fica', async () => {
   // Quem pegar o nome depois começa do zero.
   const nova = await reg('ana')
   assert.deepEqual((await call('GET', '/api/decks', undefined, auth(nova))).data, { decks: [] })
+  assert.deepEqual((await call('GET', '/api/collection', undefined, auth(nova))).data, { updated: 0, cards: {} })
   assert.equal((await call('GET', '/api/me', undefined, auth(ana))).status, 401)
   await call('POST', '/api/friends', { name: 'ana' }, auth(beto))
   assert.equal((await call('GET', '/api/friends', undefined, auth(beto))).data.friends.find((f: { user: string }) => f.user === 'ana').seen, 0)
