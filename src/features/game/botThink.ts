@@ -1,6 +1,7 @@
 /** Ponte entre a tela e o robô difícil (bot.worker.ts). Resposta null = use o robô de regras fixas. */
 import type { BotMove } from './bot'
 import type { Think, ThinkMsg } from './bot.worker.ts'
+import type { Step } from './lethal'
 import type { Cards, Defense, FxAsk, FxChoice, FxPoint, SimState, TrigPoint } from './sim'
 
 let worker: Promise<Worker> | null = null
@@ -64,3 +65,9 @@ export const thinkMove = (x: Cards, s: SimState, ms: number) => ask<BotMove>({ t
 export const thinkDefense = (x: Cards, s: SimState, ms: number) => ask<Defense>({ type: 'defense' }, x, s, ms)
 export const thinkEffect = (x: Cards, s: SimState, pt: FxPoint, a: FxAsk, ms: number) => ask<FxChoice>({ type: 'effect', pt, ask: a }, x, s, ms)
 export const thinkTrigger = (x: Cards, s: SimState, pt: TrigPoint, ms: number) => ask<boolean>({ type: 'trigger', pt }, x, s, ms)
+/** Desafio do dia: resposta exata do resolvedor (lethal.ts), não por sorteio. */
+const PUZZLE_MS = 5000
+export const puzzleMove = (x: Cards, s: SimState) => ask<{ step: Step | null }>({ type: 'puzzle', ask: { kind: 'move' } }, x, s, PUZZLE_MS)
+export const puzzleDefense = (x: Cards, s: SimState) => ask<Defense>({ type: 'puzzle', ask: { kind: 'defense' } }, x, s, PUZZLE_MS)
+export const puzzleEffect = (x: Cards, s: SimState, pt: FxPoint, a: FxAsk) => ask<FxChoice>({ type: 'puzzle', ask: { kind: 'effect', pt, ask: a } }, x, s, PUZZLE_MS)
+export const puzzleTrigger = (x: Cards, s: SimState, pt: TrigPoint) => ask<boolean>({ type: 'puzzle', ask: { kind: 'trigger', pt } }, x, s, PUZZLE_MS)

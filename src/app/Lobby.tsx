@@ -5,6 +5,7 @@ import { CardImg } from '../shared/CardImg'
 import { Icon, type IconName } from '../shared/Icon'
 import { FriendsPanel } from '../features/online/FriendsPanel'
 import { GoalsPanel } from '../features/goals/Goals'
+import { readDaily } from '../features/game/daily'
 import { RulesView } from '../features/game/RulesView'
 import type { Session } from '../features/account/account'
 import { askNotif, bgNotify, notifOn, notifSupported, setNotif } from '../features/account/bgNotify'
@@ -58,6 +59,8 @@ type Props = {
   onSolo?: () => void
   /** Primeira partida guiada, para quem nunca jogou. */
   onGuided?: () => void
+  /** Desafio do dia. */
+  onDaily?: () => void
   onHistory?: () => void
   /** Partida do torneio contra um robô. */
   onTourneyBot?: (m: import('../features/tourney/TourneyView').BotMatch) => void
@@ -364,6 +367,7 @@ export function Lobby(p: Props) {
                   onClick={p.onGuided}
                 />
               )}
+              {p.onDaily && <Tile icon="puzzle" tone="gold" title="Desafio do dia" text={dailyText()} hint="Uma mesa pronta, igual para todos: ache a jogada que vence neste turno" onClick={p.onDaily} />}
               <Tile icon="robot" tone="gold" title="Contra o robô" text="Partida completa contra o computador" hint="Jogue contra um robô que joga cartas, usa efeitos, ataca e defende sozinho" onClick={() => { hit('bot', ux()); solo('1') }} />
               <Tile icon="swap" tone="gold" title="Prática solo" text="Você joga pelos dois lados e pode voltar jogadas" hint="Jogue pelos dois lados para testar decks e linhas de jogo, com voltar jogadas" onClick={() => { hit('solo', ux()); solo('0') }} />
             </div>
@@ -428,6 +432,12 @@ export function Lobby(p: Props) {
       </footer>
     </div>
   )
+}
+
+function dailyText() {
+  const l = readDaily()
+  if (l.solved) return `Resolvido hoje${l.streak > 1 ? `, ${l.streak} dias seguidos` : ''}. Amanhã tem outro`
+  return l.streak ? `Ache a jogada que vence e chegue a ${l.streak + 1} dias seguidos` : 'Ache a jogada que vence neste turno, igual para todos'
 }
 
 /** Atalho grande com ícone, título e uma linha de explicação. */

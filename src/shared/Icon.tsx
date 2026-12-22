@@ -19,6 +19,7 @@ const PATHS = {
   medal: 'M12 10a5 5 0 1 0 0 10a5 5 0 1 0 0-10 M9 10.5 6 4 M15 10.5 18 4 M12 13.500v3',
   history: 'M4 5v4.500h4.5 M4.5 9.500A8.2 8.2 0 1 1 4 13 M12 8v4.500l3 2',
   target: 'M12 3.500a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17 M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8 M12 12v.1',
+  puzzle: 'M4 8h4.500a2.300 2.300 0 1 1 4.500 0H17v4.500a2.300 2.300 0 1 1 0 4.500V20H4z',
   library: 'M4 4.500h4v15H4z M8 4.500h4v15H8z M13.5 6l3.8-1 3.7 14-3.8 1z',
 } as const
 export type IconName = keyof typeof PATHS

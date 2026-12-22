@@ -8,7 +8,7 @@ import { applyReplace, nextReplace, replaceVact, type RepAsk, type RepOpt } from
 import { boardView } from './features/game/contFx'
 import { useMemo, useCallback, useEffect, useRef, useState } from 'react'
 import { Lobby } from './app/Lobby'
-import { DeckBuilder, SoloPractice, HistoryView, SpectatorView, SharedReplay, Replay } from './app/lazy'
+import { DailyChallenge, DeckBuilder, SoloPractice, HistoryView, SpectatorView, SharedReplay, Replay } from './app/lazy'
 import { VideoView, type Teach } from './features/camera/VideoView'
 import { Counters } from './features/game/Counters'
 import { IdentifyDialog } from './features/camera/IdentifyDialog'
@@ -148,6 +148,8 @@ export default function App() {
   const [solo, setSolo] = useState(false)
   /** Primeira partida guiada (Prática solo com o treinador). */
   const [guided, setGuided] = useState(false)
+  /** Desafio do dia (o link ?desafio abre direto). */
+  const [daily, setDaily] = useState(() => new URLSearchParams(location.search).has('desafio'))
   /** Partida do torneio contra um robô (Prática solo com o resultado indo para o torneio). */
   const [tmatch, setTmatch] = useState<BotMatch | null>(null)
   const [showHistory, setShowHistory] = useState(false)
@@ -241,12 +243,12 @@ export default function App() {
   const [byId, setById] = useState<Map<string, Card>>(new Map())
   useEffect(() => {
     // Os treinos usam sempre o deck virtual, mesmo com "Cartas físicas" marcado na tela inicial.
-    if (mode !== 'virtual' && !oppBoard && !solo && !guided && !tmatch && !showHistory && !replayId) return
+    if (mode !== 'virtual' && !oppBoard && !solo && !daily && !guided && !tmatch && !showHistory && !replayId) return
     if (byId.size) return
     loadCatalog()
       .then((all) => setById(new Map(all.map((c) => [c.id, c]))))
       .catch(() => {})
-  }, [mode, oppBoard, byId.size, solo, guided, tmatch, showHistory, replayId])
+  }, [mode, oppBoard, byId.size, solo, daily, guided, tmatch, showHistory, replayId])
   const oppRef = useRef<PlayerState | null>(null)
   /** Cartas que o oponente buscou para a mão (janela para eu ver qual foi). */
   const [battleHidden, setBattleHidden] = useState(false)
@@ -1351,6 +1353,25 @@ export default function App() {
     )
   }
 
+  if (!room && daily) {
+    const exit = () => {
+      const url = new URL(location.href)
+      url.searchParams.delete('desafio')
+      history.replaceState(null, '', url)
+      setDaily(false)
+    }
+    return (
+      <>
+        <DailyChallenge decks={playDecks} byId={byId} onOpenDecks={() => {}} onExit={exit} />
+        <HoverPreview />
+        {newVerEl}
+        <DragArrow />
+        <FxLayer byId={byId} />
+        <MobileNav />
+      </>
+    )
+  }
+
   if (!room && (solo || guided || tmatch)) {
     const exit = () => {
       if (tmatch) {
@@ -1463,6 +1484,7 @@ export default function App() {
         account={accountBox}
         onSolo={() => setSolo(true)}
         onGuided={() => setGuided(true)}
+        onDaily={() => setDaily(true)}
         onTourneyBot={setTmatch}
         onHistory={() => setShowHistory(true)}
         byId={byId}

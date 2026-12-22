@@ -650,7 +650,7 @@ class EffectRunner {
     if (th && th.kind === 'trashHand' && (st.hand.length <= th.n || st.hand.filter((c) => this.fits(c, th.filter)).length < th.n)) return true
     if (seg.actions.some((a) => a.kind === 'restSelf') && findField(st, this.pr.uid)?.rested) return true
     if (this.condFalse(seg)) return true
-    const op = this.sim.p[other(this.sd)]
+    const op = this.sim.cont(other(this.sd))
     return seg.actions.some((a) => a.kind === 'trashAllLife') && (st.life.length > 2 || op.chars.length < st.chars.length + 2)
   }
 
@@ -666,7 +666,7 @@ class EffectRunner {
   /** Tabuleiros como as condições e os filtros veem agora (mesmo contexto da janela de efeitos). */
   private ctx(): ContCtx2 {
     const { byId, effects } = this.sim.x
-    return { s: this.s, opp: view(this.sim.p[other(this.sd)]), myTurn: this.sim.active === this.sd, byId, effects, turn: this.sim.turn }
+    return { s: this.s, opp: view(this.sim.cont(other(this.sd))), myTurn: this.sim.active === this.sd, byId, effects, turn: this.sim.turn }
   }
   /** Carta em campo combina com a descrição ("{Navy} type Character with a cost of 4 or less")? */
   private okField(c: VCard, filter: string): boolean {
@@ -764,7 +764,7 @@ class EffectRunner {
   private act(a: Action, si: number): void {
     const sim = this.sim
     const st = this.s
-    const op = sim.p[other(this.sd)]
+    const op = sim.cont(other(this.sd))
     const { effects } = sim.x
     const turn = sim.turn
     const self = this.pr.uid
