@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Card } from '../lib/cards'
-import { actionLabel, effCost, EOT_BOTTOM, EOT_TRASH, matchesFilter, revealedFilter, NEGATED, parseEffect, TIMING_NAME, type Action, type Gain, type Segment } from '../lib/effects'
+import { actionLabel, effCost, EOT_BOTTOM, EOT_TRASH, isOptional, matchesFilter, revealedFilter, NEGATED, parseEffect, TIMING_NAME, type Action, type Gain, type Segment } from '../lib/effects'
 import type { Prompt, VAct } from '../lib/effectRun'
 import { costOf, hasTag, MAX_CHARS, powerOf } from '../lib/rules'
 import { applyMod, draw, findField, flipLife, mapCard, moveTo, setLifeUp, shuffle, takeLife, type PublicBoard, type VCard, type VState } from '../lib/virtual'
@@ -46,8 +46,6 @@ type Props = {
 type Cand = { c: VCard; side: 'mine' | 'opp'; where: 'field' | 'hand' | 'trash' | 'deck' | 'life' }
 type Choosing = { idx: number; a: Action; cands: Cand[]; max: number; exact?: boolean; picked: string[]; msg?: string; auto?: boolean }
 
-/** Efeito opcional ("up to", "you may", custo antes de ":", condição "If")? Então o jogador escolhe se usa. */
-export const isOptional = (seg: Segment) => /\byou may\b|\bup to\b|:|\bIf\b|\bif\b/.test(seg.text) || seg.actions.some((a) => a.kind === 'donMinus' || a.kind === 'restDon' || a.kind === 'trashHand')
 /** Ações que rodam sozinhas quando o efeito é obrigatório (só mexem no próprio tabuleiro, sem escolha). */
 const AUTO = new Set<Action['kind']>(['draw', 'mill', 'selfPower'])
 

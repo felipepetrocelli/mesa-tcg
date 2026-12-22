@@ -371,6 +371,7 @@ export function playCost(cd: Card, s: VState, byId: Map<string, Card>, effects: 
   for (const src of [s.leader, s.stage, ...s.chars]) {
     if (!src || src.tags?.some((t) => t.t === NEGATED)) continue
     const text = effects.get(src.id) ?? ''
+    if (!text.includes(' cost')) continue
     const card = byId.get(src.id)
     // "Give blue Events in your hand −1 cost."
     const g = /(\[DON!! x(\d+)\] )?Give ([^.]+?) in your hand [−-](\d+) cost/.exec(text)

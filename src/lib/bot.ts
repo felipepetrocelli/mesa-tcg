@@ -7,7 +7,7 @@ import { playCost } from './contFx'
 
 export type BotMove = { kind: 'play'; c: VCard; cost: number; zone: 'chars' | 'stage' | 'trash' } | { kind: 'activate'; c: VCard } | { kind: 'don'; plan: { uid: string; n: number }[] } | { kind: 'attack'; a: VCard; t: VCard; target: 'leader' | 'char' } | { kind: 'end' }
 
-/** Nível do robô: fácil (joga reto, só defende para não perder), normal, difícil (guarda bloqueadores, defende mais, derruba ameaças). */
+/** Nível do robô: fácil (joga reto, só defende para não perder), normal, difícil (testa cada jogada em partidas simuladas: botSearch.ts; as regras daqui são a reserva dele). */
 export type BotLevel = 'easy' | 'normal' | 'hard'
 export const BOT_LEVEL_NAME: Record<BotLevel, string> = { easy: 'Fácil', normal: 'Normal', hard: 'Difícil' }
 
@@ -28,6 +28,9 @@ export function botWantsMulligan(s: VState, byId: Map<string, Card>, level: BotL
   }).length
   return early < 2
 }
+
+/** Robô escolhendo entre "o oponente compra N" (0) e "eu descarto K" (1): descarta se tiver mão de sobra. */
+export const botChoosesTrash = (handSize: number, k: number) => handSize - k >= 3
 
 const ACT_TIMINGS = ['activateMain', 'main'] as const
 /** Efeito de campo que o robô pode ativar agora ([Activate: Main], [Main] de Estágio). */
@@ -66,7 +69,7 @@ function tune(): Tune {
 export function botMove(me: VState, opp: VState, x: Ctx): BotMove {
   const card = (c: VCard) => x.byId.get(c.id)
   const level = x.level ?? 'normal'
-  const T = tune()
+  const T = level === 'hard' ? tune() : HARD
   // Guarda os counters bons: entre jogadas parecidas, prefere baixar a carta com counter menor.
   const score = (p: { c: VCard; cost: number; pri: number }) => p.cost * 1000 + p.pri - (level === 'easy' ? 0 : (card(p.c)?.counter ?? 0) / 2)
   // 1) Jogar cartas da mão: a mais cara que cabe nos DON!! ativos (Personagem, Estágio, evento [Main]).
@@ -168,7 +171,7 @@ export function botDefense(o: { atk: number; doubleAttack: boolean; targetIsLead
   use: string[]
 } {
   const level = o.level ?? 'normal'
-  const T = tune()
+  const T = level === 'hard' ? tune() : HARD
   let defender = o.target
   let blocker: string | null = null
   // Fácil: só defende quando o ataque ganharia o jogo.
@@ -206,6 +209,9 @@ export function botDefense(o: { atk: number; doubleAttack: boolean; targetIsLead
   }
   return { blocker, use: best?.set ?? [] }
 }
+
+/** Tempo que o robô difícil pensa em cada decisão (ms). */
+export const THINK_MS = 900
 
 /** Velocidade do robô: "mesa.botFast" = 1 deixa as pausas bem curtas (testes, assistir robô × robô rápido). */
 export const botMs = (ms: number) => {

@@ -8,7 +8,7 @@ import { fieldMatches } from './conditions'
 import { checkCond, KW, type ContCtx2 } from './contFx'
 import type { Action } from './effects'
 import { REMOVE_OPS } from './replace'
-import { powerOf } from './rules'
+import { hasKw, powerOf } from './rules'
 import type { VCard } from './virtual'
 
 export type TargetAction = Extract<Action, { kind: 'target' }>
@@ -64,4 +64,14 @@ export function canTarget(a: TargetAction, v: VCard, mine: boolean, src: FxSourc
   }
   if (a.costEqDon && fieldMatches(v, `card with a cost of ${v.don ?? 0}`, c, mine, src.uid) !== true) return false
   return true
+}
+
+/** "This Character cannot be K.O.'d in battle" (todas ou só "by <filtro> attacks"): vale contra este atacante? */
+export function noKoInBattle(v: VCard, attacker: Card | undefined, effects: Map<string, string | null>): boolean {
+  if (hasKw(v, effects.get(v.id), KW.noKoBattle)) return true
+  return (v.ck ?? []).some((k) => {
+    if (!k.startsWith(`${KW.noKoBattle}: `)) return false
+    const f = parseFilter(k.slice(KW.noKoBattle.length + 2))
+    return !!attacker && !f.unknown && matchFilter(f, attacker, { effect: effects.get(attacker.id) })
+  })
 }

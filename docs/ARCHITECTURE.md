@@ -23,7 +23,8 @@ Navegador (React + Vite)                       Cloudflare
 |---|---|---|
 | `index.ts` | junta as rotas e exporta os Durable Objects | sem regra de negócio |
 | `core/` | `env.ts` bindings, `http.ts` respostas, `router.ts`, `validate.ts`, `crypto.ts` | genérico, sem assunto do jogo |
-| `routes/` | `auth`, `oauth`, `profile`, `friends`, `decks`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
+| `routes/` | `auth`, `oauth`, `profile`, `goals` (conquistas e missões), `friends`, `decks`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
+| `../shared/` | `goals.ts`: conquistas e missões semanais (listas e contas), usado pelo site e pelo servidor | sem tela e sem banco; ids de missão e conquista ficam salvos, não mudam |
 | `db/` | `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `social`, `feedback` | rotas não montam chave na mão |
 | `durable/` | `Matchmaker`, `Tournament`, `Stats` | classe nova ⇒ nova `migration` no `wrangler.jsonc` |
 | `services/` | `push.ts` (Web Push VAPID), `deckImport.ts` + `deckText.ts`, `oauth.ts` (Google) | integrações externas |
@@ -34,6 +35,7 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 ### Login
 - Usuário e senha: PBKDF2 (100 mil rodadas), sessão de 60 dias no KV, trava após 10 erros.
 - Senha esquecida (sem e-mail, porque a conta não guarda nenhum): cadastro devolve um código de recuperação (só o hash fica salvo); `POST /api/reset` troca a senha com ele, derruba as sessões antigas (`since:<conta>`) e devolve um código novo. Conta sem código gera um logada (`POST /api/recovery`); quem perdeu tudo pede ao admin, que gera um temporário de 24 h na aba "🔑 Senhas" (`POST /api/admin/reset`).
+- Apagar a conta: `POST /api/me/delete` (nome digitado + senha; conta de rede social só o nome) chama `db/erase.ts`, que limpa tudo o que é da conta. **Dado novo guardado por conta ⇒ apague-o lá também** (o teste `worker/test/erase.test.ts` procura sobras).
 - Rede social (Google): `/api/oauth/google/start` → Google → `/api/oauth/google/callback` cria ou reaproveita a conta ligada (`social:google:<id>`) e volta para o app com `#login=<token>`. Configuração: `docs/login-social.md`. Para outro provedor (Discord, Facebook, Apple), adicione um `Provider` em `services/oauth.ts`.
 
 ## Site (`src/`)
@@ -41,9 +43,11 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 - `components/` — telas e janelas; telas pesadas carregadas sob demanda em `components/lazy.tsx`.
 - `lib/` — lógica:
   - jogo: `rules`, `effects`, `effectRun`, `contFx`, `replace`, `reactions`, `virtual`, `zones`, `history`, `bot`, `formats`, `tourney`
+  - robô difícil: `sim` (a partida inteira sem tela, com as mesmas funções de regra), `botSearch` (testa cada jogada ou defesa em partidas simuladas até o fim), `bot.worker` + `botThink` (pensa fora da tela; sem worker, joga pelas regras fixas de `bot`). As escolhas dentro de um efeito ainda existem em dois lugares: `EffectQueue` (modo auto) e `sim`; mudou um, mude o outro
   - câmera: `vision`, `edgeDetect`, `recog.worker`, `useRecognition`, `cardIndex`, `handCounter`, `media`
   - rede e conta: `room`, `matchmaking`, `account`, `pwa`, `bgNotify`, `usage`, `stats`
   - interface: `fx`, `sfx`, `mouseDrag`, `touch`, `brand`
+- `public/privacidade.html` e `public/termos.html` (endereços `/privacidade` e `/termos`) — páginas estáticas, sem o app. **Guardar um dado novo, mudar um prazo ou usar um serviço externo novo ⇒ atualize a política de privacidade e a data no topo.**
 - `data/` — cartas, índice de reconhecimento, decks prontos, banlist.
 
 ## Próximos passos de organização (por etapas, sem parar o jogo)

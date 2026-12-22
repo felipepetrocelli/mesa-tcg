@@ -10,7 +10,7 @@ Você cuida do motor de jogo do **Playmat Live** (One Piece Card Game).
 - `src/lib/rules.ts` e `src/data/rules.ts` — regras gerais e textos de regra.
 - `src/lib/effects.ts` (leitura do texto das cartas → efeitos), `effectRun.ts` (execução), `contFx.ts` (efeitos contínuos, custo atual), `replace.ts` (efeitos de substituição/proteção).
 - `src/lib/virtual.ts`, `zones.ts`, `history.ts` — estado da mesa digital e histórico.
-- `src/lib/bot.ts` — robô; `src/lib/tourney.ts` — torneios (suíço, todos contra todos, mata-mata).
+- `src/lib/bot.ts` — robô de regras fixas (fácil e normal); `sim.ts` + `botSearch.ts` — robô difícil, que simula partidas. Ação nova em `effects.ts` precisa entrar em `EffectQueue.tsx` e em `sim.ts` (o TypeScript avisa). Medir níveis sem navegador: `scripts/bot-lab.ts`; `src/lib/tourney.ts` — torneios (suíço, todos contra todos, mata-mata).
 - `src/lib/formats.ts` + `src/data/blocks.json` — formatos e banlist.
 
 ## Regras

@@ -77,13 +77,20 @@ export const signIn = (user: string, pass: string, create: boolean) => enter(cre
 /** Esqueci a senha: entra com uma senha nova usando o código de recuperação. */
 export const resetPassword = (user: string, code: string, pass: string) => enter('/api/reset', { user, code, pass })
 
-/** A conta já tem código de recuperação? (contas antigas e as criadas pelo Google começam sem) */
-export const hasRecovery = async (s: Session) => (await call<{ recovery?: boolean }>('/api/me', { token: s.token })).recovery === true
+/** `recovery`: já tem código de recuperação (contas antigas e as do Google começam sem). `social`: entra por rede social, sem senha. */
+export type AccountInfo = { admin?: boolean; recovery?: boolean; social?: boolean }
+export const accountInfo = (s: Session) => call<AccountInfo>('/api/me', { token: s.token })
 export const newRecovery = async (s: Session) => (await call<{ recovery: string }>('/api/recovery', { method: 'POST', token: s.token })).recovery
 
 export async function signOut(s: Session) {
   storeSession(null)
   await call('/api/logout', { method: 'POST', token: s.token }).catch(() => {})
+}
+
+/** Apaga a conta e tudo o que o servidor guarda dela. Os decks deste navegador ficam. */
+export async function deleteAccount(s: Session, confirm: string, pass: string) {
+  await call('/api/me/delete', { method: 'POST', token: s.token, body: JSON.stringify({ confirm, pass }) })
+  storeSession(null)
 }
 
 export function forgetSession() {
@@ -111,7 +118,7 @@ export function mergeDecks(local: Deck[], cloud: Deck[]): Deck[] {
 }
 
 export type MatchRow = { at: number; won: boolean; quick: boolean; opp: string; leader: string; oppLeader: string; deck: string; turns: number }
-export type Profile = { user: string; points: number; wins: number; losses: number; rankedWins: number; rankedLosses: number; recent: MatchRow[]; season?: string; sPoints?: number; sWins?: number; sLosses?: number; leaders?: Record<string, { w: number; l: number }> }
+export type Profile = { user: string; points: number; wins: number; losses: number; rankedWins: number; rankedLosses: number; recent: MatchRow[]; season?: string; sPoints?: number; sWins?: number; sLosses?: number; leaders?: Record<string, { w: number; l: number }>; medals?: string[] }
 export type Champ = { season: string; top: RankRow[] }
 export type RankResp = { list: RankRow[]; season: string; current: string; champions: Champ[] }
 export type RankRow = { user: string; points: number; wins: number; losses: number }

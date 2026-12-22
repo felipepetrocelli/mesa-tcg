@@ -14,5 +14,3 @@ export function ChoicePrompt({ title, src, options, onPick, byId }: { title: str
     </CardChoice>
   )
 }
-/** Robô escolhendo entre "o oponente compra N" (0) e "eu descarto K" (1): descarta se tiver mão de sobra. */
-export const botChoosesTrash = (handSize: number, k: number) => handSize - k >= 3

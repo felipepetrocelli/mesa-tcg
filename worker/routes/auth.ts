@@ -2,6 +2,7 @@ import { hashCode, hashPass, randomB64, randomCode, sameStr } from '../core/cryp
 import { body, clientIp, fail, json } from '../core/http.ts'
 import type { AuthCtx, Ctx, Route } from '../core/router.ts'
 import { cleanCode, normUser, USER_RE } from '../core/validate.ts'
+import { eraseAccount } from '../db/erase.ts'
 import { K } from '../db/keys.ts'
 import { rateLimit } from '../db/store.ts'
 import { dropAllSessions, dropSession, getUser, isAdmin, newSession, saveUser, userExists } from '../db/users.ts'
@@ -10,6 +11,20 @@ const RESET_TTL = 24 * 60 * 60
 /** Aceita o código com ou sem traços, em maiúsculas ou minúsculas. */
 const codeHash = (code: unknown) => hashCode(cleanCode(code, 40))
 const badPass = (pass: string) => pass.length < 6 || pass.length > 200
+
+/** Confere a senha, com trava de 15 minutos depois de 10 erros. Devolve a resposta de erro, ou null se estiver certa. */
+async function checkPass(env: Ctx['env'], user: string, pass: string, msg: string) {
+  const lockKey = K.loginFails(user)
+  const fails = Number((await env.DB.get(lockKey)) ?? 0)
+  if (fails >= 10) return fail('Muitas tentativas. Espere 15 minutos e tente de novo.', 429)
+  const u = await getUser(env.DB, user)
+  if (!u || !sameStr(await hashPass(pass, u.salt), u.hash)) {
+    await env.DB.put(lockKey, String(fails + 1), { expirationTtl: 15 * 60 })
+    return fail(msg, 401)
+  }
+  if (fails) await env.DB.delete(lockKey)
+  return null
+}
 
 /** Cadastro e login com usuário e senha, com trava depois de muitas tentativas erradas. */
 async function registerOrLogin({ req, env, path }: Ctx) {
@@ -27,15 +42,8 @@ async function registerOrLogin({ req, env, path }: Ctx) {
     return json({ user, token: await newSession(env.DB, user), recovery })
   }
 
-  const lockKey = K.loginFails(user)
-  const fails = Number((await env.DB.get(lockKey)) ?? 0)
-  if (fails >= 10) return fail('Muitas tentativas. Espere 15 minutos e tente de novo.', 429)
-  const u = await getUser(env.DB, user)
-  if (!u || !sameStr(await hashPass(pass, u.salt), u.hash)) {
-    await env.DB.put(lockKey, String(fails + 1), { expirationTtl: 15 * 60 })
-    return fail('Usuário ou senha incorretos.', 401)
-  }
-  if (fails) await env.DB.delete(lockKey)
+  const wrong = await checkPass(env, user, pass, 'Usuário ou senha incorretos.')
+  if (wrong) return wrong
   return json({ user, token: await newSession(env.DB, user) })
 }
 
@@ -77,7 +85,30 @@ export const authRoutes: Route<AuthCtx>[] = [
       return json({ ok: true })
     },
   },
-  { method: '*', path: '/api/me', handler: async ({ env, user }) => json({ user, admin: isAdmin(env, user), recovery: !!(await getUser(env.DB, user))?.recovery }) },
+  { method: '*', path: '/api/me', handler: async ({ env, user }) => {
+    const u = await getUser(env.DB, user)
+    return json({ user, admin: isAdmin(env, user), recovery: !!u?.recovery, social: !!u?.social })
+  } },
+  {
+    // Apaga a conta de vez. Conta de rede social não tem senha para conferir: basta digitar o nome.
+    method: 'POST',
+    path: '/api/me/delete',
+    handler: async ({ req, env, user }) => {
+      const b = await body<{ confirm: string; pass: string }>(req)
+      // O nome de um admin livre para cadastro daria o painel a quem o pegasse.
+      if (isAdmin(env, user)) return fail('A conta de quem cuida do app não pode ser apagada por aqui.', 403)
+      if (normUser(b.confirm) !== user) return fail('Digite o nome da sua conta para confirmar.')
+      const u = await getUser(env.DB, user)
+      if (!u) return fail('Conta não encontrada.', 404)
+      if (!u.social) {
+        const wrong = await checkPass(env, user, typeof b.pass === 'string' ? b.pass : '', 'Senha incorreta.')
+        // 403 em vez de 401: a sessão continua valendo, só a senha digitada está errada.
+        if (wrong) return wrong.status === 401 ? fail('Senha incorreta.', 403) : wrong
+      }
+      await eraseAccount(env, u)
+      return json({ ok: true })
+    },
+  },
   {
     // Gera um código de recuperação novo para a própria conta (o anterior deixa de valer).
     method: 'POST',

@@ -1,6 +1,7 @@
 /**
  * Mapa de TODAS as chaves do KV (binding DB). Mudar um formato aqui muda o que já está salvo
  * em produção: crie uma chave nova e migre, nunca reaproveite o nome com outro formato.
+ * Chave nova com dado de uma conta ⇒ apague-a também em db/erase.ts ("Apagar minha conta").
  */
 export const K = {
   user: (u: string) => `user:${u}`, // User (conta e senha)
@@ -9,6 +10,7 @@ export const K = {
   resetCode: (u: string) => `reset:${u}`, // hash do código temporário que o admin gerou (24 h, uso único)
   loginFails: (u: string) => `fails:${u}`, // tentativas erradas (15 min)
   profile: (u: string) => `profile:${u}`, // Profile (vitórias, pontos, últimas partidas)
+  goals: (u: string) => `goals:${u}`, // GoalState (conquistas e missões da semana), em shared/goals.ts
   ranking: 'ranking', // RankRow[] geral (top 100)
   seasonRanking: (season: string) => `ranking:${season}`, // RankRow[] do mês
   champions: 'champions', // Champ[] (top 3 de cada temporada)
@@ -23,5 +25,6 @@ export const K = {
   rate: (kind: string, who: string) => `${kind}:${who}`, // limites por hora (rprate, lrnrate, fbrate, invrate, dsrate, rcrate)
   oauthState: (s: string) => `oauth:${s}`, // login social em andamento (10 min)
   social: (provider: string, sub: string) => `social:${provider}:${sub}`, // conta ligada à rede social
-  // Push (worker/services/push.ts): vapid, push:<cid|user>, pin:<hash>
+  pushUser: (u: string) => `push:user:${u}`, // aparelhos da conta para avisos (120 dias)
+  // Outras de push (worker/services/push.ts): vapid, push:cid:<navegador>, pin:<hash>
 } as const

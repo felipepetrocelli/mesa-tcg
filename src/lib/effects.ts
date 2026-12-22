@@ -237,8 +237,18 @@ const TAGS: [RegExp, Timing][] = [
 ]
 const SPLIT = /(?<=^|[.)\]]\s*|\n)(\[(?:On Play|When Attacking|On K\.O\.|Activate: ?Main|Main|Counter|Trigger|End of Your Turn|On Your Opponent's Attack|On Block)\](?:\s*\/\s*\[(?:On Play|When Attacking|On K\.O\.|On Your Opponent's Attack)\])*)/
 
+/** Efeito opcional ("up to", "you may", custo antes de ":", condição "If")? Então o jogador escolhe se usa. */
+export const isOptional = (seg: Segment) => /\byou may\b|\bup to\b|:|\bIf\b|\bif\b/.test(seg.text) || seg.actions.some((a) => a.kind === 'donMinus' || a.kind === 'restDon' || a.kind === 'trashHand')
 /** Separa o texto em partes por momento ([On Play], [Counter]…). Cada parte vira uma lista de ações. */
 export function parseEffect(effect: string | null | undefined, trigger?: string | null): Segment[] {
+  const key = trigger ? `${effect ?? ''}\0${trigger}` : (effect ?? '')
+  let r = parsed.get(key)
+  if (!r) parsed.set(key, (r = readEffect(effect, trigger)))
+  return r.slice()
+}
+/** Textos já lidos (o robô difícil relê as mesmas cartas milhares de vezes). As partes são compartilhadas: não altere. */
+const parsed = new Map<string, Segment[]>()
+function readEffect(effect: string | null | undefined, trigger?: string | null): Segment[] {
   const out: Segment[] = []
   const add = (timing: Timing, text: string, don?: number, turn?: 'mine' | 'opp') => {
     let t = text.trim()
