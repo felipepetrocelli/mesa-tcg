@@ -4,6 +4,7 @@ import { SETTLE_MS, type Step } from '../db/migrate.ts'
 import worker from '../index.ts'
 import { accountFor } from '../routes/oauth.ts'
 import { openDb } from '../db/open.ts'
+import { recordMatch, type MatchRow } from '../db/profiles.ts'
 import { makeEnv } from './fakes.ts'
 import { startSupabase, SUPABASE } from './supabase.ts'
 
@@ -76,13 +77,14 @@ test('Supabase: perfil e ranking iguais aos do KV', async () => {
     { won: false, quick: true, leader: 'x' },
     ...Array.from({ length: 30 }, (_, i) => ({ won: i % 3 === 0, quick: i % 2 === 0, leader: 'OP05-060', turns: i })),
   ]
-  const play = async (t: { call: ReturnType<typeof makeEnv>['call'] }) => {
+  const play = async (t: ReturnType<typeof makeEnv>) => {
+    const rec = async (user: string, g: object) => recordMatch(await openDb(t.env as never), user, { at: Date.now(), opp: '', oppLeader: '', deck: '', ...g, turns: Math.round((g as { turns?: number }).turns ?? 0) } as MatchRow)
     const tok = async (user: string) => (await t.call('POST', '/api/register', { user, pass: 'segredo1' })).data.token as string
-    const ana = await tok('ana'), beto = await tok('beto'), caio = await tok('caio')
+    for (const u of ['ana', 'beto', 'caio']) await tok(u)
     const results = []
-    for (const g of games) results.push((await t.call('POST', '/api/result', g, auth(ana))).data)
-    await t.call('POST', '/api/result', games[0], auth(beto))
-    await t.call('POST', '/api/result', { won: true, quick: false }, auth(caio))
+    for (const g of games) results.push(await rec('ana', g))
+    await rec('beto', games[0])
+    await rec('caio', { won: true, quick: false, leader: '' })
     results.push((await t.call('GET', '/api/profile?u=ana')).data)
     const plain = (x: unknown) => JSON.parse(JSON.stringify(x), (k, v) => (k === 'at' ? 0 : v))
     return { results: plain(results), rank: (await t.call('GET', '/api/ranking')).data, all: (await t.call('GET', '/api/ranking?season=all')).data, none: (await t.call('GET', '/api/profile?u=nada')).status }
@@ -147,8 +149,9 @@ test('cópia do KV para o Supabase: tudo chega igual, ninguém grava no meio, e 
   for (const f of ['beto', 'admin1']) await call('POST', '/api/friends', { name: f }, auth(ana))
   DB.data.set('friends:beto', JSON.stringify(['sumiu', 'ana']))
   await call('POST', '/api/decks/share', { to: 'beto', deck: { name: 'x', cards: { 'OP01-016': 1 } } }, auth(ana))
-  for (const won of [true, true, false]) await call('POST', '/api/result', { won, quick: true, opp: 'z', leader: 'OP01-001', turns: 5 }, auth(ana))
-  await call('POST', '/api/result', { won: true, quick: true, leader: 'OP02-001' }, auth(beto))
+  const row = { quick: true, opp: 'z', leader: 'OP01-001', oppLeader: '', deck: '', turns: 5 }
+  for (const [i, won] of [true, true, false].entries()) await recordMatch(DB, 'ana', { ...row, at: Date.now() - 9 + i, won })
+  await recordMatch(DB, 'beto', { ...row, at: Date.now(), won: true, leader: 'OP02-001' })
   DB.data.set('ranking:2026-10', JSON.stringify([{ user: 'beto', points: 9, wins: 3, losses: 0 }, { user: 'ana', points: 3, wins: 1, losses: 0 }]))
   await call('POST', '/api/feedback', { kind: 'bug', text: 'a carta sumiu', contact: 'zap' }, auth(ana))
   await call('GET', '/api/feedback', undefined, auth(adm))

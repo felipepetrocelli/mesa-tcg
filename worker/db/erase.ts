@@ -1,4 +1,5 @@
 import type { Env, KV } from '../core/env.ts'
+import { forgetRanked } from '../durable/ranked.ts'
 import { forgetSeen } from '../durable/stats.ts'
 import { listFeedback, saveFeedback } from './feedback.ts'
 import { K } from './keys.ts'
@@ -55,6 +56,7 @@ export async function eraseAccount(env: Env, u: User) {
   // As mensagens de bugs e sugestões ficam, sem dizer de quem são.
   await Promise.all((await listFeedback(db)).filter((f) => f.user === u.name).map((f) => saveFeedback(db, { ...f, user: null, contact: '' })))
   await forgetSeen(env, u.name)
+  await forgetRanked(env, u.name)
   await Promise.all(accountKeys(u.name).map((k) => db.delete(k)))
   await Promise.all(Object.entries(u.social ?? {}).map(([provider, sub]) => db.delete(K.social(provider, sub))))
   await db.delete(K.user(u.name))

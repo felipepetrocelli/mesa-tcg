@@ -126,9 +126,21 @@ export type RankRow = { user: string; points: number; wins: number; losses: numb
 /** Placar contra um amigo e as últimas partidas da dupla, do meu ponto de vista. */
 export type Versus = { wins: number; losses: number; recent: { at: number; won: boolean; leader: string; oppLeader: string; turns: number }[] }
 
-/** Partida online terminada com login: entra no perfil (e no ranking, se foi partida rápida; `vs` = conta do oponente, para o placar entre amigos). */
-export async function reportResult(s: Session, row: Omit<MatchRow, 'at'> & { vs?: string }): Promise<Profile> {
-  return call<Profile>('/api/result', { method: 'POST', keepalive: true, token: s.token, body: JSON.stringify(row) })
+/** Partida rápida que vale ranking: open = falta o resultado do oponente; counted = valeu pontos; void = os dois não concordaram. */
+export type RankedState = 'open' | 'counted' | 'void'
+export type PendingAsk = { id: string; opp: string; at: number }
+export type PendingResults = { ask: PendingAsk[]; mine: (PendingAsk & { state: RankedState })[] }
+/** `ask` = o oponente disse que venceu e espera a minha resposta; `mine` = as que eu já mandei. */
+export const fetchPending = (s: Session) => call<PendingResults>('/api/result/pending', { token: s.token })
+export const answerResult = (s: Session, id: string, lost: boolean) => call<Profile>('/api/result/confirm', { method: 'POST', token: s.token, body: JSON.stringify({ id, lost }) })
+
+/**
+ * Partida online terminada com login: entra no perfil. `code` = sala: se a partida rápida juntou duas contas nela, o servidor
+ * espera o resultado dos dois e devolve `ranked`. `vs` = conta do oponente, para o placar entre amigos.
+ */
+export type Reported = Profile & { ranked?: { state: RankedState; id: string } }
+export async function reportResult(s: Session, row: Omit<MatchRow, 'at' | 'quick'> & { vs?: string; code?: string }): Promise<Reported> {
+  return call<Reported>('/api/result', { method: 'POST', keepalive: true, token: s.token, body: JSON.stringify(row) })
 }
 export async function fetchRanking(season?: string): Promise<RankResp> {
   const r = await call<Partial<RankResp> & { list: RankRow[] }>(`/api/ranking${season ? `?season=${encodeURIComponent(season)}` : ''}`)

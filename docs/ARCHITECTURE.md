@@ -26,7 +26,7 @@ Navegador (React + Vite)                       Cloudflare
 | `routes/` | `auth`, `oauth`, `profile`, `goals` (conquistas e missões), `friends`, `decks`, `collection`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
 | `../shared/` | `goals.ts`: conquistas e missões semanais (listas e contas), usado pelo site e pelo servidor | sem tela e sem banco; ids de missão e conquista ficam salvos, não mudam |
 | `db/` | `sql.ts` (Supabase), `open.ts` (qual banco vale), `migrate.ts` (cópia do KV), `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `versus` (placar entre amigos), `goals`, `learned` (correções do reconhecimento), `feedback` | rotas não montam chave na mão |
-| `durable/` | `Matchmaker`, `Tournament`, `Stats` | classe nova ⇒ nova `migration` no `wrangler.jsonc` |
+| `durable/` | `Matchmaker`, `Ranked`, `Tournament`, `Stats` | classe nova ⇒ nova `migration` no `wrangler.jsonc` |
 | `services/` | `push.ts` (Web Push VAPID), `deckImport.ts` + `deckText.ts`, `oauth.ts` (Google) | integrações externas |
 | `test/` | `fakes.ts` (KV e DO em memória), `supabase.ts` (Postgres em memória com as migrações) + testes | rodam com `npm run test:worker` |
 
@@ -35,8 +35,17 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 ### Dados
 - **Supabase (Postgres)**: contas, perfis, partidas, ranking, decks, amigos, feedback, conquistas e missões, coleção, placar entre amigos, correções do reconhecimento. Tabelas e funções em `supabase/migrations/`; guia em `docs/supabase.md`.
 - **KV**: o que é temporário ou arquivo (sessões, limites por hora, login em andamento, avisos, replays).
-- **Durable Objects**: o que é disputado ao vivo (fila, torneio, quem está online, contadores).
+- **Durable Objects**: o que é disputado ao vivo (fila, partidas rápidas esperando os dois resultados, torneio, quem está online, contadores).
 - O navegador nunca fala com o Supabase: só o Worker, com a chave secreta.
+
+### Ranking confiável
+A partida em si o servidor não vê (vai direto entre os navegadores), então o resultado vem dos jogadores:
+- A fila (`/api/queue`) confere a sessão. Juntou duas contas diferentes ⇒ abre a partida em `durable/ranked.ts`. Sem isso, nenhum pedido a `/api/result` dá pontos.
+- `POST /api/result` manda o código da sala. Os dois resultados batem ⇒ +3 e −1. Quem perdeu admite sozinho ⇒ vale também, em 15 s (ninguém ganha nada mentindo que perdeu).
+- Só quem venceu mandou (o outro fechou a página) ⇒ quem perdeu vê a pergunta na tela inicial (`PendingResults`) por 7 dias. Respondeu que não perdeu, ou não respondeu ⇒ não vale ponto; a partida entra só no histórico de quem mandou.
+- Uma partida por encontro na fila: revanche não vale ranking.
+- `onLoss` (`routes/profile.ts`) é o ponto único de "fulano admitiu que perdeu para sicrano" (placar entre amigos).
+- Limite conhecido: duas contas combinadas (ou da mesma pessoa) ainda conseguem trocar vitórias.
 
 ### Login
 - Usuário e senha: PBKDF2 (100 mil rodadas), sessão de 60 dias no KV, trava após 10 erros.
@@ -55,7 +64,7 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 | `features/camera/` | reconhecimento (`vision`, `edgeDetect`, `recog.worker`, `useRecognition`, `cardIndex`, `zones`), câmera (`media`, `VideoView`, `CameraWizard`, `TokenBox`, `VirtualBoard`) |
 | `features/online/` | sala e conexão (`room`, `roomMessages`, `matchmaking`, `version`), `GameDialogs`, `SpectatorView`, `FriendsPanel`, `Emotes` |
 | `features/account/` | conta (`account`, `AccountBox`, `RecoveryCode`, `AdminReset`), `Feedback`, avisos (`bgNotify`, `pwa`), `usage` |
-| `features/profile/` | `RankingView`, `StatsView`, `stats` |
+| `features/profile/` | `RankingView`, `PendingResults` (confirmar partida rápida), `StatsView`, `stats` |
 | `features/decks/` | cartas e decks (`cards`, `decks`, `deckCode`, `qr`, `DeckBuilder`, `DeckOptions`, `DeckFriends`) e coleção (`collection`, `useCollection`, `CollectionView`, `MissingCards`) |
 | `features/tourney/` | `tourney`, `TourneyView` |
 | `features/goals/` | conquistas e missões semanais na tela (`goals`, `Goals`, `GoalsView`); as regras ficam em `/shared/goals.ts` |

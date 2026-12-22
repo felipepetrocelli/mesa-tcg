@@ -5,7 +5,7 @@
  * Camadas:
  *   core/     tipos do ambiente, respostas HTTP, roteador, validação, criptografia
  *   db/       acesso aos dados: Supabase (db/sql.ts) e KV (chaves em db/keys.ts)
- *   durable/  Durable Objects (fila, torneio, estatísticas)
+ *   durable/  Durable Objects (fila, partidas do ranking, torneio, estatísticas)
  *   services/ integrações (Web Push, importar deck por link, login social)
  *   routes/   rotas HTTP, uma por assunto; públicas primeiro, depois as que pedem login
  */
@@ -28,6 +28,7 @@ import * as profile from './routes/profile.ts'
 import * as push from './routes/push.ts'
 
 export { Matchmaker } from './durable/matchmaker.ts'
+export { Ranked } from './durable/ranked.ts'
 export { Stats } from './durable/stats.ts'
 export { Tournament } from './durable/tournament.ts'
 
