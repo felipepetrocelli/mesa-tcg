@@ -1,0 +1,235 @@
+/** Mensagens que chegam do oponente na partida online (antes ficavam dentro do App). */
+import type { Dispatch, SetStateAction } from 'react'
+import type { ClockState } from '../game/ChessClock'
+import { EMOTES, type EmoteShow } from './Emotes'
+import { showDefense } from '../game/FxLayer'
+import type { Act } from '../game/VirtualPlay'
+import type { Card } from '../decks/cards'
+import { applyVact, type VAct } from '../game/effectRun'
+import { diffOpp, type RxEvent } from '../game/reactions'
+import { REMOVE_OPS, replaceOptions, type RepOpt } from '../game/replace'
+import type { Room } from './room'
+import type { AttackMsg } from '../game/rules'
+import type { Turn } from '../game/savedGame'
+import type { Msg, PlayerState, Token, LogEntry } from '../../shared/types'
+import { setPreferredCards } from '../camera/useRecognition'
+import { BUILD, versionNote } from './version'
+import { applyMod, findField, removeTag, type CardMod, type PublicBoard, type VState } from '../game/virtual'
+
+type Set<T> = Dispatch<SetStateAction<T>>
+type Ref<T> = { current: T }
+type Battle = { role: 'attacker' | 'defender'; attack: AttackMsg } | null
+
+/** Tudo do App que as mensagens leem ou mudam. */
+export type MsgCtx = {
+  actRef: Ref<Act>
+  battleRef: Ref<Battle>
+  byIdRef: Ref<Map<string, Card>>
+  cardsRef: Ref<Map<string, Card>>
+  effectsRef: Ref<Map<string, string | null>>
+  fireRxRef: Ref<(events: RxEvent[], st?: VState | null) => void>
+  oppAccRef: Ref<string>
+  oppBoardRef: Ref<PublicBoard | null>
+  oppNameRef: Ref<string>
+  oppRef: Ref<PlayerState | null>
+  reqMsgRef: Ref<((m: Extract<Msg, { type: 'req' }>) => void) | null>
+  revealRef: Ref<((id: string) => void) | null>
+  roomRef: Ref<Room | null>
+  turnRef: Ref<Turn>
+  vsRef: Ref<VState | null>
+  addLog: (from: LogEntry['from'], text: string) => void
+  notify: (text: string) => void
+  setAsks: Set<{ id: number; text: string }[]>
+  setBattle: Set<Battle>
+  setBattleHidden: Set<boolean>
+  setChooseAsk: Set<VAct | null>
+  setClock: Set<ClockState>
+  setDice: Set<{ rounds: [number, number][]; key: number; hidden?: boolean } | null>
+  setEmote: Set<EmoteShow | null>
+  setFirst: Set<boolean | null>
+  setGameOver: Set<{ won: boolean; text: string } | null>
+  setHandAsk: Set<VAct | null>
+  setHandPop: Set<{ id: string; name: string; from: 'deck' | 'trash' }[]>
+  setMyTokens: Set<Token[]>
+  setOpp: Set<PlayerState | null>
+  setOppBoard: Set<PublicBoard | null>
+  setOppIds: Set<string[]>
+  setOppTokens: Set<Token[]>
+  setRepAsk: Set<{ act: VAct; uid: string; opts: RepOpt[] } | null>
+  setTurn: Set<Turn>
+  setVerWarn: Set<string | null>
+}
+
+/** Texto do registro para um marcador posto numa carta digital. */
+export function modText(m: CardMod) {
+  if (m.kind === 'power') return `${(m.value ?? 0) > 0 ? '+' : '−'}${Math.abs(m.value ?? 0)} de poder`
+  if (m.kind === 'count') return 'um contador'
+  if (m.kind === 'chip') return 'uma ficha'
+  return `"${m.text}"`
+}
+
+export function handleRoomMessage(m: Msg, x: MsgCtx) {
+  switch (m.type) {
+    case 'hello':
+      x.oppAccRef.current = m.acc ?? ''
+      x.addLog('sistema', `${m.name} entrou na mesa.`)
+      {
+        const note = versionNote(BUILD, m.v, m.name)
+        x.setVerWarn(note)
+        if (note) x.addLog('sistema', note)
+      }
+      break
+    case 'state': {
+      const prev = x.oppRef.current
+      if (prev && prev.life !== m.state.life) {
+        x.addLog('oponente', `Vida ${prev.life} → ${m.state.life}`)
+      }
+      x.oppRef.current = m.state
+      x.setOpp(m.state)
+      break
+    }
+    case 'chat':
+      x.addLog('oponente', m.text)
+      break
+    case 'emote':
+      if (EMOTES.includes(m.text as (typeof EMOTES)[number])) {
+        x.setEmote({ text: m.text, from: 'opp', key: Date.now() })
+        x.addLog('oponente', m.text)
+      }
+      break
+    case 'coin':
+      x.addLog('sistema', `${m.by} jogou a moeda: ${m.result.toUpperCase()}`)
+      break
+    case 'dice':
+      x.setDice({ rounds: m.rounds, key: m.at })
+      x.addLog('sistema', `${x.oppNameRef.current} jogou os dados para decidir quem começa.`)
+      break
+    case 'turn':
+      x.setTurn({ activeIsHost: m.activeIsHost, turn: m.turn })
+      break
+    case 'first':
+      x.setFirst(m.activeIsHost)
+      break
+    case 'vmod': {
+      const cur = x.vsRef.current
+      const card = cur ? findField(cur, m.uid) : null
+      if (!cur || !card) break
+      const nm = x.byIdRef.current.get(card.id)?.name ?? card.id
+      if (m.mod) x.actRef.current?.(applyMod(cur, m.uid, m.mod), { text: `${x.oppNameRef.current} pôs ${modText(m.mod)} em ${nm}.`, public: false })
+      else if (m.removeTag != null) x.actRef.current?.(removeTag(cur, m.uid, m.removeTag), { text: `${x.oppNameRef.current} tirou um marcador de ${nm}.`, public: false })
+      break
+    }
+    case 'vact': {
+      const cur = x.vsRef.current
+      if (!cur) break
+      if (m.act.op === 'choose') {
+        x.setChooseAsk(m.act)
+        x.notify(`Efeito do oponente: escolha uma opção (${m.act.src ?? 'efeito'}).`)
+        break
+      }
+      if (m.act.op === 'handTrash' && cur.hand.length) {
+        x.setHandAsk(m.act)
+        x.notify(`Efeito do oponente: escolha ${m.act.n ?? 1} carta(s) da sua mão para descartar.`)
+        break
+      }
+      // Uma carta minha pode ficar em campo pagando um custo ("… instead")? Eu decido antes.
+      if (REMOVE_OPS.includes(m.act.op)) {
+        const t = x.turnRef.current
+        const r = x.roomRef.current
+        const mine = !!t && !!r && t.activeIsHost === r.isHost
+        const u = (m.act.uids ?? []).find((uid) => replaceOptions(cur, uid, m.act.op, 'effect', mine, t?.turn ?? 0, x.byIdRef.current, x.effectsRef.current).length)
+        if (u) {
+          x.setRepAsk({ act: m.act, uid: u, opts: replaceOptions(cur, u, m.act.op, 'effect', mine, t?.turn ?? 0, x.byIdRef.current, x.effectsRef.current) })
+          x.notify('Efeito do oponente: uma carta sua pode ficar em campo. Decida na janela.')
+          break
+        }
+      }
+      const { next, text } = applyVact(cur, m.act, x.byIdRef.current)
+      x.actRef.current?.(next, { text: `${x.oppNameRef.current}: ${text}`, public: false })
+      x.notify(`Efeito do oponente: ${text}`)
+      break
+    }
+    case 'vask':
+      x.setAsks((l) => [...l, { id: m.id, text: m.text }])
+      x.addLog('oponente', `pede: ${m.text}`)
+      x.notify(`Efeito do oponente: ${m.text}`)
+      break
+    case 'vaskdone':
+      // Oponente de câmera concluiu: a marca e a seta do ataque somem.
+      x.setOppTokens((cur) => {
+        if (!cur.some((t) => t.id.startsWith('atk'))) return cur
+        const next = cur.filter((t) => !t.id.startsWith('atk'))
+        x.roomRef.current?.send({ type: 'tokens', tokens: next, on: 'receiver' })
+        return next
+      })
+      x.addLog('oponente', `concluiu: ${m.text}`)
+      x.notify(`${x.oppNameRef.current} concluiu: ${m.text}`)
+      break
+    case 'clock':
+      x.setClock((c) => {
+        const t = x.turnRef.current
+        const running = c.runningHost ?? (t ? t.activeIsHost : null)
+        return { limitMin: m.limitMin, usedHost: m.usedHost, usedGuest: m.usedGuest, runningHost: m.limitMin ? running : null, since: m.limitMin && running != null ? Date.now() : null }
+      })
+      break
+    case 'identify':
+      x.addLog('sistema', `${m.by} identificou sua carta: ${m.name} (${m.cardId})`)
+      break
+    case 'vboard':
+      x.fireRxRef.current(diffOpp(x.oppBoardRef.current, m.board, x.cardsRef.current))
+      x.oppBoardRef.current = m.board
+      x.setOppBoard(m.board)
+      break
+    case 'vlog':
+      x.addLog('oponente', m.text)
+      break
+    case 'decklist':
+      setPreferredCards(m.ids)
+      x.setOppIds(m.ids)
+      if (m.ids.length) x.addLog('sistema', `Oponente vai jogar com "${m.name}": o reconhecimento prioriza as ${m.ids.length} cartas dessa lista.`)
+      break
+    case 'attack':
+      // Mesmo ataque reenviado depois de uma queda: ignora.
+      if (x.battleRef.current?.attack.attackerUid === m.attack.attackerUid && x.battleRef.current.role === 'defender') break
+      x.setBattle({ role: 'defender', attack: m.attack })
+      if (m.attack.target.kind === 'leader' && x.vsRef.current?.leader) x.fireRxRef.current([{ kind: 'attacked', uid: x.vsRef.current.leader.uid }])
+      x.setBattleHidden(false)
+      x.notify('Você está sendo atacado!')
+      x.addLog('oponente', `ataca ${m.attack.target.kind === 'leader' ? 'seu Líder' : m.attack.target.name} com ${m.attack.attackerName} (${m.attack.power}).`)
+      break
+    case 'atkready':
+      x.setBattle((b) => (b && b.role === 'defender' ? { ...b, attack: { ...b.attack, waitFx: false } } : b))
+      break
+    case 'battle': {
+      const atk = x.battleRef.current?.role === 'attacker' ? x.battleRef.current.attack : null
+      if (atk) {
+        const ev: RxEvent[] = []
+        if (m.result.hit && atk.target.kind === 'leader') ev.push({ kind: 'damage', side: 'opp', attackerUid: atk.attackerUid })
+        if (/bloqueou com/.test(m.result.text)) ev.push({ kind: 'blocker', side: 'opp' })
+        if (/foi nocauteado/.test(m.result.text)) ev.push({ kind: 'battleKo', attackerUid: atk.attackerUid })
+        x.fireRxRef.current(ev)
+      }
+      x.setBattle(null)
+      x.addLog('oponente', m.result.text)
+      showDefense(m.result, 'Oponente')
+      if (m.result.defeated) x.setGameOver({ won: true, text: 'Você venceu! O Líder do oponente foi atingido sem vidas.' })
+      break
+    }
+    case 'req':
+      x.reqMsgRef.current?.(m)
+      break
+    case 'gameover':
+      x.setGameOver({ won: true, text: `Você venceu! ${m.reason}` })
+      x.addLog('sistema', `Fim de jogo: ${m.reason}`)
+      break
+    case 'tokens':
+      if (m.on === 'receiver') x.setMyTokens(m.tokens)
+      else x.setOppTokens(m.tokens)
+      break
+    case 'reveal':
+      if (!m.quiet) x.addLog('oponente', `revelou ${m.name} (${m.cardId}).`)
+      x.revealRef.current?.(m.cardId)
+      if (m.toHand) x.setHandPop((l) => [...l, { id: m.cardId, name: m.name, from: m.toHand! }])
+      break
+  }
+}
