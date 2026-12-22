@@ -1,5 +1,6 @@
 /** Treinar um confronto: o mesmo deck contra o mesmo deck do robô, várias partidas, com a taxa de vitória. Sem tela. */
 import type { BotLevel } from '../../../shared/goals'
+import type { TrainGame } from '../../../shared/training'
 import type { Deck } from '../decks/decks'
 import type { StatRow } from '../profile/stats'
 
@@ -51,4 +52,16 @@ export function nextFirst(start: TrainStart, rows: StatRow[], rnd = Math.random)
   if (start === 'bot') return 1
   if (start === 'draw') return rnd() < 0.5 ? 0 : 1
   return rows[0]?.first ? 1 : 0
+}
+
+/** Junta: o que a conta tem entra; o que já tinha subido e não está mais lá foi zerado em outro aparelho. */
+export function mergeTrain(local: StatRow[], games: TrainGame[], user: string, sent: Set<string>): StatRow[] {
+  const cloud = new Map(games.map((g) => [g.id, g]))
+  const kept = local.map((r): StatRow => {
+    if (!r.train || (r.acc !== user && !sent.has(r.id))) return r
+    return cloud.has(r.id) ? { ...r, acc: user } : { ...r, train: undefined, acc: undefined }
+  })
+  const have = new Set(local.map((r) => r.id))
+  const added = games.filter((g) => !have.has(g.id)).map((g): StatRow => ({ ...g, kind: 'robo', train: true, acc: user }))
+  return added.length ? [...kept, ...added].sort((a, b) => b.at - a.at) : kept
 }

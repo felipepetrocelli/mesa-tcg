@@ -1,11 +1,12 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { Card } from '../decks/cards'
 import { DeckOptions } from '../decks/DeckOptions'
 import { deckSize, type Deck } from '../decks/decks'
-import { loadStats, untrain } from '../profile/stats'
+import { accountAvailable, loadSession } from '../account/account'
 import { BOT_LEVEL_NAME, type BotLevel } from './bot'
 import { loadSolo, TRAIN_SAVE } from './soloSave'
 import { TrainScore } from './TrainScore'
+import { loadTrain, resetTrain, syncTrain } from './trainSync'
 import { matchupKey, pct, rowsOf, setupMatchup, summarize, trainedMatchups, type TrainSetup, type TrainStart } from './training'
 
 const LAST = 'mesa.train.last'
@@ -39,7 +40,18 @@ export function TrainView({ decks, deckIdx, byId, onStart, onClose }: { decks: D
   const [foe, setFoe] = useState(() => find(last.foe, Math.max(0, decks.findIndex((d, i) => d.preset && i !== mine))))
   const [level, setLevel] = useState<BotLevel>(last.level ?? 'normal')
   const [start, setStart] = useState<TrainStart>(last.start ?? 'alt')
-  const [rows, setRows] = useState(loadStats)
+  const [rows, setRows] = useState(loadTrain)
+  /** Com login: as partidas dos outros aparelhos já vieram? */
+  const [cloud, setCloud] = useState<'none' | 'wait' | 'ok' | 'fail'>(() => (accountAvailable && loadSession() ? 'wait' : 'none'))
+  useEffect(() => {
+    let on = true
+    syncTrain().then(
+      () => on && (setRows(loadTrain()), setCloud((c) => (c === 'none' ? c : 'ok'))),
+      () => on && setCloud('fail'),
+    )
+    return () => void (on = false)
+  }, [])
+  const [err, setErr] = useState<string | null>(null)
   const [saved] = useState(() => loadSolo(TRAIN_SAVE))
   const all = useMemo(() => trainedMatchups(rows), [rows])
   const bad = problem(decks[mine]) ?? problem(decks[foe])
@@ -127,14 +139,18 @@ export function TrainView({ decks, deckIdx, byId, onStart, onClose }: { decks: D
               className="mini"
               onClick={() => {
                 if (!confirm('Zerar a contagem deste confronto? As partidas continuam no Histórico e nas estatísticas gerais.')) return
-                untrain(now.map((r) => r.id))
-                setRows(loadStats())
+                setErr(null)
+                resetTrain(now.map((r) => r.id)).then(
+                  () => setRows(loadTrain()),
+                  (e: Error) => setErr(e.message),
+                )
               }}
             >
               Zerar este confronto
             </button>
           )}
         </div>
+        {err && <p className="error small">Não consegui zerar: {err}</p>}
         {bad && <p className="error small">{bad}</p>}
         <button className="primary train-go" disabled={!!bad} onClick={go}>
           ▶ {now.length ? 'Jogar mais uma' : 'Começar o treino'}
@@ -168,7 +184,14 @@ export function TrainView({ decks, deckIdx, byId, onStart, onClose }: { decks: D
             })}
           </div>
         )}
-        <p className="muted small">Só contam partidas que chegam ao fim (desistir conta como derrota). O placar fica guardado neste navegador.</p>
+        <p className="muted small">Só contam partidas que chegam ao fim (desistir conta como derrota).{' '}
+          {{
+            none: 'O placar fica guardado só neste navegador. Entre na sua conta para levar a outros aparelhos.',
+            wait: 'Buscando o placar da sua conta…',
+            ok: 'O placar fica guardado na sua conta.',
+            fail: 'Não consegui falar com a sua conta agora. O placar sobe na próxima vez.',
+          }[cloud]}
+        </p>
       </div>
     </div>
   )

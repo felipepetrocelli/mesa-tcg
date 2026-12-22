@@ -23,9 +23,9 @@ Navegador (React + Vite)                       Cloudflare
 |---|---|---|
 | `index.ts` | junta as rotas e exporta os Durable Objects | sem regra de negócio |
 | `core/` | `env.ts` bindings, `http.ts` respostas, `router.ts`, `validate.ts`, `crypto.ts` | genérico, sem assunto do jogo |
-| `routes/` | `auth`, `oauth`, `profile`, `goals` (conquistas e missões), `friends`, `leagues`, `decks`, `collection`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `safety` (denunciar e bloquear), `looks` (visual, foto e aprovação), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
-| `../shared/` | `goals.ts`: conquistas e missões semanais (listas e contas), usado pelo site e pelo servidor; `league.ts`: pontos e classificação da liga | sem tela e sem banco; ids de missão e conquista ficam salvos, não mudam. `reports.ts`: motivos de denúncia e formato do bloqueio |
-| `db/` | `sql.ts` (Supabase), `open.ts` (qual banco vale), `migrate.ts` (cópia do KV), `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `versus` (placar entre amigos), `leagues` (ligas; só Supabase), `blocks` (bloqueados), `goals`, `learned` (correções do reconhecimento), `feedback` | rotas não montam chave na mão |
+| `routes/` | `auth`, `oauth`, `profile`, `goals` (conquistas e missões), `daily` (desafio do dia e ranking), `training` (treino de confronto), `friends`, `leagues`, `decks`, `collection`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `safety` (denunciar e bloquear), `looks` (visual, foto e aprovação), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
+| `../shared/` | `goals.ts`: conquistas e missões semanais (listas e contas), usado pelo site e pelo servidor; `league.ts`: pontos e classificação da liga | sem tela e sem banco; ids de missão e conquista ficam salvos, não mudam. `daily.ts` e `training.ts`: número do desafio e formatos do desafio e do treino na conta. `reports.ts`: motivos de denúncia e formato do bloqueio |
+| `db/` | `sql.ts` (Supabase), `open.ts` (qual banco vale), `migrate.ts` (cópia do KV), `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `versus` (placar entre amigos), `leagues` (ligas; só Supabase), `blocks` (bloqueados), `daily` e `training` (só Supabase), `goals`, `learned` (correções do reconhecimento), `feedback` | rotas não montam chave na mão |
 | `durable/` | `Matchmaker` (com `openRooms`: salas abertas), `Ranked`, `Tournament`, `Stats` | classe nova ⇒ nova `migration` no `wrangler.jsonc` |
 | `services/` | `push.ts` (Web Push VAPID), `deckImport.ts` + `deckText.ts`, `oauth.ts` (Google) | integrações externas |
 | `test/` | `fakes.ts` (KV e DO em memória), `supabase.ts` (Postgres em memória com as migrações) + testes | rodam com `npm run test:worker` |
@@ -33,7 +33,7 @@ Navegador (React + Vite)                       Cloudflare
 Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a sessão (`Authorization: Bearer`) → rota com login → senão 404.
 
 ### Dados
-- **Supabase (Postgres)**: contas, perfis, partidas, ranking, decks, amigos, feedback, conquistas e missões, coleção, placar entre amigos, ligas, correções do reconhecimento. Tabelas e funções em `supabase/migrations/`; guia em `docs/supabase.md`.
+- **Supabase (Postgres)**: contas, perfis, partidas, ranking, decks, amigos, feedback, conquistas e missões, coleção, placar entre amigos, ligas, desafio do dia, treinos, correções do reconhecimento. Tabelas e funções em `supabase/migrations/`; guia em `docs/supabase.md`.
 - **KV**: o que é temporário ou arquivo (sessões, limites por hora, login em andamento, avisos, replays) e o backup diário do Supabase (14 dias, `services/backup.ts`).
 - **Durable Objects**: o que é disputado ao vivo (fila, partidas rápidas esperando os dois resultados, torneio, quem está online, contadores).
 - O navegador nunca fala com o Supabase: só o Worker, com a chave secreta.
@@ -115,12 +115,18 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 
 ### Desafio do dia
 - `src/data/dailyPuzzles.json`: mesas prontas, uma por dia (o nº sai da data em Brasília, sem servidor, então é igual para todos; no fim da lista recomeça). **Não mude a ordem nem apague**: acrescente no fim.
-- `features/game/daily.ts` monta a mesa e guarda o progresso no navegador (`mesa.daily.v1`: tentativas, sequência). `DailyPanel.tsx` são as janelas; a partida roda no `SoloPractice` (prop `daily`). O link `/?desafio` abre direto.
+- `features/game/daily.ts` monta a mesa e guarda o progresso no navegador (`mesa.daily.v1`: tentativas, dias resolvidos). `DailyPanel.tsx` são as janelas; a partida roda no `SoloPractice` (prop `daily`). O link `/?desafio` abre direto.
 - `features/game/lethal.ts` é o resolvedor exato: "existe jogada que vence neste turno contra **toda** defesa?". Roda no worker do robô e decide a defesa do oponente, a dica e "Ver a solução". Linhas que dependem da ordem do deck não valem como solução.
 - Desafios novos: `scripts/daily-puzzles.ts` (`gera` acha as mesas em partidas de robôs, `escolhe` monta a lista). `tests/unit/daily.test.ts` confere que todos têm solução: mudou uma regra ou um efeito e um deles quebrou? O teste diz qual.
 
+### Desafio do dia na conta e ranking
+- `dailySync.ts` junta o registro do navegador com o da conta (`daily_plays`). O registro marca a conta (`acc`) para não misturar o progresso de duas pessoas no mesmo navegador.
+- O jogo acontece no navegador, então o servidor não confere a jogada. O que ele garante: cada tentativa é avisada na **primeira jogada** (recarregar, limpar o navegador ou trocar de aparelho não apaga), a conta só aumenta, só vale o desafio do dia pelo relógio do servidor, a primeira vitória é definitiva, e vitória sem tentativa aberta, jogada sem login ou depois de ver a solução não entra no ranking.
+- Limite conhecido: quem descobre a jogada em outra conta, ou sem login em outro navegador, entra com 1 tentativa; e quem mexe no próprio navegador pode mandar uma vitória falsa.
+- Ranking (`DailyRank`): sem dica primeiro, depois menos tentativas; empatados dividem a posição.
+
 ### Treinar um confronto
-`TrainView` escolhe os dois decks, o nível e quem começa; a partida roda no `SoloPractice` (prop `train`), remontado a cada jogo. A taxa sai das linhas de `mesa.stats.v1` com `train: true` (contas em `training.ts`): o confronto é deck + líder dos dois lados + nível do robô. A partida em andamento fica em `mesa.train.save`, separada da Prática solo. Fica só no navegador.
+`TrainView` escolhe os dois decks, o nível e quem começa; a partida roda no `SoloPractice` (prop `train`), remontado a cada jogo. A taxa sai das linhas de `mesa.stats.v1` com `train: true` (contas em `training.ts`): o confronto é deck + líder dos dois lados + nível do robô. A partida em andamento fica em `mesa.train.save`, separada da Prática solo. Com login, as partidas terminadas vão para a conta (`trainSync.ts`, tabela `training_games`): `acc` na linha diz que já subiu; uma que subiu e sumiu da conta foi zerada em outro aparelho. A partida em andamento fica só no navegador.
 
 ## Próximos passos de organização (por etapas, sem parar o jogo)
 1. ~~Site em módulos por área~~ (feito em 22/12).

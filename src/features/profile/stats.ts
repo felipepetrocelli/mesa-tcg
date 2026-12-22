@@ -16,6 +16,8 @@ export type StatRow = {
   train?: true
   level?: BotLevel
   first?: boolean
+  /** Conta em que a partida de treino já está guardada (`game/trainSync.ts`). */
+  acc?: string
 }
 const KEY = 'mesa.stats.v1'
 const MAX = 2000
@@ -28,27 +30,27 @@ export function loadStats(): StatRow[] {
   }
 }
 
-/** Grava o resultado (uma vez por partida; atualiza se a mesma partida for salva de novo). */
-export function recordResult(m: Match) {
-  if (!m.result) return
-  const row: StatRow = { id: m.id, at: m.at, kind: m.kind, deck: m.me.deck, leader: m.me.leader, oppDeck: m.opp.deck, oppLeader: m.opp.leader, result: m.result, turns: m.turns, ...(m.train ? { train: true, level: m.level, first: m.first } : {}) }
-  const list = [row, ...loadStats().filter((r) => r.id !== m.id)].slice(0, MAX)
+export function saveStats(list: StatRow[]) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(list))
+    localStorage.setItem(KEY, JSON.stringify(list.slice(0, MAX)))
   } catch {
     /* sem espaço: ignora */
   }
 }
 
+/** Grava o resultado (uma vez por partida; atualiza se a mesma partida for salva de novo). */
+export function recordResult(m: Match) {
+  if (!m.result) return
+  const row: StatRow = { id: m.id, at: m.at, kind: m.kind, deck: m.me.deck, leader: m.me.leader, oppDeck: m.opp.deck, oppLeader: m.opp.leader, result: m.result, turns: m.turns, ...(m.train ? { train: true, level: m.level, first: m.first } : {}) }
+  const list = loadStats()
+  const acc = list.find((r) => r.id === m.id)?.acc
+  saveStats([acc ? { ...row, acc } : row, ...list.filter((r) => r.id !== m.id)])
+}
+
 /** Zera a contagem de um confronto treinado; as partidas continuam nas estatísticas gerais. */
 export function untrain(ids: string[]) {
   const gone = new Set(ids)
-  const list = loadStats().map((r) => (gone.has(r.id) ? { ...r, train: undefined } : r))
-  try {
-    localStorage.setItem(KEY, JSON.stringify(list))
-  } catch {
-    /* sem espaço: ignora */
-  }
+  saveStats(loadStats().map((r) => (gone.has(r.id) ? { ...r, train: undefined, acc: undefined } : r)))
 }
 
 export function clearStats() {

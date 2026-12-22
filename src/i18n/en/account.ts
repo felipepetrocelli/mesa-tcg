@@ -110,6 +110,7 @@ export default {
   'Líder do oponente': 'Opponent\'s Leader',
   'Turnos (média)': 'Turns (average)',
   'Apagar todas as estatísticas deste navegador': 'Delete all stats from this browser',
+  'Não consegui zerar: {}': 'Couldn\'t reset: {}',
   'Zerar estatísticas': 'Reset stats',
   'Login só funciona no site publicado': 'Logging in only works on the published site',
   'Sem conexão com o servidor': 'Can\'t reach the server',
