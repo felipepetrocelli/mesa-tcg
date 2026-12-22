@@ -919,7 +919,10 @@ export default function App() {
         deck: vsRef.current?.deckName ?? '',
         turns: turnRef.current?.turn ?? 0,
       })
-        .then((p) => quick && notify(`Ranking: ${gameOver.won ? '+3' : '−1'} ponto${gameOver.won ? 's' : ''} (total ${p.points}).`))
+        .then((p) => {
+          if (p.leagues?.length) notify(`Resultado registrado na liga: ${p.leagues.join(', ')}.`)
+          if (quick) notify(`Ranking: ${gameOver.won ? '+3' : '−1'} ponto${gameOver.won ? 's' : ''} (total ${p.points}).`)
+        })
         .catch(() => {})
       if (quick) sessionStorage.removeItem('mesa.quick')
     }

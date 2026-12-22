@@ -1,10 +1,12 @@
 import { body, fail, json, query } from '../core/http.ts'
+import type { Env } from '../core/env.ts'
 import type { AuthCtx, Ctx, Route } from '../core/router.ts'
 import { normUser, USER_RE } from '../core/validate.ts'
 import { getGoals } from '../db/goals.ts'
+import { addLeagueLoss } from '../db/leagues.ts'
 import { champions, getProfile, getRanking, recordMatch, seasonOf, type MatchRow } from '../db/profiles.ts'
 import { areFriends } from '../db/social.ts'
-import { addLoss } from '../db/versus.ts'
+import { addLoss, type LossRow } from '../db/versus.ts'
 
 /** Ranking da partida rápida e perfis (leitura pública). */
 export const publicRoutes: Route<Ctx>[] = [
@@ -32,8 +34,15 @@ export const publicRoutes: Route<Ctx>[] = [
   },
 ]
 
+/** Quem perdeu admitiu a derrota: ela vale nas ligas da dupla e, se forem amigos, no placar entre os dois.
+ * Devolve os nomes das ligas em que contou. */
+async function onLoss(env: Env, loser: string, winner: string, row: LossRow): Promise<string[]> {
+  if (await areFriends(env.DB, loser, winner)) await addLoss(env.DB, loser, winner, row)
+  return addLeagueLoss(env.DB, loser, winner, row)
+}
+
 /** Fim de partida online: confere os dados e atualiza perfil e ranking.
- * `vs` = conta do oponente: se for amigo, a derrota entra no placar da dupla. */
+ * `vs` = conta do oponente, para o placar entre amigos e as ligas. */
 async function result({ req, env, user }: AuthCtx) {
   const b = await body<MatchRow & { vs: string }>(req)
   const row: MatchRow = {
@@ -48,9 +57,8 @@ async function result({ req, env, user }: AuthCtx) {
   }
   const prof = await recordMatch(env.DB, user, row)
   const vs = normUser(b.vs)
-  if (!row.won && vs !== user && USER_RE.test(vs) && (await areFriends(env.DB, user, vs)))
-    await addLoss(env.DB, user, vs, { at: row.at, leader: row.leader, oppLeader: row.oppLeader, turns: row.turns })
-  return json(prof)
+  if (row.won || vs === user || !USER_RE.test(vs)) return json(prof)
+  return json({ ...prof, leagues: await onLoss(env, user, vs, { at: row.at, leader: row.leader, oppLeader: row.oppLeader, turns: row.turns }) })
 }
 
 export const authRoutes: Route<AuthCtx>[] = [{ method: 'POST', path: '/api/result', handler: result }]

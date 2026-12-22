@@ -20,7 +20,7 @@ import type { Deck } from '../features/decks/decks'
 import type { CamDevice } from '../features/camera/media'
 import { normalizeCode } from '../features/online/room'
 import { VideoView } from '../features/camera/VideoView'
-import { CollectionView, TourneyView, RankingView } from './lazy'
+import { CollectionView, LeagueView, TourneyView, RankingView } from './lazy'
 
 type Props = {
   /** Lista de amigos (precisa de login). */
@@ -79,6 +79,7 @@ export function Lobby(p: Props) {
   const [rank, setRank] = useState(false)
   const [collection, setCollection] = useState(false)
   const [tourney, setTourney] = useState<string | null>(() => new URLSearchParams(location.search).get('torneio'))
+  const [league, setLeague] = useState<string | null>(() => new URLSearchParams(location.search).get('liga'))
   const [installable, setInstallable] = useState(canInstall)
   const [iosTip, setIosTip] = useState(false)
   useEffect(() => onInstallChange(() => setInstallable(canInstall())), [])
@@ -334,6 +335,12 @@ export function Lobby(p: Props) {
                     <small>Suíço, todos contra todos ou mata-mata</small>
                   </span>
                 </button>
+                <button onClick={() => setLeague('')} title="Um grupo de amigos com tabela própria, que dura semanas">
+                  <span>
+                    <strong>📅 Liga entre amigos</strong>
+                    <small>Tabela que dura semanas; joguem quando der</small>
+                  </span>
+                </button>
                 {p.byId && (
                   <button onClick={() => setRank(true)} title="Ranking da partida rápida e o seu perfil">
                     <span>
@@ -367,6 +374,7 @@ export function Lobby(p: Props) {
       {camWiz && <CameraWizard stream={p.preview} onClose={() => setCamWiz(false)} />}
       {collection && <CollectionView decks={p.decks} session={p.session ?? null} onClose={() => setCollection(false)} />}
       {rank && p.byId && <RankingView byId={p.byId} onClose={() => setRank(false)} />}
+      {league !== null && <LeagueView session={p.session ?? null} initialCode={league} byId={p.byId} onClose={() => setLeague(null)} />}
       {tourney !== null && (
         <TourneyView
           myName={p.name}

@@ -47,7 +47,7 @@
         Vídeo, voz e jogadas vão criptografados do seu aparelho para o do oponente. Quando a conexão direta não é possível, eles podem passar por
         um servidor intermediário, que só repassa os dados. Como em toda conexão direta pela internet, o aparelho do outro jogador fica sabendo o
         seu endereço IP. A lista do seu deck também vai para ele, para ajudar no reconhecimento das cartas,
-        e, se você entrou na sua conta, o nome dela, para o placar entre amigos.
+        e, se você entrou na sua conta, o nome dela, para o placar entre amigos e as ligas.
       </p>
       <p>
         Quem tem o código da sala pode assistir à partida, com o vídeo e a voz dos jogadores. Quem criou a sala pode desligar isso na opção “Espectadores”. Não temos como impedir que outra pessoa grave a própria tela, então
@@ -94,6 +94,11 @@
             <th scope="row">Placar entre amigos</th>
             <td>Vitórias e derrotas contra cada amigo e as últimas partidas da dupla, com data, líderes e turnos. Só vocês dois veem.</td>
             <td>Até um dos dois apagar a conta. Tirar o amigo da lista não apaga o placar.</td>
+          </tr>
+          <tr>
+            <th scope="row">Ligas entre amigos</th>
+            <td>Nome da liga, participantes e partidas que contam na tabela, com data, líderes e turnos. Só quem participa vê.</td>
+            <td>Até 1 ano depois do fim da liga. Ao sair dela ou apagar a conta, suas partidas saem da tabela.</td>
           </tr>
           <tr>
             <th scope="row">Conquistas e missões</th>
@@ -178,7 +183,7 @@
       <p>Estes serviços recebem o seu endereço IP e dados técnicos do navegador quando são usados. Eles têm políticas próprias, e parte deles fica fora do Brasil.</p>
       <ul>
         <li><strong>Cloudflare:</strong> hospeda o site e guarda o que é temporário (logins abertos, avisos e limites de uso), os torneios, a última vez online, a contagem de uso e as partidas compartilhadas.</li>
-        <li><strong>Supabase:</strong> guarda contas, perfis, rankings, decks, amigos, placar entre amigos, coleção de cartas, conquistas e missões, correções de cartas, bugs e sugestões, num banco de dados em São Paulo.</li>
+        <li><strong>Supabase:</strong> guarda contas, perfis, rankings, decks, amigos, placar entre amigos, ligas, coleção de cartas, conquistas e missões, correções de cartas, bugs e sugestões, num banco de dados em São Paulo.</li>
         <li><strong>PeerJS e Google:</strong> ajudam os dois aparelhos a se encontrarem para a partida. O PeerJS também pode repassar o vídeo e a voz criptografados.</li>
         <li><strong>GitHub, DotGG, OPTCG API e Limitless TCG:</strong> entregam os textos e as imagens das cartas.</li>
         <li><strong>Google, Mozilla, Apple ou Microsoft:</strong> entregam os avisos, conforme o seu navegador.</li>
