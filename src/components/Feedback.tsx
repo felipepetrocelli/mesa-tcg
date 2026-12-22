@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { BASE, call, loadSession } from '../lib/account'
 import { loadCatalog } from '../lib/cards'
+import { AdminReset } from './AdminReset'
 
 type Row = { id: string; at: number; kind: 'bug' | 'ideia'; text: string; contact: string; info: string; user: string | null; done: boolean }
 
@@ -39,7 +40,7 @@ export function FeedbackButton({ where, compact }: { where: string; compact?: bo
 
 function FeedbackDialog({ where, onClose, startInbox }: { where: string; onClose: () => void; startInbox?: boolean }) {
   const session = loadSession()
-  const [tab, setTab] = useState<'send' | 'inbox' | 'usage'>(startInbox ? 'inbox' : 'send')
+  const [tab, setTab] = useState<'send' | 'inbox' | 'usage' | 'reset'>(startInbox ? 'inbox' : 'send')
   const [admin, setAdmin] = useState(false)
   const [kind, setKind] = useState<'bug' | 'ideia'>('bug')
   const [text, setText] = useState('')
@@ -96,9 +97,14 @@ function FeedbackDialog({ where, onClose, startInbox }: { where: string; onClose
             <button className={tab === 'usage' ? 'primary' : ''} onClick={() => setTab('usage')}>
               📈 Uso do app
             </button>
+            <button className={tab === 'reset' ? 'primary' : ''} onClick={() => setTab('reset')}>
+              🔑 Senhas
+            </button>
           </div>
         )}
-        {tab === 'usage' && admin && session ? (
+        {tab === 'reset' && admin && session ? (
+          <AdminReset token={session.token} />
+        ) : tab === 'usage' && admin && session ? (
           <Usage token={session.token} />
         ) : tab === 'inbox' && admin && session ? (
           <Inbox token={session.token} />

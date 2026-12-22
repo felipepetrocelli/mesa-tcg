@@ -106,7 +106,7 @@ test('ataque arrastado até o vídeo da câmera; Concluído apaga a marca (17/12
   const sel = B.locator('select').filter({ has: B.locator('option', { hasText: 'Meu deck' }) }).first()
   if (await sel.count()) await sel.selectOption({ label: (await sel.locator('option', { hasText: 'Meu deck' }).first().textContent()) ?? '' })
   await B.fill('input[placeholder="Código da sala"]', code)
-  await B.click('text=Entrar')
+  await B.click('.join button:text-is("Entrar")')
   await A.waitForSelector('.status.conectado', { timeout: 30000 })
   // 1º os dados (o jogador da câmera rola), o digital escolhe começar; 2º a mão inicial do digital.
   await B.click('button:has-text("Jogar dados")')
@@ -167,31 +167,43 @@ test('celular: segurar e arrastar carta da mão para o campo; mexer cedo só rol
   const A = await page(browser, { errs, mobile: true }), B = await page(browser, { errs, mobile: true })
   await digitalRoom(A, B)
   for (let i = 0; i < 2; i++) { const [P, Q] = await active(A, B); await pass(P); await Q.waitForTimeout(2500) }
-  const [P] = await active(A, B)
-  const cdp = await P.context().newCDPSession(P)
-  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
-  const chars = () => P.locator('.vplay:not(.opp) .a-chars .vp-card').count()
-  const before = await chars()
-  const swipe = async (s, t, holdMs) => {
-    await touch('touchStart', s.x, s.y)
-    await P.waitForTimeout(holdMs)
-    for (let k = 1; k <= 12; k++) { await touch('touchMove', s.x + ((t.x - s.x) * k) / 12, s.y + ((t.y - s.y) * k) / 12); await P.waitForTimeout(30) }
-    await touch('touchEnd', t.x, t.y)
-    await P.waitForTimeout(1500)
+  // A mão é sorteada: sem carta jogável, ou se nenhuma for Personagem, passa a vez e tenta no próximo turno (até 4 vezes).
+  let ok = false
+  for (let tries = 0; tries < 4 && !ok; tries++) {
+    const [P, Q] = await active(A, B)
+    const playable = P.locator('.vhand .vp-card.can-act')
+    if (await playable.count()) {
+      const cdp = await P.context().newCDPSession(P)
+      const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+      const chars = () => P.locator('.vplay:not(.opp) .a-chars .vp-card').count()
+      const before = await chars()
+      const swipe = async (s, t, holdMs) => {
+        await touch('touchStart', s.x, s.y)
+        await P.waitForTimeout(holdMs)
+        for (let k = 1; k <= 12; k++) { await touch('touchMove', s.x + ((t.x - s.x) * k) / 12, s.y + ((t.y - s.y) * k) / 12); await P.waitForTimeout(30) }
+        await touch('touchEnd', t.x, t.y)
+        await P.waitForTimeout(1500)
+      }
+      const zone = await center(P.locator('.vplay:not(.opp) .a-chars').first())
+      // O botão de reações não pode cobrir as cartas da mão.
+      const eb = await P.locator('.emote-toggle').boundingBox(), hb = await P.locator('.vhand').boundingBox()
+      if (eb && hb) assert.ok(eb.y + eb.height <= hb.y + 2, `botão de reações em cima da mão (${eb.y + eb.height} > ${hb.y})`)
+      // Mexer o dedo logo de cara: não arrasta.
+      await swipe(await center(playable.first()), zone, 20)
+      assert.equal(await chars(), before, 'arrastou sem segurar')
+      const n = await playable.count()
+      for (let i = 0; i < n && (await chars()) === before; i++) {
+        await swipe(await center(playable.nth(i)), zone, 400)
+        for (const b of ['.effect-queue button:has-text("Não usar")', '.effect-queue button:has-text("Concluir")']) if (await P.locator(b).count()) await P.locator(b).first().click().catch(() => {})
+      }
+      ok = (await chars()) === before + 1
+    }
+    if (!ok) {
+      await pass(P)
+      await Q.waitForTimeout(2500)
+    }
   }
-  const zone = await center(P.locator('.vplay:not(.opp) .a-chars').first())
-  // O botão de reações não pode cobrir as cartas da mão.
-  const eb = await P.locator('.emote-toggle').boundingBox(), hb = await P.locator('.vhand').boundingBox()
-  if (eb && hb) assert.ok(eb.y + eb.height <= hb.y + 2, `botão de reações em cima da mão (${eb.y + eb.height} > ${hb.y})`)
-  // Mexer o dedo logo de cara: não arrasta.
-  await swipe(await center(P.locator('.vhand .vp-card.can-act').first()), zone, 20)
-  assert.equal(await chars(), before, 'arrastou sem segurar')
-  const n = await P.locator('.vhand .vp-card.can-act').count()
-  for (let i = 0; i < n && (await chars()) === before; i++) {
-    await swipe(await center(P.locator('.vhand .vp-card.can-act').nth(i)), zone, 400)
-    for (const b of ['.effect-queue button:has-text("Não usar")', '.effect-queue button:has-text("Concluir")']) if (await P.locator(b).count()) await P.locator(b).first().click().catch(() => {})
-  }
-  assert.equal(await chars(), before + 1, 'a carta não entrou com o dedo')
+  assert.ok(ok, 'nenhuma carta da mão entrou como Personagem com o dedo')
 })
 
 test('ordem do começo: dados antes da mão inicial (21/12)', async (errs) => {
@@ -206,7 +218,7 @@ test('ordem do começo: dados antes da mão inicial (21/12)', async (errs) => {
   await A.waitForSelector('.status.aguardando', { timeout: 20000 })
   assert.ok(await A.locator('button:has-text("Embaralhar e comprar 5")').isDisabled(), 'deu para embaralhar sem oponente')
   await B.fill('input[placeholder="Código da sala"]', (await A.textContent('.room code')).trim())
-  await B.click('text=Entrar')
+  await B.click('.join button:text-is("Entrar")')
   await A.waitForSelector('.status.conectado', { timeout: 30000 })
   assert.ok(await A.locator('button:has-text("Embaralhar e comprar 5")').isDisabled(), 'deu para embaralhar antes dos dados')
   await A.waitForSelector('.dice-btns', { timeout: 15000 }).catch(() => B.waitForSelector('.dice-btns', { timeout: 5000 }))
@@ -296,6 +308,142 @@ test('voltar à partida depois de fechar a aba: online e contra o robô (21/12)'
     await R.waitForTimeout(1000)
     assert.ok((await R.evaluate(() => window.__solo?.turn)) >= t, 'a partida contra o robô não voltou')
     assert.ok((await R.locator('.my-half .vhand .vp-card').count()) > 0)
+  } finally {
+    web.close()
+  }
+})
+
+test('aviso de partida em andamento pode ser fechado; conta no topo (21/12)', async (errs) => {
+  const web = await serveDist()
+  try {
+    const P = await page(browser, { errs })
+    await P.goto(web.url)
+    // Uma partida salva neste navegador (como se a aba tivesse sido fechada no meio).
+    await P.evaluate(() => localStorage.setItem('mesa.game.ABCD', JSON.stringify({ isHost: true, at: Date.now(), vs: null, turn: { turn: 3 } })))
+    await P.reload()
+    await P.waitForSelector('.resume-bar button:has-text("Voltar à partida")', { timeout: 10000 })
+    // A conta fica logo abaixo do topo, antes de "Seu nome".
+    const yAcc = (await P.locator('.lp-account').boundingBox())?.y ?? 1e9
+    const yName = (await P.locator('input[placeholder="Ex.: Felipe"]').boundingBox())?.y ?? 0
+    assert.ok(yAcc < yName, 'a conta não está no topo')
+    await P.click('.resume-bar button[title^="Fechar o aviso"]')
+    await P.waitForTimeout(300)
+    assert.equal(await P.locator('.resume-bar button:has-text("Voltar à partida")').count(), 0, 'o aviso não fechou')
+    await P.reload()
+    await P.waitForTimeout(1000)
+    assert.equal(await P.locator('.resume-bar button:has-text("Voltar à partida")').count(), 0, 'o aviso voltou depois de recarregar')
+  } finally {
+    web.close()
+  }
+})
+
+test('[Trigger] abre janela flutuante com a imagem da carta (21/12)', async (errs) => {
+  const { P: A, Q: B } = await twoDigital(errs)
+  let seen = false
+  for (let turn = 0; turn < 24 && !seen; turn++) {
+    const [P, Q] = await active(A, B)
+    const lead = P.locator('.vplay:not(.opp) .a-leader .vp-card:not(.rested)').first()
+    if (turn >= 1 && (await lead.count())) {
+      await drag(P, await center(lead), await center(P.locator('.vplay.opp .a-leader .vp-card').first()))
+      await P.waitForTimeout(800)
+      // [When Attacking] ou outros efeitos do atacante: não usa
+      for (let i = 0; i < 3 && (await P.locator('.effect-queue .eq-foot button').count()); i++) await P.click('.effect-queue .eq-foot button').catch(() => {})
+      for (let i = 0; i < 8 && (await Q.locator('.battle').count()); i++) {
+        await Q.locator('.battle button.primary').last().click().catch(() => {})
+        await Q.waitForTimeout(400)
+      }
+      await Q.waitForTimeout(800)
+      if (await Q.locator('.card-choice.trigger').count()) {
+        seen = true
+        const win = Q.locator('.card-choice.trigger')
+        assert.equal(await win.locator('.cc-card img, .cc-card .img-missing, .cc-card .text-card').count(), 1, 'sem imagem da carta')
+        assert.match(await win.innerText(), /\[Trigger\]/)
+        assert.equal(await Q.locator('.battle-bar.trigger').count(), 0, 'a faixa antiga ainda aparece')
+        await Q.screenshot({ path: '/tmp/trigger-win.png' })
+        await win.locator('button:has-text("Deixar na mão")').click()
+        await Q.waitForTimeout(300)
+        assert.equal(await Q.locator('.card-choice.trigger').count(), 0)
+        break
+      }
+      for (const X of [A, B]) for (let i = 0; i < 3 && (await X.locator('.effect-queue .eq-foot button').count()); i++) await X.click('.effect-queue .eq-foot button').catch(() => {})
+    }
+    if (await P.locator('.game-over, .go-dialog').count()) break
+    await pass(P)
+    await P.waitForTimeout(600)
+  }
+  assert.ok(seen, 'nenhum [Trigger] apareceu em 24 turnos')
+})
+
+/** Prática solo (os dois lados humanos) já começada; devolve a partida salva para montar situações. */
+async function soloSave(R, url) {
+  await R.goto(url)
+  await R.evaluate(() => { localStorage.setItem('mesa.soloBot', '0'); localStorage.removeItem('mesa.solo.save') })
+  await R.click('.mode-pick >> text=Deck virtual')
+  await R.click('text=Prática solo')
+  await R.locator('.solo-first button').first().click()
+  for (const h of ['.opp-half', '.my-half']) {
+    await R.locator(h + ' select').first().selectOption({ index: 1 }).catch(() => {})
+    await R.click(h + ' >> text=Embaralhar e comprar 5')
+  }
+  await R.click('text=/Manter mão e colocar \\d+ vidas/')
+  await R.click('text=⇄ Jogar como Jogador 2')
+  await R.click('text=/Manter mão e colocar \\d+ vidas/')
+  await R.click('text=Começar partida')
+  await R.waitForTimeout(1200)
+  return JSON.parse(await R.evaluate(() => localStorage.getItem('mesa.solo.save')))
+}
+async function soloPass(R) {
+  await R.click('.solo-turn button.primary:has-text("Passar")')
+  await R.waitForTimeout(250)
+  if (await R.locator('.end-confirm').count()) await R.click('.end-confirm >> text=Sim')
+}
+async function soloLoad(R, url, s) {
+  s.at = Date.now()
+  await R.goto(url)
+  await R.evaluate((v) => localStorage.setItem('mesa.solo.save', v), JSON.stringify(s))
+  await R.reload()
+  await R.click('.mode-pick >> text=Deck virtual')
+  await R.click('text=Prática solo')
+  await R.click('.resume-bar button:has-text("Continuar")')
+  await R.waitForTimeout(800)
+}
+
+test('[End of Your Turn] abre ao passar o turno; Nico Robin descansada fica em campo (22/12)', async (errs) => {
+  const web = await serveDist()
+  try {
+    const R = await page(browser, { errs })
+    const s = await soloSave(R, web.url)
+    const g = s.g
+    g.turn = 3; g.active = 1; g.side = 1
+    g.p[0].chars = [{ uid: 'robin1', id: 'OP18-031', rested: false }]
+    g.p[1].hand = [{ uid: 'ko1', id: 'OP18-115' }, ...g.p[1].hand]
+    g.p[1].donActive = 6; g.p[1].donDeck = 4
+    await soloLoad(R, web.url, s)
+    // Jogador 2 usa "K.O. 1 Personagem custo ≤5" na Robin; Jogador 1 descansa a Robin para ela ficar.
+    await R.locator('.vhand .vp-card').first().dblclick()
+    await R.waitForTimeout(800)
+    await R.click('.effect-queue button:has-text("KO do oponente")')
+    await R.locator('.effect-queue .eq-cand').first().click()
+    await R.click('.effect-queue button:has-text("Confirmar")')
+    await R.waitForTimeout(600)
+    await R.click('.card-choice button:has-text("Ficar em campo")')
+    await R.waitForTimeout(600)
+    const chars = await R.evaluate(() => window.__solo.p[0].chars)
+    assert.equal(chars.length, 1, 'a Robin saiu do campo')
+    assert.equal(chars[0].rested, true)
+    if (await R.locator('.effect-queue .eq-foot button').count()) await R.click('.effect-queue .eq-foot button')
+    // Passa para o Jogador 1; no fim do turno dele o [End of Your Turn] da Robin abre antes de passar.
+    await soloPass(R)
+    await R.waitForTimeout(800)
+    assert.equal(await R.evaluate(() => window.__solo.active), 0)
+    const t = await R.evaluate(() => window.__solo.turn)
+    await soloPass(R)
+    await R.waitForTimeout(800)
+    assert.match(await R.locator('.effect-queue').innerText(), /Fim do seu turno/, 'o efeito de fim de turno não abriu')
+    assert.equal(await R.evaluate(() => window.__solo.turn), t, 'passou o turno antes de resolver o efeito')
+    await R.click('.effect-queue .eq-foot button')
+    await R.waitForTimeout(800)
+    assert.equal(await R.evaluate(() => window.__solo.turn), t + 1, 'o turno não passou depois do efeito')
   } finally {
     web.close()
   }

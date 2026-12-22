@@ -64,11 +64,22 @@ export async function call<T>(path: string, init: RequestInit & { token?: string
   return data
 }
 
-export async function signIn(user: string, pass: string, create: boolean): Promise<Session> {
-  const s = await call<Session>(create ? '/api/register' : '/api/login', { method: 'POST', body: JSON.stringify({ user, pass }) })
-  storeSession(s)
-  return s
+/** `recovery`: código de recuperação novo, mostrado uma única vez e nunca guardado no navegador. */
+export type SignInResult = { session: Session; recovery?: string }
+
+async function enter(path: string, data: Record<string, string>): Promise<SignInResult> {
+  const { user, token, recovery } = await call<Session & { recovery?: string }>(path, { method: 'POST', body: JSON.stringify(data) })
+  const session = { user, token }
+  storeSession(session)
+  return { session, recovery }
 }
+export const signIn = (user: string, pass: string, create: boolean) => enter(create ? '/api/register' : '/api/login', { user, pass })
+/** Esqueci a senha: entra com uma senha nova usando o código de recuperação. */
+export const resetPassword = (user: string, code: string, pass: string) => enter('/api/reset', { user, code, pass })
+
+/** A conta já tem código de recuperação? (contas antigas e as criadas pelo Google começam sem) */
+export const hasRecovery = async (s: Session) => (await call<{ recovery?: boolean }>('/api/me', { token: s.token })).recovery === true
+export const newRecovery = async (s: Session) => (await call<{ recovery: string }>('/api/recovery', { method: 'POST', token: s.token })).recovery
 
 export async function signOut(s: Session) {
   storeSession(null)

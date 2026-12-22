@@ -31,7 +31,7 @@ import { zoneAt } from './lib/zones'
 import { LogText } from './components/LogText'
 import { CLOCK_OFF, ChessClock, switchClock, type ClockState } from './components/ChessClock'
 import { Movable } from './components/Movable'
-import { AuthError, fetchCloudDecks, forgetSession, loadSession, mergeDecks, pushCloudDecks, reportResult, signIn, signOut, type Session } from './lib/account'
+import { AuthError, fetchCloudDecks, forgetSession, loadSession, mergeDecks, pushCloudDecks, reportResult, signOut, type Session } from './lib/account'
 import { OppBoardView, VirtualPlay, type Act } from './components/VirtualPlay'
 import { loadDecks, saveDecks, type Deck } from './lib/decks'
 import { PRESET_DECKS } from './data/presetDecks'
@@ -40,10 +40,11 @@ import { setPreferredCards, type Tracked } from './lib/useRecognition'
 import { loadCatalog, loadDetail, type Card } from './lib/cards'
 import { BattlePanel } from './components/BattlePanel'
 import { EffectQueue, OppAskBox } from './components/EffectQueue'
-import { applyVact, detectEffects, promptFor, withCont, type Prompt, type VAct } from './lib/effectRun'
+import { applyVact, detectEffects, endOfTurnPrompts, promptFor, withCont, type Prompt, type VAct } from './lib/effectRun'
 import { diffMine, reactionPrompts, type RxEvent } from './lib/reactions'
 import { loadHistory, pushFrame, saveMatch, type Match } from './lib/history'
 import { ChoicePrompt } from './components/ChoicePrompt'
+import { CardChoice, frontOf, Queued } from './components/CardChoice'
 import { reportFromRoom, setResult, updateRemote } from './lib/tourney'
 import type { BotMatch } from './components/TourneyView'
 import { hasKw, powerOf, type AttackMsg } from './lib/rules'
@@ -101,6 +102,8 @@ export default function App() {
   const [verWarn, setVerWarn] = useState<string | null>(null)
   /** Saiu uma versão nova do app enquanto esta aba estava aberta. */
   const [newVersion, setNewVersion] = useState(false)
+  /** Muda quando o jogador fecha o aviso de partida em andamento (recalcula o aviso). */
+  const [, setResumeHidden] = useState(0)
   useEffect(() => watchNewVersion(() => setNewVersion(true)), [])
   const [log, setLog] = useState<LogEntry[]>([])
   const [chat, setChat] = useState('')
@@ -214,7 +217,7 @@ export default function App() {
       session={session}
       sync={sync}
       syncError={syncError}
-      onSignIn={async (u, p, create) => setSession(await signIn(u, p, create))}
+      onSession={setSession}
       onSignOut={() => {
         if (session) void signOut(session)
         setSession(null)
@@ -1100,10 +1103,23 @@ export default function App() {
   useEffect(() => {
     if (!myTurn) setConfirmEnd(false)
   }, [myTurn])
+  // [End of Your Turn]: ao passar, primeiro abrem os efeitos de fim de turno; o turno passa quando todos terminarem.
+  const eotDone = useRef(-1)
+  const [pendingEnd, setPendingEnd] = useState(-1)
   const endTurn = () => {
     const t = turnRef.current
     if (!t || !room) return
     setConfirmEnd(false)
+    if (vsRef.current && eotDone.current !== t.turn) {
+      eotDone.current = t.turn
+      const found = endOfTurnPrompts(vsRef.current, effectsRef.current, t.turn)
+      if (found.length) {
+        setPrompts((l) => [...l, ...found])
+        setPendingEnd(t.turn)
+        return
+      }
+    }
+    setPendingEnd(-1)
     const cur = vsRef.current
     if (cur?.extraTurn) {
       // Turno extra (efeito de carta): continuo jogando.
@@ -1115,6 +1131,28 @@ export default function App() {
     setTurnAndSend({ activeIsHost: !room.isHost, turn: t.turn + 1 })
     addLog('sistema', `${meRef.current.name} passou o turno.`)
   }
+  useEffect(() => {
+    if (pendingEnd < 0 || pendingEnd !== turn?.turn || prompts.length || battle || !myTurn) return
+    endTurn()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingEnd, turn?.turn, prompts.length, battle, myTurn])
+  // O efeito da vez ainda faz sentido? Se a carta saiu do campo, os efeitos que dependem dela em campo somem da fila.
+  useEffect(() => {
+    const q = prompts[0]
+    if (!q || !vs || !['endOfTurn', 'activateMain', 'whenAttacking', 'onBlock'].includes(q.timing)) return
+    if ([vs.leader, vs.stage, ...vs.chars].some((c) => c?.uid === q.uid)) return
+    if (q.timing === 'whenAttacking') room?.send({ type: 'atkready' })
+    setPrompts((l) => l.slice(1))
+  }, [prompts, vs, room])
+  // Uma janela de escolha por vez: a próxima só aparece quando a anterior termina.
+  const front = frontOf([
+    ['rep', repAsk],
+    ['choose', chooseAsk],
+    ['hand', handAsk],
+    ['trigger', triggers.length ? triggers : null],
+    ['fx', prompts[0]],
+    ['battle', battle?.role === 'defender' ? battle : null],
+  ])
   const readyAttackers =
     vs && turn && myTurn && turn.turn > 2
       ? [vs.leader, ...vs.chars].filter((c) => c && !c.rested && (c === vs.leader || c.playedTurn !== turn.turn || hasKw(c, effects.get(c.id), 'Rush'))).length
@@ -1278,6 +1316,15 @@ export default function App() {
           return {
             text: `Você tem uma partida em andamento na sala ${c}${g.turn ? ` (turno ${g.turn.turn})` : ''}.`,
             onResume: () => void startRoom(host, c),
+            onDismiss: () => {
+              // Fechar o aviso: a partida não é mais oferecida (fica marcada como encerrada).
+              try {
+                localStorage.setItem(gameKey(c), JSON.stringify({ ...g, over: true }))
+              } catch {
+                /* segue */
+              }
+              setResumeHidden((n) => n + 1)
+            },
           }
         })()}
         onCreate={() => void startRoom(true, newRoomCode())}
@@ -1339,7 +1386,7 @@ export default function App() {
               </span>
               <button
                 className="primary"
-                disabled={!myTurn || status !== 'conectado' || confirmEnd}
+                disabled={!myTurn || status !== 'conectado' || confirmEnd || pendingEnd === turn.turn}
                 title={leftovers ? `Ainda sobra: ${leftovers}` : ''}
                 onClick={() => {
                   if (leftovers) {
@@ -1592,7 +1639,7 @@ export default function App() {
           )}
           {mode === 'virtual' && (
             <div className={`half my-half ${vs ? '' : 'idle'}`}>
-              {(picking || physAtk || battle?.role === 'attacker' || (triggers.length > 0 && vs)) && (
+              {(picking || physAtk || battle?.role === 'attacker') && (
               <Movable id="avisos" className="float-stack">
               {physAtk && (
                 <div className="battle-bar cam-atk">
@@ -1626,68 +1673,52 @@ export default function App() {
                 </div>
               )}
 
-              {triggers.length > 0 && vs && (
-                <div className="battle-bar trigger">
-                  ✨ <strong>{byId.get(triggers[0].id)?.name}</strong> tem [Trigger]: {effects.get(`trigger:${triggers[0].id}`)}
-                  <button
-                    className="primary"
-                    onClick={() => {
-                      const t = triggers[0]
-                      const c = byId.get(t.id)
-                      act(moveTo(vsRef.current!, t.uid, 'trash'), { text: `ativou o [Trigger] de ${c?.name ?? t.id} (resolvam o efeito na voz).`, public: true })
-                      if (c) reveal(c, true)
-                      pushPrompt(promptFor(t, 'trigger', effects))
-                      fireRx([{ kind: 'trigger' }])
-                      setTriggers((l) => l.slice(1))
-                    }}
-                  >
-                    Ativar
-                  </button>
-                  <button onClick={() => setTriggers((l) => l.slice(1))}>Deixar na mão</button>
-                </div>
-              )}
               </Movable>
               )}
-              {battle?.role === 'defender' && vs &&
-                (battleHidden ? (
-                  <button className="battle-reopen primary" onClick={() => setBattleHidden(false)}>
-                    ⚔️ Defesa pendente: {battle.attack.attackerName} ({battle.attack.power}). Abrir
-                  </button>
-                ) : (
-                  <BattlePanel
-                    attack={battle.attack}
+              <Queued show={front === 'battle'}>
+                {battle?.role === 'defender' && vs &&
+                  (battleHidden ? (
+                    <button className="battle-reopen primary" onClick={() => setBattleHidden(false)}>
+                      ⚔️ Defesa pendente: {battle.attack.attackerName} ({battle.attack.power}). Abrir
+                    </button>
+                  ) : (
+                    <BattlePanel
+                      attack={battle.attack}
+                      state={vsShown ?? vs}
+                      byId={byId}
+                      effects={effects}
+                      onResolve={resolveDefense}
+                      onClose={() => setBattleHidden(true)}
+                      turnNo={turn?.turn ?? 0}
+                      onBlockFx={(c) => pushPrompt(promptFor(c, 'onBlock', effects, turn?.turn))}
+                      attacker={oppBoard ? ([oppBoard.leader, ...oppBoard.chars].find((c) => c?.uid === battle.attack.attackerUid) ?? null) : null}
+                      waiting={battle.attack.waitFx ? `${opp?.name ?? 'O oponente'} ainda está usando o efeito [When Attacking] do atacante.` : null}
+                    />
+                  ))}
+              </Queued>
+              <Queued show={front === 'fx'}>
+                {prompts[0] && vs && (
+                  <EffectQueue
+                    key={prompts[0].key}
+                    prompt={prompts[0]}
+                    pending={prompts.length}
                     state={vsShown ?? vs}
+                    act={act}
                     byId={byId}
                     effects={effects}
-                    onResolve={resolveDefense}
-                    onClose={() => setBattleHidden(true)}
                     turnNo={turn?.turn ?? 0}
-                    onBlockFx={(c) => pushPrompt(promptFor(c, 'onBlock', effects, turn?.turn))}
-                    attacker={oppBoard ? ([oppBoard.leader, ...oppBoard.chars].find((c) => c?.uid === battle.attack.attackerUid) ?? null) : null}
-                    waiting={battle.attack.waitFx ? `${opp?.name ?? 'O oponente'} ainda está usando o efeito [When Attacking] do atacante.` : null}
+                    myTurn={myTurn}
+                    oppBoard={oppBoard}
+                    applyOpp={room && oppBoard ? sendVact : undefined}
+                    askOpp={room ? askOpp : undefined}
+                    onReveal={(c) => reveal(c, true, 'deck')}
+                    onDone={() => {
+                      if (prompts[0].timing === 'whenAttacking') room?.send({ type: 'atkready' })
+                      setPrompts((l) => l.slice(1))
+                    }}
                   />
-                ))}
-              {prompts[0] && vs && (
-                <EffectQueue
-                  key={prompts[0].key}
-                  prompt={prompts[0]}
-                  pending={prompts.length}
-                  state={vsShown ?? vs}
-                  act={act}
-                  byId={byId}
-                  effects={effects}
-                  turnNo={turn?.turn ?? 0}
-                  myTurn={myTurn}
-                  oppBoard={oppBoard}
-                  applyOpp={room && oppBoard ? sendVact : undefined}
-                  askOpp={room ? askOpp : undefined}
-                  onReveal={(c) => reveal(c, true, 'deck')}
-                  onDone={() => {
-                    if (prompts[0].timing === 'whenAttacking') room?.send({ type: 'atkready' })
-                    setPrompts((l) => l.slice(1))
-                  }}
-                />
-              )}
+                )}
+              </Queued>
               <VirtualPlay
                 strict={!!oppBoard}
                 onActivate={(c) => pushPrompt(promptFor(c, ['activateMain', 'main', 'oppAttack'], effects, turn?.turn))}
@@ -1817,45 +1848,83 @@ export default function App() {
       <HandPopWindow cards={handPop} oppName={opp?.name ?? 'Oponente'} byId={byId} onClose={() => setHandPop([])} />
       {toast && <div className="toast">{toast}</div>}
       <OppAskBox asks={asks} onDone={answerAsk} />
-      {chooseAsk && vs && (
-        <ChoicePrompt
-          title="Escolha uma opção"
-          src={chooseAsk.src}
-          options={[`O oponente compra ${chooseAsk.n ?? 1} carta${(chooseAsk.n ?? 1) > 1 ? 's' : ''}`, `Eu descarto ${chooseAsk.trash ?? 1} da mão`]}
-          onPick={(i) => {
-            const a = chooseAsk
-            setChooseAsk(null)
-            if (i === 0) {
-              room?.send({ type: 'vact', act: { op: 'draw', n: a.n ?? 1, src: a.src } })
-              addLog('sistema', `${meRef.current.name} escolheu: o oponente compra ${a.n ?? 1} (efeito de ${a.src ?? '?'}).`)
-            } else if (vsRef.current?.hand.length) setHandAsk({ op: 'handTrash', n: a.trash ?? 1, src: a.src })
-          }}
-        />
-      )}
-      {handAsk && vs && (
-        <HandTrashPrompt
-          hand={vs.hand}
-          n={handAsk.n ?? 1}
-          src={handAsk.src}
-          byId={byId}
-          onDone={(uids) => {
-            const a = handAsk
-            setHandAsk(null)
-            const cur = vsRef.current
-            if (!cur) return
-            const { next, text } = applyVact(cur, { ...a, uids }, byIdRef.current)
-            actRef.current?.(next, { text: `${oppNameRef.current}: ${text}`, public: true })
-          }}
-        />
-      )}
-      {repAsk && (
-        <ReplacePrompt
-          targetName={byId.get(vs?.chars.find((c) => c.uid === repAsk.uid)?.id ?? '')?.name ?? '?'}
-          how="Efeito do oponente"
-          opts={repAsk.opts}
-          onPick={answerRep}
-        />
-      )}
+      <Queued show={front === 'trigger'}>
+        {triggers.length > 0 && vs && (
+          <CardChoice
+            id="trigger"
+            className="trigger"
+            cardId={triggers[0].id}
+            card={byId.get(triggers[0].id)}
+            title={<>✨ [Trigger] de {byId.get(triggers[0].id)?.name ?? triggers[0].id}</>}
+            sub="Esta carta saiu da sua vida. Use o efeito ou guarde a carta na mão."
+            text={effects.get(`trigger:${triggers[0].id}`)}
+          >
+            <button
+              className="primary"
+              onClick={() => {
+                const t = triggers[0]
+                const c = byId.get(t.id)
+                act(moveTo(vsRef.current!, t.uid, 'trash'), { text: `ativou o [Trigger] de ${c?.name ?? t.id} (resolvam o efeito na voz).`, public: true })
+                if (c) reveal(c, true)
+                pushPrompt(promptFor(t, 'trigger', effects))
+                fireRx([{ kind: 'trigger' }])
+                setTriggers((l) => l.slice(1))
+              }}
+            >
+              ✨ Ativar o efeito
+            </button>
+            <button onClick={() => setTriggers((l) => l.slice(1))}>✋ Deixar na mão</button>
+          </CardChoice>
+        )}
+      </Queued>
+      <Queued show={front === 'choose'}>
+        {chooseAsk && vs && (
+          <ChoicePrompt
+            title="Escolha uma opção"
+            src={chooseAsk.src}
+            byId={byId}
+            options={[`O oponente compra ${chooseAsk.n ?? 1} carta${(chooseAsk.n ?? 1) > 1 ? 's' : ''}`, `Eu descarto ${chooseAsk.trash ?? 1} da mão`]}
+            onPick={(i) => {
+              const a = chooseAsk
+              setChooseAsk(null)
+              if (i === 0) {
+                room?.send({ type: 'vact', act: { op: 'draw', n: a.n ?? 1, src: a.src } })
+                addLog('sistema', `${meRef.current.name} escolheu: o oponente compra ${a.n ?? 1} (efeito de ${a.src ?? '?'}).`)
+              } else if (vsRef.current?.hand.length) setHandAsk({ op: 'handTrash', n: a.trash ?? 1, src: a.src })
+            }}
+          />
+        )}
+      </Queued>
+      <Queued show={front === 'hand'}>
+        {handAsk && vs && (
+          <HandTrashPrompt
+            hand={vs.hand}
+            n={handAsk.n ?? 1}
+            src={handAsk.src}
+            byId={byId}
+            onDone={(uids) => {
+              const a = handAsk
+              setHandAsk(null)
+              const cur = vsRef.current
+              if (!cur) return
+              const { next, text } = applyVact(cur, { ...a, uids }, byIdRef.current)
+              actRef.current?.(next, { text: `${oppNameRef.current}: ${text}`, public: true })
+            }}
+          />
+        )}
+      </Queued>
+      <Queued show={front === 'rep'}>
+        {repAsk && (
+          <ReplacePrompt
+            targetName={byId.get(vs?.chars.find((c) => c.uid === repAsk.uid)?.id ?? '')?.name ?? '?'}
+            targetId={vs?.chars.find((c) => c.uid === repAsk.uid)?.id}
+            byId={byId}
+            how="Efeito do oponente"
+            opts={repAsk.opts}
+            onPick={answerRep}
+          />
+        )}
+      </Queued>
       {room && verWarn ? (
         <VersionWarning text={verWarn} onClose={() => setVerWarn(null)} />
       ) : (

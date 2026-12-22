@@ -11,6 +11,8 @@
   },
   // Contas que leem os bugs e sugestões dos jogadores (separadas por vírgula).
   "vars": { "ADMINS": "felipeavp" },
+  // Não apaga as variáveis criadas no painel da Cloudflare (ex.: GOOGLE_CLIENT_ID) a cada publicação.
+  "keep_vars": true,
   // Contas e decks salvos. Sem "id": o Wrangler cria o namespace KV sozinho no primeiro deploy.
   "kv_namespaces": [{ "binding": "DB" }],
   // Fila para achar oponente (partida rápida).
@@ -28,6 +30,9 @@
     { "tag": "v2", "new_sqlite_classes": ["Tournament"] },
     { "tag": "v3", "new_sqlite_classes": ["Stats"] }
   ],
+  // Prévia de cada PR (a Cloudflare roda `npx wrangler preview` nos branches): só o site, sem contas nem dados dos jogadores.
+  // Nada de produção é herdado aqui. Nunca aponte para o KV de produção; sem KV, a API responde 503 na prévia.
+  "previews": {},
   // Logs no painel da Cloudflare (pedido do Felipe).
   "observability": {
     "logs": {

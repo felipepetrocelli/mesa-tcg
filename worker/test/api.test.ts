@@ -11,6 +11,15 @@ test('site estático e rota desconhecida', async () => {
   assert.equal((await call('OPTIONS', '/api/decks')).status, 200)
 })
 
+test('prévia de PR sem banco: o site abre e a API avisa', async () => {
+  const { env, call } = makeEnv()
+  delete (env as Partial<typeof env>).DB
+  assert.equal((await call('GET', '/')).data, 'site')
+  const r = await call('POST', '/api/login', { user: 'ana', pass: 'segredo1' })
+  assert.equal(r.status, 503)
+  assert.match(r.data.error, /prévia/)
+})
+
 test('cadastro, login, sessão e logout', async () => {
   const { call, DB } = makeEnv()
   assert.equal((await call('POST', '/api/register', { user: 'ab', pass: '123456' })).status, 400)
@@ -25,7 +34,7 @@ test('cadastro, login, sessão e logout', async () => {
   assert.equal(log.status, 200)
   assert.equal(DB.data.has('fails:ana'), false)
   const me = await call('GET', '/api/me', undefined, auth(log.data.token))
-  assert.deepEqual(me.data, { user: 'ana', admin: false })
+  assert.deepEqual(me.data, { user: 'ana', admin: false, recovery: true })
   assert.equal((await call('POST', '/api/logout', undefined, auth(log.data.token))).status, 200)
   assert.equal((await call('GET', '/api/me', undefined, auth(log.data.token))).status, 401)
 })
@@ -97,7 +106,7 @@ test('feedback: qualquer um manda, só admin lê', async () => {
   assert.equal((await call('POST', '/api/feedback', { kind: 'bug', text: 'Carta sumiu' }, auth(u))).status, 200)
   assert.equal((await call('GET', '/api/feedback', undefined, auth(u))).status, 403)
   assert.deepEqual((await call('GET', '/api/feedback/unread', undefined, auth(u))).data, { unread: 0 })
-  assert.deepEqual((await call('GET', '/api/me', undefined, auth(adm))).data, { user: 'admin1', admin: true })
+  assert.deepEqual((await call('GET', '/api/me', undefined, auth(adm))).data, { user: 'admin1', admin: true, recovery: true })
   assert.equal((await call('GET', '/api/feedback/unread', undefined, auth(adm))).data.unread, 1)
   const list = (await call('GET', '/api/feedback', undefined, auth(adm))).data.list
   assert.equal(list.length, 1)

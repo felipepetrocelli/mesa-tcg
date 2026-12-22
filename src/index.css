@@ -244,6 +244,11 @@ button.on { background: var(--accent-2); color: #111; border-color: var(--accent
 .file-btn input { display: none; }
 .deck-import summary { cursor: pointer; font-weight: 600; margin-top: 6px; }
 .account { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 8px 10px; background: var(--panel-2); border-radius: 8px; margin: 6px 0; }
+.account-note { flex-basis: 100%; margin: 0; }
+.recovery { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid #e0b34a; border-radius: 8px; }
+.recovery p { margin: 0; }
+.recovery-code { font: 700 17px/1.4 ui-monospace, Consolas, monospace; letter-spacing: 1px; user-select: all; overflow-wrap: anywhere; }
+.link-btn { align-self: flex-start; background: none; border: 0; padding: 4px 0; color: inherit; text-decoration: underline; cursor: pointer; }
 .account-form { display: flex; flex-direction: column; gap: 6px; padding: 10px; background: var(--panel-2); border-radius: 8px; margin: 6px 0; }
 .peek-n { min-width: 30px; padding: 4px 6px; }
 .hover-preview { position: fixed; z-index: 50; pointer-events: none; border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.7); background: #000; }
@@ -1036,7 +1041,7 @@ body:has(.lobby) {
 .lp-cam summary h2::after { content: '▾'; margin-left: auto; color: var(--muted); transition: transform .15s; }
 .lp-cam:not([open]) summary h2::after { transform: rotate(-90deg); }
 .lp-cam[open] summary { margin-bottom: 10px; }
-.lp-account { margin-top: 16px; }
+.lp-account { margin-bottom: 16px; }
 .lp-cam-body { display: grid; grid-template-columns: 1fr 1.6fr; gap: 18px; align-items: start; }
 .join button { white-space: nowrap; }
 @media (max-width: 760px) { .lp-cam-body { grid-template-columns: 1fr; } }
@@ -1163,7 +1168,7 @@ body:has(.lobby) {
 
 /* Bugs e sugestões */
 .fb-dialog { width: min(620px, 100%); overflow-y: auto; }
-.fb-tabs { display: flex; gap: 6px; }
+.fb-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
 .fb-dialog .fb-tabs button, .fb-dialog .row button { flex: 0 0 auto; width: auto; padding: 6px 14px; }
 .fb-kind { display: flex; gap: 16px; flex-wrap: wrap; }
 .fb-kind label, .fb-inbox label { display: inline-flex; align-items: center; gap: 6px; flex-direction: row; }
@@ -1367,3 +1372,20 @@ button.life-card { padding: 0; cursor: pointer; }
 /* Login com rede social */
 .google-btn { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 6px; background: #fff; color: #1f1f1f; border: 1px solid #dadce0; font-weight: 600; font-size: 13px; text-decoration: none; }
 .google-btn:hover { background: #f3f4f6; }
+
+/* Janela flutuante de escolha de efeito ([Trigger] e outras): imagem da carta + opções */
+.card-choice { position: fixed; left: 50%; top: 90px; z-index: 82; width: min(540px, 94vw); max-height: 80vh; overflow: auto; background: #1b2230; border: 1px solid #f5c451; border-radius: 12px; padding: 10px; box-shadow: 0 10px 34px rgba(0,0,0,.65); overscroll-behavior: contain; }
+.card-choice.trigger { border-color: #6f93e4; background: #1c2742; }
+.card-choice .movable-body { flex-wrap: nowrap; align-items: flex-start; gap: 12px; }
+.cc-card { flex: 0 0 auto; cursor: zoom-in; }
+.cc-img, .cc-card img { width: 150px; border-radius: 8px; display: block; box-shadow: 0 4px 14px rgba(0,0,0,.5); }
+.cc-body { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
+.cc-title { font-size: 1.02rem; }
+.cc-text { font-size: .9rem; line-height: 1.35; background: rgba(0,0,0,.25); border-radius: 8px; padding: 8px 10px; }
+.cc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.cc-actions > button { flex: 1 1 auto; padding: 8px 12px; }
+.card-choice .eq-cands { max-height: 40vh; }
+@media (max-width: 560px) {
+  .cc-img, .cc-card img { width: 92px; }
+  .card-choice { top: 60px; }
+}
