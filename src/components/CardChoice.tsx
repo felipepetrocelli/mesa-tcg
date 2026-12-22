@@ -31,3 +31,17 @@ export function cardByName(byId: Map<string, Card> | undefined, name?: string): 
   for (const c of byId.values()) if (c.name === name) return c
   return undefined
 }
+
+/**
+ * Fila de janelas: só a primeira da fila aparece; as outras ficam montadas mas escondidas
+ * (assim não perdem o que já foi escolhido, como um bloqueador na defesa).
+ */
+export function Queued({ show, children }: { show: boolean; children: React.ReactNode }) {
+  return <div className="queued" style={{ display: show ? 'contents' : 'none' }}>{children}</div>
+}
+
+/** Qual janela de escolha aparece agora: a primeira da lista que estiver aberta. */
+export function frontOf<K extends string>(order: [K, unknown][]): K | null {
+  for (const [k, v] of order) if (v) return k
+  return null
+}

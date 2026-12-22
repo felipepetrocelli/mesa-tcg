@@ -30,6 +30,9 @@
     { "tag": "v2", "new_sqlite_classes": ["Tournament"] },
     { "tag": "v3", "new_sqlite_classes": ["Stats"] }
   ],
+  // Prévia de cada PR (a Cloudflare roda `npx wrangler preview` nos branches): só o site, sem contas nem dados dos jogadores.
+  // Nada de produção é herdado aqui. Nunca aponte para o KV de produção; sem KV, a API responde 503 na prévia.
+  "previews": {},
   // Logs no painel da Cloudflare (pedido do Felipe).
   "observability": {
     "logs": {
