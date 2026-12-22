@@ -5,8 +5,8 @@
 ```
 Navegador (React + Vite)                       Cloudflare
 ┌───────────────────────────────┐   /api/*   ┌──────────────────────────────┐
-│ src/components  telas         │──────────▶│ worker/  API (Worker)         │
-│ src/lib         lógica        │            │   routes/   rotas por assunto │
+│ src/features    telas+lógica  │──────────▶│ worker/  API (Worker)         │
+│ src/shared      peças comuns  │            │   routes/   rotas por assunto │
 │   jogo: rules, effects, bot   │            │   services/ push, OAuth, deck │
 │   câmera: vision, recog.worker│            │   db/       acesso ao KV ─────┼──▶ KV (DB)
 │   rede: room (PeerJS/WebRTC)  │◀─────────▶│   durable/  fila, torneio,    │──▶ Durable Objects
@@ -36,18 +36,26 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 - Senha esquecida (sem e-mail, porque a conta não guarda nenhum): cadastro devolve um código de recuperação (só o hash fica salvo); `POST /api/reset` troca a senha com ele, derruba as sessões antigas (`since:<conta>`) e devolve um código novo. Conta sem código gera um logada (`POST /api/recovery`); quem perdeu tudo pede ao admin, que gera um temporário de 24 h na aba "🔑 Senhas" (`POST /api/admin/reset`).
 - Rede social (Google): `/api/oauth/google/start` → Google → `/api/oauth/google/callback` cria ou reaproveita a conta ligada (`social:google:<id>`) e volta para o app com `#login=<token>`. Configuração: `docs/login-social.md`. Para outro provedor (Discord, Facebook, Apple), adicione um `Provider` em `services/oauth.ts`.
 
-## Site (`src/`)
-- `App.tsx` — tela e estado da partida online (grande; ver próximos passos).
-- `components/` — telas e janelas; telas pesadas carregadas sob demanda em `components/lazy.tsx`.
-- `lib/` — lógica:
-  - jogo: `rules`, `effects`, `effectRun`, `contFx`, `replace`, `reactions`, `virtual`, `zones`, `history`, `bot`, `formats`, `tourney`
-  - câmera: `vision`, `edgeDetect`, `recog.worker`, `useRecognition`, `cardIndex`, `handCounter`, `media`
-  - rede e conta: `room`, `matchmaking`, `account`, `pwa`, `bgNotify`, `usage`, `stats`
-  - interface: `fx`, `sfx`, `mouseDrag`, `touch`, `brand`
-- `data/` — cartas, índice de reconhecimento, decks prontos, banlist.
+## Site (`src/`) — organizado por área
+| Pasta | O que tem |
+|---|---|
+| `main.tsx`, `App.tsx`, `index.css` | entrada do site e tela da partida online |
+| `app/` | `Lobby` (tela inicial), `Tutorial`, `lazy.tsx` (telas carregadas sob demanda) |
+| `features/game/` | motor do jogo (`rules`, `effects`, `effectRun`, `contFx`, `replace`, `reactions`, `virtual`, `bot`, `formats`, `history`, `savedGame`) e telas da partida (`VirtualPlay`, `BattlePanel`, `EffectQueue`, `SoloPractice`, `HistoryView`...) |
+| `features/camera/` | reconhecimento (`vision`, `edgeDetect`, `recog.worker`, `useRecognition`, `cardIndex`, `zones`), câmera (`media`, `VideoView`, `CameraWizard`, `TokenBox`, `VirtualBoard`) |
+| `features/online/` | sala e conexão (`room`, `roomMessages`, `matchmaking`, `version`), `GameDialogs`, `SpectatorView`, `FriendsPanel`, `Emotes` |
+| `features/account/` | conta (`account`, `AccountBox`, `RecoveryCode`, `AdminReset`), `Feedback`, avisos (`bgNotify`, `pwa`), `usage` |
+| `features/profile/` | `RankingView`, `StatsView`, `stats` |
+| `features/decks/` | cartas e decks (`cards`, `decks`, `deckCode`, `qr`, `DeckBuilder`, `DeckOptions`, `DeckFriends`) |
+| `features/tourney/` | `tourney`, `TourneyView` |
+| `shared/` | peças usadas em todo lugar (`types`, `brand`, `fx`, `sfx`, `mouseDrag`, `touch`, `Movable`, `CardImg`, `Logo`...) |
+| `data/` | cartas, índice de reconhecimento, decks prontos, banlist |
+
+Regras: arquivo novo vai na pasta da sua área; uma área pode usar `shared/` e outras áreas, mas `shared/` não importa de `features/`.
+Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scripts/reorg-src.mjs` (move o que sobrou e corrige os imports), depois `npm run check`.
 
 ## Próximos passos de organização (por etapas, sem parar o jogo)
-1. **Site em módulos por assunto**: mover `src/lib` para `src/features/{game,vision,online,account,decks}` com um `index.ts` por pasta. Fazer num momento sem outra tarefa mexendo nos mesmos arquivos (muitos imports mudam).
+1. ~~Site em módulos por área~~ (feito em 22/12).
 2. **Quebrar o `App.tsx`** (≈2.200 linhas) em hooks (`useOnlineMatch`, `useCloudDecks`, `useRoom`) e telas.
 3. **Mais testes do motor de jogo**: `tests/unit` já cobre os efeitos de todas as cartas e `e2e/` o campeonato de robôs; falta cobrir telas principais.
 4. **D1 (SQL)** para estatísticas por deck/líder e busca de jogadores, quando o KV ficar limitado.
