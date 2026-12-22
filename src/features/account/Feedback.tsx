@@ -3,12 +3,13 @@ import { Tabs } from '../../shared/Tabs'
 import { LOCALE } from '../../i18n'
 import { Icon, type IconName } from '../../shared/Icon'
 import { useEffect, useState } from 'react'
-import { REASONS, type Reason } from '../../../shared/reports'
+import { REASONS, suspendedUntil, type Reason, type SuspensionRow } from '../../../shared/reports'
 import { BASE, call, loadSession } from './account'
 import { loadCatalog } from '../decks/cards'
 import { AdminDatabase } from './AdminDatabase'
 import { AdminPhotos } from './AdminPhotos'
 import { AdminReset } from './AdminReset'
+import { AdminSuspensions, fetchSuspensions, SuspendForm } from './AdminSuspensions'
 
 type Row = {
   id: string
@@ -20,11 +21,11 @@ type Row = {
   user: string | null
   done: boolean
   reported?: string | null
-  report?: { reason: Reason; name: string; code: string; verified: boolean } | null
+  report?: { reason: Reason; name: string; code: string; verified: boolean; browser?: string | null } | null
 }
 
-/** Denúncia na caixa do admin: quem, por quê e se o servidor confirmou o encontro. */
-function ReportInfo({ r, total }: { r: Row; total: number }) {
+/** Denúncia na caixa do admin: quem, por quê, se o servidor confirmou o encontro e se a conta já está suspensa. */
+function ReportInfo({ r, total, suspended }: { r: Row; total: number; suspended?: SuspensionRow }) {
   if (!r.report) return null
   return (
     <div className="fb-report">
@@ -37,6 +38,7 @@ function ReportInfo({ r, total }: { r: Row; total: number }) {
         {r.report.verified ? 'Partida confirmada pelo servidor' : 'Não confirmado: sala por código, o nome veio do app dos jogadores'}
         {r.report.code && ` · sala ${r.report.code}`}
       </span>
+      {suspended && <b className="fb-many"><Icon name="block" size={16} /> Conta suspensa {suspendedUntil(suspended.until)}</b>}
     </div>
   )
 }
@@ -79,10 +81,11 @@ export function FeedbackButton({ where, compact }: { where: string; compact?: bo
   )
 }
 
-type Tab = 'send' | 'inbox' | 'photos' | 'usage' | 'reset' | 'db'
+type Tab = 'send' | 'inbox' | 'photos' | 'usage' | 'reset' | 'db' | 'suspended'
 const ADMIN_TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: 'send', label: 'Escrever', icon: 'pencil' },
   { id: 'inbox', label: 'Recebidas', icon: 'inbox' },
+  { id: 'suspended', label: 'Suspensos', icon: 'block' },
   { id: 'photos', label: 'Fotos', icon: 'image' },
   { id: 'usage', label: 'Uso do app', icon: 'trend' },
   { id: 'reset', label: 'Senhas', icon: 'key' },
@@ -133,6 +136,8 @@ function FeedbackDialog({ where, onClose, start }: { where: string; onClose: () 
         {admin && <Tabs value={tab} onChange={setTab} items={ADMIN_TABS} />}
         {tab === 'db' && admin && session ? (
           <AdminDatabase token={session.token} />
+        ) : tab === 'suspended' && admin && session ? (
+          <AdminSuspensions token={session.token} />
         ) : tab === 'photos' && admin && session ? (
           <AdminPhotos token={session.token} />
         ) : tab === 'reset' && admin && session ? (
@@ -187,6 +192,9 @@ function Inbox({ token }: { token: string }) {
   const [rows, setRows] = useState<Row[] | null>(null)
   const [err, setErr] = useState('')
   const [filter, setFilter] = useState<'open' | 'all'>('open')
+  const [suspended, setSuspended] = useState<SuspensionRow[]>([])
+  /** Denúncia com o formulário de suspender aberto. */
+  const [suspending, setSuspending] = useState<string | null>(null)
 
   const load = () =>
     call<{ list: Row[] }>('/api/feedback', { token })
@@ -194,6 +202,9 @@ function Inbox({ token }: { token: string }) {
       .catch((e: Error) => setErr(e.message))
   useEffect(() => {
     void load()
+    fetchSuspensions(token)
+      .then(setSuspended)
+      .catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -228,13 +239,27 @@ function Inbox({ token }: { token: string }) {
             <b>{r.kind === 'denuncia' ? 'Denúncia' : r.kind === 'bug' ? 'Bug' : 'Ideia'}</b> · {new Date(r.at).toLocaleString(LOCALE)} · {r.user ?? 'sem conta'}
             {r.contact && <> · contato: {r.contact}</>}
           </div>
-          <ReportInfo r={r} total={r.reported ? rows.filter((x) => x.reported === r.reported).length : 0} />
+          <ReportInfo r={r} total={r.reported ? rows.filter((x) => x.reported === r.reported).length : 0} suspended={suspended.find((s) => s.user && s.user === r.reported)} />
           {r.text && <div className="fb-body">{r.text}</div>}
           {r.info && (
             <details className="small muted">
               <summary>detalhes técnicos</summary>
               {r.info}
             </details>
+          )}
+          {suspending === r.id && r.report && (
+            <SuspendForm
+              token={token}
+              report={r.id}
+              name={r.reported ?? r.report.name}
+              initialReason={r.report.reason === 'outro' ? '' : REASONS[r.report.reason]}
+              onCancel={() => setSuspending(null)}
+              onDone={(list) => {
+                setSuspended(list)
+                setSuspending(null)
+                setRows((rs) => (rs ?? []).map((x) => (x.id === r.id ? { ...x, done: true } : x)))
+              }}
+            />
           )}
           <div className="row">
             <button onClick={() => void update(r.id, { done: !r.done })}>{r.done ? 'Reabrir' : 'Resolvido'}</button>

@@ -9,6 +9,7 @@ import { getVersus } from '../db/versus.ts'
 import { userExists } from '../db/users.ts'
 import { lastSeen } from '../durable/stats.ts'
 import { sendPush } from '../services/push.ts'
+import { notSuspended } from './safety.ts'
 
 /** Amigos: lista da conta, quem está online e convite para jogar (chega como aviso no aparelho do amigo). */
 export const authRoutes: Route<AuthCtx>[] = [
@@ -33,7 +34,7 @@ export const authRoutes: Route<AuthCtx>[] = [
   {
     method: 'POST',
     path: '/api/friends',
-    handler: async ({ req, env, user, origin }) => {
+    handler: notSuspended(async ({ req, env, user, origin }) => {
       const list = await getFriends(env.DB, user)
       const name = normUser((await body<{ name: string }>(req)).name)
       if (!name || name === user) return fail('Nome de conta inválido.')
@@ -45,7 +46,7 @@ export const authRoutes: Route<AuthCtx>[] = [
       await addFriend(env.DB, user, name)
       await sendPush(env.DB, [`user:${name}`], { title: 'Novo amigo', body: `${user} adicionou você como amigo no Playmat Live.`, url: '/?amigos=1', tag: `amigo-${user}` }, origin)
       return json({ ok: true })
-    },
+    }),
   },
   {
     method: 'DELETE',
@@ -59,7 +60,7 @@ export const authRoutes: Route<AuthCtx>[] = [
   {
     method: 'POST',
     path: '/api/friends/invite',
-    handler: async ({ req, env, user, origin }) => {
+    handler: notSuspended(async ({ req, env, user, origin }) => {
       const b = await body<{ to: string; code: string; mode: string }>(req)
       const to = normUser(b.to)
       const code = cleanCode(b.code, 12)
@@ -69,6 +70,6 @@ export const authRoutes: Route<AuthCtx>[] = [
       const modo = b.mode === 'fisico' ? 'com cartas físicas' : b.mode === 'virtual' ? 'com deck digital' : ''
       const sent = await sendPush(env.DB, [`user:${to}`], { title: 'Convite para jogar', body: `${user} chamou você para uma partida ${modo}. Toque para entrar na sala.`, url: `/?sala=${code}`, tag: `convite-${user}` }, origin)
       return json({ sent })
-    },
+    }),
   },
 ]

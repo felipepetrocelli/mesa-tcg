@@ -1315,6 +1315,10 @@ body.atk-dragging .video-frame.atk-drop-ok { outline: 3px dashed #ff3b30; outlin
 .bl-last button { width: auto; padding: 3px 10px; font-size: var(--fs-sm); min-height: 0; }
 .fb-report { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-sm); border-left: 3px solid var(--accent); padding-left: 8px; }
 .fb-many { color: var(--bad); }
+/* Admin: suspender jogador */
+.suspend-form { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; padding: 10px; border: 1px solid var(--accent-2); border-radius: 8px; }
+.suspend-form p { margin: 0; }
+.suspend-days { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 /* Amigos */
 .friends { border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; background: rgba(0,0,0,.15); }
 .friends summary { cursor: pointer; font-weight: 600; }

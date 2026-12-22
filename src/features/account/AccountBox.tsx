@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Dialog } from '../../shared/Dialog'
 import { Icon } from '../../shared/Icon'
 import { accountAvailable, accountInfo, newRecovery, resetPassword, signIn, socialLoginError, socialLoginUrl, socialProviders, type AccountInfo, type Session, type SignInResult } from './account'
+import { suspendedText } from '../../../shared/reports'
 import { DeleteAccount } from './DeleteAccount'
 import { Avatar } from '../profile/Avatar'
 import { myAvatar, useMyLook } from '../profile/look'
@@ -96,6 +97,13 @@ export function AccountBox({ session, sync, syncError, onSession, onSignOut, onL
           </span>
           <Icon name="menu" />
         </button>
+        {info?.suspended && (
+          <div className="error account-note" role="status">
+            <b>{suspendedText(info.suspended)}</b>
+            <p>Enquanto isso, você não entra na Partida rápida nem nas Salas abertas, não manda convites nem decks e não entra em ligas. Seus decks e os treinos contra o robô continuam funcionando.</p>
+            <p>Acha que foi engano? Escreva em “Bugs e sugestões” e explique o que aconteceu.</p>
+          </div>
+        )}
         {(menu || recovery) && (
           <Dialog
             className="account-menu"

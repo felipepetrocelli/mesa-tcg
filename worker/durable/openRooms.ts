@@ -17,8 +17,10 @@ export class OpenRooms {
   rooms = new Map<string, OpenRoom>()
   /** Guarda quem se encontrou em cada sala, para denunciar ou bloquear depois. */
   private met: (code: string, now: number, players: Player[]) => Promise<void>
-  constructor(met: OpenRooms['met']) {
+  private barred: (seat: Seat, before?: Seat) => Promise<Response | null>
+  constructor(met: OpenRooms['met'], barred: OpenRooms['barred']) {
     this.met = met
+    this.barred = barred
   }
 
   async fetch(req: Request, path: string, now: number): Promise<Response> {
@@ -32,8 +34,13 @@ export class OpenRooms {
     return this.publish(seat, now)
   }
 
-  private publish(seat: Seat, now: number) {
+  private async publish(seat: Seat, now: number) {
     if (seat.code.length < 4) return fail('Pedido inválido.')
+    const no = await this.barred(seat, this.rooms.get(seat.id))
+    if (no) {
+      this.rooms.delete(seat.id)
+      return no
+    }
     const before = this.rooms.get(seat.id)
     const same = before?.code === seat.code ? before : undefined
     if (!before && this.rooms.size >= MAX_ROOMS) return fail('Há salas abertas demais agora. Tente de novo daqui a pouco.', 503)
@@ -50,6 +57,8 @@ export class OpenRooms {
     return [...this.rooms.values()].filter((r) => r.id !== who.id && !held(r, now) && !blocked(r, who) && !blocked(who, r)).sort((a, b) => a.since - b.since)
   }
   private async join(seat: Seat, pub: string, now: number) {
+    const no = await this.barred(seat)
+    if (no) return no
     const r = this.visible(seat, now).find((x) => x.pub === pub)
     // A mesma resposta para sala cheia, fechada ou bloqueada: ninguém descobre que foi bloqueado.
     if (!r) return fail('Essa sala não está mais aberta. Escolha outra.', 409)

@@ -2,13 +2,15 @@ import type { DOState, Env } from '../core/env.ts'
 import { hashCode } from '../core/crypto.ts'
 import { body, fail, json } from '../core/http.ts'
 import { cleanCode } from '../core/validate.ts'
-import { playerKeys } from '../../shared/reports.ts'
+import { openDb } from '../db/open.ts'
+import { getSuspension } from '../db/suspensions.ts'
+import { playerKeys, suspendedText } from '../../shared/reports.ts'
 import { OpenRooms } from './openRooms.ts'
 
 /** Quem entrou na fila. `user` só vem do servidor (sessão conferida); `browser` é o resumo do número do navegador. */
 export type Player = { id: string; name: string; user: string | null; browser: string | null }
 /** Jogador com o que ele procura: modo, código da sala e quem ele não quer encontrar (`avoid`). */
-export type Seat = Player & { mode: string; code: string; ts: number; avoid: string[] }
+export type Seat = Player & { mode: string; code: string; ts: number; avoid: string[]; /** Última vez que conferi se está suspenso. */ checked: number }
 type Waiting = Seat & { matched?: { name: string; ranked: boolean } }
 /** Só para a rota (não vai para o navegador): as duas contas de uma partida que vale ranking. */
 export type Pair = { users: [string, string]; names: [string, string] }
@@ -18,6 +20,8 @@ const stub = (env: Env) => env.MATCH.get(env.MATCH.idFromName('fila'))
 /** Por quanto tempo dá para denunciar ou bloquear quem apareceu na partida rápida. */
 const MATCH_MS = 24 * 3600_000
 const MAX_AVOID = 500
+/** De quanto em quanto tempo quem está esperando é conferido de novo na lista de suspensos. */
+const CHECK_MS = 60_000
 
 /** Pedido do jogador para a fila. A conta vai num cabeçalho que só o servidor escreve. */
 export const queueFetch = async (env: Env, req: Request, user: string | null) =>
@@ -38,6 +42,7 @@ export async function readSeat(req: Request, now: number): Promise<{ seat: Seat;
     mode: b.mode === 'fisico' ? 'fisico' : 'virtual',
     code: cleanCode(b.code, 8),
     ts: now,
+    checked: 0,
     avoid: (Array.isArray(b.avoid) ? b.avoid : []).slice(0, MAX_AVOID).map((k) => String(k).slice(0, 40)),
   }
   return { seat, room: String(b.room ?? '') }
@@ -46,10 +51,12 @@ export async function readSeat(req: Request, now: number): Promise<{ seat: Seat;
 /** Fila de partidas rápidas (Durable Object único, em memória; quem não renova em 20 s sai da fila) e lista de salas abertas. */
 export class Matchmaker {
   list = new Map<string, Waiting>()
-  open = new OpenRooms((code, now, players) => this.met(code, now, players))
+  open = new OpenRooms((code, now, players) => this.met(code, now, players), (seat, before) => this.barred(seat, before))
   state: DOState
-  constructor(state: DOState) {
+  env: Env
+  constructor(state: DOState, env: Env) {
     this.state = state
+    this.env = env
   }
   async fetch(req: Request): Promise<Response> {
     const now = Date.now()
@@ -71,20 +78,26 @@ export class Matchmaker {
     const { seat } = await readSeat(req, now)
     const { id, name, mode, code } = seat
     if (!id || code.length < 4) return fail('Pedido inválido.')
+    const before = this.list.get(id)
+    // O app manda a sessão só de vez em quando; nas outras voltas vale a conta já conferida.
+    seat.user ??= before?.user ?? null
+    const no = await this.barred(seat, before)
+    if (no) {
+      this.list.delete(id)
+      return no
+    }
     const me = this.list.get(id)
     // Alguém me escolheu: eu crio a sala com o meu código.
     if (me?.matched) {
       this.list.delete(id)
       return json({ status: 'matched', role: 'host', code: me.code, opp: me.matched.name, ranked: me.matched.ranked })
     }
-    // O app manda a sessão só de vez em quando; nas outras voltas vale a conta já conferida.
-    const user = seat.user ?? me?.user ?? null
-    const mine: Waiting = { ...seat, user, code: me?.code ?? code }
+    const mine: Waiting = { ...seat, code: me?.code ?? code }
     // Tem alguém esperando no mesmo modo, sem bloqueio de nenhum dos lados: entro na sala dele.
     const other = [...this.list.values()].find((w) => w.id !== id && !w.matched && w.mode === mode && !blocked(w, mine) && !blocked(mine, w))
     if (other) {
       // Vale ranking quando os dois têm login (e não são a mesma conta em duas abas).
-      const pair: Pair | null = user && other.user && user !== other.user ? { users: [other.user, user], names: [other.name, name] } : null
+      const pair: Pair | null = mine.user && other.user && mine.user !== other.user ? { users: [other.user, mine.user], names: [other.name, name] } : null
       other.matched = { name, ranked: !!pair }
       other.ts = now
       this.list.delete(id)
@@ -93,6 +106,17 @@ export class Matchmaker {
     }
     this.list.set(id, mine)
     return json({ status: 'waiting', waiting: this.waiting() })
+  }
+  /** Suspenso? Devolve a recusa. Quem já estava aqui (`before`) só é conferido de novo a cada minuto ou se trocou de conta. */
+  private async barred(seat: Seat, before?: Seat): Promise<Response | null> {
+    if (before && before.user === seat.user && seat.ts - before.checked <= CHECK_MS) {
+      seat.checked = before.checked
+      return null
+    }
+    const s = await getSuspension(await openDb(this.env), seat.user, seat.browser)
+    if (s) return fail(suspendedText(s), 403)
+    seat.checked = seat.ts
+    return null
   }
   private async met(code: string, now: number, players: Player[]) {
     await this.state.storage.put(`m:${code}`, { at: now, players: players.map(({ id, name, user, browser }) => ({ id, name, user, browser })) } satisfies Match)

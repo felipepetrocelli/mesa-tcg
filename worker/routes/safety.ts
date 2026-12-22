@@ -1,14 +1,15 @@
 import type { Block, Reason } from '../../shared/reports.ts'
-import { REASONS } from '../../shared/reports.ts'
+import { REASONS, SUSPEND_DAYS, suspendedText } from '../../shared/reports.ts'
 import { randomB64 } from '../core/crypto.ts'
 import { body, clientIp, fail, json, query } from '../core/http.ts'
 import type { AuthCtx, Ctx, Route } from '../core/router.ts'
 import { cleanCode, normUser, USER_RE } from '../core/validate.ts'
 import { addBlock, getBlocks, MAX_BLOCKS, removeBlock } from '../db/blocks.ts'
-import { saveFeedback } from '../db/feedback.ts'
+import { listFeedback, saveFeedback, setFeedbackDone } from '../db/feedback.ts'
 import { K } from '../db/keys.ts'
 import { rateLimit } from '../db/store.ts'
-import { sessionUser, userExists } from '../db/users.ts'
+import { addSuspension, getSuspension, listSuspensions, removeSuspension } from '../db/suspensions.ts'
+import { isAdmin, sessionUser, userExists } from '../db/users.ts'
 import type { Env } from '../core/env.ts'
 import { matchedOpponent } from '../durable/matchmaker.ts'
 
@@ -23,6 +24,18 @@ async function resolve(env: Env, b: Partial<Target>) {
   const user = USER_RE.test(acc) && (await userExists(env.DB, acc)) ? acc : null
   return { user, browser: null, name: String(b.name ?? '').trim().slice(0, 24) || acc.slice(0, 24), code, verified: false }
 }
+
+/** Para rotas que alcançam outros jogadores (convite, amizade, deck, liga): conta suspensa não passa. */
+export const notSuspended =
+  (handler: Route<AuthCtx>['handler']): Route<AuthCtx>['handler'] =>
+  async (c) => {
+    const s = await getSuspension(c.env.DB, c.user)
+    return s ? fail(suspendedText(s), 403) : handler(c)
+  }
+const adminOnly =
+  (handler: Route<AuthCtx>['handler']): Route<AuthCtx>['handler'] =>
+  (c) =>
+    isAdmin(c.env, c.user) ? handler(c) : fail('Só para quem cuida do app.', 403)
 
 /** Denunciar e bloquear funcionam também sem conta, porque a partida rápida é aberta a todos. */
 export const publicRoutes: Route<Ctx>[] = [
@@ -44,7 +57,7 @@ export const publicRoutes: Route<Ctx>[] = [
       await saveFeedback(env.DB, {
         id: K.feedback(at, randomB64(4)), at, kind: 'denuncia', text, contact: '', info: '', user, done: false,
         reported: t.user,
-        report: { reason, name: t.name, code: t.code, verified: t.verified },
+        report: { reason, name: t.name, code: t.code, verified: t.verified, browser: t.browser },
       })
       return json({ ok: true })
     },
@@ -77,5 +90,34 @@ export const authRoutes: Route<AuthCtx>[] = [
       await removeBlock(env.DB, user, query(req, 'id') ?? '')
       return json({ ok: true })
     },
+  },
+  { method: 'GET', path: '/api/admin/suspensions', handler: adminOnly(async ({ env }) => json({ list: await listSuspensions(env.DB) })) },
+  {
+    // Suspende a partir de uma denúncia (`report` = id da mensagem: conta e navegador vêm dela) ou pelo nome da conta (`user`).
+    method: 'POST',
+    path: '/api/admin/suspensions',
+    handler: adminOnly(async ({ req, env }) => {
+      const b = await body<{ report: string; user: string; days: number; reason: string }>(req)
+      const reason = String(b.reason ?? '').trim().replace(/[.\s]+$/, '').slice(0, 200)
+      if (reason.length < 3) return fail('Escreva o motivo. A pessoa vai ler.')
+      if (!SUSPEND_DAYS.includes(b.days as never)) return fail('Escolha por quanto tempo.')
+      const from = b.report ? (await listFeedback(env.DB)).find((f) => f.id === b.report && f.report) : null
+      if (b.report && !from) return fail('Denúncia não encontrada.', 404)
+      const user = from ? (from.reported ?? null) : normUser(b.user)
+      const browser = from?.report?.browser ?? null
+      if (!from && !(USER_RE.test(user!) && (await userExists(env.DB, user!)))) return fail('Não achei essa conta. Confira o nome.', 404)
+      if (!user && !browser) return fail('Esse jogador entrou sem conta e não dá para saber quem é.')
+      if (user && isAdmin(env, user)) return fail('A conta de quem cuida do app não pode ser suspensa.', 403)
+      const at = Date.now()
+      await addSuspension(env.DB, { id: randomB64(9), user, browser, name: from?.report?.name ?? user!, reason, at, until: b.days ? at + b.days * 86400_000 : null })
+      if (from) await setFeedbackDone(env.DB, from.id, true)
+      return json({ list: await listSuspensions(env.DB) })
+    }),
+  },
+  {
+    method: 'DELETE',
+    path: '/api/admin/suspensions',
+    handler: adminOnly(async ({ req, env }) =>
+      (await removeSuspension(env.DB, query(req, 'id') ?? '')) ? json({ list: await listSuspensions(env.DB) }) : fail('Essa suspensão já acabou.', 404)),
   },
 ]
