@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { adopt, deckProgress, emptyCollection, markSent, mergeCloud, ownDeck, setOwned } from '../../src/lib/collection.ts'
+import { adopt, deckProgress, emptyCollection, markSent, mergeCloud, ownDeck, setOwned } from '../../src/features/decks/collection.ts'
 
 test('o que falta no deck: conta o líder e soma artes da mesma carta', () => {
   const deck = { leader: 'OP01-001_p1', cards: { 'OP01-016': 2, 'OP01-016_p1': 2, 'OP01-017': 4 } }

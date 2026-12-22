@@ -1,0 +1,662 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { askNotif, bgNotify } from '../account/bgNotify'
+import { PRESET_DECKS } from '../../data/presetDecks'
+import {
+  addBot,
+  botOf,
+  champion,
+  clientId,
+  createRemote,
+  joinLobby,
+  newLobby,
+  removePlayer,
+  startTourney,
+  finished,
+  FORMAT_HELP,
+  FORMAT_LABEL,
+  forgetTourney,
+  loadRemote,
+  matchRoom,
+  myTourneys,
+  rememberTourney,
+  roundDone,
+  setCurMatch,
+  setResult,
+  standings,
+  tourneyOnline,
+  updateRemote,
+  type TBot,
+  type TBotLevel,
+  type TFormat,
+  type Tourney,
+} from './tourney'
+
+type Props = {
+  myName: string
+  initialCode?: string
+  /** Pode entrar numa sala agora (nome e câmera/deck prontos)? */
+  ready: boolean
+  notReadyText: string
+  /** Abre a sala da partida: quem está à esquerda cria, o outro entra. */
+  onPlay: (room: string, host: boolean) => void
+  onClose: () => void
+  /** O nome digitado no torneio vale também para a tela inicial. */
+  onName?: (name: string) => void
+  /** Assistir a uma mesa do torneio (espectador). */
+  onWatch?: (room: string, code: string) => void
+  /** Partida contra um robô do torneio (na Prática solo). */
+  onPlayBot?: (m: BotMatch) => void
+}
+
+/** Partida do torneio contra um robô: o resultado volta sozinho para o torneio. */
+export type BotMatch = { code: string; r: number; m: number; me: number; bot: TBot; botName: string; myName: string }
+
+const meKey = (code: string) => `mesa.tme.${code}`
+
+/** Torneio entre amigos: criar, entrar por código, rodadas, resultados e classificação. */
+export function TourneyView(p: Props) {
+  const [code, setCode] = useState<string | null>(p.initialCode || null)
+  const [t, setT] = useState<Tourney | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [me, setMe] = useState<number>(-1)
+  const [myName, setMyNameRaw] = useState(p.myName.trim())
+  const setMyName = (n: string) => {
+    setMyNameRaw(n)
+    p.onName?.(n)
+  }
+  const cid = clientId()
+
+  const load = useCallback(
+    async (c: string, quiet = false) => {
+      try {
+        const st = await loadRemote(c)
+        setT(st.data)
+        setErr(null)
+        rememberTourney(c, st.data.name)
+        const pi = st.data.pids?.indexOf(cid) ?? -1
+        const saved = localStorage.getItem(meKey(c))
+        if (pi >= 0) setMe(pi)
+        else if (saved !== null) setMe(Number(saved))
+        else {
+          const i = st.data.players.findIndex((n) => n.trim().toLowerCase() === p.myName.trim().toLowerCase())
+          setMe(i)
+        }
+      } catch (e) {
+        if (!quiet) setErr((e as Error).message)
+      }
+    },
+    [p.myName, cid],
+  )
+
+  useEffect(() => {
+    if (!code) return
+    void load(code)
+    // Atualiza sozinho para ver os resultados dos amigos.
+    const id = setInterval(() => void load(code, true), 5000)
+    return () => clearInterval(id)
+  }, [code, load])
+
+  // Sala de espera: entra sozinho com o seu nome (o nome de quem entra aparece para todos).
+  const joining = useRef(false)
+  useEffect(() => {
+    if (!code || !t || t.status !== 'lobby' || !myName.trim() || joining.current) return
+    const i = t.pids?.indexOf(cid) ?? -1
+    if (i >= 0 && t.players[i] === myName.trim()) return
+    joining.current = true
+    updateRemote(code, (x) => joinLobby(x, myName, cid))
+      .then((st) => {
+        setT(st.data)
+        setMe(st.data.pids?.indexOf(cid) ?? -1)
+      })
+      .catch((e: Error) => setErr(e.message))
+      .finally(() => (joining.current = false))
+  }, [code, t, myName, cid])
+
+  const change = async (fn: (x: Tourney) => Tourney) => {
+    if (!code) return
+    setBusy(true)
+    try {
+      const st = await updateRemote(code, fn)
+      setT(st.data)
+    } catch (e) {
+      setErr((e as Error).message)
+    }
+    setBusy(false)
+  }
+
+  const report = async (r: number, m: number, w: number | null) => {
+    if (!code) return
+    setBusy(true)
+    try {
+      const st = await updateRemote(code, (x) => setResult(x, r, m, w))
+      setT(st.data)
+    } catch (e) {
+      setErr((e as Error).message)
+    }
+    setBusy(false)
+  }
+
+  const invite = async () => {
+    if (!code || !t) return
+    const url = new URL(location.href)
+    url.search = ''
+    url.searchParams.set('torneio', code)
+    const text = tourneyOnline
+      ? `Torneio "${t.name}" no Playmat Live! Entre aqui: ${url.toString()} (código ${code})`
+      : `Torneio "${t.name}" no Playmat Live, código ${code}`
+    const nav = navigator as Navigator & { share?: (d: { title?: string; text?: string; url?: string }) => Promise<void> }
+    if (nav.share && tourneyOnline) {
+      try {
+        await nav.share({ title: 'Playmat Live', text: `Torneio "${t.name}" no Playmat Live!`, url: url.toString() })
+        return
+      } catch {
+        /* copia */
+      }
+    }
+    await navigator.clipboard.writeText(text).catch(() => {})
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+
+  const close = () => {
+    const url = new URL(location.href)
+    if (url.searchParams.has('torneio')) {
+      url.searchParams.delete('torneio')
+      history.replaceState(null, '', url)
+    }
+    p.onClose()
+  }
+
+  return (
+    <div className="overlay" onClick={close}>
+      <div className="dialog tourney" onClick={(e) => e.stopPropagation()}>
+        <div className="dialog-head">
+          <strong>🏆 {t && code ? t.name : 'Torneio entre amigos'}</strong>
+          {code && (
+            <button
+              onClick={() => {
+                setCode(null)
+                setT(null)
+                setErr(null)
+              }}
+            >
+              ← Torneios
+            </button>
+          )}
+          <button onClick={close}>Fechar</button>
+        </div>
+        {err && <p className="tn-err">{err}</p>}
+        {!code && <Start myName={myName} setMyName={setMyName} onOpen={(c) => setCode(c)} />}
+        {code && !t && !err && <p className="muted">Carregando o torneio…</p>}
+        {code && t && t.status === 'lobby' && (
+          <Lobby
+            t={t}
+            code={code}
+            cid={cid}
+            myName={myName}
+            setMyName={setMyName}
+            busy={busy}
+            invite={invite}
+            copied={copied}
+            onRemove={(i) => void change((x) => removePlayer(x, i))}
+            onAddBot={(deck, level) => void change((x) => addBot(x, deck, level))}
+            onStart={() => void change(startTourney)}
+          />
+        )}
+        {code && t && t.status !== 'lobby' && (
+          <Board
+            t={t}
+            code={code}
+            me={me}
+            setMe={(i) => {
+              setMe(i)
+              localStorage.setItem(meKey(code), String(i))
+            }}
+            busy={busy}
+            report={report}
+            invite={invite}
+            copied={copied}
+            ready={p.ready}
+            notReadyText={p.notReadyText}
+            onPlay={(r, m, host, room) => {
+              setCurMatch({ code, r, m, room, me })
+              p.onPlay(room, host)
+            }}
+            onWatch={p.onWatch && ((room) => p.onWatch!(room, code))}
+            onPlayBot={
+              p.onPlayBot &&
+              ((r, m, opp) => {
+                const bot = botOf(t, opp)
+                if (bot) p.onPlayBot!({ code, r, m, me, bot, botName: t.players[opp], myName: t.players[me] })
+              })
+            }
+          />
+        )}
+      </div>
+    </div>
+  )
+}
+
+function Start({ myName, setMyName, onOpen }: { myName: string; setMyName: (n: string) => void; onOpen: (code: string) => void }) {
+  const [name, setName] = useState(() => `Torneio de ${new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`)
+  const [format, setFormat] = useState<TFormat>('swiss')
+  const [roundMin, setRoundMin] = useState(0)
+  const [join, setJoin] = useState('')
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [list, setList] = useState(myTourneys)
+  const create = async () => {
+    if (!myName.trim()) return setErr('Digite o seu nome.')
+    void askNotif()
+    setBusy(true)
+    setErr(null)
+    try {
+      const t = newLobby(name.trim() || 'Torneio', format, myName.trim(), roundMin)
+      const code = await createRemote(t)
+      rememberTourney(code, t.name)
+      onOpen(code)
+    } catch (e) {
+      setErr((e as Error).message)
+    }
+    setBusy(false)
+  }
+  return (
+    <div className="tn-start">
+      <section className="panel">
+        <h3>Criar torneio</h3>
+        <label>
+          Nome do torneio
+          <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label>
+          Seu nome
+          <input value={myName} maxLength={24} placeholder="Ex.: Felipe" onChange={(e) => setMyName(e.target.value)} />
+        </label>
+        <label>
+          Formato
+          <select value={format} onChange={(e) => setFormat(e.target.value as TFormat)}>
+            {(Object.keys(FORMAT_LABEL) as TFormat[]).map((f) => (
+              <option key={f} value={f}>
+                {FORMAT_LABEL[f]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="muted small">{FORMAT_HELP[format]}</p>
+        <label>
+          Relógio de rodada
+          <select value={roundMin} onChange={(e) => setRoundMin(Number(e.target.value))}>
+            <option value={0}>Sem relógio</option>
+            {[20, 30, 40, 50, 60].map((m) => (
+              <option key={m} value={m}>
+                {m} minutos
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="muted small">Depois de criar, mande o link ou o código para os amigos. O nome de cada um aparece na lista quando entra.</p>
+        {err && <p className="tn-err">{err}</p>}
+        <button className="primary" disabled={busy || !myName.trim()} onClick={() => void create()}>
+          {busy ? 'Criando…' : 'Criar torneio'}
+        </button>
+        {!tourneyOnline && <p className="muted small">No arquivo local o torneio fica só neste navegador. Para os amigos entrarem, use o site publicado.</p>}
+      </section>
+      <section className="panel">
+        <h3>Entrar num torneio</h3>
+        <div className="row">
+          <input value={join} maxLength={5} placeholder="Código do torneio" onChange={(e) => setJoin(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} />
+          <button disabled={join.length !== 5} onClick={() => onOpen(join)}>
+            Entrar
+          </button>
+        </div>
+        {list.length > 0 && (
+          <>
+            <h3>Meus torneios</h3>
+            <ul className="tn-list">
+              {list.map((x) => (
+                <li key={x.code}>
+                  <button className="link" onClick={() => onOpen(x.code)}>
+                    {x.name} <span className="muted">({x.code})</span>
+                  </button>
+                  <button
+                    className="small-btn"
+                    title="Tirar da lista"
+                    onClick={() => {
+                      forgetTourney(x.code)
+                      setList(myTourneys())
+                    }}
+                  >
+                    ✕
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+    </div>
+  )
+}
+
+type LobbyProps = {
+  t: Tourney
+  code: string
+  cid: string
+  myName: string
+  setMyName: (n: string) => void
+  busy: boolean
+  invite: () => Promise<void>
+  copied: boolean
+  onRemove: (i: number) => void
+  onStart: () => void
+  onAddBot: (deck: string | null, level: TBotLevel) => void
+}
+
+/** Sala de espera do torneio: código, convite e a lista de quem já entrou. */
+function Lobby({ t, code, cid, myName, setMyName, busy, invite, copied, onRemove, onStart, onAddBot }: LobbyProps) {
+  const [botDeck, setBotDeck] = useState('')
+  const [botLevel, setBotLevel] = useState<TBotLevel>('normal')
+  const isOwner = t.owner === cid
+  const joined = (t.pids ?? []).includes(cid)
+  const [nameIn, setNameIn] = useState(myName)
+  const [copiedWhat, setCopiedWhat] = useState<string | null>(null)
+  const link = (() => {
+    const u = new URL(location.href)
+    u.search = ''
+    u.hash = ''
+    u.searchParams.set('torneio', code)
+    return u.toString()
+  })()
+  const copyText = async (text: string, what: string) => {
+    await navigator.clipboard.writeText(text).catch(() => {})
+    setCopiedWhat(what)
+    setTimeout(() => setCopiedWhat(null), 2000)
+  }
+  return (
+    <div className="tn-lobby">
+      <div className="row tn-meta">
+        <span className="tn-chip">{FORMAT_LABEL[t.format]}</span>
+        <span className="tn-chip">
+          Código <b>{code}</b>
+        </span>
+        <button className="primary" onClick={() => void invite()}>
+          {copied ? 'Copiado!' : '📨 Convidar amigos'}
+        </button>
+      </div>
+      {tourneyOnline && (
+        <div className="row tn-link">
+          <input readOnly value={link} onFocus={(e) => e.target.select()} />
+          <button onClick={() => void copyText(link, 'link')}>{copiedWhat === 'link' ? 'Copiado!' : 'Copiar link'}</button>
+          <button onClick={() => void copyText(code, 'code')}>{copiedWhat === 'code' ? 'Copiado!' : 'Copiar código'}</button>
+        </div>
+      )}
+      <p className="muted small">
+        {isOwner
+          ? 'Mande o link (botão acima) ou o código para os amigos. Cada um que entra aparece aqui. Quando todos estiverem na lista, clique em Começar.'
+          : 'Você está na sala de espera. Quando todos entrarem, quem criou o torneio começa e a 1ª rodada é sorteada.'}
+      </p>
+      {!joined && (
+        <div className="row tn-joinname">
+          <input value={nameIn} maxLength={24} placeholder="Seu nome" onChange={(e) => setNameIn(e.target.value)} />
+          <button className="primary" disabled={!nameIn.trim()} onClick={() => { void askNotif(); setMyName(nameIn.trim()) }}>
+            Entrar no torneio
+          </button>
+        </div>
+      )}
+      <h3>
+        Jogadores na sala · {t.players.length}
+        <span className="tn-live" title="Atualiza sozinho" />
+      </h3>
+      <ul className="tn-players">
+        {t.players.map((n, i) => (
+          <li key={i} className={t.pids?.[i] === cid ? 'me' : ''}>
+            <span className="tn-pn">{i + 1}</span>
+            <span>
+              {n}
+              {botOf(t, i) && <span className="muted small"> · {botOf(t, i)!.deck ?? 'deck aleatório'}</span>}
+              {i === 0 && <span className="muted small"> · criou o torneio</span>}
+              {t.pids?.[i] === cid && <span className="muted small"> · você</span>}
+            </span>
+            {isOwner && i > 0 && (
+              <button className="small-btn" title="Tirar da sala" disabled={busy} onClick={() => onRemove(i)}>
+                ✕
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {isOwner && (
+        <div className="row tn-addbot">
+          <strong>🤖 Completar com robô</strong>
+          <label>
+            Deck
+            <select value={botDeck} onChange={(e) => setBotDeck(e.target.value)}>
+              <option value="">Aleatório</option>
+              {PRESET_DECKS.map((d) => (
+                <option key={d.name} value={d.name}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Dificuldade
+            <select value={botLevel} onChange={(e) => setBotLevel(e.target.value as TBotLevel)}>
+              <option value="easy">Fácil</option>
+              <option value="normal">Normal</option>
+              <option value="hard">Difícil</option>
+            </select>
+          </label>
+          <button disabled={busy || t.players.length >= 64} onClick={() => onAddBot(botDeck || null, botLevel)}>
+            ＋ Adicionar robô
+          </button>
+          <span className="muted small">Você joga contra o robô na Prática solo e o resultado entra sozinho. Robô contra robô é decidido na hora.</span>
+        </div>
+      )}
+      {isOwner ? (
+        <button className="primary tn-startbtn" disabled={busy || t.players.length < 2} onClick={onStart}>
+          {t.players.length < 2 ? 'Esperando pelo menos mais 1 jogador…' : `▶ Começar torneio com ${t.players.length} jogadores`}
+        </button>
+      ) : (
+        <p className="tn-wait">⏳ Esperando {t.players[0]} começar o torneio…</p>
+      )}
+    </div>
+  )
+}
+
+type BoardProps = {
+  t: Tourney
+  code: string
+  me: number
+  setMe: (i: number) => void
+  busy: boolean
+  report: (r: number, m: number, w: number | null) => Promise<void>
+  invite: () => Promise<void>
+  copied: boolean
+  ready: boolean
+  notReadyText: string
+  onPlay: (r: number, m: number, host: boolean, room: string) => void
+  onPlayBot?: (r: number, m: number, opp: number) => void
+  onWatch?: (room: string) => void
+}
+
+/** Relógio da rodada: tempo que falta (atualiza a cada segundo). */
+function RoundClock({ start, min }: { start: number; min: number }) {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [])
+  const left = Math.round((start + min * 60000 - now) / 1000)
+  if (left <= 0) return <span className="tn-chip tn-clock over" title="Quem criou o torneio decide os resultados que faltam">⏱ Tempo esgotado</span>
+  const mm = Math.floor(left / 60)
+  const ss = String(left % 60).padStart(2, '0')
+  return <span className={`tn-chip tn-clock${left < 300 ? ' low' : ''}`} title={`Rodada de ${min} minutos`}>⏱ {mm}:{ss}</span>
+}
+
+function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notReadyText, onPlay, onPlayBot, onWatch }: BoardProps) {
+  const st = standings(t)
+  const champ = champion(t)
+  const done = finished(t)
+  const [showAll, setShowAll] = useState(false)
+  const cur = t.rounds.findIndex((r) => !roundDone(r))
+  const curIdx = cur < 0 ? t.rounds.length - 1 : cur
+  const shown = showAll ? t.rounds.map((_, i) => i).reverse() : [curIdx]
+  // Aviso no celular/PC quando começa uma rodada nova ou o torneio acaba (app em segundo plano).
+  const seenRound = useRef<string | null>(null)
+  useEffect(() => {
+    const k = `${t.rounds.length}:${done}`
+    if (seenRound.current && seenRound.current !== k) bgNotify(done ? 'O torneio terminou! Veja a classificação.' : `Rodada ${t.rounds.length} do torneio começou. Sua mesa está pronta.`, 'torneio')
+    seenRound.current = k
+  }, [t.rounds.length, done])
+  const editable = (r: number) => t.format === 'rr' || r === t.rounds.length - 1
+  return (
+    <div className="tn-board">
+      <div className="row tn-meta">
+        <span className="tn-chip">{FORMAT_LABEL[t.format]}</span>
+        <span className="tn-chip">
+          Rodada {Math.min(curIdx + 1, t.maxRounds)} de {t.maxRounds}
+        </span>
+        {!done && !!t.roundMin && t.roundStart?.[curIdx] && <RoundClock start={t.roundStart[curIdx]} min={t.roundMin} />}
+        <span className="tn-chip">
+          Código <b>{code}</b>
+        </span>
+        <button onClick={() => void invite()}>{copied ? 'Copiado!' : '📨 Convidar amigos'}</button>
+        <label className="tn-me">
+          Quem é você?
+          <select value={me} onChange={(e) => setMe(Number(e.target.value))}>
+            <option value={-1}>Só olhando</option>
+            {t.players.map((n, i) =>
+              botOf(t, i) ? null : (
+                <option key={i} value={i}>
+                  {n}
+                </option>
+              ),
+            )}
+          </select>
+        </label>
+      </div>
+      {champ !== null && (
+        <div className="tn-champ">
+          🏆 1º lugar: <b>{t.players[champ]}</b>!
+        </div>
+      )}
+      <div className="tn-cols">
+        <section>
+          <div className="row tn-rhead">
+            <h3>{showAll ? 'Todas as rodadas' : done ? 'Última rodada' : `Rodada ${curIdx + 1}`}</h3>
+            {t.rounds.length > 1 && (
+              <button className="small-btn" onClick={() => setShowAll(!showAll)}>
+                {showAll ? 'Só a atual' : 'Ver todas'}
+              </button>
+            )}
+          </div>
+          {shown.map((r) => (
+            <div key={r} className="tn-round">
+              {showAll && <h4>Rodada {r + 1}</h4>}
+              {t.rounds[r].map((m, i) => {
+                const A = t.players[m.a]
+                if (m.b === null)
+                  return (
+                    <div key={i} className="tn-match bye">
+                      <span className={`tn-p${t.format === 'rr' ? '' : ' win'}`}>{A}</span>
+                      <span className="muted small">{t.format === 'rr' ? 'folga nesta rodada' : 'folga (conta como vitória)'}</span>
+                    </div>
+                  )
+                const B = t.players[m.b]
+                const mine = me === m.a || me === m.b
+                const room = matchRoom(code, r, i)
+                const oppIdx = me === m.a ? m.b : m.a
+                const vsBot = mine && !!botOf(t, oppIdx)
+                return (
+                  <div key={i} className={`tn-match${mine ? ' mine' : ''}`}>
+                    <span className="tn-table">Mesa {t.rounds[r].slice(0, i).filter((x) => x.b !== null).length + 1}</span>
+                    <span className={`tn-p${m.w === m.a ? ' win' : m.w === m.b ? ' lose' : ''}`}>{A}</span>
+                    <span className="tn-vs">×</span>
+                    <span className={`tn-p${m.w === m.b ? ' win' : m.w === m.a ? ' lose' : ''}`}>{B}</span>
+                    <span className="tn-actions">
+                      {m.w === null && !mine && onWatch && !botOf(t, m.a) && !botOf(t, m.b) && (
+                        <button title={`Assistir à mesa (sala ${room})`} onClick={() => onWatch(room)}>
+                          👁 Assistir
+                        </button>
+                      )}
+                      {m.w === null && vsBot && onPlayBot && (
+                        <button className="primary" onClick={() => onPlayBot(r, i, oppIdx)}>
+                          ▶ Jogar contra o robô
+                        </button>
+                      )}
+                      {m.w === null && mine && !vsBot && (
+                        <button
+                          className="primary"
+                          disabled={!ready}
+                          title={ready ? `Sala ${room}` : notReadyText}
+                          onClick={() => onPlay(r, i, me === m.a, room)}
+                        >
+                          {me === m.a ? '▶ Criar sala' : '▶ Entrar na sala'}
+                        </button>
+                      )}
+                      {m.w === null && editable(r) && (
+                        <>
+                          <button disabled={busy} onClick={() => void report(r, i, m.a)}>
+                            Venceu {A}
+                          </button>
+                          <button disabled={busy} onClick={() => void report(r, i, m.b!)}>
+                            Venceu {B}
+                          </button>
+                        </>
+                      )}
+                      {m.w !== null && editable(r) && (
+                        <button className="small-btn" disabled={busy} onClick={() => void report(r, i, null)} title="Apagar o resultado">
+                          ↺ Desfazer
+                        </button>
+                      )}
+                    </span>
+                    {m.w === null && vsBot && <span className="muted small tn-hint">Partida na Prática solo contra o robô ({botOf(t, oppIdx)!.deck ?? 'deck sorteado'}). O resultado entra sozinho no fim.</span>}
+                    {m.w === null && mine && !vsBot && (
+                      <span className="muted small tn-hint">
+                        {!ready && <b>{notReadyText} </b>}
+                        {me === m.a ? `Você cria a sala ${room}; ${B} entra nela.` : `${A} cria a sala ${room}; espere e entre.`} O resultado entra sozinho no fim da partida.
+                      </span>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          ))}
+          {!done && cur >= 0 && t.format !== 'rr' && <p className="muted small">A próxima rodada é sorteada sozinha quando todos os resultados desta entrarem.</p>}
+        </section>
+        <section>
+          <h3>Classificação</h3>
+          <table className="stats-table tn-table-st">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Jogador</th>
+                <th>V</th>
+                <th>D</th>
+                <th title="Soma das vitórias dos adversários (desempate)">Desemp.</th>
+              </tr>
+            </thead>
+            <tbody>
+              {st.map((s, k) => (
+                <tr key={s.i} className={`${s.i === me ? 'me' : ''}${s.out ? ' out' : ''}`}>
+                  <td>{k + 1}</td>
+                  <td>
+                    {s.name}
+                    {s.byes && t.format !== 'rr' ? <span className="muted small"> ({s.byes} folga{s.byes > 1 ? 's' : ''})</span> : null}
+                    {s.out && <span className="muted small"> · eliminado</span>}
+                  </td>
+                  <td>{s.wins}</td>
+                  <td>{s.losses}</td>
+                  <td>{s.tb}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      </div>
+    </div>
+  )
+}
