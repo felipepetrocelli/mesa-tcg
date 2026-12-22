@@ -30,7 +30,7 @@ test('carta da vida para cima perde a marca ao sair da vida', () => {
 
 test('efeitos: virar vida como custo, mão → vida para cima, virar todas para baixo', () => {
   const a = parseEffect('[Activate: Main] [Once Per Turn] You may turn 1 card from the top of your Life cards face-up: K.O. up to 1 of your opponent\'s Characters with a cost of 3 or less.')[0].actions
-  assert.deepEqual(a[0], { kind: 'lifeFlip', up: true, n: 1 })
+  assert.deepEqual(a[0], { kind: 'lifeFlip', up: true, n: 1, pay: true })
   const b = parseEffect('[On Play] Add up to 1 {Revolutionary Army} type Character card from your hand to the top of your Life cards face-up.')[0].actions
   assert.equal(b[0].kind === 'handToLife' && b[0].up, true)
   const c = parseEffect('[On Play] Turn all of your Life cards face-down.')[0].actions

@@ -226,7 +226,12 @@ export function contRules(effect: string | null | undefined): Rule[] {
   const hit = cache.get(effect)
   if (hit) return hit
   const rules: Rule[] = []
-  for (const s of contSentences(effect)) {
+  // "This Character gains +12 cost, and if it is your opponent's turn, this Character gains +3000 power" (Loki): duas regras.
+  const sents = contSentences(effect).flatMap((x) => {
+    const m = /^(.+?), and (if it is your (?:opponent's )?turn, .+)$/i.exec(x)
+    return m ? [`${m[1]}.`, m[2].charAt(0).toUpperCase() + m[2].slice(1)] : [x]
+  })
+  for (const s of sents) {
     let t = s
     let don = 0
     let turn: Rule['turn'] = null
@@ -262,6 +267,9 @@ export function contRules(effect: string | null | undefined): Rule[] {
     if (ifm) {
       conds = [ifm[1].replace(/, (?=you have|your opponent has)/g, ' and ')]
       t = ifm[2]
+    } else if (/^if it is your turn, /i.test(t)) {
+      turn = 'mine'
+      t = t.replace(/^if it is your turn, /i, '')
     } else if (/^if it is your opponent's turn, /i.test(t)) {
       turn = 'opp'
       t = t.replace(/^if it is your opponent's turn, /i, '')

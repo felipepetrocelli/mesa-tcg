@@ -124,6 +124,9 @@ export function EffectQueue(p: Props) {
     if (a.maxPower != null && powerOf(c, cd, mine ? p.myTurn : !p.myTurn) > a.maxPower) return false
     if (a.maxBase != null && (cd?.power ?? 0) > a.maxBase) return false
     if (a.rested && !c.rested) return false
+    // Só aparecem as cartas em que o efeito faz algo: desvirar só as viradas, descansar só as ativas.
+    if (a.op === 'active' && !c.rested) return false
+    if (a.op === 'rest' && c.rested) return false
     if (a.minDon && (c.don ?? 0) < a.minDon) return false
     if (a.costEqDon && costOf(c, cd?.cost ?? 0) !== (c.don ?? 0)) return false
     if (a.noEffect && (effects.get(c.id) ?? '').trim()) return false

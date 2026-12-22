@@ -10,6 +10,7 @@
  */
 import type { Card } from './cards'
 import { matchFilter, parseFilter } from './cardFilter'
+import { hasKeyword } from './rules'
 import { contSentences, RX } from './contFx'
 import { parseActions, type Segment } from './effects'
 import { isNegated, type Prompt } from './effectRun'
@@ -59,7 +60,8 @@ type Rx = {
 /** A carta (pelo que está impresso) combina com a descrição? */
 const fits = (id: string | undefined, filter: string, x: Ctx) => {
   const cd = id ? x.byId.get(id) : undefined
-  return !!cd && matchFilter(parseFilter(filter), cd, { effect: x.effects.get(cd.id) ?? cd.effect, hasTrigger: x.effects.has(`trigger:${cd.id}`) || !!cd.trigger })
+  const effect = x.effects.get(cd?.id ?? '') ?? cd?.effect
+  return !!cd && matchFilter(parseFilter(filter), cd, { effect, hasTrigger: x.effects.has(`trigger:${cd.id}`) || !!cd.trigger, hasKw: (k) => !!cd.keywords?.includes(k) || hasKeyword(effect, k) })
 }
 
 /** "one of your {X} type Characters with …" → de quem é e a descrição. "this Character" = a própria carta. */
