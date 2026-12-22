@@ -71,7 +71,7 @@ A partida em si o servidor não vê (vai direto entre os navegadores), então o 
 | `features/online/` | sala e conexão (`room`, `roomMessages`, `matchmaking`, `version`), `GameDialogs`, `SpectatorView`, `FriendsPanel`, `Emotes`, denunciar e bloquear (`safety`, `PlayerSafety`) |
 | `features/account/` | conta (`account`, `AccountBox`, `RecoveryCode`, `AdminReset`), `Feedback`, avisos (`bgNotify`, `pwa`), `usage` |
 | `features/profile/` | `RankingView`, `PendingResults` (confirmar partida rápida), `StatsView`, `stats` |
-| `features/decks/` | cartas e decks (`cards`, `decks`, `deckCode`, `qr`, `DeckBuilder`, `DeckOptions`, `DeckFriends`) e coleção (`collection`, `useCollection`, `CollectionView`, `MissingCards`) |
+| `features/decks/` | cartas e decks (`cards`, `decks`, `deckCode`, `qr`, `DeckBuilder`, `DeckOptions`, `DeckFriends`), mão inicial (`handOdds` faz as contas, `HandTest` mostra) e coleção (`collection`, `useCollection`, `CollectionView`, `MissingCards`) |
 | | personalizar (`features/profile/`): `look` (escolha, conta e figuras dos outros), `LookView` (janela), `Avatar`, `lookArt` e `look.css`; ids em `/shared/look.ts` |
 | `features/tourney/` | `tourney`, `TourneyView` |
 | `features/league/` | liga entre amigos (`LeagueView`); pontos e classificação ficam em `/shared/league.ts` |

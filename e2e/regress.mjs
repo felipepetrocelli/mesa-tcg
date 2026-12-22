@@ -905,6 +905,40 @@ test('coleção: marcar cartas, ver o que falta e guardar ao recarregar (22/12)'
   }
 })
 
+test('testar mão inicial: compra 5, mulligan uma vez, chance das cartas marcadas (22/12)', async (errs) => {
+  const web = await serveDist()
+  try {
+    // 50 cartas: 4 cópias da OP01-016 e o resto de outras.
+    const cards = { 'OP01-016': 4, ...Object.fromEntries(['006', '013', '014', '015', '017', '021', '022', '024', '025', '026', '029'].map((n) => [`OP01-${n}`, 4])), 'OP01-030': 2 }
+    const P = await page(browser, { mobile: true, errs, decks: [{ name: 'Teste', leader: 'OP01-001', cards, updated: 1 }] })
+    const open = async () => {
+      await P.goto(web.url)
+      await P.click('text=Meus decks')
+      await P.click('text=Testar mão')
+    }
+    await open()
+    const hand = P.locator('.ht-hand .ht-card')
+    assert.equal(await hand.count(), 5)
+    await P.click('text=Fazer mulligan')
+    assert.ok(await P.locator('button:has-text("Mulligan usado")').isDisabled())
+    await P.click('text=Comprar +1')
+    assert.equal(await hand.count(), 6)
+    await P.locator('.ht-pick[data-card-id="OP01-016"]').click()
+    assert.deepEqual(await P.locator('.ht-big b').allInnerTexts(), ['35%', '58%'])
+    await P.locator('.ht-pick[data-card-id="OP01-017"]').click()
+    const any = await P.locator('.ht-big b').first().innerText()
+    await P.click('text=Todas juntas')
+    assert.notEqual(await P.locator('.ht-big b').first().innerText(), any)
+    // As marcadas continuam lá depois de recarregar.
+    await open()
+    assert.equal(await P.locator('.ht-pick.on').count(), 2)
+    await P.click('text=Nova mão')
+    assert.equal(await hand.count(), 5)
+  } finally {
+    web.close()
+  }
+})
+
 test('conquistas e missões: vitória contra o robô conta uma vez, assistir robô × robô não conta (22/12)', async (errs) => {
   const web = await serveDist()
   try {
