@@ -163,6 +163,30 @@ test('celular: segurar e arrastar com o dedo ataca (17/12)', async (errs) => {
   assert.equal(await Q.locator('.battle').count(), 1)
 })
 
+test('celular: assistente de câmera cabe deitado e avisa se a imagem está em pé; tela não apaga na partida (22/12)', async (errs) => {
+  const P = await page(browser, { errs, mobile: true })
+  await P.addInitScript(() => {
+    localStorage.removeItem('mesa.camwiz')
+    // Câmera de mentira em pé, como a de um celular na vertical.
+    navigator.mediaDevices.getUserMedia = async () => {
+      const cv = Object.assign(document.createElement('canvas'), { width: 1080, height: 1920 })
+      setInterval(() => cv.getContext('2d').fillRect(0, 0, 1080, 1920), 100)
+      return cv.captureStream(10)
+    }
+    window.__locks = 0
+    Object.defineProperty(navigator, 'wakeLock', { value: { request: async () => (window.__locks++, { released: false, release: async () => void window.__locks-- }) } })
+  })
+  await P.setViewportSize({ width: 863, height: 360 })
+  await P.goto(APP)
+  await P.waitForSelector('.camwiz >> text=A imagem está em pé', { timeout: 10000 })
+  const body = await P.locator('.camwiz-body').boundingBox(), text = await P.locator('.camwiz-text').boundingBox(), nav = await P.locator('.camwiz-nav').boundingBox()
+  assert.ok(nav.y >= Math.max(body.y + body.height, text.y + text.height) - 1, 'botões do assistente em cima do texto')
+  await P.click('.camwiz .dialog-head button')
+  assert.equal(await P.evaluate(() => window.__locks), 0, 'travou a tela fora da partida')
+  await P.click('button:has-text("Contra o robô")')
+  await P.waitForFunction(() => window.__locks === 1, null, { timeout: 5000 })
+})
+
 test('celular: segurar e arrastar carta da mão para o campo; mexer cedo só rola (21/12)', async (errs) => {
   const A = await page(browser, { errs, mobile: true }), B = await page(browser, { errs, mobile: true })
   await digitalRoom(A, B)
