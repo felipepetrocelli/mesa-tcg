@@ -83,9 +83,9 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
   }
-  const [blocker, setBlocker] = useState<string | null>(null)
+  const [blocker, setBlocker] = useState<string | null>(atk0.blocker ?? null)
   // [On Block]: quando um bloqueador entra no lugar do alvo, o efeito dele abre (uma vez por bloqueio).
-  const blockFxDone = useRef<string | null>(null)
+  const blockFxDone = useRef<string | null>(atk0.blocker ?? null)
   useEffect(() => {
     if (!blocker || blockFxDone.current === blocker) return
     blockFxDone.current = blocker
@@ -122,7 +122,7 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
         return s.chars.filter((c) => c.uid !== atk0.target.uid && byId.get(c.id)?.name === m[1] && (byId.get(c.id)?.power ?? 0) >= Number(m[2])).map((c) => ({ src: src.uid, to: c.uid }))
       })
     : []
-  const [step, setStep] = useState<'block' | 'counter'>('block')
+  const [step, setStep] = useState<'block' | 'counter'>(atk0.blocker ? 'counter' : 'block')
   const curStep = (blockers.length || redirects.length) && !auto ? step : 'counter'
   const evCost = events.reduce((t, uid) => t + (counterEvents.find((e) => e.c.uid === uid)?.cost ?? 0), 0)
   const evPower = events.reduce((t, uid) => t + (counterEvents.find((e) => e.c.uid === uid)?.value ?? 0), 0)
@@ -396,9 +396,12 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
             <span className="a-label">Bloqueio{redirect ? ` · alvo: ${name(s.chars.find((c) => c.uid === redirect.to))}` : ''}</span>
             <span className="small">
               {blocker ? <>🛡 Bloqueando com <b>{name(s.chars.find((c) => c.uid === blocker))}</b></> : 'Sem bloqueio'}{' '}
-              <button className="link-btn" onClick={() => setStep('block')}>
-                trocar
-              </button>
+              {/* Bloqueio declarado não volta atrás: os efeitos dos dois lados já dispararam. */}
+              {!blocker && (
+                <button className="link-btn" onClick={() => setStep('block')}>
+                  trocar
+                </button>
+              )}
             </span>
           </div>
         )}

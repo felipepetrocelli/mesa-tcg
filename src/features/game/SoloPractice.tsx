@@ -5,10 +5,11 @@ import { loadDetail, type Card } from '../decks/cards'
 import type { Deck } from '../decks/decks'
 import { ATK_COST, attackBan, hasKw, hasTag, powerOf, type AttackMsg, type BattleResult } from './rules'
 import { pushFrame, saveMatch, type Frame, type Match } from './history'
-import { Replay } from '../../app/lazy'
+import { Replay, ShareStory } from '../../app/lazy'
+import { winStory, type Story } from '../share/story'
 import { BOT_LEVEL_NAME, botChoosesTrash, botMove, botMs, botWantsMulligan, THINK_FX_MS, THINK_MS, type BotLevel, type BotMove } from './bot'
 import { deckOut, gameStartPrompt, settle, startOfTurnPrompts, turnStart } from './fieldRules'
-import { attackEvents, battleEndEvents, battleEvents, diffMine, diffOpp, reactionPrompts, type RxEvent } from './reactions'
+import { attackEvents, battleEndEvents, blockEvents, diffMine, diffOpp, reactionPrompts, type RxEvent } from './reactions'
 import { endBattle, expireTags, findField, mapCard, moveTo, noteEv, mulligan, newGame, startGame, startTurn, toPublic, type Aura, type VCard, type VState } from './virtual'
 import { AttackArrow } from './AttackArrow'
 import { BattlePanel } from './BattlePanel'
@@ -531,7 +532,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
     if (!b) return
     const atkSide: Side = b.defender === 0 ? 1 : 0
     pushP(promptFor(c, 'onBlock', effects, gRef.current.turn), b.defender)
-    const ev = battleEvents({ uid: b.attack.attackerUid, id: b.attack.attackerId }, c)
+    const ev = blockEvents({ uid: b.attack.attackerUid, id: b.attack.attackerId }, c)
     fireRx(b.defender, ev.def)
     fireRx(atkSide, ev.atk)
   }
@@ -557,7 +558,6 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
     fireRx(b.defender, [...diffMine(prevDef, next), ...ends.def, ...(leaderHit ? [{ kind: 'damage', side: 'mine' } as RxEvent] : [])], next)
     const atkEv: RxEvent[] = prevDef ? diffOpp(toPublic(prevDef), toPublic(next), byId) : []
     if (leaderHit) atkEv.push({ kind: 'damage', side: 'opp', attackerUid: b.attack.attackerUid })
-    if (/bloqueou com/.test(result.text)) atkEv.push({ kind: 'blocker', side: 'opp' })
     if (/foi nocauteado/.test(result.text)) atkEv.push({ kind: 'battleKo', attackerUid: b.attack.attackerUid })
     fireRx(atkSide, [...atkEv, ...ends.atk])
     commit((cur) => {
@@ -728,7 +728,11 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
   }
   /** Análise aberta no fim da partida. */
   const [review, setReview] = useState<Match | null>(null)
-  const analyzeBtn = <button onClick={() => setReview(buildMatch(hist.steps.slice(0, hist.at + 1), matchId.current ?? { id: 'solo', at: Date.now() }))}>📈 Analisar partida</button>
+  const matchNow = () => buildMatch(hist.steps.slice(0, hist.at + 1), matchId.current ?? { id: 'solo', at: Date.now() })
+  const analyzeBtn = <button onClick={() => setReview(matchNow())}>📈 Analisar partida</button>
+  /** Imagem da vitória para os stories. */
+  const [story, setStory] = useState<Story | null>(null)
+  const shareBtn = bot && !both && g.winner === 0 && <button onClick={() => setStory(winStory(matchNow(), byId))}>📸 Compartilhar vitória</button>
 
   // ---- Robô: uma jogada por vez, com pausa para você acompanhar. ----
   const botTried = useRef<{ turn: number; set: Set<string> }>({ turn: -1, set: new Set() })
@@ -1308,6 +1312,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
                     <button className="primary" onClick={onExit}>
                       🏆 Voltar ao torneio
                     </button>
+                    {shareBtn}
                     {analyzeBtn}
                     <button onClick={() => setEndClosed(hist.at)}>Ver o tabuleiro</button>
                   </div>
@@ -1316,6 +1321,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
                   <button className="primary" onClick={rematch}>
                     🔁 Nova partida (mesmos decks)
                   </button>
+                  {shareBtn}
                   {analyzeBtn}
                   <button onClick={() => (setEndClosed(null), goTo(hist.at - 1))}>◀ Voltar 1 jogada</button>
                   <button onClick={() => setEndClosed(hist.at)}>Ver o tabuleiro</button>
@@ -1330,6 +1336,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
               {match ? '🏆 Voltar ao torneio' : '🔁 Nova partida'}
             </button>
           )}
+          {story && <ShareStory story={story} onClose={() => setStory(null)} />}
           {review && <Replay m={review} byId={byId} analysis onClose={() => setReview(null)} />}
           {rewound && <div className="guide">⏪ Você voltou jogadas. Se jogar daqui, as jogadas seguintes são descartadas.</div>}
           {!staged && <div className={`guide ${battle ? 'alert' : ''}`}>🧭 {guide}</div>}

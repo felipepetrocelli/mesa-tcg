@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ACHIEVEMENTS } from '../../../shared/goals'
 import type { Card } from '../decks/cards'
-import { accountAvailable, fetchProfile, fetchRanking, loadSession, type Champ, type Profile, type RankRow } from '../account/account'
+import { accountAvailable, fetchPending, fetchProfile, fetchRanking, loadSession, type Champ, type PendingResults, type Profile, type RankRow } from '../account/account'
 
 const fmt = (t: number) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 const pct = (w: number, l: number) => (w + l ? Math.round((w / (w + l)) * 100) : 0)
@@ -19,6 +19,7 @@ export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClos
   const [champs, setChamps] = useState<Champ[]>([])
   const [who, setWho] = useState<string | null>(null)
   const [prof, setProf] = useState<Profile | null>(null)
+  const [mine, setMine] = useState<PendingResults['mine']>([])
   const [err, setErr] = useState<string | null>(null)
   useEffect(() => {
     if (!accountAvailable) return
@@ -38,6 +39,11 @@ export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClos
     if (!shown || !accountAvailable) return
     fetchProfile(shown).then(setProf, () => setProf({ user: shown, points: 0, wins: 0, losses: 0, rankedWins: 0, rankedLosses: 0, recent: [] }))
   }, [shown])
+  // Meu perfil: vitórias que ainda esperam o oponente confirmar.
+  useEffect(() => {
+    const s = loadSession()
+    if (tab === 'me' && s && accountAvailable) fetchPending(s).then((r) => setMine(r.mine.filter((m) => m.state === 'open')), () => {})
+  }, [tab])
   const name = (id: string) => (id ? (byId.get(id)?.name ?? id) : '?')
   return (
     <div className="overlay" onClick={onClose}>
@@ -68,7 +74,7 @@ export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClos
               </button>
             </div>
             <p className="muted small">
-              Só a ⚡ Partida rápida conta, para quem está com login: vitória +3 pontos, derrota −1. {mode === 'season' ? 'A temporada zera no dia 1º de cada mês; o top 3 vira campeão do mês.' : 'O geral soma tudo desde o começo.'} Clique num jogador para ver o perfil.
+              Só a ⚡ Partida rápida entre dois jogadores com login conta: vitória +3 pontos, derrota −1, quando os dois resultados batem. {mode === 'season' ? 'A temporada zera no dia 1º de cada mês; o top 3 vira campeão do mês.' : 'O geral soma tudo desde o começo.'} Clique num jogador para ver o perfil.
             </p>
             {list && !list.length && <p className="muted">Ninguém no ranking ainda. Jogue uma Partida rápida com login para aparecer aqui.</p>}
             {list && list.length > 0 && (
@@ -208,6 +214,16 @@ export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClos
                           ))}
                       </tbody>
                     </table>
+                  </>
+                )}
+                {tab === 'me' && mine.length > 0 && (
+                  <>
+                    <h3>Esperando confirmação</h3>
+                    {mine.map((m) => (
+                      <p key={m.id} className="muted small">
+                        ⏳ Partida rápida contra <b>{m.opp}</b> ({fmt(m.at)}): os pontos entram quando o resultado dos dois bater, em até 7 dias.
+                      </p>
+                    ))}
                   </>
                 )}
                 <h3>Últimas partidas</h3>

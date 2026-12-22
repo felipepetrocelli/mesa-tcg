@@ -8,7 +8,7 @@ import { applyReplace, nextReplace, replaceVact, type RepAsk, type RepOpt } from
 import { boardView } from './features/game/contFx'
 import { useMemo, useCallback, useEffect, useRef, useState } from 'react'
 import { Lobby } from './app/Lobby'
-import { DailyChallenge, DeckBuilder, SoloPractice, HistoryView, SpectatorView, SharedReplay, Replay } from './app/lazy'
+import { DailyChallenge, DeckBuilder, SoloPractice, HistoryView, SpectatorView, SharedReplay, ShareStory, Replay } from './app/lazy'
 import { VideoView, type Teach } from './features/camera/VideoView'
 import { Counters } from './features/game/Counters'
 import { IdentifyDialog } from './features/camera/IdentifyDialog'
@@ -32,7 +32,7 @@ import { zoneAt } from './features/camera/zones'
 import { LogText } from './shared/LogText'
 import { CLOCK_OFF, ChessClock, switchClock, type ClockState } from './features/game/ChessClock'
 import { Movable } from './shared/Movable'
-import { AuthError, fetchCloudDecks, forgetSession, loadSession, mergeDecks, pushCloudDecks, reportResult, signOut, type Session } from './features/account/account'
+import { AuthError, fetchCloudDecks, fetchPending, fetchProfile, forgetSession, loadSession, mergeDecks, pushCloudDecks, reportResult, signOut, type Session } from './features/account/account'
 import { OppBoardView, VirtualPlay, type Act } from './features/game/VirtualPlay'
 import { loadDecks, saveDecks, type Deck } from './features/decks/decks'
 import { PRESET_DECKS } from './data/presetDecks'
@@ -43,7 +43,7 @@ import { BattlePanel } from './features/game/BattlePanel'
 import { EffectQueue, OppAskBox } from './features/game/EffectQueue'
 import { applyVact, atkCostPrompt, detectEffects, endOfTurnPrompts, promptFor, withCont, type Prompt, type VAct } from './features/game/effectRun'
 import { deckOut, gameStartPrompt, settle, startOfTurnPrompts, turnStart } from './features/game/fieldRules'
-import { attackEvents, battleEndEvents, battleEvents, diffMine, reactionPrompts, type RxEvent } from './features/game/reactions'
+import { attackEvents, battleEndEvents, blockEvents, diffMine, reactionPrompts, type RxEvent } from './features/game/reactions'
 import { loadHistory, pushFrame, saveMatch, type Match } from './features/game/history'
 import { ChoicePrompt } from './features/game/ChoicePrompt'
 import { CardChoice, frontOf, Queued } from './features/game/CardChoice'
@@ -58,6 +58,7 @@ import { BUILD, watchNewVersion } from './features/online/version'
 import { handleRoomMessage, modText, type MsgCtx } from './features/online/roomMessages'
 import { initialState, type LogEntry, type Msg, type PlayerState, type Token } from './shared/types'
 import { Fold, RemoteAudio } from './shared/Fold'
+import { winStory, type Story } from './features/share/story'
 import { GameOverDialog, HandPopWindow, OppCardMenu, REQ_NAME, ReqBar, VersionWarning, type CamAttack, type GameReq, type OppMenuTarget } from './features/online/GameDialogs'
 import { gameKey, latestGame, loadGame, type SavedGame, type Turn } from './features/game/savedGame'
 
@@ -402,11 +403,12 @@ export default function App() {
   sessionRef.current = session
   /** Conta do oponente (vazio se ele não está logado). */
   const oppAccRef = useRef('')
+  const oppBlkRef = useRef(false)
   const turnRef = useRef(turn)
   turnRef.current = turn
   useEffect(() => {
     if (status !== 'conectado' || !room) return
-    room.send({ type: 'hello', name: meRef.current.name, v: BUILD, acc: sessionRef.current?.user })
+    room.send({ type: 'hello', name: meRef.current.name, v: BUILD, acc: sessionRef.current?.user, blk: true })
     room.send({ type: 'state', state: meRef.current })
     if (room.isHost && turnRef.current) room.send({ type: 'turn', ...turnRef.current })
     room.send({ type: 'tokens', tokens: myTokensRef.current, on: 'sender' })
@@ -907,12 +909,15 @@ export default function App() {
   const [tut, setTut] = useState(false)
   useEffect(() => {
     if (gameOver) sfx(gameOver.won ? 'win' : 'lose')
-    // Com login: a partida entra no perfil; se foi partida rápida, conta no ranking.
+    // Com login: a partida entra no perfil; se foi partida rápida entre duas contas, conta no ranking quando os dois resultados batem.
     if (gameOver && room && session) {
-      const quick = sessionStorage.getItem('mesa.quick') === room.code
+      const { won } = gameOver
+      const rival = oppNameRef.current || 'o oponente'
+      const counted = (total: number) => notify(`Ranking: ${won ? '+3 pontos' : '−1 ponto'} (total ${total}).`)
+      const notCounted = () => notify('Ranking: os dois resultados não bateram. A partida não valeu pontos.')
       reportResult(session, {
-        won: gameOver.won,
-        quick,
+        won,
+        code: ended ? undefined : room.code,
         opp: oppNameRef.current,
         // Só o primeiro fim de cada partida conta no placar entre amigos.
         vs: ended ? undefined : oppAccRef.current,
@@ -921,9 +926,18 @@ export default function App() {
         deck: vsRef.current?.deckName ?? '',
         turns: turnRef.current?.turn ?? 0,
       })
-        .then((p) => quick && notify(`Ranking: ${gameOver.won ? '+3' : '−1'} ponto${gameOver.won ? 's' : ''} (total ${p.points}).`))
+        .then(async (p) => {
+          if (!p.ranked) return
+          if (p.ranked.state === 'counted') return counted(p.points)
+          if (p.ranked.state === 'void') return notCounted()
+          // O resultado do oponente costuma chegar logo em seguida.
+          await new Promise((r) => setTimeout(r, 6000))
+          const state = (await fetchPending(session)).mine.find((m) => m.id === p.ranked!.id)?.state
+          if (state === 'counted') counted((await fetchProfile(session.user)).points)
+          else if (state === 'void') notCounted()
+          else notify(won ? `Ranking: os pontos entram quando ${rival} confirmar o resultado.` : 'Ranking: resultado enviado. O placar atualiza em instantes.')
+        })
         .catch(() => {})
-      if (quick) sessionStorage.removeItem('mesa.quick')
     }
     // Partida de torneio: manda o resultado para a chave sozinho.
     if (gameOver && room)
@@ -1041,10 +1055,34 @@ export default function App() {
     atkFx.current = false
     room?.send({ type: 'atkready' })
   }, [prompts.length, room])
+  // O defensor bloqueou: confirmo quando os meus efeitos do bloqueio terminaram (o tabuleiro novo já foi, no efeito acima).
+  const [oweBlock, setOweBlock] = useState<string | null>(null)
+  useEffect(() => {
+    if (!oweBlock || prompts.length) return
+    setOweBlock(null)
+    room?.send({ type: 'atkready', block: oweBlock })
+  }, [oweBlock, prompts.length, room])
+  // Voltei depois de uma queda no meio da batalha: destrava quem estava esperando.
+  const promptsRef = useRef(prompts)
+  promptsRef.current = prompts
+  useEffect(() => {
+    const b = battleRef.current
+    if (status !== 'conectado' || !room || !b) return
+    if (b.role === 'attacker') {
+      if (!promptsRef.current.length) room.send({ type: 'atkready' })
+    } else if (b.attack.waitBlock && b.attack.blocker) {
+      const c = vsRef.current?.chars.find((x) => x.uid === b.attack.blocker)
+      if (c) room.send({ type: 'block', uid: c.uid, id: c.id, attackerUid: b.attack.attackerUid })
+      else setBattle({ ...b, attack: { ...b.attack, waitBlock: false } })
+    }
+  }, [status, room])
   /** Um bloqueador entrou no lugar do alvo: [On Block] e "when this Character battles …". */
   const onBlock = (c: VCard) => {
     pushPrompt(promptFor(c, 'onBlock', effects, turn?.turn))
-    if (battle) fireRx(battleEvents({ uid: battle.attack.attackerUid, id: battle.attack.attackerId }, c).def)
+    if (!battle) return
+    fireRx(blockEvents({ uid: battle.attack.attackerUid, id: battle.attack.attackerId }, c).def)
+    setBattle({ ...battle, attack: { ...battle.attack, blocker: c.uid, waitBlock: !!room && oppBlkRef.current } })
+    room?.send({ type: 'block', uid: c.uid, id: c.id, attackerUid: battle.attack.attackerUid })
   }
   const resolveDefense = (next0: VState, result: BattleResult, trig0: VCard[]) => {
     const prev = vsRef.current
@@ -1126,6 +1164,9 @@ export default function App() {
   const matchRef = useRef<Match | null>(null)
   /** Análise aberta no fim da partida. */
   const [review, setReview] = useState<Match | null>(null)
+  /** Imagem da vitória para os stories. */
+  const [story, setStory] = useState<Story | null>(null)
+  const shareWin = () => matchRef.current && setStory(winStory(matchRef.current, byId))
   const matchLogId = useRef(0)
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => {
@@ -1339,7 +1380,7 @@ export default function App() {
 
   const deckDialog = showDecks && <DeckBuilder decks={decks} presets={PRESET_DECKS} onSave={setDecks} onClose={closeDecks} account={accountBox} session={session} />
 
-  msgCtx.current = { actRef, battleRef, byIdRef, cardsRef, effectsRef, fireRxRef, oppAccRef, oppBoardRef, oppNameRef, oppRef, reqMsgRef, revealRef, roomRef, turnRef, vsRef, addLog, notify, setAsks, setBattle, setBattleHidden, setChooseAsk, setClock, setDice, setEmote, setFirst, setGameOver, setHandAsk, setHandPop, setMyTokens, setOpp, setOppBoard, setOppIds, setOppTokens, setRepAsk, setTurn, setVerWarn }
+  msgCtx.current = { actRef, battleRef, byIdRef, cardsRef, effectsRef, fireRxRef, oppAccRef, oppBlkRef, oppBoardRef, oppNameRef, oppRef, reqMsgRef, revealRef, roomRef, turnRef, vsRef, addLog, notify, setOweBlock, setAsks, setBattle, setBattleHidden, setChooseAsk, setClock, setDice, setEmote, setFirst, setGameOver, setHandAsk, setHandPop, setMyTokens, setOpp, setOppBoard, setOppIds, setOppTokens, setRepAsk, setTurn, setVerWarn }
   const newVerEl = newVersion && <VersionWarning text={`Saiu uma versão nova do app. Seu app está numa versão mais antiga: recarregue para atualizar${room ? ' (a partida volta sozinha)' : ''}.`} onClose={() => setNewVersion(false)} />
   if (!room && watching) {
     return (
@@ -1856,7 +1897,13 @@ export default function App() {
                       opp={boardView(oppBoard)}
                       attackerGone={!!oppBoard && ![oppBoard.leader, ...oppBoard.chars].some((c) => c?.uid === battle.attack.attackerUid)}
                       attacker={oppBoard ? ([oppBoard.leader, ...oppBoard.chars].find((c) => c?.uid === battle.attack.attackerUid) ?? null) : null}
-                      waiting={battle.attack.waitFx ? `${opp?.name ?? 'O oponente'} ainda está usando o efeito [When Attacking] do atacante.` : null}
+                      waiting={
+                        battle.attack.waitFx
+                          ? `${opp?.name ?? 'O oponente'} ainda está usando o efeito [When Attacking] do atacante.`
+                          : battle.attack.waitBlock
+                            ? `${opp?.name ?? 'O oponente'} está resolvendo os efeitos do bloqueio.`
+                            : null
+                      }
                     />
                   ))}
               </Queued>
@@ -2152,7 +2199,8 @@ export default function App() {
           setReq(null)
         }}
       />
-      <GameOverDialog result={gameOver} canRematch={!!room && status === 'conectado'} waiting={req?.from === 'me'} onRematch={() => askReq('rematch')} onAnalyze={vs && oppBoard ? () => setReview(matchRef.current) : undefined} onClose={() => setGameOver(null)} />
+      <GameOverDialog result={gameOver} canRematch={!!room && status === 'conectado'} waiting={req?.from === 'me'} onRematch={() => askReq('rematch')} onAnalyze={vs && oppBoard ? () => setReview(matchRef.current) : undefined} onShare={gameOver?.won ? shareWin : undefined} onClose={() => setGameOver(null)} />
+      {story && <ShareStory story={story} onClose={() => setStory(null)} />}
       {review && <Replay m={review} byId={byId} analysis onClose={() => setReview(null)} />}
       {crop && <IdentifyDialog crop={crop} onChoose={chooseCard} onClose={closeIdentify} />}
     </div>
