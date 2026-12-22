@@ -16,6 +16,7 @@ Leia `CLAUDE.md` e `docs/ARCHITECTURE.md` antes de planejar.
    - `backend` — API no Cloudflare Worker (`worker/routes`, `worker/services`), login, push, segurança
    - `database` — chaves do KV, Durable Objects, formatos salvos e migrações (`worker/db`, `worker/durable`, `wrangler.jsonc`)
    - `game-engine` — regras, efeitos das cartas, robô, torneio (`src/lib/rules.ts`, `effects.ts`, `contFx.ts`, `replace.ts`, `bot.ts`, `tourney.ts`)
+   - `card-effects` — efeitos de carta: leitura do texto, alvos possíveis, condições, "would … instead", reações "When …", testes de todas as cartas (`scripts/audit-effects.ts`, `tests/unit/cases.test.ts`)
    - `vision` — câmera e reconhecimento de cartas (`src/lib/vision.ts`, `recog.worker.ts`, `scripts/build-index.ts`)
    - `qa` — testes, build, lint e verificação final
 4. Ordena as tarefas (dados → servidor → tela → testes) e aponta o que pode rodar em paralelo.

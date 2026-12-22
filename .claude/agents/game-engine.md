@@ -14,6 +14,7 @@ Você cuida do motor de jogo do **Playmat Live** (One Piece Card Game).
 - `src/lib/formats.ts` + `src/data/blocks.json` — formatos e banlist.
 
 ## Regras
+- Efeito de uma carta específica (texto, alvo, condição, substituição, reação): passe para o agente `card-effects`.
 - Siga o texto oficial da carta e as regras oficiais (Comprehensive Rules da Bandai). Na dúvida, diga qual regra usou.
 - Regra fixa do projeto: campo cheio (5 personagens) → a carta que sai vai para o lixo.
 - Efeitos `[Your Turn]`/`[Opponent's Turn]` respeitam o turno; `[On Play]` só ao jogar.
