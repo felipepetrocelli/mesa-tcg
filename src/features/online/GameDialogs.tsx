@@ -137,7 +137,7 @@ export function ReqBar({ req, oppName, onAnswer, onCancel }: { req: GameReq | nu
 }
 
 /** Fim da partida: vitória ou derrota, com revanche. */
-export function GameOverDialog({ result, canRematch, waiting, onRematch, onAnalyze, onShare, onClose }: { result: { won: boolean; text: string } | null; canRematch: boolean; waiting: boolean; onRematch: () => void; onAnalyze?: () => void; onShare?: () => void; onClose: () => void }) {
+export function GameOverDialog({ result, canRematch, waiting, onRematch, onAnalyze, onShare, onNominate, onClose }: { result: { won: boolean; text: string } | null; canRematch: boolean; waiting: boolean; onRematch: () => void; onAnalyze?: () => void; onShare?: () => void; /** Indicar para os destaques da semana. */ onNominate?: () => void; onClose: () => void }) {
   if (!result) return null
   return (
     <div className="overlay" onClick={onClose}>
@@ -152,6 +152,7 @@ export function GameOverDialog({ result, canRematch, waiting, onRematch, onAnaly
           )}
           {onShare && <button onClick={onShare}>📸 Compartilhar vitória</button>}
           {onAnalyze && <button onClick={onAnalyze}>📈 Analisar partida</button>}
+          {onNominate && <button onClick={onNominate}>⭐ Indicar para os destaques</button>}
           <button onClick={onClose}>Fechar</button>
         </div>
       </div>

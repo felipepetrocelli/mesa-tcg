@@ -1,6 +1,6 @@
 # Banco de dados (Supabase)
 
-Contas, perfis, ranking, decks, amigos, feedback, conquistas e missões, coleção, placar entre amigos, ligas, desafio do dia, treinos e correções do reconhecimento ficam no Supabase. O que é temporário fica na Cloudflare (veja "Dados" em `ARCHITECTURE.md`).
+Contas, perfis, ranking, decks, amigos, feedback, conquistas e missões, coleção, placar entre amigos, ligas, partidas em destaque (o replay fica no KV), desafio do dia, treinos e correções do reconhecimento ficam no Supabase. O que é temporário fica na Cloudflare (veja "Dados" em `ARCHITECTURE.md`).
 
 ## Ligar (uma vez)
 1. Aplicar `supabase/migrations/` no projeto do Supabase, em ordem.

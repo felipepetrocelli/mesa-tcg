@@ -22,6 +22,8 @@ export const TrainView = later(() => import('../features/game/TrainView').then((
 export const TourneyView = later(() => import('../features/tourney/TourneyView').then((m) => m.TourneyView))
 export const LeagueView = later(() => import('../features/league/LeagueView').then((m) => m.LeagueView))
 export const RankingView = later(() => import('../features/profile/RankingView').then((m) => m.RankingView))
+export const HighlightsView = later(() => import('../features/highlights/HighlightsView').then((m) => m.HighlightsView))
+export const NominateDialog = later(() => import('../features/highlights/NominateDialog').then((m) => m.NominateDialog))
 export const LookView = later(() => import('../features/profile/LookView').then((m) => m.LookView))
 export const GoalsView = later(() => import('../features/goals/GoalsView').then((m) => m.GoalsView))
 export const ShareStory = later(() => import('../features/share/ShareStory').then((m) => m.ShareStory))

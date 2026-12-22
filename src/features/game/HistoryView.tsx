@@ -1,5 +1,7 @@
 import { LOCALE } from '../../i18n'
-import { BASE } from '../account/account'
+import { BASE, type Session } from '../account/account'
+import { canNominate } from '../highlights/candidate'
+import { NominateDialog } from '../highlights/NominateDialog'
 import { StatsView } from '../profile/StatsView'
 import { useEffect, useMemo, useState } from 'react'
 import type { Card } from '../decks/cards'
@@ -16,7 +18,8 @@ const KIND: Record<Match['kind'], string> = { online: 'Online', solo: 'Prática 
 const fmt = (t: number) => new Date(t).toLocaleString(LOCALE, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
 /** Lista das partidas guardadas neste navegador e o replay jogada a jogada. */
-export function HistoryView({ byId, onClose }: { byId: Map<string, Card>; onClose: () => void }) {
+export function HistoryView({ byId, session, onClose }: { byId: Map<string, Card>; session?: Session | null; onClose: () => void }) {
+  const [nominee, setNominee] = useState<Match | null>(null)
   const [list, setList] = useState(loadHistory)
   const [open, setOpen] = useState<Match | null>(null)
   const [tab, setTab] = useState<'hist' | 'stats'>('hist')
@@ -60,6 +63,11 @@ export function HistoryView({ byId, onClose }: { byId: Map<string, Card>; onClos
                   📸
                 </button>
               )}
+              {canNominate(m, session?.user) && (
+                <button className="mini" title="Indicar para os destaques" aria-label="Indicar para os destaques" onClick={() => setNominee(m)}>
+                  ⭐
+                </button>
+              )}
               <button
                 className="mini"
                 title="Apagar do histórico"
@@ -75,6 +83,7 @@ export function HistoryView({ byId, onClose }: { byId: Map<string, Card>; onClos
         </div>
         </>
         )}
+        {nominee && session && <NominateDialog m={nominee} session={session} byId={byId} onClose={() => setNominee(null)} />}
         {story && <ShareStory story={story} onClose={() => setStory(null)} />}
       </div>
     </div>
@@ -116,7 +125,7 @@ function ShareButton({ m }: { m: Match }) {
     if (BASE === null) return setMsg('Compartilhar só funciona no site publicado.')
     setMsg('Enviando…')
     try {
-      const r = await fetch(`${BASE}/api/replay`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ match: m }) })
+      const r = await fetch(`${BASE}/api/replay`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ match: { ...m, accs: undefined } }) })
       const d = (await r.json()) as { id?: string; error?: string }
       if (!r.ok || !d.id) throw new Error(d.error ?? `Erro ${r.status}`)
       const url = `${location.origin}${location.pathname}?replay=${d.id}`
@@ -138,12 +147,12 @@ function ShareButton({ m }: { m: Match }) {
   )
 }
 
-/** Replay de uma partida. `analysis`: já abre na análise (fim da partida); sem `onBack`, não há lista para voltar. */
-export function Replay({ m, byId, onBack, onClose, shared, analysis }: { m: Match; byId: Map<string, Card>; onBack?: () => void; onClose: () => void; shared?: boolean; analysis?: boolean }) {
+/** Replay de uma partida. `analysis`: já abre na análise (fim da partida); `fromStart`: abre na primeira jogada; sem `onBack`, não há lista para voltar. */
+export function Replay({ m, byId, onBack, onClose, shared, analysis, fromStart }: { m: Match; byId: Map<string, Card>; onBack?: () => void; onClose: () => void; shared?: boolean; analysis?: boolean; fromStart?: boolean }) {
   const [side, setSide] = useState<'log' | 'analise'>(analysis ? 'analise' : 'log')
   const report = useMemo(() => analyze(m, byId), [m, byId])
   const last = Math.max(0, m.frames.length - 1)
-  const [i, setI] = useState(last)
+  const [i, setI] = useState(fromStart ? 0 : last)
   const [playing, setPlaying] = useState(false)
   useEffect(() => {
     if (!playing) return
