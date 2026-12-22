@@ -31,5 +31,8 @@ export const K = {
   oauthState: (s: string) => `oauth:${s}`, // login social em andamento (10 min)
   social: (provider: string, sub: string) => `social:${provider}:${sub}`, // conta ligada à rede social
   pushUser: (u: string) => `push:user:${u}`, // aparelhos da conta para avisos (120 dias)
+  backup: (id: string) => `backup:${id}`, // cópia do Supabase (services/backup.ts), id = <hora ms>:<tipo>; 14 dias
+  backupInfo: 'backupinfo', // BackupInfo: como foi o último backup
+  erased: (u: string) => `erased:${u}`, // hora (ms) em que a conta foi apagada, para um backup antigo não trazê-la de volta; 14 dias
   // Outras de push (worker/services/push.ts): vapid, push:cid:<navegador>, pin:<hash>
 } as const
