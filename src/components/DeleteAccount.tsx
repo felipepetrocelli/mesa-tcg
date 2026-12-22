@@ -39,7 +39,7 @@ export function DeleteAccount({ session, needsPass, onDeleted, onCancel }: Props
     >
       <strong>Apagar a conta {session.user}?</strong>
       <p className="small">
-        Somem de vez: o login, os decks salvos na nuvem, os amigos, o perfil com suas partidas e seus pontos no ranking. <b>Não dá para desfazer.</b>
+        Somem de vez: o login, os decks salvos na nuvem, os amigos, o perfil com suas partidas, suas conquistas e seus pontos no ranking. <b>Não dá para desfazer.</b>
       </p>
       <p className="muted small">Os decks deste navegador continuam aqui. Seu nome continua no histórico de quem jogou com você e nos torneios de que participou.</p>
       <label>

@@ -541,6 +541,8 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
         at: matchId.current!.at,
         upd: Date.now(),
         kind: bot ? 'robo' : 'solo',
+        level: bot ? botLevel : undefined,
+        watched: both || undefined,
         me: { name: NAMES[0], deck: cur.p[0]!.deckName, leader: cur.p[0]!.leader?.id },
         opp: { name: NAMES[1], deck: cur.p[1]!.deckName, leader: cur.p[1]!.leader?.id },
         result: cur.winner == null ? null : cur.winner === 0 ? 'win' : 'loss',
