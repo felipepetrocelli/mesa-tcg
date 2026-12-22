@@ -1,3 +1,4 @@
+import type { Block } from '../../shared/reports.ts'
 import type { Env, KV } from '../core/env.ts'
 import { forgetSeen } from '../durable/stats.ts'
 import { listFeedback, saveFeedback } from './feedback.ts'
@@ -9,10 +10,10 @@ import { dropAllSessions, type User } from './users.ts'
 import { forgetVersus } from './versus.ts'
 
 /** Teto de listas de amigos conferidas: o Worker aceita no máximo 1000 operações de KV por pedido. */
-const MAX_FRIEND_LISTS = 500
+const MAX_FRIEND_LISTS = 400
 
 /** Tudo o que é guardado só para a conta, uma chave por conta. Dado novo da conta ⇒ acrescente aqui (no Supabase, `on delete cascade` já resolve). */
-const accountKeys = (u: string) => [K.decks(u), K.collection(u), K.deckInbox(u), K.friends(u), K.profile(u), K.goals(u), K.feedbackSeen(u), K.loginFails(u), K.resetCode(u), K.pushUser(u), K.rate('invrate', u), K.rate('dsrate', u)]
+const accountKeys = (u: string) => [K.decks(u), K.collection(u), K.deckInbox(u), K.friends(u), K.blocks(u), K.profile(u), K.goals(u), K.feedbackSeen(u), K.loginFails(u), K.resetCode(u), K.pushUser(u), K.rate('invrate', u), K.rate('dsrate', u)]
 
 async function keysWith(db: KV, prefix: string, max: number) {
   const out: string[] = []
@@ -25,7 +26,7 @@ async function keysWith(db: KV, prefix: string, max: number) {
   return out.slice(0, max)
 }
 
-/** Tira a conta das listas que juntam várias: rankings, campeões e listas de amigos dos outros. */
+/** Tira a conta das listas que juntam várias: rankings, campeões e listas de amigos e de bloqueados dos outros. */
 async function leaveSharedLists(db: KV, user: string) {
   for (const key of [K.ranking, ...(await keysWith(db, K.seasonRanking(''), 100))]) {
     const list = await getJson<RankRow[]>(db, key, [])
@@ -34,6 +35,12 @@ async function leaveSharedLists(db: KV, user: string) {
   const champs = await getJson<Champ[]>(db, K.champions, [])
   if (champs.some((c) => c.top.some((r) => r.user === user)))
     await putJson(db, K.champions, champs.map((c) => ({ ...c, top: c.top.filter((r) => r.user !== user) })))
+  await Promise.all(
+    (await keysWith(db, K.blocks(''), MAX_FRIEND_LISTS)).map(async (key) => {
+      const list = await getJson<Block[]>(db, key, [])
+      if (list.some((b) => b.user === user)) await putJson(db, key, list.filter((b) => b.user !== user))
+    }),
+  )
   await Promise.all(
     (await keysWith(db, K.friends(''), MAX_FRIEND_LISTS)).map(async (key) => {
       const list = await getJson<string[]>(db, key, [])
@@ -53,7 +60,11 @@ export async function eraseAccount(env: Env, u: User) {
   await leaveSharedLists(db, u.name)
   await forgetVersus(db, u.name)
   // As mensagens de bugs e sugestões ficam, sem dizer de quem são.
-  await Promise.all((await listFeedback(db)).filter((f) => f.user === u.name).map((f) => saveFeedback(db, { ...f, user: null, contact: '' })))
+  await Promise.all(
+    (await listFeedback(db))
+      .filter((f) => f.user === u.name || f.reported === u.name)
+      .map((f) => saveFeedback(db, f.user === u.name ? { ...f, user: null, contact: '' } : { ...f, reported: null })),
+  )
   await forgetSeen(env, u.name)
   await Promise.all(accountKeys(u.name).map((k) => db.delete(k)))
   await Promise.all(Object.entries(u.social ?? {}).map(([provider, sub]) => db.delete(K.social(provider, sub))))

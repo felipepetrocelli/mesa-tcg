@@ -23,9 +23,9 @@ Navegador (React + Vite)                       Cloudflare
 |---|---|---|
 | `index.ts` | junta as rotas e exporta os Durable Objects | sem regra de negócio |
 | `core/` | `env.ts` bindings, `http.ts` respostas, `router.ts`, `validate.ts`, `crypto.ts` | genérico, sem assunto do jogo |
-| `routes/` | `auth`, `oauth`, `profile`, `goals` (conquistas e missões), `friends`, `decks`, `collection`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
-| `../shared/` | `goals.ts`: conquistas e missões semanais (listas e contas), usado pelo site e pelo servidor | sem tela e sem banco; ids de missão e conquista ficam salvos, não mudam |
-| `db/` | `sql.ts` (Supabase), `open.ts` (qual banco vale), `migrate.ts` (cópia do KV), `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `versus` (placar entre amigos), `goals`, `learned` (correções do reconhecimento), `feedback` | rotas não montam chave na mão |
+| `routes/` | `auth`, `oauth`, `profile`, `goals` (conquistas e missões), `friends`, `decks`, `collection`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `safety` (denunciar e bloquear), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
+| `../shared/` | `goals.ts`: conquistas e missões semanais (listas e contas), usado pelo site e pelo servidor | sem tela e sem banco; ids de missão e conquista ficam salvos, não mudam. `reports.ts`: motivos de denúncia e formato do bloqueio |
+| `db/` | `sql.ts` (Supabase), `open.ts` (qual banco vale), `migrate.ts` (cópia do KV), `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `versus` (placar entre amigos), `blocks` (bloqueados), `goals`, `learned` (correções do reconhecimento), `feedback` | rotas não montam chave na mão |
 | `durable/` | `Matchmaker`, `Tournament`, `Stats` | classe nova ⇒ nova `migration` no `wrangler.jsonc` |
 | `services/` | `push.ts` (Web Push VAPID), `deckImport.ts` + `deckText.ts`, `oauth.ts` (Google) | integrações externas |
 | `test/` | `fakes.ts` (KV e DO em memória), `supabase.ts` (Postgres em memória com as migrações) + testes | rodam com `npm run test:worker` |
@@ -37,6 +37,12 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 - **KV**: o que é temporário ou arquivo (sessões, limites por hora, login em andamento, avisos, replays).
 - **Durable Objects**: o que é disputado ao vivo (fila, torneio, quem está online, contadores).
 - O navegador nunca fala com o Supabase: só o Worker, com a chave secreta.
+
+### Denunciar e bloquear
+- Quem é o oponente: na partida rápida, a fila (`Matchmaker`) guarda por 1 dia quem jogou com quem, e o app prova que estava lá com o número secreto dele (`qid`). Em sala por código, vale a conta que o app do outro informou, e a denúncia aparece como "não confirmada".
+- Bloqueio por conta e, vindo da partida rápida, também por navegador (resumo do `mesa.cid`), para valer com quem joga sem conta. Lista em `blocks` (Supabase) ou, sem conta, em `mesa.blocks` no navegador.
+- O app manda para a fila quem ela deve evitar (`avoid`); a fila confere os dois lados. Bloquear também desfaz a amizade, que é o que libera convite e envio de deck.
+- Denúncia é uma mensagem do tipo `denuncia` na caixa "Bugs e sugestões" do admin.
 
 ### Login
 - Usuário e senha: PBKDF2 (100 mil rodadas), sessão de 60 dias no KV, trava após 10 erros.
@@ -53,7 +59,7 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 | | efeitos de carta (`features/game/`): `effects` + `effectText` (texto → ações), `conditions`, `cardFilter` e `targets` (quando vale e em quem), `contFx` (contínuos), `replace` ("… instead"), `reactions` ("When …"), `fieldRules` (regras do jogo que a carta muda), `counterEvent`, `EffectQueue` (a janela). Auditoria de todas as cartas: `npx tsx scripts/audit-effects.ts`; quem cuida é o agente `card-effects` |
 | | robô difícil (`features/game/`): `sim` (a partida inteira sem tela, com as mesmas funções de regra), `botSearch` (testa cada jogada ou defesa em partidas simuladas até o fim), `bot.worker` + `botThink` (pensa fora da tela; sem worker, joga pelas regras fixas de `bot`). Dentro de um efeito ele também simula: usar ou não, qual opção, quais cartas e o [Trigger] (`searchEffect` e `searchTrigger`, chamados por `EffectQueue` pela prop `think`). As regras fixas dessas escolhas existem em dois lugares: `EffectQueue` (modo auto) e `sim`; mudou um, mude o outro |
 | `features/camera/` | reconhecimento (`vision`, `edgeDetect`, `recog.worker`, `useRecognition`, `cardIndex`, `zones`), câmera (`media`, `VideoView`, `CameraWizard`, `TokenBox`, `VirtualBoard`) |
-| `features/online/` | sala e conexão (`room`, `roomMessages`, `matchmaking`, `version`), `GameDialogs`, `SpectatorView`, `FriendsPanel`, `Emotes` |
+| `features/online/` | sala e conexão (`room`, `roomMessages`, `matchmaking`, `version`), `GameDialogs`, `SpectatorView`, `FriendsPanel`, `Emotes`, denunciar e bloquear (`safety`, `PlayerSafety`) |
 | `features/account/` | conta (`account`, `AccountBox`, `RecoveryCode`, `AdminReset`), `Feedback`, avisos (`bgNotify`, `pwa`), `usage` |
 | `features/profile/` | `RankingView`, `StatsView`, `stats` |
 | `features/decks/` | cartas e decks (`cards`, `decks`, `deckCode`, `qr`, `DeckBuilder`, `DeckOptions`, `DeckFriends`) e coleção (`collection`, `useCollection`, `CollectionView`, `MissingCards`) |

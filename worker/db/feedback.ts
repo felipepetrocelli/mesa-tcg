@@ -1,7 +1,20 @@
+import type { Reason } from '../../shared/reports.ts'
 import { K } from './keys.ts'
 import type { Db } from './open.ts'
 
-export type Feedback = { id: string; at: number; kind: 'bug' | 'ideia'; text: string; contact: string; info: string; user: string | null; done: boolean }
+export type Feedback = {
+  id: string
+  at: number
+  kind: 'bug' | 'ideia' | 'denuncia'
+  text: string
+  contact: string
+  info: string
+  user: string | null
+  done: boolean
+  /** Denúncia: conta denunciada (se tiver) e o resto. `verified` = o servidor juntou os dois na partida rápida. */
+  reported?: string | null
+  report?: { reason: Reason; name: string; code: string; verified: boolean } | null
+}
 
 export async function saveFeedback(db: Db, row: Feedback) {
   await (db.sql ? db.sql('feedback_add', { p_row: row }) : db.put(row.id, JSON.stringify(row)))

@@ -1,6 +1,8 @@
 /** Partida rápida: entra na fila do servidor e é pareado com outra pessoa no mesmo modo. */
-import { BASE } from '../account/account'
-import { newRoomCode } from './room'
+import { BASE, loadSession } from '../account/account'
+import { clientId } from '../tourney/tourney'
+import { newRoomCode, normalizeCode } from './room'
+import { avoidKeys, saveLastQuick } from './safety'
 
 export const quickAvailable = BASE !== null
 export type QueueResult = { status: 'waiting'; waiting: number } | { status: 'matched'; role: 'host' | 'guest'; code: string; opp: string }
@@ -26,14 +28,27 @@ export function findOpponent(name: string, mode: 'fisico' | 'virtual', onUpdate:
     void fetch(`${BASE}/api/queue?id=${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {})
   }
   const done = new Promise<Extract<QueueResult, { status: 'matched' }>>((resolve, reject) => {
+    let avoid: string[] | null = null
+    let lastOk = 0
     const tick = async () => {
       if (stop) return reject(new Error('cancelado'))
       try {
-        const r = await fetch(`${BASE}/api/queue`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, name, mode, code }) })
+        avoid ??= await avoidKeys()
+        const headers: Record<string, string> = { 'content-type': 'application/json' }
+        // A fila lembra da conta por 20 s: só manda a sessão ao entrar ou depois de uma pausa (menos leituras no servidor).
+        const session = loadSession()
+        if (session && Date.now() - lastOk > 15_000) headers.authorization = `Bearer ${session.token}`
+        const r = await fetch(`${BASE}/api/queue`, { method: 'POST', headers, body: JSON.stringify({ id, name, mode, code, cid: clientId(), avoid }) })
         const d = (await r.json()) as QueueResult & { error?: string }
         if (stop) return reject(new Error('cancelado'))
-        if (d.status === 'matched') return resolve(d)
-        if (d.status === 'waiting') onUpdate(d.waiting)
+        if (d.status === 'matched') {
+          saveLastQuick({ code: normalizeCode(d.code), qid: id, name: d.opp })
+          return resolve(d)
+        }
+        if (d.status === 'waiting') {
+          lastOk = Date.now()
+          onUpdate(d.waiting)
+        }
       } catch {
         onUpdate(-1)
       }

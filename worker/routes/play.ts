@@ -2,6 +2,7 @@ import { fail, json } from '../core/http.ts'
 import type { AuthCtx, Ctx, Route } from '../core/router.ts'
 import { cleanId } from '../core/validate.ts'
 import { isAdmin, sessionUser } from '../db/users.ts'
+import { queueFetch } from '../durable/matchmaker.ts'
 import { statsStub } from '../durable/stats.ts'
 import { MAX_TOURNEY, tourneyCode } from '../durable/tournament.ts'
 import { sendPush } from '../services/push.ts'
@@ -20,7 +21,7 @@ export const publicRoutes: Route<Ctx>[] = [
     },
   },
   // Fila para achar oponente: um único Durable Object guarda quem está esperando.
-  { method: '*', path: '/api/queue', handler: ({ req, env }) => env.MATCH.get(env.MATCH.idFromName('fila')).fetch(req) },
+  { method: '*', path: '/api/queue', handler: async ({ req, env }) => queueFetch(env, req, await sessionUser(env, req)) },
   {
     method: 'POST',
     path: '/api/tourney',

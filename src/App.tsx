@@ -21,6 +21,8 @@ import { MobileNav } from './shared/MobileNav'
 import { GAME_STEPS, Tutorial } from './app/Tutorial'
 import { sfx } from './shared/sfx'
 import { FeedbackButton } from './features/account/Feedback'
+import { SafetyDialog } from './features/online/PlayerSafety'
+import { lastQuick, type Target } from './features/online/safety'
 import { startUsage } from './features/account/usage'
 import { SfxToggle } from './features/game/FxLayer'
 import { TokenBox, type TokenTool } from './features/camera/TokenBox'
@@ -32,7 +34,7 @@ import { zoneAt } from './features/camera/zones'
 import { LogText } from './shared/LogText'
 import { CLOCK_OFF, ChessClock, switchClock, type ClockState } from './features/game/ChessClock'
 import { Movable } from './shared/Movable'
-import { AuthError, fetchCloudDecks, forgetSession, loadSession, mergeDecks, pushCloudDecks, reportResult, signOut, type Session } from './features/account/account'
+import { accountAvailable, AuthError, fetchCloudDecks, forgetSession, loadSession, mergeDecks, pushCloudDecks, reportResult, signOut, type Session } from './features/account/account'
 import { OppBoardView, VirtualPlay, type Act } from './features/game/VirtualPlay'
 import { loadDecks, saveDecks, type Deck } from './features/decks/decks'
 import { PRESET_DECKS } from './data/presetDecks'
@@ -400,6 +402,7 @@ export default function App() {
   sessionRef.current = session
   /** Conta do oponente (vazio se ele não está logado). */
   const oppAccRef = useRef('')
+  const [safety, setSafety] = useState<Target | null>(null)
   const turnRef = useRef(turn)
   turnRef.current = turn
   useEffect(() => {
@@ -1312,7 +1315,13 @@ export default function App() {
     setFocus(c)
   }
 
+  const openSafety = () => {
+    if (!room || !opp) return
+    const quick = lastQuick()
+    setSafety({ name: opp.name, code: room.code, qid: quick?.code === room.code ? quick.qid : undefined, acc: oppAccRef.current || undefined })
+  }
   const leave = () => {
+    setSafety(null)
     if (room) localStorage.removeItem(gameKey(room.code))
     room?.close()
     setRoom(null)
@@ -1485,6 +1494,7 @@ export default function App() {
       <HoverPreview />
         {newVerEl}
       <DragArrow />
+      {toast && <div className="toast">{toast}</div>}
       </>
     )
   }
@@ -1654,6 +1664,11 @@ export default function App() {
         </button>
         <button onClick={() => setShowDecks(true)} title="Meus decks">🗂️ Decks</button>
         <button onClick={() => setMicOn((m) => !m)}>{micOn ? '🎙️ Mic' : '🔇 Mudo'}</button>
+        {opp && accountAvailable && (
+          <button className="safety-open" onClick={openSafety} title={`Denunciar ou bloquear ${opp.name}`}>
+            🚩 Denunciar
+          </button>
+        )}
         <button onClick={leave}>Sair</button>
     </>
   )
@@ -1668,6 +1683,11 @@ export default function App() {
           <div className={`half opp-half ${oppBoard ? 'is-virtual' : 'is-cam'}`}>
             <div className={`half-head ${oppBoard ? 'inline' : ''}`}>
               <h2>{opp?.name ?? 'Oponente'}</h2>
+              {opp && !oppBoard && accountAvailable && (
+                <button className="mini safety-open" onClick={openSafety} title={`Denunciar ou bloquear ${opp.name}`} aria-label="Denunciar ou bloquear">
+                  🚩
+                </button>
+              )}
               {opp && !oppBoard && <Counters state={opp} editable={false} />}
               <span className="spacer" />
               {!oppBoard && (
@@ -1998,6 +2018,18 @@ export default function App() {
       {tut && <Tutorial id="game" steps={GAME_STEPS} onClose={() => setTut(false)} />}
       <HandPopWindow cards={handPop} oppName={opp?.name ?? 'Oponente'} byId={byId} onClose={() => setHandPop([])} />
       {toast && <div className="toast">{toast}</div>}
+      {safety && (
+        <SafetyDialog
+          target={safety}
+          inGame
+          onClose={() => setSafety(null)}
+          onDone={(text, blocked) => {
+            setSafety(null)
+            if (blocked) leave()
+            notify(text)
+          }}
+        />
+      )}
       <OppAskBox asks={asks} onDone={answerAsk} />
       <Queued show={front === 'trigger'}>
         {triggers.length > 0 && vs && (
