@@ -12,6 +12,8 @@
 .mp-tools > .mp-off, .mp-tools > .mp-on { flex: 1.8 1 0; }
 .mp-tools > .mp-off { color: #ffb3ab; }
 .mp-tools > .mp-on { color: #8fe3b4; border-color: #2f7f57; }
+.solo-side .mp-tools { flex-wrap: wrap; }
+.solo-side .mp-tools > button { flex: 1 1 auto; }
 .mp-more { border: 1px solid var(--border); border-radius: 10px; background: rgba(8, 13, 24, .3); }
 .mp-more > summary { display: flex; align-items: center; gap: 8px; padding: 8px 10px; cursor: pointer; list-style: none; font-size: .88rem; font-weight: 600; }
 .mp-more > summary::-webkit-details-marker { display: none; }
