@@ -460,6 +460,86 @@ async function soloLoad(R, url, s) {
   await R.waitForTimeout(800)
 }
 
+test('bloqueio online: o efeito do atacante resolve antes do dano (22/12)', async (errs) => {
+  const web = await serveDist()
+  try {
+    // atk: Personagem que ataca o Líder; o defensor bloqueia com a Pearl (OP03-031, atributo Strike, 2000).
+    const setup = async (atk) => {
+      const A = await page(browser, { errs }), B = await page(browser, { errs })
+      await digitalRoom(A, B, web.url)
+      const [P, Q] = await active(A, B)
+      await A.waitForTimeout(800)
+      const edit = (chars) => {
+        const k = Object.keys(localStorage).find((x) => x.startsWith('mesa.game.'))
+        const g = JSON.parse(localStorage.getItem(k))
+        g.turn.turn = 5
+        g.vs.chars = chars
+        localStorage.setItem(k, JSON.stringify(g))
+      }
+      await A.goto(web.url)
+      await B.goto(web.url)
+      await P.evaluate(edit, [{ uid: 'atk1', id: atk, rested: false }])
+      await Q.evaluate(edit, [{ uid: 'blk1', id: 'OP03-031', rested: false }])
+      for (const X of [A, B]) {
+        await X.reload()
+        await X.click('.resume-bar button:has-text("Voltar à partida")')
+      }
+      await A.waitForSelector('.status.conectado', { timeout: 40000 })
+      await P.waitForSelector('.vplay.opp [data-uid="blk1"]')
+      await Q.waitForSelector('.vplay.opp [data-uid="atk1"]')
+      await drag(P, await center(P.locator('[data-uid="atk1"]').first()), await center(P.locator('.vplay.opp .a-leader .vp-card').first()))
+      await Q.locator('.battle button.pick:has-text("Bloquear")').click()
+      return { A, B, P, Q }
+    }
+    const done = (Q) => Q.locator('.battle button:has-text("Concluir defesa")')
+
+    // ST05-010: "When this Character battles <Strike> attribute Characters, … +3000 power during this turn" (8000 → 11000).
+    const z = await setup('ST05-010')
+    await z.P.waitForSelector('.effect-queue')
+    assert.ok(await done(z.Q).isDisabled(), 'o defensor concluiu sem esperar o atacante')
+    assert.match(await z.Q.locator('.battle-foot').innerText(), /resolvendo os efeitos do bloqueio/)
+    for (let i = 0; i < 3 && (await z.P.locator('.effect-queue .eq-foot button').count()); i++) {
+      const use = z.P.locator('.effect-queue button:has-text("3000")')
+      if (await use.count()) await use.first().click().catch(() => {})
+      if (await z.P.locator('.effect-queue .eq-foot button').count()) await z.P.locator('.effect-queue .eq-foot button').first().click()
+      await z.P.waitForTimeout(400)
+    }
+    await z.Q.waitForTimeout(800)
+    assert.match(await z.Q.locator('.battle-foot').innerText(), /Ataque: 11000/, 'o bônus não somou antes do dano')
+    assert.ok(await done(z.Q).isEnabled(), 'a defesa ficou presa')
+    assert.equal(await z.Q.locator('.battle .link-btn:has-text("trocar")').count(), 0, 'dá para desfazer um bloqueio declarado')
+    // O defensor recarrega no meio da batalha: o bloqueio continua e o bônus não soma de novo.
+    await z.Q.goto(web.url)
+    await z.Q.click('.resume-bar button:has-text("Voltar à partida")')
+    await z.Q.waitForSelector('.status.conectado', { timeout: 40000 })
+    await z.Q.waitForSelector('.battle-foot')
+    await z.Q.waitForTimeout(1500)
+    assert.match(await z.Q.locator('.battle-foot').innerText(), /Ataque: 11000/)
+    await done(z.Q).click()
+    await z.P.waitForTimeout(1200)
+    assert.equal(await z.P.locator('.vplay.opp .a-chars [data-uid="blk1"]').count(), 0, 'o bloqueador não foi nocauteado')
+    assert.equal(await z.P.locator('.effect-queue').count(), 0, 'o efeito disparou de novo no fim da batalha')
+
+    // ST10-006: "When your opponent activates a [Blocker], K.O. up to 1 …": o bloqueador sai e o ataque acaba sem dano.
+    const l = await setup('ST10-006')
+    await l.P.waitForSelector('.effect-queue')
+    await l.P.click('.effect-queue button:has-text("KO")')
+    await l.P.waitForTimeout(300)
+    if (await l.P.locator('.effect-queue .eq-cand').count()) await l.P.locator('.effect-queue .eq-cand').first().click()
+    if (await l.P.locator('.effect-queue button:has-text("Confirmar")').count()) await l.P.click('.effect-queue button:has-text("Confirmar")')
+    await l.P.waitForTimeout(300)
+    if (await l.P.locator('.effect-queue .eq-foot button').count()) await l.P.locator('.effect-queue .eq-foot button').first().click()
+    await l.Q.waitForTimeout(1000)
+    assert.match(await l.Q.locator('.battle-foot').innerText(), /o alvo saiu de campo/)
+    const life = await l.Q.locator('.vplay:not(.opp) .a-life .life-card').count()
+    await done(l.Q).click()
+    await l.Q.waitForTimeout(800)
+    assert.equal(await l.Q.locator('.vplay:not(.opp) .a-life .life-card').count(), life, 'o Líder levou dano')
+  } finally {
+    web.close()
+  }
+})
+
 test('[End of Your Turn] abre ao passar o turno; Nico Robin descansada fica em campo (22/12)', async (errs) => {
   const web = await serveDist()
   try {
@@ -586,6 +666,10 @@ test('botão "Perdi" encerra a partida e manda a conta do oponente para o placar
     await A.click('.end-confirm >> text=Sim, perdi')
     await B.waitForSelector('.gameover.won', { timeout: 5000 })
     assert.equal(await A.locator('.gameover.lost').count(), 1)
+    // Só quem venceu tem a imagem para os stories.
+    assert.equal(await A.locator('.gameover button:has-text("Compartilhar vitória")').count(), 0)
+    await B.click('.gameover button:has-text("Compartilhar vitória")')
+    await B.waitForSelector('.share-prev img')
     await A.waitForTimeout(500)
     assert.deepEqual([sent.ana?.won, sent.ana?.vs, sent.beto?.won, sent.beto?.vs], [false, 'beto', true, 'ana'])
   } finally {
@@ -640,6 +724,12 @@ test('conquistas e missões: vitória contra o robô conta uma vez, assistir rob
     await R.waitForSelector('.goals-toast', { timeout: 5000 })
     assert.match(await R.locator('.goals-toast').innerText(), /Içar velas/)
     assert.equal((await goals()).length, 1)
+    // Imagem para os stories: 1080 × 1920, da vitória e da conquista (sem rede para as cartas, vai com o nome do líder).
+    const storySize = () => R.locator('.share-prev img').evaluate(async (i) => (await i.decode(), [i.naturalWidth, i.naturalHeight]))
+    await R.click('.gameover button:has-text("Compartilhar vitória")')
+    assert.deepEqual(await storySize(), [1080, 1920])
+    await R.click('.share-story >> text=Fechar')
+    assert.equal(await R.locator('.gameover').count(), 1, 'fechar a imagem fechou o fim de partida')
     await R.goto(web.url)
     await R.waitForSelector('.missions li')
     assert.equal(await R.locator('.missions li').count(), 3)
@@ -649,6 +739,9 @@ test('conquistas e missões: vitória contra o robô conta uma vez, assistir rob
     await R.click('.lp-goals button')
     await R.waitForSelector('.medals li.got')
     assert.equal(await R.locator('.medals li.got').count(), 3, 'primeira partida, primeira vitória e vitória rápida')
+    await R.locator('.medals li.got button').first().click()
+    assert.deepEqual(await storySize(), [1080, 1920])
+    assert.match(await R.locator('.share-dl').getAttribute('download'), /conquista/)
   } finally {
     web.close()
   }

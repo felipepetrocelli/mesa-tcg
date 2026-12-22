@@ -33,5 +33,6 @@ Você cuida só dos **efeitos de carta** do Playmat Live. O objetivo: toda carta
 - Nada do texto some: se não der para fazer sozinho, vira `manual` (aparece "✋ Faça à mão") ou pergunta ao oponente (`oppAsk`).
 - Custo antes do efeito: a ação com `need` fica bloqueada até o custo ser pago; condição falsa bloqueia o botão.
 - `[Your Turn]`/`[Opponent's Turn]`, `[Once Per Turn]` e `[DON!! xN]` sempre conferidos.
+- Online, o bloqueio é avisado na hora (`block` → o atacante resolve os efeitos → `atkready` com o bloqueador) e só então a defesa conclui; vale igual em `SoloPractice` e `sim` (`blockEvents`).
 - Uma janela de escolha por vez (fila em `CardChoice.tsx`).
 - Não mude formato salvo em produção sem migração (`worker/db/keys.ts`).
