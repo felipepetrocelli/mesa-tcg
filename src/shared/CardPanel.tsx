@@ -1,7 +1,9 @@
 import { KeywordHelp } from '../features/game/RulesView'
 import { useEffect, useState } from 'react'
 import { loadDetail, type Card, type CardDetail } from '../features/decks/cards'
+import { categoryPt, colorPt } from '../features/decks/cardText'
 import { CardImg } from './CardImg'
+import { CardLangFlags, useCardLang, useCardText } from './cardLang'
 
 type Props = {
   focus: Card | null
@@ -12,6 +14,8 @@ type Props = {
 
 export function CardPanel({ focus, recent, onFocus, onCorrect }: Props) {
   const [detail, setDetail] = useState<CardDetail | null>(null)
+  const pt = useCardLang() === 'pt'
+  const tr = useCardText()
 
   useEffect(() => {
     setDetail(null)
@@ -26,12 +30,13 @@ export function CardPanel({ focus, recent, onFocus, onCorrect }: Props) {
           <div className="card-info">
             <strong>{focus.name}</strong>
             <span className="muted small">
-              {focus.id} · {focus.category} · {focus.colors.join('/')}
+              {focus.id} · {pt ? categoryPt(focus.category) : focus.category} · {focus.colors.map((c) => (pt ? colorPt(c) : c)).join('/')}
               {focus.cost != null ? ` · custo ${focus.cost}` : ''}
               {focus.power != null ? ` · ${focus.power}` : ''}
               {focus.counter != null ? ` · counter +${focus.counter}` : ''}
             </span>
-            {detail?.effect && <p className="effect">{detail.effect}</p>}
+            <CardLangFlags />
+            {detail?.effect && detail.effect !== '-' && <p className="effect">{tr(detail.effect)}</p>}
             {onCorrect && (
               <button className="small-btn" onClick={onCorrect}>
                 Não é essa carta? Corrigir
@@ -39,7 +44,7 @@ export function CardPanel({ focus, recent, onFocus, onCorrect }: Props) {
             )}
             {detail?.trigger && (
               <p className="effect">
-                <strong>Trigger:</strong> {detail.trigger}
+                <strong>Trigger:</strong> {tr(detail.trigger.replace(/^\s*\[Trigger\]\s*/, ''))}
               </p>
             )}
             {detail && <KeywordHelp text={`${detail.effect ?? ''} ${detail.trigger ? '[Trigger]' : ''}`} />}

@@ -588,7 +588,24 @@ button.mini, .a-btns .mini { font-size: 0.78rem; padding: 2px 8px; }
 /* Carta ampliada com o texto ao lado */
 .hover-preview.with-text { display: flex; gap: 0; background: #101828; border: 1px solid #3a4a6e; }
 .hover-preview.with-text .hp-img { flex-shrink: 0; }
-.hp-text { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; overflow: auto; font-size: 0.86rem; line-height: 1.35; }
+.hp-text { display: flex; flex-direction: column; font-size: 0.86rem; line-height: 1.35; }
+.hp-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; overflow: auto; }
+.hp-body > * { flex-shrink: 0; }
+.hp-bar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid #2a3858; }
+.hp-bar button { padding: 4px 10px; font-size: 0.8rem; }
+.hp-grow { flex: 1; }
+.hp-hint { padding: 5px 14px; border-top: 1px solid #2a3858; color: var(--muted); font-size: 0.75rem; }
+.hp-hint kbd { border: 1px solid #3a4a6e; border-radius: 4px; padding: 0 5px; font: inherit; color: #cfd8ee; }
+/* Travada: aceita clique e rolagem, e o jogador arrasta pela imagem ou pela barra de cima. */
+.hover-preview.pinned { pointer-events: auto; transform: none !important; z-index: 299 !important; border-color: var(--accent); }
+.hover-preview.pinned .hp-img, .hover-preview.pinned .hp-bar { cursor: move; touch-action: none; }
+.hover-preview.pinned .hp-body { user-select: text; }
+/* Bandeiras: idioma do texto das cartas. */
+.lang-flags { display: inline-flex; gap: 6px; align-self: flex-start; }
+.lang-flags button { padding: 3px; line-height: 0; border-radius: 6px; background: transparent; border: 2px solid transparent; opacity: 0.5; }
+.lang-flags button.on { border-color: var(--accent); opacity: 1; }
+.lang-flags button:hover { opacity: 1; }
+.lang-flags svg { width: 28px; height: 20px; border-radius: 3px; display: block; }
 .hp-text strong { font-size: 1.05rem; }
 .hp-text p { margin: 0; white-space: pre-wrap; }
 .hover-chip { position: absolute; z-index: 6; pointer-events: none; background: rgba(8, 13, 24, 0.85); border: 1px solid #3a4a6e; border-radius: 8px; padding: 3px 8px; font-size: 0.75rem; color: #cfd8ee; white-space: nowrap; display: flex; gap: 6px; align-items: center; }
@@ -1229,7 +1246,6 @@ img { -webkit-touch-callout: none; }
 }
 .card img, .vcard img, .hand img, .eq-cand img, img.card-img { -webkit-user-select: none; user-select: none; }
 .hover-preview.touch { pointer-events: auto; transform: none !important; }
-.hover-preview.touch .hp-text { overflow-y: auto; }
 /* Cartas com ação possível agora (jogar, atacar, ativar): borda verde que pulsa de leve. */
 .vp-card.can-act { border-color: #39d98a; box-shadow: 0 0 0 1px #39d98a, 0 0 10px 2px rgba(57,217,138,.65); }
 .vp-card.can-act:not(.fx-enter):not(.fx-don):not(.fx-hit):not(.fx-ready):not(.rested) { animation: can-act 1.6s ease-in-out infinite; }

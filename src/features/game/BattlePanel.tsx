@@ -13,6 +13,7 @@ import { applyReplace, botPicksReplace, replaceOptions } from './replace'
 import { noKoInBattle } from './targets'
 import { handCounter } from './handCounter'
 import { CardImg } from '../../shared/CardImg'
+import { useCardText } from '../../shared/cardLang'
 
 type Props = {
   attack: AttackMsg
@@ -53,6 +54,7 @@ const REDIRECT = /\[On Your Opponent's Attack\] \[Once Per Turn\] You may turn 1
 export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, onClose, attacker, waiting, auto, botLevel, think, turnNo = 0, onBlockFx, onEvents, busy, opp = null, attackerGone }: Props) {
   // Poder e palavras-chave do atacante ao vivo (efeitos [When Attacking] mudam durante a batalha).
   const atkEff = effects.get(atk0.attackerId)
+  const tr = useCardText()
   const attack: AttackMsg = attacker
     ? {
         ...atk0,
@@ -438,7 +440,7 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
                     data-card-id={e.c.id}
                     className={`pick ${on ? 'on' : ''}`}
                     disabled={!can}
-                    title={`${name(e.c)} · custo ${e.cost}: ${e.text}${why ? ` (${why})` : ''}`}
+                    title={`${name(e.c)} · custo ${e.cost}: ${tr(e.text)}${why ? ` (${why})` : ''}`}
                     onClick={() => {
                       if (on) {
                         setEvents((l) => l.filter((x) => x !== e.c.uid))
