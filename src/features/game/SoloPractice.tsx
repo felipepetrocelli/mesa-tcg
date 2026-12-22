@@ -1,6 +1,6 @@
 import { RulesButton } from './RulesView'
 import { DeckOptions } from '../decks/DeckOptions'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { loadDetail, type Card } from '../decks/cards'
 import type { Deck } from '../decks/decks'
 import { ATK_COST, attackBan, hasKw, hasTag, powerOf, type AttackMsg, type BattleResult } from './rules'
@@ -647,7 +647,8 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
 
   // Histórico: grava a linha atual da partida (com voltar jogadas, vale o caminho que ficou).
   const matchId = useRef<{ id: string; at: number } | null>(null)
-  useEffect(() => {
+  // Antes de pintar a tela: a janela de fim já abre com o placar do confronto atualizado.
+  useLayoutEffect(() => {
     // A partida guiada não entra no histórico nem nas estatísticas.
     if (guided) return
     const steps = hist.steps.slice(0, hist.at + 1)
