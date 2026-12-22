@@ -34,7 +34,7 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 
 ### Dados
 - **Supabase (Postgres)**: contas, perfis, partidas, ranking, decks, amigos, feedback, conquistas e missões, coleção, placar entre amigos, correções do reconhecimento. Tabelas e funções em `supabase/migrations/`; guia em `docs/supabase.md`.
-- **KV**: o que é temporário ou arquivo (sessões, limites por hora, login em andamento, avisos, replays).
+- **KV**: o que é temporário ou arquivo (sessões, limites por hora, login em andamento, avisos, replays) e o backup diário do Supabase (14 dias, `services/backup.ts`).
 - **Durable Objects**: o que é disputado ao vivo (fila, torneio, quem está online, contadores).
 - O navegador nunca fala com o Supabase: só o Worker, com a chave secreta.
 

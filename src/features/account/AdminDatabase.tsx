@@ -95,6 +95,7 @@ export function AdminDatabase({ token }: { token: string }) {
           </div>
         </>
       )}
+      {st.mode === 'supabase2' && <Backups token={token} />}
       {busy && (
         <p className="small" role="status">
           {busy}
@@ -102,5 +103,84 @@ export function AdminDatabase({ token }: { token: string }) {
       )}
       {err && <p className="fb-err">{err}</p>}
     </div>
+  )
+}
+
+type BackupRow = { id: string; at: number; kind: 'diario' | 'manual' | 'antes' }
+type BackupList = { days: number; info: { at: number; ok: boolean; error?: string } | null; list: BackupRow[] }
+const KINDS = { diario: 'automático', manual: 'feito por você', antes: 'antes de voltar uma cópia' }
+const when = (at: number) => new Date(at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+
+/** Cópias diárias do banco: ver, fazer uma na hora e voltar para uma delas. */
+function Backups({ token }: { token: string }) {
+  const [data, setData] = useState<BackupList | null>(null)
+  const [ask, setAsk] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  useEffect(() => void call<BackupList>('/api/admin/backup', { token }).then(setData, (e: Error) => setMsg({ ok: false, text: e.message })), [token])
+
+  const post = async (body: unknown, done: string) => {
+    setBusy(true)
+    setMsg(null)
+    try {
+      setData(await call<BackupList>('/api/admin/backup', { method: 'POST', token, body: JSON.stringify(body) }))
+      setMsg({ ok: true, text: done })
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message })
+    }
+    setAsk('')
+    setBusy(false)
+  }
+
+  if (!data) return <p className="small">{msg?.text ?? 'Carregando as cópias…'}</p>
+  return (
+    <>
+      <p className="small">
+        <b>Backup</b>: todo dia, por volta das 6h, o site guarda uma cópia dos dados dos jogadores. Cada cópia fica {data.days} dias.
+      </p>
+      {data.info && !data.info.ok && (
+        <p className="fb-err">
+          O último backup falhou ({when(data.info.at)}): {data.info.error}
+        </p>
+      )}
+      <div className="row">
+        <button disabled={busy} onClick={() => void post({ action: 'create' }, 'Cópia guardada.')}>
+          Fazer backup agora
+        </button>
+      </div>
+      {data.list.length === 0 && <p className="muted small">Nenhuma cópia ainda.</p>}
+      {data.list.map((b) => (
+        <div key={b.id} className="fb-row">
+          <div className="row small">
+            <span>
+              {when(b.at)} · {KINDS[b.kind]}
+            </span>
+            <span className="spacer" />
+            {ask !== b.id && (
+              <button disabled={busy} onClick={() => setAsk(b.id)}>
+                Voltar para esta
+              </button>
+            )}
+          </div>
+          {ask === b.id && (
+            <>
+              <p className="small">
+                Contas, decks e resultados <b>de todos os jogadores</b> voltam a ser como eram em {when(b.at)}. O que foi feito depois some. O site guarda uma cópia do estado de agora, para dar para
+                desfazer.
+              </p>
+              <div className="row">
+                <button className="primary" disabled={busy} onClick={() => void post({ action: 'restore', id: b.id }, `Pronto: os dados voltaram para ${when(b.at)}.`)}>
+                  Voltar todos os dados
+                </button>
+                <button disabled={busy} onClick={() => setAsk('')}>
+                  Cancelar
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      ))}
+      {msg && <p className={msg.ok ? 'small' : 'fb-err'}>{msg.text}</p>}
+    </>
   )
 }
