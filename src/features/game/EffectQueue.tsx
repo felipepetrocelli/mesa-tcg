@@ -13,6 +13,8 @@ import { isOnce } from './reactions'
 import { discardByFx, leaveField, noteEv, restByFx } from './virtual'
 import { CardImg } from '../../shared/CardImg'
 import { Movable } from '../../shared/Movable'
+import { useCardLang, useCardText } from '../../shared/cardLang'
+import { condTextPt } from '../decks/cardText'
 import { sfx } from '../../shared/sfx'
 import { botMs } from './bot'
 import { askPick, canPay, type FxAsk, type FxChoice, type FxPoint, type Picked } from './sim'
@@ -58,6 +60,8 @@ const AUTO = new Set<Action['kind']>(['draw', 'mill', 'selfPower'])
 export function EffectQueue(p: Props) {
   const { prompt, state: s, act, byId, effects } = p
   const card = byId.get(prompt.id)
+  const pt = useCardLang() === 'pt'
+  const tr = useCardText()
   const name = card?.name ?? prompt.id
   const nm = (c: VCard) => byId.get(c.id)?.name ?? c.id
   /** Partes extras: o [Trigger] de uma carta revelada da mão (Spandam). */
@@ -1150,11 +1154,11 @@ export function EffectQueue(p: Props) {
       {allSegs.map((seg, si) => (
         <div key={si} className="eq-seg">
           <div className="eq-text">
-            <span className="eq-timing">{TIMING_NAME[seg.timing]}</span> {seg.text}
+            <span className="eq-timing">{TIMING_NAME[seg.timing]}</span> {tr(seg.text)}
           </div>
           {(() => {
             const c = condOf(seg)
-            if (c?.ok === false) return <div className="eq-warn">✗ Condição não cumprida agora: “If {c.text}”. Essa parte não pode ser usada.</div>
+            if (c?.ok === false) return <div className="eq-warn">✗ Condição não cumprida agora: “{pt ? `Se ${condTextPt(c.text)}` : `If ${c.text}`}”. Essa parte não pode ser usada.</div>
             if (c?.ok === true) return <div className="eq-opt">✓ Condição cumprida. {isOptional(seg) ? 'Você escolhe se usa.' : ''}</div>
             return isOptional(seg) ? <div className="eq-opt">Você escolhe se usa: confira a condição e o custo.</div> : null
           })()}
@@ -1167,7 +1171,7 @@ export function EffectQueue(p: Props) {
                   <span key={f.key} className="eq-choose-one">
                     {f.a.opts.map((o, oi) => (
                       <button key={oi} className={done.includes(f.key) ? 'done' : ''} disabled={done.includes(f.key) || !!choosing || !!overflow || condOf(seg)?.ok === false || !!blockedWhy(f)} title={blockedWhy(f) ?? undefined} onClick={() => pickOpt(f.key, o)}>
-                        {oi === 0 ? 'Opção 1' : `Opção ${oi + 1}`}: {o.actions.length === 1 ? actionLabel(o.actions[0]) : o.label}
+                        {oi === 0 ? 'Opção 1' : `Opção ${oi + 1}`}: {o.actions.length === 1 ? actionLabel(o.actions[0]) : tr(o.label)}
                       </button>
                     ))}
                   </span>
@@ -1180,7 +1184,7 @@ export function EffectQueue(p: Props) {
                 ),
               )}
             {!seg.actions.length && <span className="muted small">Resolva manualmente (mova as cartas) ou combinem na voz.</span>}
-            {!!seg.actions.length && !!seg.manual?.length && <span className="muted small">✋ Faça à mão: {seg.manual.join(' ')}</span>}
+            {!!seg.actions.length && !!seg.manual?.length && <span className="muted small">✋ Faça à mão: {seg.manual.map(tr).join(' ')}</span>}
           </div>
         </div>
       ))}

@@ -861,6 +861,83 @@ for (const mobile of [false, true])
     }
   })
 
+test('janela da carta: travar aberta, rolar, arrastar e trocar o idioma pelas bandeiras (22/12)', async (errs) => {
+  const P = await page(browser, { errs })
+  await P.goto(APP)
+  await P.evaluate(() => {
+    // Uma carta qualquer na tela já basta: a janela funciona com todo elemento que tem data-card-id.
+    for (const [id, left] of [['OP14-118', 40], ['OP01-025', 1100]]) {
+      const el = Object.assign(document.createElement('div'), { id, textContent: id })
+      el.dataset.cardId = id
+      el.style.cssText = `position:fixed;left:${left}px;top:300px;width:90px;height:120px;background:#345;z-index:5`
+      document.body.append(el)
+    }
+  })
+  const win = P.locator('.hover-preview.pinned')
+  // Só passar o mouse: abre em português e fecha ao sair.
+  await P.hover('#OP14-118')
+  await P.waitForSelector('.hover-preview:has-text("Se você tiver 2 ou menos cartas de Vida")')
+  await P.mouse.move(700, 60)
+  assert.equal(await P.locator('.hover-preview').count(), 0, 'a janela solta não fechou')
+  // Botão direito trava: continua aberta com o mouse longe e aceita clique.
+  await P.click('#OP14-118', { button: 'right' })
+  await P.mouse.move(1400, 700)
+  await P.waitForTimeout(300)
+  assert.equal(await win.count(), 1, 'a janela não ficou travada')
+  assert.match(await win.innerText(), /Evento · Amarelo/)
+  await win.locator('button[aria-label="Inglês"]').click()
+  assert.match(await win.innerText(), /If you have 2 or less Life cards/)
+  assert.equal(await win.locator('.hp-body').evaluate((e) => ((e.scrollTop = 40), e.scrollTop > 0 || e.scrollHeight <= e.clientHeight)), true)
+  await P.waitForTimeout(100)
+  assert.equal(await win.count(), 1, 'rolar o texto fechou a janela')
+  // A escolha vale para outra carta, solta, com a primeira ainda travada.
+  await P.hover('#OP01-025')
+  await P.waitForSelector('.hover-preview:not(.pinned):has-text("[Rush]")')
+  assert.match(await P.locator('.hover-preview:not(.pinned)').innerText(), /This card can attack|Character · Red/)
+  // Arrasta pela imagem.
+  const b = await win.boundingBox()
+  await P.mouse.move(b.x + 60, b.y + 60)
+  await P.mouse.down()
+  await P.mouse.move(b.x + 260, b.y + 100, { steps: 5 })
+  await P.mouse.up()
+  assert.ok(Math.abs((await win.boundingBox()).x - b.x - 200) < 3, 'a janela não andou')
+  await P.keyboard.press('Escape')
+  assert.equal(await win.count(), 0, 'Esc não fechou')
+  // Tecla T trava; o idioma fica lembrado ao recarregar.
+  await P.hover('#OP01-025')
+  await P.keyboard.press('t')
+  await P.mouse.move(1400, 700)
+  assert.equal(await win.count(), 1, 'T não travou')
+  await win.locator('.hp-close').click()
+  assert.equal(await win.count(), 0)
+  assert.equal(await P.evaluate(() => localStorage.getItem('mesa.cardLang')), 'en')
+})
+
+test('celular: segurar a carta, travar e trocar o idioma (22/12)', async (errs) => {
+  const P = await page(browser, { errs, mobile: true })
+  await P.goto(APP)
+  await P.evaluate(() => {
+    const el = Object.assign(document.createElement('div'), { id: 'cc', textContent: 'carta' })
+    el.dataset.cardId = 'OP14-118'
+    el.style.cssText = 'position:fixed;left:20px;top:560px;width:90px;height:120px;background:#345;z-index:5'
+    document.body.append(el)
+    el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 600 }))
+  })
+  const w = P.locator('.hover-preview.touch')
+  await w.locator('button[aria-label="Inglês"]').tap()
+  assert.match(await w.innerText(), /If you have 2 or less Life cards/, 'a bandeira não trocou o texto')
+  await w.locator('button[aria-label="Português"]').tap()
+  assert.match(await w.innerText(), /Se você tiver 2 ou menos/)
+  await w.locator('text=Travar').tap()
+  await P.touchscreen.tap(200, 750)
+  await P.waitForTimeout(200)
+  assert.equal(await P.locator('.hover-preview.pinned').count(), 1, 'tocar fora fechou a janela travada')
+  const b = await P.locator('.hover-preview.pinned').boundingBox()
+  assert.ok(b.x >= 0 && b.x + b.width <= P.viewportSize().width + 1, 'a janela passou da tela')
+  await P.locator('.hp-close').tap()
+  assert.equal(await P.locator('.hover-preview').count(), 0)
+})
+
 let fail = 0
 for (const c of cases) {
   if (only && !c.name.includes(only)) continue

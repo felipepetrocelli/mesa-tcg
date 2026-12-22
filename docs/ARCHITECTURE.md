@@ -84,6 +84,11 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 - Só quem perdeu registra: no fim da partida no app (`onLoss`, em `worker/routes/profile.ts`, entra em todas as ligas da dupla) ou pelo botão "Perdi" da tela da liga, para partidas sem o app. Contam no máximo `per_pair` partidas por dupla.
 - Quem cuida da liga é o participante mais antigo; se sair, passa para o próximo. Sair apaga as partidas da pessoa da tabela.
 
+### Texto da carta em português
+- `features/decks/cardText.ts` traduz o texto oficial (inglês) na hora de mostrar, por padrões de frase. O jogo nunca lê a tradução: `effects.ts` e companhia continuam no inglês.
+- Frase que não couber em nenhum padrão aparece inteira em inglês. O teste `tests/unit/cardText.test.ts` exige que todas as cartas de `tests/fixtures/effects.json` saiam em português; carta nova que falhar pede um padrão novo ou uma linha em `ONE_OFF`.
+- O idioma (bandeiras Brasil/EUA) fica em `mesa.cardLang` (`shared/cardLang.tsx`) e vale para a janela da carta, o painel "Carta" e a janela de efeitos.
+
 ### Primeira partida guiada
 `guided.ts` tem os dois decks já em ordem e `nextTip`, que olha a mesa e devolve a próxima dica (por isso ela se adapta quando o jogador faz outra coisa). `GuidedCoach.tsx` mostra a dica e destaca onde clicar. Roda dentro do `SoloPractice` (prop `guided`), com o robô no Fácil, 3 vidas e fora do histórico. Mudou o robô Fácil ou os seletores da mesa? O teste "primeira partida guiada" do `e2e/regress.mjs` joga a partida inteira só seguindo o destaque.
 
