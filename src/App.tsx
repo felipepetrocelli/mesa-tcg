@@ -8,7 +8,8 @@ import { applyReplace, nextReplace, replaceVact, type RepAsk, type RepOpt } from
 import { boardView } from './features/game/contFx'
 import { useMemo, useCallback, useEffect, useRef, useState } from 'react'
 import { Lobby } from './app/Lobby'
-import { DeckBuilder, SoloPractice, HistoryView, SpectatorView, SharedReplay, Replay } from './app/lazy'
+import { DeckBuilder, SoloPractice, TrainView, HistoryView, SpectatorView, SharedReplay, Replay } from './app/lazy'
+import type { TrainSetup } from './features/game/training'
 import { VideoView, type Teach } from './features/camera/VideoView'
 import { Counters } from './features/game/Counters'
 import { IdentifyDialog } from './features/camera/IdentifyDialog'
@@ -21,7 +22,7 @@ import { MobileNav } from './shared/MobileNav'
 import { GAME_STEPS, Tutorial } from './app/Tutorial'
 import { sfx } from './shared/sfx'
 import { FeedbackButton } from './features/account/Feedback'
-import { startUsage } from './features/account/usage'
+import { hit, startUsage } from './features/account/usage'
 import { SfxToggle } from './features/game/FxLayer'
 import { TokenBox, type TokenTool } from './features/camera/TokenBox'
 import { AttackArrow } from './features/game/AttackArrow'
@@ -150,6 +151,13 @@ export default function App() {
   const [guided, setGuided] = useState(false)
   /** Partida do torneio contra um robô (Prática solo com o resultado indo para o torneio). */
   const [tmatch, setTmatch] = useState<BotMatch | null>(null)
+  /** Treinar um confronto: a janela de escolha e a partida atual (n muda a cada partida). */
+  const [showTrain, setShowTrain] = useState(false)
+  const [train, setTrain] = useState<{ setup: TrainSetup; n: number; resume?: boolean } | null>(null)
+  const startTrain = (setup: TrainSetup, resume = false) => {
+    hit('bot', { leader: setup.mine.leader, mode: 'virtual' })
+    setTrain((cur) => ({ setup, n: (cur?.n ?? 0) + 1, resume }))
+  }
   const [showHistory, setShowHistory] = useState(false)
   useEffect(() => startUsage(), [])
   const [replayId, setReplayId] = useState<string | null>(() => new URLSearchParams(location.search).get('replay'))
@@ -241,12 +249,12 @@ export default function App() {
   const [byId, setById] = useState<Map<string, Card>>(new Map())
   useEffect(() => {
     // Os treinos usam sempre o deck virtual, mesmo com "Cartas físicas" marcado na tela inicial.
-    if (mode !== 'virtual' && !oppBoard && !solo && !guided && !tmatch && !showHistory && !replayId) return
+    if (mode !== 'virtual' && !oppBoard && !solo && !guided && !tmatch && !train && !showTrain && !showHistory && !replayId) return
     if (byId.size) return
     loadCatalog()
       .then((all) => setById(new Map(all.map((c) => [c.id, c]))))
       .catch(() => {})
-  }, [mode, oppBoard, byId.size, solo, guided, tmatch, showHistory, replayId])
+  }, [mode, oppBoard, byId.size, solo, guided, tmatch, train, showTrain, showHistory, replayId])
   const oppRef = useRef<PlayerState | null>(null)
   /** Cartas que o oponente buscou para a mão (janela para eu ver qual foi). */
   const [battleHidden, setBattleHidden] = useState(false)
@@ -1351,7 +1359,7 @@ export default function App() {
     )
   }
 
-  if (!room && (solo || guided || tmatch)) {
+  if (!room && (solo || guided || tmatch || train)) {
     const exit = () => {
       if (tmatch) {
         // Volta para o torneio.
@@ -1362,11 +1370,12 @@ export default function App() {
       setTmatch(null)
       setSolo(false)
       setGuided(false)
+      setTrain(null)
     }
     return (
       <>
         <SoloPractice
-          key={tmatch ? `t${tmatch.code}${tmatch.r}${tmatch.m}` : guided ? 'guiada' : 'solo'}
+          key={tmatch ? `t${tmatch.code}${tmatch.r}${tmatch.m}` : train ? `treino${train.n}` : guided ? 'guiada' : 'solo'}
           decks={playDecks}
           byId={byId}
           onOpenDecks={() => setShowDecks(true)}
@@ -1383,6 +1392,7 @@ export default function App() {
                 }
               : undefined
           }
+          train={train && !tmatch ? { setup: train.setup, resume: train.resume, onNext: () => startTrain(train.setup) } : undefined}
           match={
             tmatch
               ? {
@@ -1463,12 +1473,14 @@ export default function App() {
         account={accountBox}
         onSolo={() => setSolo(true)}
         onGuided={() => setGuided(true)}
+        onTrain={() => setShowTrain(true)}
         onTourneyBot={setTmatch}
         onHistory={() => setShowHistory(true)}
         byId={byId}
         onWatch={(c) => setWatching(normalizeCode(c))}
       />
       {deckDialog}
+      {showTrain && <TrainView decks={playDecks} deckIdx={deckIdx} byId={byId} onStart={startTrain} onClose={() => setShowTrain(false)} />}
       {showHistory && <HistoryView byId={byId} onClose={() => setShowHistory(false)} />}
       {replayId && (
         <SharedReplay
