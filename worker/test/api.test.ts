@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { forgetVersus } from '../db/versus.ts'
+import { recordMatch } from '../db/profiles.ts'
 import { makeEnv } from './fakes.ts'
 
 const auth = (token: string) => ({ authorization: `Bearer ${token}` })
@@ -79,12 +80,11 @@ test('decks salvos, amigos e deck compartilhado', async () => {
 })
 
 test('resultado, perfil e ranking', async () => {
-  const { call } = makeEnv()
+  const { call, env } = makeEnv()
   const a = (await call('POST', '/api/register', { user: 'ana', pass: 'segredo1' })).data.token
-  const r1 = await call('POST', '/api/result', { won: true, quick: true, opp: 'x', leader: 'OP01-001', turns: 7 }, auth(a))
-  assert.equal(r1.data.points, 3)
-  const r2 = await call('POST', '/api/result', { won: false, quick: true, leader: 'OP01-001' }, auth(a))
-  assert.equal(r2.data.points, 2)
+  const row = { at: Date.now(), opp: 'x', leader: 'OP01-001', oppLeader: '', deck: '', turns: 7, quick: true }
+  assert.equal((await recordMatch(env.DB, 'ana', { ...row, won: true })).points, 3)
+  assert.equal((await recordMatch(env.DB, 'ana', { ...row, won: false })).points, 2)
   await call('POST', '/api/result', { won: true, quick: false }, auth(a))
   const prof = (await call('GET', '/api/profile?u=ana')).data
   assert.equal(prof.wins, 2)
@@ -177,9 +177,9 @@ test('fila da partida rápida', async () => {
   assert.equal((await call('POST', '/api/queue', { id: 'p1', name: 'Ana', mode: 'virtual', code: 'AAAA' })).data.status, 'waiting')
   assert.deepEqual((await call('GET', '/api/queue')).data, { waiting: 1 })
   const g = (await call('POST', '/api/queue', { id: 'p2', name: 'Beto', mode: 'virtual', code: 'BBBB' })).data
-  assert.deepEqual(g, { status: 'matched', role: 'guest', code: 'AAAA', opp: 'Ana' })
+  assert.deepEqual(g, { status: 'matched', role: 'guest', code: 'AAAA', opp: 'Ana', ranked: false })
   const h = (await call('POST', '/api/queue', { id: 'p1', name: 'Ana', mode: 'virtual', code: 'AAAA' })).data
-  assert.deepEqual(h, { status: 'matched', role: 'host', code: 'AAAA', opp: 'Beto' })
+  assert.deepEqual(h, { status: 'matched', role: 'host', code: 'AAAA', opp: 'Beto', ranked: false })
 })
 
 test('torneio com controle de versão', async () => {

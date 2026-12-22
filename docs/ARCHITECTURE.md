@@ -26,7 +26,7 @@ Navegador (React + Vite)                       Cloudflare
 | `routes/` | `auth`, `oauth`, `profile`, `goals` (conquistas e missões), `friends`, `decks`, `collection`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
 | `../shared/` | `goals.ts`: conquistas e missões semanais (listas e contas), usado pelo site e pelo servidor | sem tela e sem banco; ids de missão e conquista ficam salvos, não mudam |
 | `db/` | `sql.ts` (Supabase), `open.ts` (qual banco vale), `migrate.ts` (cópia do KV), `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `versus` (placar entre amigos), `goals`, `learned` (correções do reconhecimento), `feedback` | rotas não montam chave na mão |
-| `durable/` | `Matchmaker`, `Tournament`, `Stats` | classe nova ⇒ nova `migration` no `wrangler.jsonc` |
+| `durable/` | `Matchmaker`, `Ranked`, `Tournament`, `Stats` | classe nova ⇒ nova `migration` no `wrangler.jsonc` |
 | `services/` | `push.ts` (Web Push VAPID), `deckImport.ts` + `deckText.ts`, `oauth.ts` (Google) | integrações externas |
 | `test/` | `fakes.ts` (KV e DO em memória), `supabase.ts` (Postgres em memória com as migrações) + testes | rodam com `npm run test:worker` |
 
@@ -35,8 +35,17 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 ### Dados
 - **Supabase (Postgres)**: contas, perfis, partidas, ranking, decks, amigos, feedback, conquistas e missões, coleção, placar entre amigos, correções do reconhecimento. Tabelas e funções em `supabase/migrations/`; guia em `docs/supabase.md`.
 - **KV**: o que é temporário ou arquivo (sessões, limites por hora, login em andamento, avisos, replays) e o backup diário do Supabase (14 dias, `services/backup.ts`).
-- **Durable Objects**: o que é disputado ao vivo (fila, torneio, quem está online, contadores).
+- **Durable Objects**: o que é disputado ao vivo (fila, partidas rápidas esperando os dois resultados, torneio, quem está online, contadores).
 - O navegador nunca fala com o Supabase: só o Worker, com a chave secreta.
+
+### Ranking confiável
+A partida em si o servidor não vê (vai direto entre os navegadores), então o resultado vem dos jogadores:
+- A fila (`/api/queue`) confere a sessão. Juntou duas contas diferentes ⇒ abre a partida em `durable/ranked.ts`. Sem isso, nenhum pedido a `/api/result` dá pontos.
+- `POST /api/result` manda o código da sala. Os dois resultados batem ⇒ +3 e −1. Quem perdeu admite sozinho ⇒ vale também, em 15 s (ninguém ganha nada mentindo que perdeu).
+- Só quem venceu mandou (o outro fechou a página) ⇒ quem perdeu vê a pergunta na tela inicial (`PendingResults`) por 7 dias. Respondeu que não perdeu, ou não respondeu ⇒ não vale ponto; a partida entra só no histórico de quem mandou.
+- Uma partida por encontro na fila: revanche não vale ranking.
+- `onLoss` (`routes/profile.ts`) é o ponto único de "fulano admitiu que perdeu para sicrano" (placar entre amigos).
+- Limite conhecido: duas contas combinadas (ou da mesma pessoa) ainda conseguem trocar vitórias.
 
 ### Login
 - Usuário e senha: PBKDF2 (100 mil rodadas), sessão de 60 dias no KV, trava após 10 erros.
@@ -48,17 +57,18 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 | Pasta | O que tem |
 |---|---|
 | `main.tsx`, `App.tsx`, `index.css` | entrada do site e tela da partida online |
-| `app/` | `Lobby` (tela inicial), `Tutorial`, `lazy.tsx` (telas carregadas sob demanda) |
+| `app/` | `Lobby` (tela inicial; estilos em `lobby.css`), `Tutorial`, `lazy.tsx` (telas carregadas sob demanda) |
 | `features/game/` | motor do jogo (`rules`, `effects`, `effectRun`, `contFx`, `replace`, `reactions`, `virtual`, `bot`, `formats`, `history`, `analysis` (chance de vitória por turno na análise pós-partida; pesos calibrados por `scripts/analysis-fit.ts`), `savedGame`) e telas da partida (`VirtualPlay`, `BattlePanel`, `EffectQueue`, `SoloPractice`, `HistoryView`...) |
 | | efeitos de carta (`features/game/`): `effects` + `effectText` (texto → ações), `conditions`, `cardFilter` e `targets` (quando vale e em quem), `contFx` (contínuos), `replace` ("… instead"), `reactions` ("When …"), `fieldRules` (regras do jogo que a carta muda), `counterEvent`, `EffectQueue` (a janela). Auditoria de todas as cartas: `npx tsx scripts/audit-effects.ts`; quem cuida é o agente `card-effects` |
 | | robô difícil (`features/game/`): `sim` (a partida inteira sem tela, com as mesmas funções de regra), `botSearch` (testa cada jogada ou defesa em partidas simuladas até o fim), `bot.worker` + `botThink` (pensa fora da tela; sem worker, joga pelas regras fixas de `bot`). Dentro de um efeito ele também simula: usar ou não, qual opção, quais cartas e o [Trigger] (`searchEffect` e `searchTrigger`, chamados por `EffectQueue` pela prop `think`). As regras fixas dessas escolhas existem em dois lugares: `EffectQueue` (modo auto) e `sim`; mudou um, mude o outro |
 | `features/camera/` | reconhecimento (`vision`, `edgeDetect`, `recog.worker`, `useRecognition`, `cardIndex`, `zones`), câmera (`media`, `VideoView`, `CameraWizard`, `TokenBox`, `VirtualBoard`) |
 | `features/online/` | sala e conexão (`room`, `roomMessages`, `matchmaking`, `version`), `GameDialogs`, `SpectatorView`, `FriendsPanel`, `Emotes` |
 | `features/account/` | conta (`account`, `AccountBox`, `RecoveryCode`, `AdminReset`), `Feedback`, avisos (`bgNotify`, `pwa`), `usage` |
-| `features/profile/` | `RankingView`, `StatsView`, `stats` |
+| `features/profile/` | `RankingView`, `PendingResults` (confirmar partida rápida), `StatsView`, `stats` |
 | `features/decks/` | cartas e decks (`cards`, `decks`, `deckCode`, `qr`, `DeckBuilder`, `DeckOptions`, `DeckFriends`) e coleção (`collection`, `useCollection`, `CollectionView`, `MissingCards`) |
 | `features/tourney/` | `tourney`, `TourneyView` |
 | `features/goals/` | conquistas e missões semanais na tela (`goals`, `Goals`, `GoalsView`); as regras ficam em `/shared/goals.ts` |
+| `features/share/` | imagem 1080 × 1920 de vitória ou conquista para os stories: `story` (o que vai na imagem e o desenho em canvas, sem servidor) e `ShareStory` (prévia, compartilhar, baixar). O nome do oponente não entra |
 | `shared/` | peças usadas em todo lugar (`types`, `brand`, `fx`, `sfx`, `mouseDrag`, `touch`, `Movable`, `CardImg`, `Logo`...) |
 | `data/` | cartas, índice de reconhecimento, decks prontos, banlist |
 

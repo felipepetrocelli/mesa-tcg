@@ -32,7 +32,7 @@ export function FeedbackButton({ where, compact }: { where: string; compact?: bo
   return (
     <>
       <button className="fb-open" onClick={() => setOpen(true)} title={unread ? `${unread} mensagem(ns) nova(s) de jogadores` : 'Achou um bug ou tem uma ideia? Conte para a gente'}>
-        {compact ? <Icon name="chat" /> : '💬 Bugs e sugestões'}
+        {compact ? <Icon name="chat" /> : <><Icon name="chat" size={17} /> Bugs e sugestões</>}
         {unread > 0 && <span className="fb-badge">{unread > 99 ? '99+' : unread}</span>}
       </button>
       {open && <FeedbackDialog where={where} onClose={() => setOpen(false)} startInbox={unread > 0} />}
