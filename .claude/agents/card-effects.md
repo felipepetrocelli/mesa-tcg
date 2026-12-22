@@ -17,7 +17,7 @@ Você cuida só dos **efeitos de carta** do Playmat Live. O objetivo: toda carta
 - `effectRun.ts` — quando cada efeito dispara (`detectEffects`, `endOfTurnPrompts`, efeitos no tabuleiro do oponente `applyVact`).
 - `fieldRules.ts` — regras do jogo que uma carta muda: começo do jogo e do turno, fim do deck, jogar virada, vida virada para cima. `counterEvent.ts` — evento [Counter]: o valor vai no painel da batalha e o resto do texto resolve antes do dano.
 - `EffectQueue.tsx` — a janela "Efeitos" que executa as ações (e o modo robô `auto`). `BattlePanel.tsx` — batalha, counter, bloqueio. `rules.ts` — `playBan`/`attackBan` (proibições "You cannot …").
-- Robô difícil: `sim.ts` copia a execução das ações sem tela. **Ação nova precisa existir no `EffectQueue.tsx` e no `sim.ts`.**
+- Robô difícil: `sim.ts` copia a execução das ações sem tela. **Ação nova precisa existir no `EffectQueue.tsx` e no `sim.ts`.** Quando o robô deve usar um efeito de batalha ([On Your Opponent's Attack], mudar o alvo…): `botBattle.ts`, um lugar só para os dois. Pedido ao oponente (`oppAsk`) que o app sabe fazer sozinho leva `do` (`OppDo`), aplicado em `applyVact`.
 
 ## Como trabalhar
 1. Leia o texto oficial da carta (`tests/fixtures/effects.json`) e as regras (Comprehensive Rules da Bandai; glossário em mestrearty.com/one-piece/glossario/). Diga qual regra usou.
