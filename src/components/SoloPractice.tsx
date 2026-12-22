@@ -23,6 +23,7 @@ import { ReplacePrompt } from './ReplacePrompt'
 import { HandTrashPrompt } from './HandTrashPrompt'
 import { botChoosesTrash, ChoicePrompt } from './ChoicePrompt'
 import { CardChoice, frontOf, Queued } from './CardChoice'
+import { useWakeLock } from '../lib/wakeLock'
 import { REMOVE_OPS, applyReplace, botPicksReplace, replaceOptions, type RepOpt } from '../lib/replace'
 
 type Side = 0 | 1
@@ -64,6 +65,7 @@ const BOT: Side = 1
 export type SoloMatch = { bot: { deck: string | null; level: BotLevel }; botName: string; myName: string; onResult: (won: boolean) => void }
 
 export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { decks: Deck[]; byId: Map<string, Card>; onOpenDecks: () => void; onExit: () => void; match?: SoloMatch }) {
+  useWakeLock(true)
   // Histórico completo: cada ação vira um passo. "at" é o passo que está na tela.
   const [hist, setHist] = useState<{ steps: Snap[]; at: number }>({ steps: [START], at: 0 })
   // Contra o robô: você fica sempre embaixo (Jogador 1) e o robô joga o lado de cima.
