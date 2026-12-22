@@ -1,9 +1,10 @@
 import { BASE, loadSession } from './account'
 import { clientId } from '../tourney/tourney'
 
-/** Conta o uso do app para o painel do admin (só um número aleatório deste navegador, nada pessoal). */
+/** Conta o uso do app para o painel do admin (um número aleatório deste navegador e, com login, a conta). */
 export function hit(ev: 'visit' | 'online' | 'room' | 'join' | 'quick' | 'solo' | 'bot' | 'tourney', extra: { leader?: string | null; mode?: string } = {}) {
-  if (BASE === null) return
+  // Navegador controlado por programa (testes automáticos) não é jogador.
+  if (BASE === null || navigator.webdriver) return
   try {
     void fetch(`${BASE}/api/stats/hit`, {
       method: 'POST',

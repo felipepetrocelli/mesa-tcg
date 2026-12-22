@@ -254,13 +254,15 @@ function Inbox({ token }: { token: string }) {
 
 type DayStats = { users: number; ev: Record<string, number>; leaders: Record<string, number>; modes: Record<string, number> }
 
+type UsageData = { online: number; days: { day: string; s: DayStats }[]; unique: { week: number; month: number } }
+
 /** Painel do admin: visitas, partidas por tipo, líderes mais jogados e quem está online. */
 function Usage({ token }: { token: string }) {
-  const [data, setData] = useState<{ online: number; days: { day: string; s: DayStats }[] } | null>(null)
+  const [data, setData] = useState<UsageData | null>(null)
   const [err, setErr] = useState('')
   const [names, setNames] = useState<Map<string, string>>(new Map())
   useEffect(() => {
-    call<{ online: number; days: { day: string; s: DayStats }[] }>('/api/stats', { token })
+    call<UsageData>('/api/stats', { token })
       .then(setData)
       .catch((e: Error) => setErr(e.message))
     loadCatalog()
@@ -280,12 +282,12 @@ function Usage({ token }: { token: string }) {
     <div className="fb-inbox usage">
       <div className="usage-tiles">
         <div><b>{data.online}</b><span>online agora</span></div>
-        <div><b>{sum((s) => s.users, 7)}</b><span>jogadores (7 dias)</span></div>
+        <div><b>{data.unique.week}</b><span>jogadores únicos (7 dias)</span></div>
         <div><b>{sum(games, 7)}</b><span>salas online (7 dias)</span></div>
         <div><b>{sum((s) => (s.ev.bot ?? 0) + (s.ev.solo ?? 0), 7)}</b><span>treinos (7 dias)</span></div>
       </div>
       <p className="small muted">
-        Últimos 30 dias: cartas físicas {fis} × deck virtual {vir}. "Jogadores" conta navegadores diferentes por dia.
+        Últimos 30 dias: {data.unique.month} jogadores únicos · cartas físicas {fis} × deck virtual {vir}. Cada pessoa conta uma vez, mesmo em dois aparelhos com a mesma conta. Sem login, conta por navegador.
       </p>
       <table className="usage-table">
         <thead>
