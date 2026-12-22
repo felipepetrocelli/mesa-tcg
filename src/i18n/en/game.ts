@@ -232,6 +232,8 @@ export default {
   'Mandar para o lixo': 'Send to the trash',
   'Concluir efeito': 'Finish effect',
   'Não usar / já resolvi': 'Don\'t use / already resolved',
+  'Não escolher nenhuma': 'Choose none',
+  'Continuar sem escolher': 'Continue without choosing',
   'Faça isto no seu tabuleiro e confirme': 'Do this on your board and confirm',
   'Concluído': 'Finished',
   // src/features/game/FxLayer.tsx
