@@ -388,11 +388,15 @@ export default function App() {
   myTokensRef.current = myTokens
   const modeRef = useRef(mode)
   modeRef.current = mode
+  const sessionRef = useRef(session)
+  sessionRef.current = session
+  /** Conta do oponente (vazio se ele não está logado). */
+  const oppAccRef = useRef('')
   const turnRef = useRef(turn)
   turnRef.current = turn
   useEffect(() => {
     if (status !== 'conectado' || !room) return
-    room.send({ type: 'hello', name: meRef.current.name, v: BUILD })
+    room.send({ type: 'hello', name: meRef.current.name, v: BUILD, acc: sessionRef.current?.user })
     room.send({ type: 'state', state: meRef.current })
     if (room.isHost && turnRef.current) room.send({ type: 'turn', ...turnRef.current })
     room.send({ type: 'tokens', tokens: myTokensRef.current, on: 'sender' })
@@ -839,6 +843,8 @@ export default function App() {
         won: gameOver.won,
         quick,
         opp: oppNameRef.current,
+        // Só o primeiro fim de cada partida conta no placar entre amigos.
+        vs: ended ? undefined : oppAccRef.current,
         leader: vsRef.current?.leader?.id ?? '',
         oppLeader: oppBoard?.leader?.id ?? '',
         deck: vsRef.current?.deckName ?? '',
@@ -855,6 +861,16 @@ export default function App() {
         .catch(() => notify('Não consegui registrar o resultado no torneio. Marque na tela do torneio.'))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameOver])
+  // Encerrar por conta própria: com cartas físicas o app não vê o golpe final, então quem perdeu avisa.
+  const [confirmLoss, setConfirmLoss] = useState(false)
+  const concede = () => {
+    setConfirmLoss(false)
+    if (gameOver || ended) return
+    const reason = `${me.name} declarou derrota.`
+    setGameOver({ won: false, text: 'Você declarou derrota.' })
+    room?.send({ type: 'gameover', loser: me.name, reason })
+    addLog('sistema', `Fim de jogo: ${reason}`)
+  }
   // Regra: quem fica com 0 cartas no deck perde na hora.
   const deckOutSent = useRef(false)
   useEffect(() => {
@@ -1233,7 +1249,7 @@ export default function App() {
 
   const deckDialog = showDecks && <DeckBuilder decks={decks} presets={PRESET_DECKS} onSave={setDecks} onClose={closeDecks} account={accountBox} session={session} />
 
-  msgCtx.current = { actRef, battleRef, byIdRef, cardsRef, effectsRef, fireRxRef, oppBoardRef, oppNameRef, oppRef, reqMsgRef, revealRef, roomRef, turnRef, vsRef, addLog, notify, setAsks, setBattle, setBattleHidden, setChooseAsk, setClock, setDice, setEmote, setFirst, setGameOver, setHandAsk, setHandPop, setMyTokens, setOpp, setOppBoard, setOppIds, setOppTokens, setRepAsk, setTurn, setVerWarn }
+  msgCtx.current = { actRef, battleRef, byIdRef, cardsRef, effectsRef, fireRxRef, oppAccRef, oppBoardRef, oppNameRef, oppRef, reqMsgRef, revealRef, roomRef, turnRef, vsRef, addLog, notify, setAsks, setBattle, setBattleHidden, setChooseAsk, setClock, setDice, setEmote, setFirst, setGameOver, setHandAsk, setHandPop, setMyTokens, setOpp, setOppBoard, setOppIds, setOppTokens, setRepAsk, setTurn, setVerWarn }
   const newVerEl = newVersion && <VersionWarning text={`Saiu uma versão nova do app. Seu app está numa versão mais antiga: recarregue para atualizar${room ? ' (a partida volta sozinha)' : ''}.`} onClose={() => setNewVersion(false)} />
   if (!room && watching) {
     return (
@@ -1479,7 +1495,24 @@ export default function App() {
               🔁 Revanche
             </button>
           )}
-          {session && status === 'aguardando' && <FriendsPanel session={session} roomCode={room.code} mode={mode} />}
+          {turn && !ended && !gameOver && status === 'conectado' && (
+            <button onClick={() => setConfirmLoss(true)} title="Encerra a partida: o oponente vence e o resultado fica registrado">
+              🏳 Perdi
+            </button>
+          )}
+          {confirmLoss && !gameOver && createPortal(
+            <span className="end-confirm floating" role="alertdialog">
+              <span>Encerrar a partida com vitória de {opp?.name ?? 'seu oponente'}?</span>
+              <span className="ec-btns">
+                <button className="primary" onClick={concede}>
+                  Sim, perdi
+                </button>
+                <button onClick={() => setConfirmLoss(false)}>Continuar jogando</button>
+              </span>
+            </span>,
+            document.body,
+          )}
+          {session && status === 'aguardando' && <FriendsPanel session={session} roomCode={room.code} mode={mode} byId={byId} />}
           {room.isHost && (
             <label className="small spec-allow" title="Quem tiver o código pode assistir pelo botão 👁 Assistir do lobby, sem jogar">
               <input type="checkbox" defaultChecked={room.allowSpectators} onChange={(e) => (room.allowSpectators = e.target.checked)} /> 👁 {spectators ? `${spectators} assistindo` : 'Espectadores'}

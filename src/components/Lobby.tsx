@@ -239,7 +239,7 @@ export function Lobby(p: Props) {
             <h2>🌐 Jogar online</h2>
             <div className="lp-social">
               <NotifToggle />
-              <FriendsPanel session={p.session ?? null} mode={p.mode} disabled={!ready} onInvite={p.onCreateCode} open={new URLSearchParams(location.search).has('amigos')} />
+              <FriendsPanel byId={p.byId} session={p.session ?? null} mode={p.mode} disabled={!ready} onInvite={p.onCreateCode} open={new URLSearchParams(location.search).has('amigos')} />
             </div>
             <button className="primary" disabled={!ready} onClick={() => { hit('room', ux()); void askNotif(); p.onCreate() }}>
               Criar sala

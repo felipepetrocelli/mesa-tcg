@@ -1,8 +1,10 @@
 import { body, fail, json, query } from '../core/http.ts'
 import type { AuthCtx, Ctx, Route } from '../core/router.ts'
-import { LEADER_PREFIX_RE, normUser } from '../core/validate.ts'
+import { LEADER_PREFIX_RE, normUser, USER_RE } from '../core/validate.ts'
 import { K } from '../db/keys.ts'
 import { champions, emptyProfile, getProfile, getRanking, saveProfile, seasonOf, upsertRanking, type MatchRow } from '../db/profiles.ts'
+import { areFriends } from '../db/social.ts'
+import { addLoss } from '../db/versus.ts'
 
 /** Ranking da partida rápida e perfis (leitura pública). */
 export const publicRoutes: Route<Ctx>[] = [
@@ -29,9 +31,10 @@ export const publicRoutes: Route<Ctx>[] = [
   },
 ]
 
-/** Fim de partida online: atualiza o perfil e, na partida rápida, o ranking (vitória +3, derrota −1, nunca abaixo de 0). */
+/** Fim de partida online: atualiza o perfil e, na partida rápida, o ranking (vitória +3, derrota −1, nunca abaixo de 0).
+ * `vs` = conta do oponente: se for amigo, a derrota entra no placar da dupla. */
 async function result({ req, env, user }: AuthCtx) {
-  const b = await body<MatchRow>(req)
+  const b = await body<MatchRow & { vs: string }>(req)
   const row: MatchRow = {
     at: Date.now(),
     won: !!b.won,
@@ -63,6 +66,9 @@ async function result({ req, env, user }: AuthCtx) {
   }
   prof.recent = [row, ...prof.recent].slice(0, 30)
   await saveProfile(env.DB, prof)
+  const vs = normUser(b.vs)
+  if (!row.won && vs !== user && USER_RE.test(vs) && (await areFriends(env.DB, user, vs)))
+    await addLoss(env.DB, user, vs, { at: row.at, leader: row.leader, oppLeader: row.oppLeader, turns: row.turns })
   if (row.quick) {
     await upsertRanking(env.DB, K.ranking, { user, points: prof.points, wins: prof.rankedWins, losses: prof.rankedLosses })
     await upsertRanking(env.DB, K.seasonRanking(season), { user, points: prof.sPoints ?? 0, wins: prof.sWins ?? 0, losses: prof.sLosses ?? 0 })

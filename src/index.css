@@ -1275,6 +1275,14 @@ body.atk-dragging .video-frame.atk-drop-ok { outline: 3px dashed #ff3b30; outlin
 .fr-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow-y: auto; }
 .fr-list li { display: flex; align-items: center; gap: 6px; }
 .fr-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.friends .fr-score { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.friends .fr-score.on { border-color: #f5c451; }
+.friends .fr-list .fr-vs-row { display: block; }
+.fr-vs { background: rgba(0,0,0,.25); border-radius: 8px; padding: 8px 10px; }
+.fr-vs-sum { font-size: 1rem; margin-bottom: 4px; }
+.fr-vs ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.fr-vs li { display: block; padding-left: 8px; border-left: 3px solid #e05a5a; }
+.fr-vs li.win { border-left-color: #39d98a; }
 .fr-dot { width: 9px; height: 9px; border-radius: 50%; background: #555f75; flex-shrink: 0; }
 .fr-dot.on { background: #39d98a; box-shadow: 0 0 6px #39d98a; }
 .fr-msg { display: block; margin-top: 4px; color: #9df0c4; }

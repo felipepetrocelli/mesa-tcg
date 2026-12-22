@@ -468,6 +468,31 @@ test('aba aberta avisa quando sai versão nova (21/12)', async (errs) => {
   }
 })
 
+test('botão "Perdi" encerra a partida e manda a conta do oponente para o placar entre amigos (22/12)', async (errs) => {
+  const A = await page(browser, { errs }), B = await page(browser, { errs })
+  const sent = {}
+  for (const [P, user] of [[A, 'ana'], [B, 'beto']]) {
+    await P.addInitScript((u) => localStorage.setItem('mesa.account.v1', JSON.stringify({ user: u, token: u })), user)
+    await P.route('**/api/**', (r) => {
+      const url = new URL(r.request().url())
+      if (url.pathname === '/api/result') sent[user] = r.request().postDataJSON()
+      return r.fulfill({ json: url.pathname === '/api/decks' ? { decks: [] } : {}, headers: { 'access-control-allow-origin': '*' } })
+    })
+  }
+  const web = await serveDist()
+  try {
+    await digitalRoom(A, B, web.url)
+    await A.click('button:has-text("Perdi")')
+    await A.click('.end-confirm >> text=Sim, perdi')
+    await B.waitForSelector('.gameover.won', { timeout: 5000 })
+    assert.equal(await A.locator('.gameover.lost').count(), 1)
+    await A.waitForTimeout(500)
+    assert.deepEqual([sent.ana?.won, sent.ana?.vs, sent.beto?.won, sent.beto?.vs], [false, 'beto', true, 'ana'])
+  } finally {
+    web.close()
+  }
+})
+
 let fail = 0
 for (const c of cases) {
   if (only && !c.name.includes(only)) continue
