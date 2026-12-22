@@ -501,6 +501,54 @@ test('[End of Your Turn] abre ao passar o turno; Nico Robin descansada fica em c
   }
 })
 
+test('análise no fim da partida: robôs, histórico no celular e online (22/12)', async (errs) => {
+  // Robô contra robô até o fim; a análise abre por cima e as setas não mexem na partida.
+  const R = await page(browser, { errs })
+  await R.addInitScript(() => {
+    localStorage.setItem('mesa.soloBot', '2')
+    localStorage.setItem('mesa.botFast', '1')
+  })
+  await R.goto(APP)
+  await R.click('.mode-pick >> text=Deck virtual')
+  await R.click('text=🤖 Contra o robô')
+  await R.check('.solo-bot-both input')
+  await R.click('.opp-half >> text=Embaralhar e comprar 5')
+  await R.click('.my-half >> text=Embaralhar e comprar 5')
+  await R.click('.gameover button:has-text("Analisar partida")', { timeout: 150000 })
+  await R.waitForSelector('.an-chart')
+  const end = await R.evaluate(() => window.__solo.turn)
+  assert.ok((await R.locator('.an-key').count()) >= 1, 'nenhum turno decisivo')
+  const t = /Turno (\d+):/.exec(await R.locator('.an-key').first().innerText())[1]
+  await R.locator('.an-key').first().click()
+  assert.match(await R.locator('.replay-n').last().innerText(), new RegExp(`Turno ${t} `))
+  for (let i = 0; i < 3; i++) await R.keyboard.press('ArrowLeft')
+  await R.click('.replay-win button:has-text("Fechar")')
+  assert.equal(await R.evaluate(() => window.__solo.turn), end)
+  assert.equal(await R.locator('.gameover').count(), 1, 'as setas voltaram jogadas da partida')
+  await R.waitForTimeout(1800)
+  const saved = await R.evaluate(() => localStorage.getItem('mesa.history.v1'))
+  // No celular, pelo histórico, sem escolher o modo digital antes (as cartas precisam carregar assim mesmo).
+  const C = await page(browser, { errs, mobile: true })
+  await C.addInitScript((h) => localStorage.setItem('mesa.history.v1', h), saved)
+  await C.goto(APP)
+  await C.locator('button:has-text("Histórico")').first().click()
+  await C.locator('.hist-open').first().click()
+  await C.click('.replay-tabs >> text=Análise')
+  await C.waitForSelector('.an-chart', { timeout: 20000 })
+  const box = await C.locator('.replay-log').boundingBox()
+  assert.ok(box.x >= 0 && box.x + box.width <= C.viewportSize().width, 'a análise saiu da tela do celular')
+  // Online: A compra o deck todo e perde; os dois veem a análise.
+  const { P, Q } = await twoDigital(errs)
+  const left = () => P.locator('.gameover').count()
+  for (let i = 0; i < 60 && !(await left()); i++) await P.locator('button.mini:text-is("Comprar")').first().click({ timeout: 2000 }).catch(() => {})
+  for (const X of [P, Q]) {
+    await X.click('.gameover button:has-text("Analisar partida")', { timeout: 10000 })
+    await X.waitForSelector('.an-chart')
+  }
+  assert.match(await P.locator('.an-body').innerText(), /→ 0%/)
+  assert.match(await Q.locator('.an-body').innerText(), /→ 100%/)
+})
+
 test('aba aberta avisa quando sai versão nova (21/12)', async (errs) => {
   const f = `${ROOT}/dist-e2e/version.json`
   fs.writeFileSync(f, JSON.stringify({ build: '1' }))

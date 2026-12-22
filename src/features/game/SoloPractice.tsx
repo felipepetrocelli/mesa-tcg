@@ -5,6 +5,7 @@ import { loadDetail, type Card } from '../decks/cards'
 import type { Deck } from '../decks/decks'
 import { hasKw, powerOf, type AttackMsg, type BattleResult } from './rules'
 import { pushFrame, saveMatch, type Frame, type Match } from './history'
+import { Replay } from '../../app/lazy'
 import { BOT_LEVEL_NAME, botChoosesTrash, botMove, botMs, botWantsMulligan, THINK_FX_MS, THINK_MS, type BotLevel, type BotMove } from './bot'
 import { diffMine, diffOpp, reactionPrompts, type RxEvent } from './reactions'
 import { expireTags, mapCard, moveTo, mulligan, newGame, startGame, startTurn, toPublic, type Aura, type VCard, type VState } from './virtual'
@@ -561,31 +562,36 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided }
       return
     }
     if (!matchId.current) matchId.current = { id: `solo-${Date.now().toString(36)}`, at: Date.now() }
-    const t = setTimeout(() => {
-      let frames: Frame[] = []
-      for (const st of steps) {
-        if (!st.turn || !st.p[0] || !st.p[1]) continue
-        frames = pushFrame(frames, { t: st.turn, a: toPublic(st.p[0]), h: st.p[0].hand.map((c) => c.id), b: toPublic(st.p[1]), n: st.log.length })
-      }
-      const m: Match = {
-        id: matchId.current!.id,
-        at: matchId.current!.at,
-        upd: Date.now(),
-        kind: bot ? 'robo' : 'solo',
-        level: bot ? botLevel : undefined,
-        watched: both || undefined,
-        me: { name: NAMES[0], deck: cur.p[0]!.deckName, leader: cur.p[0]!.leader?.id },
-        opp: { name: NAMES[1], deck: cur.p[1]!.deckName, leader: cur.p[1]!.leader?.id },
-        result: cur.winner == null ? null : cur.winner === 0 ? 'win' : 'loss',
-        turns: cur.turn,
-        frames,
-        log: cur.log.map((e) => ({ from: e.side == null ? 'sistema' : e.side === 0 ? 'eu' : 'oponente', text: e.text })),
-      }
-      saveMatch(m)
-    }, 1500)
+    const t = setTimeout(() => saveMatch(buildMatch(steps, matchId.current!)), 1500)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hist])
+  /** Partida no formato do histórico, a partir dos passos jogados. */
+  const buildMatch = (steps: Snap[], { id, at }: { id: string; at: number }): Match => {
+    const cur = steps[steps.length - 1]
+    let frames: Frame[] = []
+    for (const st of steps) {
+      if (!st.turn || !st.p[0] || !st.p[1]) continue
+      frames = pushFrame(frames, { t: st.turn, a: toPublic(st.p[0]), h: st.p[0].hand.map((c) => c.id), b: toPublic(st.p[1]), n: st.log.length, w: st.active === 0 ? 'a' : 'b' })
+    }
+    return {
+      id,
+      at,
+      upd: Date.now(),
+      kind: bot ? 'robo' : 'solo',
+      level: bot ? botLevel : undefined,
+      watched: both || undefined,
+      me: { name: NAMES[0], deck: cur.p[0]!.deckName, leader: cur.p[0]!.leader?.id },
+      opp: { name: NAMES[1], deck: cur.p[1]!.deckName, leader: cur.p[1]!.leader?.id },
+      result: cur.winner == null ? null : cur.winner === 0 ? 'win' : 'loss',
+      turns: cur.turn,
+      frames,
+      log: cur.log.map((e) => ({ from: e.side == null ? 'sistema' : e.side === 0 ? 'eu' : 'oponente', text: e.text })),
+    }
+  }
+  /** Análise aberta no fim da partida. */
+  const [review, setReview] = useState<Match | null>(null)
+  const analyzeBtn = <button onClick={() => setReview(buildMatch(hist.steps.slice(0, hist.at + 1), matchId.current ?? { id: 'solo', at: Date.now() }))}>📈 Analisar partida</button>
 
   // ---- Robô: uma jogada por vez, com pausa para você acompanhar. ----
   const botTried = useRef<{ turn: number; set: Set<string> }>({ turn: -1, set: new Set() })
@@ -1124,6 +1130,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided }
                     <button className="primary" onClick={onExit}>
                       🏆 Voltar ao torneio
                     </button>
+                    {analyzeBtn}
                     <button onClick={() => setEndClosed(hist.at)}>Ver o tabuleiro</button>
                   </div>
                 ) : (
@@ -1131,6 +1138,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided }
                   <button className="primary" onClick={rematch}>
                     🔁 Nova partida (mesmos decks)
                   </button>
+                  {analyzeBtn}
                   <button onClick={() => (setEndClosed(null), goTo(hist.at - 1))}>◀ Voltar 1 jogada</button>
                   <button onClick={() => setEndClosed(hist.at)}>Ver o tabuleiro</button>
                   <button onClick={onExit}>Sair</button>
@@ -1144,6 +1152,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided }
               {match ? '🏆 Voltar ao torneio' : '🔁 Nova partida'}
             </button>
           )}
+          {review && <Replay m={review} byId={byId} analysis onClose={() => setReview(null)} />}
           {rewound && <div className="guide">⏪ Você voltou jogadas. Se jogar daqui, as jogadas seguintes são descartadas.</div>}
           {!guided && <div className={`guide ${battle ? 'alert' : ''}`}>🧭 {guide}</div>}
           <div className="panel log solo-log">

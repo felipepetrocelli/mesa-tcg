@@ -3,6 +3,8 @@ import { StatsView } from '../profile/StatsView'
 import { useEffect, useMemo, useState } from 'react'
 import type { Card } from '../decks/cards'
 import { deleteMatch, loadHistory, type Match } from './history'
+import { analyze } from './analysis'
+import { MatchAnalysis } from './MatchAnalysis'
 import { CardImg } from '../../shared/CardImg'
 import { LogText } from '../../shared/LogText'
 import { OppBoardView } from './VirtualPlay'
@@ -124,7 +126,10 @@ function ShareButton({ m }: { m: Match }) {
   )
 }
 
-function Replay({ m, byId, onBack, onClose, shared }: { m: Match; byId: Map<string, Card>; onBack: () => void; onClose: () => void; shared?: boolean }) {
+/** Replay de uma partida. `analysis`: já abre na análise (fim da partida); sem `onBack`, não há lista para voltar. */
+export function Replay({ m, byId, onBack, onClose, shared, analysis }: { m: Match; byId: Map<string, Card>; onBack?: () => void; onClose: () => void; shared?: boolean; analysis?: boolean }) {
+  const [side, setSide] = useState<'log' | 'analise'>(analysis ? 'analise' : 'log')
+  const report = useMemo(() => analyze(m, byId), [m, byId])
   const last = Math.max(0, m.frames.length - 1)
   const [i, setI] = useState(last)
   const [playing, setPlaying] = useState(false)
@@ -134,14 +139,18 @@ function Replay({ m, byId, onBack, onClose, shared }: { m: Match; byId: Map<stri
     return () => clearInterval(t)
   }, [playing, last])
   useEffect(() => {
+    // Antes de todos: com o replay aberto por cima de uma partida, as setas não podem mexer nela.
     const k = (e: KeyboardEvent) => {
+      if (!['ArrowLeft', 'ArrowRight', 'Escape'].includes(e.key)) return
+      e.stopImmediatePropagation()
+      if ((e.target as HTMLElement | null)?.tagName === 'INPUT' && e.key !== 'Escape') return
       if (e.key === 'ArrowLeft') setI((x) => Math.max(0, x - 1))
       if (e.key === 'ArrowRight') setI((x) => Math.min(last, x + 1))
-      if (e.key === 'Escape') onBack()
+      if (e.key === 'Escape') (onBack ?? onClose)()
     }
-    window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
-  }, [last, onBack])
+    window.addEventListener('keydown', k, true)
+    return () => window.removeEventListener('keydown', k, true)
+  }, [last, onBack, onClose])
   const f = m.frames[i]
   const names = useMemo(() => {
     const out = new Map<string, string>()
@@ -171,7 +180,7 @@ function Replay({ m, byId, onBack, onClose, shared }: { m: Match; byId: Map<stri
           </strong>
           <span className="row">
             {!shared && <ShareButton m={m} />}
-            {!shared && <button onClick={onBack}>← Lista</button>}
+            {!shared && onBack && <button onClick={onBack}>← Lista</button>}
             <button onClick={onClose}>Fechar</button>
           </span>
         </div>
@@ -200,13 +209,23 @@ function Replay({ m, byId, onBack, onClose, shared }: { m: Match; byId: Map<stri
             )}
           </div>
           <div className="replay-log panel log">
-            <div className="log-list">
+            <div className="seg replay-tabs">
+              <button className={side === 'log' ? 'on' : ''} onClick={() => setSide('log')}>
+                📜 Registro
+              </button>
+              <button className={side === 'analise' ? 'on' : ''} onClick={() => setSide('analise')}>
+                📈 Análise
+              </button>
+            </div>
+            {side === 'analise' && !byId.size && <p className="muted small">Carregando as cartas…</p>}
+            {side === 'analise' && byId.size > 0 && <MatchAnalysis m={m} report={report} at={i} onGo={(k) => (setPlaying(false), setI(k))} />}
+            {side === 'log' && <div className="log-list">
               {[...log].reverse().map((e, k) => (
                 <div key={k} className={`log-item ${e.from}`}>
                   {e.from !== 'sistema' && <span className="who">{e.from === 'eu' ? m.me.name : m.opp.name}</span>} <LogText text={e.text} names={names} />
                 </div>
               ))}
-            </div>
+            </div>}
           </div>
         </div>
         {m.frames.length > 0 && (
