@@ -14,6 +14,7 @@ import { cors, fail } from './core/http.ts'
 import { match, type AuthCtx, type Ctx, type Route } from './core/router.ts'
 import { sessionUser } from './db/users.ts'
 import * as auth from './routes/auth.ts'
+import * as collection from './routes/collection.ts'
 import * as content from './routes/content.ts'
 import * as decks from './routes/decks.ts'
 import * as feedback from './routes/feedback.ts'
@@ -45,6 +46,7 @@ const authRoutes: Route<AuthCtx>[] = [
   ...profile.authRoutes,
   ...goals.authRoutes,
   ...decks.authRoutes,
+  ...collection.authRoutes,
 ]
 
 async function api(req: Request, env: Env, path: string): Promise<Response> {
