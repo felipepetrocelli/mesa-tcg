@@ -163,6 +163,30 @@ test('celular: segurar e arrastar com o dedo ataca (17/12)', async (errs) => {
   assert.equal(await Q.locator('.battle').count(), 1)
 })
 
+test('celular: assistente de câmera cabe deitado e avisa se a imagem está em pé; tela não apaga na partida (22/12)', async (errs) => {
+  const P = await page(browser, { errs, mobile: true })
+  await P.addInitScript(() => {
+    localStorage.removeItem('mesa.camwiz')
+    // Câmera de mentira em pé, como a de um celular na vertical.
+    navigator.mediaDevices.getUserMedia = async () => {
+      const cv = Object.assign(document.createElement('canvas'), { width: 1080, height: 1920 })
+      setInterval(() => cv.getContext('2d').fillRect(0, 0, 1080, 1920), 100)
+      return cv.captureStream(10)
+    }
+    window.__locks = 0
+    Object.defineProperty(navigator, 'wakeLock', { value: { request: async () => (window.__locks++, { released: false, release: async () => void window.__locks-- }) } })
+  })
+  await P.setViewportSize({ width: 863, height: 360 })
+  await P.goto(APP)
+  await P.waitForSelector('.camwiz >> text=A imagem está em pé', { timeout: 10000 })
+  const body = await P.locator('.camwiz-body').boundingBox(), text = await P.locator('.camwiz-text').boundingBox(), nav = await P.locator('.camwiz-nav').boundingBox()
+  assert.ok(nav.y >= Math.max(body.y + body.height, text.y + text.height) - 1, 'botões do assistente em cima do texto')
+  await P.click('.camwiz .dialog-head button')
+  assert.equal(await P.evaluate(() => window.__locks), 0, 'travou a tela fora da partida')
+  await P.click('button:has-text("Contra o robô")')
+  await P.waitForFunction(() => window.__locks === 1, null, { timeout: 5000 })
+})
+
 test('celular: segurar e arrastar carta da mão para o campo; mexer cedo só rola (21/12)', async (errs) => {
   const A = await page(browser, { errs, mobile: true }), B = await page(browser, { errs, mobile: true })
   await digitalRoom(A, B)
@@ -488,6 +512,40 @@ test('botão "Perdi" encerra a partida e manda a conta do oponente para o placar
     assert.equal(await A.locator('.gameover.lost').count(), 1)
     await A.waitForTimeout(500)
     assert.deepEqual([sent.ana?.won, sent.ana?.vs, sent.beto?.won, sent.beto?.vs], [false, 'beto', true, 'ana'])
+  } finally {
+    web.close()
+  }
+})
+
+test('conquistas e missões: vitória contra o robô conta uma vez, assistir robô × robô não conta (22/12)', async (errs) => {
+  const web = await serveDist()
+  try {
+    const R = await page(browser, { errs })
+    const goals = () => R.evaluate(() => JSON.parse(localStorage.getItem('mesa.goals.v1')).queue)
+    const s = await soloSave(R, web.url)
+    // Jogador 1 na vez e robô sem deck: quando o Jogador 1 passa, o robô não tem o que comprar e perde.
+    s.bot = true
+    Object.assign(s.g, { turn: 9, active: 0, side: 0 })
+    s.g.p[1].deck = []
+    await R.evaluate(() => { localStorage.setItem('mesa.soloBot', '1'); localStorage.setItem('mesa.botFast', '1') })
+    await soloLoad(R, web.url, s)
+    await R.locator('label:has-text("Assistir robô contra robô") input').check()
+    await R.waitForSelector('.gameover', { timeout: 30000 })
+    await R.waitForTimeout(2500)
+    assert.equal((await goals()).length, 0, 'robô × robô contou')
+    await R.goto(web.url)
+    await R.evaluate(() => localStorage.setItem('mesa.soloBot', '1'))
+    await soloLoad(R, web.url, s)
+    await soloPass(R)
+    await R.waitForSelector('.goals-toast', { timeout: 5000 })
+    assert.match(await R.locator('.goals-toast').innerText(), /Içar velas/)
+    assert.equal((await goals()).length, 1)
+    await R.goto(web.url)
+    await R.waitForSelector('.missions li')
+    assert.equal(await R.locator('.missions li').count(), 3)
+    await R.click('.lp-goals button')
+    await R.waitForSelector('.medals li.got')
+    assert.equal(await R.locator('.medals li.got').count(), 3, 'primeira partida, primeira vitória e vitória rápida')
   } finally {
     web.close()
   }

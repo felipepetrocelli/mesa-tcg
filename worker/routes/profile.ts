@@ -1,6 +1,7 @@
 import { body, fail, json, query } from '../core/http.ts'
 import type { AuthCtx, Ctx, Route } from '../core/router.ts'
 import { LEADER_PREFIX_RE, normUser, USER_RE } from '../core/validate.ts'
+import { getGoals } from '../db/goals.ts'
 import { K } from '../db/keys.ts'
 import { champions, emptyProfile, getProfile, getRanking, saveProfile, seasonOf, upsertRanking, type MatchRow } from '../db/profiles.ts'
 import { areFriends } from '../db/social.ts'
@@ -26,7 +27,8 @@ export const publicRoutes: Route<Ctx>[] = [
     handler: async ({ req, env }) => {
       const u = normUser(query(req, 'u'))
       const prof = u ? await getProfile(env.DB, u) : null
-      return prof ? json(prof) : fail('Perfil não encontrado.', 404)
+      // As conquistas aparecem no perfil público; o resto do progresso só a própria conta vê.
+      return prof ? json({ ...prof, medals: Object.keys((await getGoals(env.DB, u)).got) }) : fail('Perfil não encontrado.', 404)
     },
   },
 ]
