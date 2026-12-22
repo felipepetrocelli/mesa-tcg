@@ -17,6 +17,8 @@ async function send(path: string, data: (user: string) => object): Promise<((l: 
   const s = accountAvailable ? loadSession() : null
   if (!s) return null
   const r = await call<DailyAccount>(path, { method: 'POST', keepalive: true, token: s.token, body: JSON.stringify(data(s.user)) })
+  // Resposta sem o progresso (ex.: site e servidor em versões diferentes): fica o do navegador.
+  if (!Array.isArray(r.days)) return null
   return loadSession()?.user === s.user ? (l) => withAccount(l, s.user, r) : null
 }
 
