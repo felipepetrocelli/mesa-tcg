@@ -1,5 +1,5 @@
-import type { KV } from '../core/env.ts'
 import { K } from './keys.ts'
+import type { Db } from './open.ts'
 import { getJson, putJson } from './store.ts'
 
 /** `updated` identifica a versão: quem salvar em cima de uma versão antiga recebe a atual para juntar. */
@@ -17,5 +17,9 @@ export function cleanCollection(x: Record<string, unknown>): Collection['cards']
   return cards
 }
 
-export const getCollection = (db: KV, user: string) => getJson<Collection>(db, K.collection(user), { updated: 0, cards: {} })
-export const saveCollection = (db: KV, user: string, c: Collection) => putJson(db, K.collection(user), c)
+export async function getCollection(db: Db, user: string): Promise<Collection> {
+  const empty = { updated: 0, cards: {} }
+  return db.sql2 ? ((await db.sql2<Collection | null>('collection_get', { p_name: user })) ?? empty) : getJson(db, K.collection(user), empty)
+}
+export const saveCollection = (db: Db, user: string, c: Collection): Promise<unknown> =>
+  db.sql2 ? db.sql2('collection_save', { p_name: user, p_data: c }) : putJson(db, K.collection(user), c)

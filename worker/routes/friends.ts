@@ -26,8 +26,7 @@ export const authRoutes: Route<AuthCtx>[] = [
     path: '/api/friends/versus',
     handler: async ({ env, user }) => {
       const list = await getFriends(env.DB, user)
-      const rows = await Promise.all(list.map(async (u) => [u, await getVersus(env.DB, user, u)] as const))
-      return json({ versus: Object.fromEntries(rows) })
+      return json({ versus: await getVersus(env.DB, user, list) })
     },
   },
   {

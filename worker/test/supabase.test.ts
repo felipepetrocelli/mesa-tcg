@@ -13,15 +13,15 @@ before(async () => {
   db = await startSupabase()
 })
 after(() => db.stop())
-beforeEach(() => db.pg.exec(`delete from app_state; delete from feedback; delete from accounts;`))
+beforeEach(() => db.pg.exec(`delete from app_state; delete from feedback; delete from accounts; delete from card_fixes;`))
 
 const count = async (sql: string) => (await db.pg.query<{ n: number }>(`select count(*)::int as n from ${sql}`)).rows[0].n
-const PERMANENT = /^(user|profile|decks|dinbox|friends|fb|fbseen|social|ranking|champions)(:|$)/
+const PERMANENT = /^(user|profile|decks|dinbox|friends|fb|fbseen|social|ranking|champions|goals|coll|versus|learned)(:|$)/
 
 /** Site já ligado no Supabase, com o KV vazio. */
-function live() {
+function live(mode = 'supabase2') {
   const t = makeEnv(SUPABASE)
-  t.DB.data.set('db:mode', 'supabase')
+  t.DB.data.set('db:mode', mode)
   const reg = async (user: string) => (await t.call('POST', '/api/register', { user, pass: 'segredo1' })).data.token as string
   return { ...t, reg }
 }
@@ -207,11 +207,103 @@ test('cópia do KV para o Supabase: tudo chega igual, ninguém grava no meio, e 
   assert.deepEqual([s.mode, s.summary.live, s.summary.accounts, s.summary.decks], ['supabase', true, 94, 2])
   assert.equal(await accountFor({ ...t.env, DB: await openDb(t.env as never) } as never, 'google', { sub: '777' }), 'gil')
 
-  // Agora grava no Supabase, e a cópia não roda mais.
+  // Agora grava no Supabase, e essa parte da cópia não roda mais.
   assert.equal((await call('PUT', '/api/decks', { decks: [] }, auth(ana))).status, 200)
-  for (const b of [{ action: 'start' }, { action: 'cancel' }, { action: 'run', step: { phase: 'accounts' } }]) assert.equal((await api(b)).status, 500)
+  for (const b of [{ action: 'cancel' }, { action: 'run', step: { phase: 'accounts' } }]) assert.equal((await api(b)).status, 500)
   await assert.rejects(db.pg.query('select import_reset()'), /já usa este banco/)
   assert.equal(await count('accounts'), 94)
+})
+
+/** Usa conquistas, coleção, placar e correções, e devolve tudo o que os jogadores enxergam. */
+async function extras(t: ReturnType<typeof live>, later: () => Promise<unknown> | void) {
+  const { call, reg } = t
+  const [ana, beto, caio] = [auth(await reg('ana')), auth(await reg('beto')), auth(await reg('caio'))]
+  await call('POST', '/api/friends', { name: 'beto' }, ana)
+  await call('POST', '/api/friends', { name: 'caio' }, ana)
+  const lose = (h: Record<string, string>, vs: string, turns: number) => call('POST', '/api/result', { won: false, vs, leader: 'OP01-001', oppLeader: 'OP02-001', turns }, h)
+  await lose(ana, 'beto', 6)
+  await lose(ana, 'beto', 6) // a mesma partida mandada de novo
+  for (let i = 0; i < 22; i++) {
+    await later()
+    await lose(ana, 'beto', i)
+  }
+  await lose(beto, 'ana', 9)
+  await lose(caio, 'ana', 3)
+  const goals = [await call('POST', '/api/goals', { matches: [{ id: 'sala-1', at: Date.now(), kind: 'online', won: true, leader: 'OP01-001', turns: 12 }] }, ana)]
+  goals.push(await call('POST', '/api/goals', { matches: [{ id: 'sala-1', at: Date.now(), kind: 'online', won: true, leader: 'OP01-001', turns: 12 }] }, ana))
+  const v1 = (await call('PUT', '/api/collection', { base: 0, cards: { 'OP01-016': 1 } }, ana)).data.updated
+  await call('PUT', '/api/collection', { base: v1, cards: { 'OP01-016': 2, 'P-001': 1 } }, ana)
+  assert.equal((await call('PUT', '/api/collection', { base: v1, cards: {} }, ana)).data.conflict, true)
+  const feat = (n: number) => Array.from({ length: 128 }, (_, i) => (i === 0 ? n : (i % 200) - 100))
+  for (const [id, n] of [['OP01-016', 1], ['OP01-017', 2], ['OP01-016', 3], ['OP01-016', 4], ['OP01-016', 5], ['OP01-016', 6], ['OP01-017', 2]] as const)
+    assert.equal((await call('POST', '/api/learned', { id, feat: feat(n) })).status, 200)
+  return { ana, beto, caio, goals: goals.map((g) => g.data.news) }
+}
+const seen = async ({ call }: ReturnType<typeof live>, h: Record<'ana' | 'beto' | 'caio', Record<string, string>>) => {
+  const out: Record<string, unknown> = { learned: (await call('GET', '/api/learned')).data, medals: (await call('GET', '/api/profile?u=ana')).data.medals }
+  for (const u of ['ana', 'beto', 'caio'] as const) for (const p of ['/api/goals', '/api/collection', '/api/friends/versus']) out[`${u} ${p}`] = (await call('GET', p, undefined, h[u])).data
+  return out
+}
+const inKv = (t: ReturnType<typeof live>) => () => {
+  for (const [k, v] of t.DB.data) if (k.startsWith('versus:')) t.DB.data.set(k, v.replace(/"at":(\d+)/g, (_, n) => `"at":${Number(n) - 60_000}`))
+}
+
+test('Supabase: conquistas, coleção, placar e correções iguais aos do KV', async () => {
+  const plain = (x: unknown) => JSON.parse(JSON.stringify(x), (k, v) => (k === 'at' || k === 'updated' || k === 'got' ? 0 : v))
+  const kv = live('supabase')
+  const a = await extras(kv, inKv(kv))
+  const want = plain([a.goals, await seen(kv, a)])
+  await db.pg.exec('delete from accounts')
+  const sql = live()
+  const b = await extras(sql, () => db.pg.exec(`update versus set last = (select jsonb_agg(jsonb_set(e, '{at}', to_jsonb((e->>'at')::bigint - 60000)) order by o) from jsonb_array_elements(last) with ordinality as t (e, o))`))
+  assert.deepEqual(plain([b.goals, await seen(sql, b)]), want)
+  const v = want[1]['ana /api/friends/versus'].versus.beto
+  assert.deepEqual([v.wins, v.losses, v.recent.length], [1, 23, 20])
+  assert.deepEqual(want[1].learned.entries.map((e: { id: string }) => e.id), ['OP01-017', 'OP01-016', 'OP01-016', 'OP01-016', 'OP01-016'])
+  assert.deepEqual([...sql.DB.data.keys()].filter((k) => PERMANENT.test(k)), [])
+
+  assert.equal((await sql.call('POST', '/api/me/delete', { confirm: 'ana', pass: 'segredo1' }, b.ana)).status, 200)
+  for (const t of [`goals where account = 'ana'`, `collections where account = 'ana'`, `versus where 'ana' in (loser, winner)`]) assert.equal(await count(t), 0, t)
+})
+
+test('segunda parte da cópia: conquistas, coleção, placar e correções chegam iguais', async (ctx) => {
+  const t = live('supabase')
+  await db.pg.exec(`insert into app_state values ('live', 'x')`)
+  const h = await extras(t, inKv(t))
+  const adm = auth(await t.reg('admin1'))
+  // Sobra de conta que não existe mais, e mais de uma página.
+  for (let i = 0; i < 90; i++) t.DB.data.set(`goals:x${i}`, '{"games":1}')
+  t.DB.data.set('versus:ana:sumiu', '{"n":1,"last":[]}')
+  const first = await seen(t, h)
+  const api = (body: unknown) => t.call('POST', '/api/admin/db', body, adm)
+  assert.equal((await t.call('GET', '/api/admin/db', undefined, adm)).data.first, 'goals')
+  assert.equal((await api({ action: 'run', step: { phase: 'goals' } })).status, 500, 'não copia sem começar')
+  const st = (await api({ action: 'start' })).data
+  assert.deepEqual([st.mode, st.first], ['copying2', 'goals'])
+  assert.ok(st.wait > 60_000)
+  assert.equal((await api({ action: 'run', step: { phase: 'goals' } })).status, 500, 'espera as gravações assentarem')
+
+  // Só esta parte fica parada: deck continua salvando.
+  assert.equal((await t.call('PUT', '/api/collection', { base: 9e15, cards: {} }, h.ana)).status, 503)
+  assert.equal((await t.call('PUT', '/api/decks', { decks: [] }, h.ana)).status, 200)
+  assert.deepEqual(await seen(t, h), first)
+  assert.equal((await api({ action: 'cancel' })).data.mode, 'supabase')
+  await api({ action: 'start' })
+  ctx.mock.timers.enable({ apis: ['Date'], now: Date.now() + SETTLE_MS + 1000 })
+  assert.equal((await api({ action: 'run', step: { phase: 'accounts' } })).status, 500, 'a primeira parte não roda de novo')
+  assert.equal((await api({ action: 'run', step: { phase: 'finish2' } })).status, 500, 'não liga pela metade')
+  let step: Step | null = { phase: 'goals' }
+  while (step) {
+    const r = await api({ action: 'run', step })
+    assert.equal(r.status, 200, JSON.stringify([step, r.data]))
+    step = r.data.next
+  }
+  ctx.mock.timers.reset()
+  assert.deepEqual(await seen(t, h), first)
+  const s = (await t.call('GET', '/api/admin/db', undefined, adm)).data
+  assert.deepEqual([s.mode, s.summary.live2, s.summary.goals, s.summary.collections, s.summary.versus, s.summary.fixes], ['supabase2', true, 1, 1, 3, 5])
+  for (const b of [{ action: 'start' }, { action: 'cancel' }, { action: 'run', step: { phase: 'goals' } }]) assert.equal((await api(b)).status, 500)
+  await assert.rejects(db.pg.query('select import2_reset()'), /já usa este banco/)
 })
 
 test('Supabase: a chave pública não lê nem grava nada', async () => {
@@ -222,7 +314,7 @@ test('Supabase: a chave pública não lê nem grava nada', async () => {
   for (const role of ['anon', 'authenticated']) {
     for (const { s } of fns) assert.equal((await db.pg.query<{ ok: boolean }>('select has_function_privilege($1, $2, \'execute\') as ok', [role, s])).rows[0].ok, false, s)
     const t = await db.pg.query<{ relname: string; ok: boolean; rls: boolean }>(`select relname, relrowsecurity as rls, has_table_privilege('${role}', oid, 'select,insert,update,delete') as ok from pg_class where relkind = 'r' and relnamespace = 'public'::regnamespace`)
-    assert.ok(t.rows.length >= 11)
+    assert.ok(t.rows.length >= 15)
     for (const r of t.rows) assert.deepEqual([r.ok, r.rls], [false, true], r.relname)
   }
 })

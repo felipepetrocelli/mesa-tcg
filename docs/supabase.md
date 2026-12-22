@@ -1,6 +1,6 @@
 # Banco de dados (Supabase)
 
-Contas, perfis, ranking, decks, amigos e feedback ficam no Supabase. O que é temporário fica na Cloudflare (veja "Dados" em `ARCHITECTURE.md`).
+Contas, perfis, ranking, decks, amigos, feedback, conquistas e missões, coleção, placar entre amigos e correções do reconhecimento ficam no Supabase. O que é temporário fica na Cloudflare (veja "Dados" em `ARCHITECTURE.md`).
 
 ## Ligar (uma vez)
 1. Aplicar `supabase/migrations/` no projeto do Supabase, em ordem.
@@ -9,6 +9,10 @@ Contas, perfis, ranking, decks, amigos e feedback ficam no Supabase. O que é te
 4. No site, com a conta de admin: **Bugs e sugestões → Banco de dados → Copiar para o Supabase**.
 
 Até o passo 4 o site segue no KV. A cópia espera 65 s (o tempo de as últimas gravações do KV valerem em todo lugar), bloqueia gravações, copia em passos, confere o total de contas e só então liga. Se parar no meio, dá para repetir ou cancelar: o KV não é alterado. Depois de ligar, a cópia não roda mais.
+
+A cópia tem duas partes, com o mesmo botão: a primeira leva contas, perfis, ranking, decks, amigos e feedback (feita em 22/12/2026); a segunda, **Copiar o que falta**, leva conquistas, coleção, placar entre amigos e correções. O valor de `db:mode` diz em que ponto o site está (`worker/db/open.ts`).
+
+Partidas compartilhadas (replays) ficam no KV de propósito: chegam a 900 KB cada e vencem em 180 dias, e o plano gratuito do Supabase tem 500 MB no total. Banco cheio para de gravar tudo.
 
 ## Mudar uma tabela ou função
 - Arquivo novo em `supabase/migrations/<data e hora>_<assunto>.sql`. Nunca edite um já aplicado.
