@@ -35,6 +35,8 @@ export type RepCost =
   | { kind: 'targetToLife' }
   | { kind: 'draw'; n: number }
 
+/** Pergunta ao dono: uma carta do efeito pode ficar; skip = as que ele já deixou sair. */
+export type RepAsk = { act: VAct; uid: string; opts: RepOpt[]; skip?: string[] }
 /** Cartas que o jogador precisa escolher para pagar. */
 export type RepPick = { zone: 'hand' | 'mine' | 'opp'; n: number; uids: string[]; text: string }
 /** Uma forma de salvar a carta: a carta-fonte (pode ser ela mesma) e o custo. must: não é opcional. */

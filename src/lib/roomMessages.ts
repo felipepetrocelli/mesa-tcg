@@ -7,7 +7,8 @@ import type { Act } from '../components/VirtualPlay'
 import type { Card } from './cards'
 import { applyVact, type VAct } from './effectRun'
 import { diffOpp, type RxEvent } from './reactions'
-import { REMOVE_OPS, replaceOptions, type RepOpt } from './replace'
+import { boardView } from './contFx'
+import { nextReplace, type RepAsk } from './replace'
 import type { Room } from './room'
 import type { AttackMsg } from './rules'
 import type { Turn } from './savedGame'
@@ -54,7 +55,7 @@ export type MsgCtx = {
   setOppBoard: Set<PublicBoard | null>
   setOppIds: Set<string[]>
   setOppTokens: Set<Token[]>
-  setRepAsk: Set<{ act: VAct; uid: string; opts: RepOpt[] } | null>
+  setRepAsk: Set<RepAsk | null>
   setTurn: Set<Turn>
   setVerWarn: Set<string | null>
 }
@@ -131,13 +132,13 @@ export function handleRoomMessage(m: Msg, x: MsgCtx) {
         break
       }
       // Uma carta minha pode ficar em campo pagando um custo ("… instead")? Eu decido antes.
-      if (REMOVE_OPS.includes(m.act.op)) {
+      {
         const t = x.turnRef.current
         const r = x.roomRef.current
         const mine = !!t && !!r && t.activeIsHost === r.isHost
-        const u = (m.act.uids ?? []).find((uid) => replaceOptions(cur, uid, m.act.op, 'effect', mine, t?.turn ?? 0, x.byIdRef.current, x.effectsRef.current).length)
-        if (u) {
-          x.setRepAsk({ act: m.act, uid: u, opts: replaceOptions(cur, u, m.act.op, 'effect', mine, t?.turn ?? 0, x.byIdRef.current, x.effectsRef.current) })
+        const nx = nextReplace(cur, m.act, mine, t?.turn ?? 0, x.byIdRef.current, x.effectsRef.current, boardView(x.oppBoardRef.current))
+        if (nx) {
+          x.setRepAsk({ act: m.act, uid: nx.uid, opts: nx.opts })
           x.notify('Efeito do oponente: uma carta sua pode ficar em campo. Decida na janela.')
           break
         }

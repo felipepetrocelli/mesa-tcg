@@ -5,8 +5,10 @@ import { botDefense, botMs, type BotLevel } from '../lib/bot'
 import type { Card } from '../lib/cards'
 import { costOf, hasKw, powerOf, type AttackMsg, type BattleResult } from '../lib/rules'
 import { parseEffect } from '../lib/effects'
-import { mapCard, moveTo, type VCard, type VState } from '../lib/virtual'
+import { leaveField, mapCard, moveTo, noteEv, type VCard, type VState } from '../lib/virtual'
 import { applyReplace, botPicksReplace, replaceOptions } from '../lib/replace'
+import { KW } from '../lib/contFx'
+import { matchFilter, parseFilter } from '../lib/cardFilter'
 import { handCounter } from '../lib/handCounter'
 import { CardImg } from './CardImg'
 
@@ -124,8 +126,19 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
   const target = s.leader?.uid === targetUid ? s.leader : s.chars.find((c) => c.uid === targetUid)
   const targetIsLeader = s.leader?.uid === targetUid
   /** "If this Character would be K.O.'d, you may … instead": formas de ficar em campo se perder a batalha. */
-  const repOpts = target && !targetIsLeader ? replaceOptions(s, target.uid, 'ko', 'battle', false, -1, byId, effects) : []
-  const [useRep, setUseRep] = useState(true)
+  const repOpts = target && !targetIsLeader ? replaceOptions(s, target.uid, 'ko', 'battle', false, turnNo, byId, effects, null, attack.attackerId).filter((o) => !o.costs.some((c) => c.kind === 'restOpp')) : []
+  /** Qual forma de ficar em campo usar se perder a batalha (-1 = nenhuma). */
+  const [repIdx, setRepIdx] = useState(0)
+  /** "cannot be K.O.'d in battle" (sempre ou só contra alguns atacantes: "by <Slash> attribute cards", "by Leaders"). */
+  const noKoBattle = (v: VCard) => {
+    if (hasKw(v, effects.get(v.id), KW.noKoBattle)) return true
+    const atk = byId.get(atk0.attackerId)
+    return (v.ck ?? []).some((k) => {
+      if (!k.startsWith(`${KW.noKoBattle}: `)) return false
+      const f = parseFilter(k.slice(KW.noKoBattle.length + 2))
+      return !!atk && !f.unknown && matchFilter(f, atk, { effect: effects.get(atk.id) })
+    })
+  }
   /** "If you would take damage, you may trash this Character instead" (Gloriosa). */
   const dmgRep = targetIsLeader ? s.chars.find((c) => /If you would take damage, you may trash this Character instead/.test(effects.get(c.id) ?? '')) : undefined
   const [useDmgRep, setUseDmgRep] = useState(false)
@@ -210,7 +223,7 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
     for (const uid of events) {
       const e = counterEvents.find((x) => x.c.uid === uid)
       if (!e) continue
-      n = moveTo({ ...n, donActive: n.donActive - e.cost, donRested: n.donRested + e.cost }, uid, 'trash')
+      n = noteEv(moveTo({ ...n, donActive: n.donActive - e.cost, donRested: n.donRested + e.cost }, uid, 'trash'), { op: 'event', by: 'mine', uid, id: e.c.id })
       const paid = evPay[uid] ?? []
       for (const pu of paid) n = moveTo(n, pu, 'trash')
       if (e.payDon) {
@@ -245,15 +258,15 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
       outcome = defeated
         ? `o Líder foi atingido sem vidas: DERROTA.`
         : `o Líder levou ${taken} de dano (${attack.banish ? 'vida para o lixo, [Banish]' : 'vida para a mão'}; restam ${n.life.length}).`
-    } else if (hasKw(target, effects.get(target.id), 'Não é KO em batalha')) {
+    } else if (noKoBattle(target)) {
       outcome = `${name(target)} não pode ser nocauteado em batalha (efeito da carta).`
     } else {
-      const ro = repOpts.length ? (auto ? botPicksReplace(n, repOpts) : useRep ? repOpts[0] : null) : null
+      const ro = repOpts.length ? (auto ? botPicksReplace(n, repOpts, byId) : (repOpts[repIdx] ?? null)) : null
       if (ro) {
-        n = applyReplace(n, ro, -1)
+        n = applyReplace(n, ro, turnNo, byId)
         outcome = `${name(target)} seria nocauteado, mas ficou em campo (${ro.label}).`
       } else {
-        n = moveTo(n, target.uid, 'trash')
+        n = leaveField(n, target.uid, 'ko', 'battle', atk0.attackerId)
         outcome = `${name(target)} foi nocauteado (KO).`
       }
     }
@@ -346,7 +359,15 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
       )}
       {!auto && curStep === 'counter' && repOpts.length > 0 && (
         <label className="small battle-rep">
-          <input type="checkbox" checked={useRep} onChange={(e) => setUseRep(e.target.checked)} /> Se {name(target)} for nocauteado, ficar em campo: {repOpts[0].label}
+          Se {name(target)} for nocauteado:{' '}
+          <select value={repIdx} onChange={(e) => setRepIdx(Number(e.target.value))}>
+            {repOpts.map((o, i) => (
+              <option key={i} value={i}>
+                ficar em campo ({o.label})
+              </option>
+            ))}
+            {!repOpts.some((o) => o.must) && <option value={-1}>deixar sair</option>}
+          </select>
         </label>
       )}
       {!auto && curStep === 'counter' && (

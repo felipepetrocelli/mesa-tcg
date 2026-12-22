@@ -4,7 +4,8 @@ import { bgNotify, syncPush } from './lib/bgNotify'
 import { ReplacePrompt } from './components/ReplacePrompt'
 import { shareInvite } from './lib/matchmaking'
 import { HandTrashPrompt } from './components/HandTrashPrompt'
-import { applyReplace, type RepOpt } from './lib/replace'
+import { applyReplace, nextReplace, replaceVact, type RepAsk, type RepOpt } from './lib/replace'
+import { boardView } from './lib/contFx'
 import { useMemo, useCallback, useEffect, useRef, useState } from 'react'
 import { Lobby } from './components/Lobby'
 import { DeckBuilder, SoloPractice, HistoryView, SpectatorView, SharedReplay } from './components/lazy'
@@ -35,7 +36,7 @@ import { AuthError, fetchCloudDecks, forgetSession, loadSession, mergeDecks, pus
 import { OppBoardView, VirtualPlay, type Act } from './components/VirtualPlay'
 import { loadDecks, saveDecks, type Deck } from './lib/decks'
 import { PRESET_DECKS } from './data/presetDecks'
-import { applyMod, emptyBoard, expireTags, findField, mapCard, moveTo, removeTag, type CardMod, startGame, startTurn, toPublic, type PublicBoard, type VCard, type VState } from './lib/virtual'
+import { applyMod, emptyBoard, expireTags, findField, mapCard, moveTo, noteEv, removeTag, type CardMod, startGame, startTurn, toPublic, type PublicBoard, type VCard, type VState } from './lib/virtual'
 import { setPreferredCards, type Tracked } from './lib/useRecognition'
 import { loadCatalog, loadDetail, type Card } from './lib/cards'
 import { BattlePanel } from './components/BattlePanel'
@@ -525,7 +526,7 @@ export default function App() {
     (next, log) => {
       const found = detectEffects(vsRef.current, next, log?.text, cardsRef.current, effectsRef.current, myTurnRef.current)
       if (found.length) setPrompts((l) => [...l, ...found])
-      fireRxRef.current(diffMine(vsRef.current, next, cardsRef.current, log?.text), next)
+      fireRxRef.current(diffMine(vsRef.current, next), next)
       if (vsRef.current) undoStack.current = [...undoStack.current.slice(-39), vsRef.current]
       vsRef.current = next
       setVs(next)
@@ -603,8 +604,9 @@ export default function App() {
   const [asks, setAsks] = useState<{ id: number; text: string }[]>([])
   const [handAsk, setHandAsk] = useState<VAct | null>(null)
   const [chooseAsk, setChooseAsk] = useState<VAct | null>(null)
-  const [repAsk, setRepAsk] = useState<{ act: VAct; uid: string; opts: RepOpt[] } | null>(null)
-  const answerRep = (o: RepOpt | null) => {
+  const [repAsk, setRepAsk] = useState<RepAsk | null>(null)
+  /** Decidiu se uma carta fica em campo; depois pergunta pela próxima carta do mesmo efeito, se houver. */
+  const answerRep = (o: RepOpt | null, picked?: string[]) => {
     const r = repAsk
     setRepAsk(null)
     let cur = vsRef.current
@@ -612,10 +614,20 @@ export default function App() {
     const nm = byIdRef.current.get(cur.chars.find((c) => c.uid === r.uid)?.id ?? '')?.name ?? '?'
     const texts: string[] = []
     let rest = r.act
+    const skip = [...(r.skip ?? [])]
     if (o) {
-      cur = applyReplace(cur, o, turnRef.current?.turn ?? 0)
+      const ov = replaceVact(cur, o, byIdRef.current, picked)
+      cur = applyReplace(cur, o, turnRef.current?.turn ?? 0, byIdRef.current, picked)
+      if (ov) roomRef.current?.send({ type: 'vact', act: ov })
       rest = { ...r.act, uids: (r.act.uids ?? []).filter((x) => x !== r.uid) }
-      texts.push(`${nm} ficou em campo em vez de sair (${o.label}).`)
+      texts.push(`${nm} ficou ${r.act.op === 'rest' ? 'de pé' : 'em campo'} no lugar (${o.label}).`)
+    } else skip.push(r.uid)
+    const t = turnRef.current
+    const nx = nextReplace(cur, rest, !!t && !!roomRef.current && t.activeIsHost === roomRef.current.isHost, t?.turn ?? 0, byIdRef.current, effectsRef.current, boardView(oppBoardRef.current), skip)
+    if (nx) {
+      if (texts.length) actRef.current?.(cur, { text: `${oppNameRef.current}: ${texts.join(' ')}`, public: true })
+      setRepAsk({ act: rest, uid: nx.uid, opts: nx.opts, skip })
+      return
     }
     if (rest.uids?.length) {
       const x = applyVact(cur, rest, byIdRef.current)
@@ -1712,6 +1724,16 @@ export default function App() {
                     applyOpp={room && oppBoard ? sendVact : undefined}
                     askOpp={room ? askOpp : undefined}
                     onReveal={(c) => reveal(c, true, 'deck')}
+                    onWin={(reason) => {
+                      setGameOver({ won: true, text: `Você venceu: ${reason}` })
+                      room?.send({ type: 'gameover', loser: oppNameRef.current || 'oponente', reason })
+                      addLog('sistema', `Fim de jogo: ${me.name} venceu (${reason}).`)
+                    }}
+                    onRetarget={
+                      battle?.role === 'defender'
+                        ? (c) => setBattle((b) => (b ? { ...b, attack: { ...b.attack, target: { kind: 'char', uid: c.uid, id: c.id, name: byId.get(c.id)?.name ?? '' } } } : b))
+                        : undefined
+                    }
                     onDone={() => {
                       if (prompts[0].timing === 'whenAttacking') room?.send({ type: 'atkready' })
                       setPrompts((l) => l.slice(1))
@@ -1864,10 +1886,9 @@ export default function App() {
               onClick={() => {
                 const t = triggers[0]
                 const c = byId.get(t.id)
-                act(moveTo(vsRef.current!, t.uid, 'trash'), { text: `ativou o [Trigger] de ${c?.name ?? t.id} (resolvam o efeito na voz).`, public: true })
+                act(noteEv(moveTo(vsRef.current!, t.uid, 'trash'), { op: 'trigger', by: 'mine', uid: t.uid, id: t.id }), { text: `ativou o [Trigger] de ${c?.name ?? t.id}.`, public: true })
                 if (c) reveal(c, true)
                 pushPrompt(promptFor(t, 'trigger', effects))
-                fireRx([{ kind: 'trigger' }])
                 setTriggers((l) => l.slice(1))
               }}
             >
@@ -1921,6 +1942,8 @@ export default function App() {
             byId={byId}
             how="Efeito do oponente"
             opts={repAsk.opts}
+            mine={vs}
+            opp={oppBoard}
             onPick={answerRep}
           />
         )}

@@ -7,8 +7,10 @@ import type { Deck } from '../lib/decks'
 import {
   attachDon,
   draw,
+  leaveField,
   mapCard,
   moveTo,
+  noteEv,
   mulligan,
   newGame,
   shuffle,
@@ -479,6 +481,8 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
       const td = card && zone === 'chars' ? tagDiscount(card, st) : null
       if (td) next = mapCard(next, td.uid, (c) => ({ ...c, tags: (c.tags ?? []).filter((t) => t.t !== td.text) }))
       if (zone === 'stage') next = mapCard(next, selCard.uid, (c) => ({ ...c, playedTurn: turnNo }))
+      // Evento usado: as reações ("When you activate an Event") veem pelo registro.
+      if (zone === 'trash') next = noteEv(next, { op: 'event', by: 'mine', uid: selCard.uid, id: selCard.id })
       setWarn(null)
       actX(next, { text: zone === 'trash' ? `usou o evento ${n} (pagou ${cost} DON!!).` : `jogou ${n} ${ZONE_NAME[zone]} (pagou ${cost} DON!!).`, public: true })
       if (zone === 'trash') {
@@ -492,7 +496,9 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
     else if (zone === 'trash' && from === 'hand') text = `usou/descartou ${n} (lixo).`
     else if (hidden) text = `moveu uma carta ${from === 'hand' ? 'da mão' : from === 'deck' ? 'do deck' : 'da vida'} ${ZONE_NAME[zone]}.`
     else text = `colocou ${n} ${ZONE_NAME[zone]}.`
-    actX(moveTo(st, selCard.uid, zone), { text, public: true })
+    // Personagem arrastado do campo para o lixo: conta como K.O. (é o que o jogador está dizendo).
+    const moved = zone === 'trash' && from === 'chars' ? leaveField(st, selCard.uid, 'ko', 'opp') : moveTo(st, selCard.uid, zone)
+    actX(moved, { text, public: true })
     if (zone !== 'chars' && zone !== 'stage') setSel(null)
   }
   /** Escolheu para onde a carta vai: faz o movimento e fecha a janela de ações. */

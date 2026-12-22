@@ -7,7 +7,7 @@ import { hasKw, powerOf, type AttackMsg, type BattleResult } from '../lib/rules'
 import { pushFrame, saveMatch, type Frame, type Match } from '../lib/history'
 import { BOT_LEVEL_NAME, botMove, botMs, botWantsMulligan, type BotLevel } from '../lib/bot'
 import { diffMine, diffOpp, reactionPrompts, type RxEvent } from '../lib/reactions'
-import { expireTags, mapCard, moveTo, mulligan, newGame, startGame, startTurn, toPublic, type Aura, type VCard, type VState } from '../lib/virtual'
+import { expireTags, mapCard, moveTo, noteEv, mulligan, newGame, startGame, startTurn, toPublic, type Aura, type VCard, type VState } from '../lib/virtual'
 import { AttackArrow } from './AttackArrow'
 import { BattlePanel } from './BattlePanel'
 import { EffectQueue } from './EffectQueue'
@@ -23,7 +23,8 @@ import { ReplacePrompt } from './ReplacePrompt'
 import { HandTrashPrompt } from './HandTrashPrompt'
 import { botChoosesTrash, ChoicePrompt } from './ChoicePrompt'
 import { CardChoice, frontOf, Queued } from './CardChoice'
-import { REMOVE_OPS, applyReplace, botPicksReplace, replaceOptions, type RepOpt } from '../lib/replace'
+import { applyReplace, botPicksReplace, nextReplace, replaceVact, type RepOpt } from '../lib/replace'
+import { boardView } from '../lib/contFx'
 
 type Side = 0 | 1
 type Snap = {
@@ -200,7 +201,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
     const prev = gRef.current.p[sd]
     const found = detectEffects(prev, next, log?.text, byId, effects, gRef.current.turn > 0 && gRef.current.active === sd)
     if (found.length) setPrompts((l) => [...l, ...found.map((f) => ({ ...f, side: sd }))])
-    fireRx(sd, diffMine(prev, next, byId, log?.text), next)
+    fireRx(sd, diffMine(prev, next), next)
     const os: Side = sd === 0 ? 1 : 0
     if (prev) fireRx(os, diffOpp(toPublic(prev), toPublic(next), byId))
     commit((cur) => {
@@ -212,7 +213,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
   const actMine: typeof act = (next, log) => actSide(gRef.current.side)(next, log)
   const [handAsk, setHandAsk] = useState<{ side: Side; act: VAct } | null>(null)
   const [chooseAsk, setChooseAsk] = useState<{ side: Side; from: Side; act: VAct } | null>(null)
-  const [repAsk, setRepAsk] = useState<{ side: Side; act: VAct; opts: RepOpt[]; uid: string } | null>(null)
+  const [repAsk, setRepAsk] = useState<{ side: Side; act: VAct; opts: RepOpt[]; uid: string; skip?: string[] } | null>(null)
   /** Aplica o efeito no outro lado; se uma carta dele puder ficar em campo pagando um custo ("instead"), o dono decide. */
   const applyOppFrom = (sd: Side) => (a: VAct): void => {
     const os: Side = sd === 0 ? 1 : 0
@@ -232,33 +233,41 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
       setHandAsk({ side: os, act: a })
       return
     }
-    if (REMOVE_OPS.includes(a.op)) {
-      for (const u of a.uids ?? []) {
-        const opts = replaceOptions(st, u, a.op, 'effect', gRef.current.active === os, gRef.current.turn, byId, effects)
-        if (!opts.length) continue
-        if (isBot(os)) {
-          const pick = botPicksReplace(st, opts)
-          if (pick) return finishRep(os, a, u, pick)
-          continue
-        }
-        setRepAsk({ side: os, act: a, opts, uid: u })
+    runRep(os, a, [])
+  }
+  /** Efeito do oponente que tira cartas do campo (ou descansa): cada carta que pode ficar pergunta ao dono (o robô decide sozinho). */
+  const runRep = (os: Side, a: VAct, skip: string[], texts: string[] = [], st0?: VState) => {
+    let st = st0 ?? gRef.current.p[os]
+    const ot = gRef.current.p[os === 0 ? 1 : 0]
+    if (!st) return
+    for (;;) {
+      const nx = nextReplace(st, a, gRef.current.active === os, gRef.current.turn, byId, effects, ot ? boardView(toPublic(ot)) : null, skip)
+      if (!nx) break
+      if (!isBot(os)) {
+        if (texts.length) actSide(os)(st, { text: texts.join(' ') })
+        setRepAsk({ side: os, act: a, opts: nx.opts, uid: nx.uid, skip })
         return
       }
+      const pick = botPicksReplace(st, nx.opts, byId)
+      if (!pick) {
+        skip = [...skip, nx.uid]
+        continue
+      }
+      const r = payRep(os, st, a, nx.uid, pick)
+      st = r.st
+      a = r.a
+      texts.push(r.text)
     }
-    const { next, text } = applyVact(st, a, byId)
-    actSide(os)(next, { text })
+    finishRep(os, st, a, texts)
   }
-  const finishRep = (os: Side, a: VAct, u: string, pick: RepOpt | null) => {
-    let st = gRef.current.p[os]
-    if (!st) return
+  /** Paga o custo para a carta ficar; devolve o resto do efeito. */
+  const payRep = (os: Side, st: VState, a: VAct, u: string, pick: RepOpt, picked?: string[]) => {
     const nm = byId.get(st.chars.find((c) => c.uid === u)?.id ?? '')?.name ?? '?'
-    const texts: string[] = []
-    let rest = a
-    if (pick) {
-      st = applyReplace(st, pick, gRef.current.turn)
-      rest = { ...a, uids: (a.uids ?? []).filter((x) => x !== u) }
-      texts.push(`${nm} ficou em campo em vez de sair (${pick.label}).`)
-    }
+    const ov = replaceVact(st, pick, byId, picked)
+    if (ov) setTimeout(() => applyOppFrom(os)(ov))
+    return { st: applyReplace(st, pick, gRef.current.turn, byId, picked), a: { ...a, uids: (a.uids ?? []).filter((x) => x !== u) }, text: `${nm} ficou ${a.op === 'rest' ? 'de pé' : 'em campo'} no lugar (${pick.label}).` }
+  }
+  const finishRep = (os: Side, st: VState, rest: VAct, texts: string[]) => {
     if (rest.uids?.length) {
       const r = applyVact(st, rest, byId)
       st = r.next
@@ -423,7 +432,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
     if (found.length) setPrompts((l) => [...l, ...found.map((f) => ({ ...f, side: b.defender }))])
     const atkSide: Side = b.defender === 0 ? 1 : 0
     const leaderHit = result.hit && b.attack.target.kind === 'leader'
-    fireRx(b.defender, [...diffMine(prevDef, next, byId, result.text), ...(leaderHit ? [{ kind: 'damage', side: 'mine' } as RxEvent] : [])], next)
+    fireRx(b.defender, [...diffMine(prevDef, next), ...(leaderHit ? [{ kind: 'damage', side: 'mine' } as RxEvent] : [])], next)
     const atkEv: RxEvent[] = prevDef ? diffOpp(toPublic(prevDef), toPublic(next), byId) : []
     if (leaderHit) atkEv.push({ kind: 'damage', side: 'opp', attackerUid: b.attack.attackerUid })
     if (/bloqueou com/.test(result.text)) atkEv.push({ kind: 'blocker', side: 'opp' })
@@ -445,11 +454,12 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
     if (activate) {
       commit((cur) => {
         const p: Snap['p'] = [...cur.p]
-        p[t.side] = moveTo(p[t.side]!, c.uid, 'trash')
+        p[t.side] = noteEv(moveTo(p[t.side]!, c.uid, 'trash'), { op: 'trigger', by: 'mine', uid: c.uid, id: c.id })
         return { ...cur, p, log: [...cur.log, { side: t.side, text: `ativou o [Trigger] de ${byId.get(c.id)?.name ?? c.id}.` }] }
       })
+      fireRx(t.side, [{ kind: 'trigger', side: 'mine' }])
+      fireRx(t.side === 0 ? 1 : 0, [{ kind: 'trigger', side: 'opp' }])
       pushP(promptFor(c, 'trigger', effects), t.side)
-      fireRx(t.side, [{ kind: 'trigger' }])
     }
     setTriggers(t.cards.length > 1 ? { ...t, cards: t.cards.slice(1) } : null)
   }
@@ -732,6 +742,15 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
                   applyOpp={applyOppFrom(prompts[0].side)}
                   who={NAMES[prompts[0].side]}
                   auto={isBot(prompts[0].side)}
+                  onWin={(reason) => {
+                    const sd = prompts[0].side
+                    commit((cur) => ({ ...cur, winner: sd, log: [...cur.log, { side: null, text: `${NAMES[sd]} venceu: ${reason}.` }] }))
+                  }}
+                  onRetarget={
+                    battle && battle.defender === prompts[0].side
+                      ? (c) => setBattle((b) => (b ? { ...b, attack: { ...b.attack, target: { kind: 'char', uid: c.uid, id: c.id, name: byId.get(c.id)?.name ?? '' } } } : b))
+                      : undefined
+                  }
                   onDone={() => setPrompts((l) => l.slice(1))}
                 />
               )}
@@ -781,10 +800,16 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
                   byId={byId}
                   how={`${NAMES[repAsk.side]}: efeito do oponente`}
                   opts={repAsk.opts}
-                  onPick={(o) => {
+                  mine={g.p[repAsk.side]}
+                  opp={g.p[repAsk.side === 0 ? 1 : 0] ? toPublic(g.p[repAsk.side === 0 ? 1 : 0]!) : null}
+                  onPick={(o, picked) => {
                     const r = repAsk
                     setRepAsk(null)
-                    finishRep(r.side, r.act, r.uid, o)
+                    const st = gRef.current.p[r.side]
+                    if (!st) return
+                    if (!o) return runRep(r.side, r.act, [...(r.skip ?? []), r.uid])
+                    const x = payRep(r.side, st, r.act, r.uid, o, picked)
+                    runRep(r.side, x.a, r.skip ?? [], [x.text], x.st)
                   }}
                 />
               )}

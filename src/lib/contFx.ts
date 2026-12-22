@@ -340,6 +340,12 @@ export function computeCont(c: ContCtx2): { mine: Map<string, ContOut>; oppPower
   return { mine, oppPower, oppCost }
 }
 
+/** O que o tabuleiro público do oponente mostra, no formato das condições. */
+export function boardView(b: { lifeCount: number; handCount: number; donActive: number; donRested: number; chars: VCard[]; leader: VCard | null; stage?: VCard | null } | null): OppView | null {
+  if (!b) return null
+  return { life: b.lifeCount, hand: b.handCount, don: b.donActive + b.donRested + [b.leader, b.stage, ...b.chars].reduce((t, c) => t + (c?.don ?? 0), 0), chars: b.chars, leader: b.leader, stage: b.stage ?? null, donRested: b.donRested }
+}
+
 /** Custo para jogar da mão, com reduções de cartas em campo ("the cost of playing {X} type Character cards … will be reduced by 1"). */
 /** Etiqueta de desconto da próxima carta jogada da mão (OP02-025). */
 export const discountText = (filter: string, minCost: number, n: number) => `Próxima ${filter} custo ${minCost}+ da mão: −${n}`
