@@ -23,9 +23,9 @@ Navegador (React + Vite)                       Cloudflare
 |---|---|---|
 | `index.ts` | junta as rotas e exporta os Durable Objects | sem regra de negócio |
 | `core/` | `env.ts` bindings, `http.ts` respostas, `router.ts`, `validate.ts`, `crypto.ts` | genérico, sem assunto do jogo |
-| `routes/` | `auth`, `oauth`, `profile`, `goals` (conquistas e missões), `friends`, `decks`, `collection`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
-| `../shared/` | `goals.ts`: conquistas e missões semanais (listas e contas), usado pelo site e pelo servidor | sem tela e sem banco; ids de missão e conquista ficam salvos, não mudam |
-| `db/` | `sql.ts` (Supabase), `open.ts` (qual banco vale), `migrate.ts` (cópia do KV), `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `versus` (placar entre amigos), `goals`, `learned` (correções do reconhecimento), `feedback` | rotas não montam chave na mão |
+| `routes/` | `auth`, `oauth`, `profile`, `goals` (conquistas e missões), `friends`, `leagues`, `decks`, `collection`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
+| `../shared/` | `goals.ts`: conquistas e missões semanais (listas e contas), usado pelo site e pelo servidor; `league.ts`: pontos e classificação da liga | sem tela e sem banco; ids de missão e conquista ficam salvos, não mudam |
+| `db/` | `sql.ts` (Supabase), `open.ts` (qual banco vale), `migrate.ts` (cópia do KV), `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `versus` (placar entre amigos), `leagues` (ligas; só Supabase), `goals`, `learned` (correções do reconhecimento), `feedback` | rotas não montam chave na mão |
 | `durable/` | `Matchmaker`, `Ranked`, `Tournament`, `Stats` | classe nova ⇒ nova `migration` no `wrangler.jsonc` |
 | `services/` | `push.ts` (Web Push VAPID), `deckImport.ts` + `deckText.ts`, `oauth.ts` (Google) | integrações externas |
 | `test/` | `fakes.ts` (KV e DO em memória), `supabase.ts` (Postgres em memória com as migrações) + testes | rodam com `npm run test:worker` |
@@ -33,7 +33,7 @@ Navegador (React + Vite)                       Cloudflare
 Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a sessão (`Authorization: Bearer`) → rota com login → senão 404.
 
 ### Dados
-- **Supabase (Postgres)**: contas, perfis, partidas, ranking, decks, amigos, feedback, conquistas e missões, coleção, placar entre amigos, correções do reconhecimento. Tabelas e funções em `supabase/migrations/`; guia em `docs/supabase.md`.
+- **Supabase (Postgres)**: contas, perfis, partidas, ranking, decks, amigos, feedback, conquistas e missões, coleção, placar entre amigos, ligas, correções do reconhecimento. Tabelas e funções em `supabase/migrations/`; guia em `docs/supabase.md`.
 - **KV**: o que é temporário ou arquivo (sessões, limites por hora, login em andamento, avisos, replays) e o backup diário do Supabase (14 dias, `services/backup.ts`).
 - **Durable Objects**: o que é disputado ao vivo (fila, partidas rápidas esperando os dois resultados, torneio, quem está online, contadores).
 - O navegador nunca fala com o Supabase: só o Worker, com a chave secreta.
@@ -67,6 +67,7 @@ A partida em si o servidor não vê (vai direto entre os navegadores), então o 
 | `features/profile/` | `RankingView`, `PendingResults` (confirmar partida rápida), `StatsView`, `stats` |
 | `features/decks/` | cartas e decks (`cards`, `decks`, `deckCode`, `qr`, `DeckBuilder`, `DeckOptions`, `DeckFriends`) e coleção (`collection`, `useCollection`, `CollectionView`, `MissingCards`) |
 | `features/tourney/` | `tourney`, `TourneyView` |
+| `features/league/` | liga entre amigos (`LeagueView`); pontos e classificação ficam em `/shared/league.ts` |
 | `features/goals/` | conquistas e missões semanais na tela (`goals`, `Goals`, `GoalsView`); as regras ficam em `/shared/goals.ts` |
 | `features/share/` | imagem 1080 × 1920 de vitória ou conquista para os stories: `story` (o que vai na imagem e o desenho em canvas, sem servidor) e `ShareStory` (prévia, compartilhar, baixar). O nome do oponente não entra |
 | `shared/` | peças usadas em todo lugar (`types`, `brand`, `fx`, `sfx`, `mouseDrag`, `longPress` (segurar o dedo no iPhone), `Movable`, `CardImg`, `Logo`...) |
@@ -79,6 +80,10 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 - Quantas cópias o jogador tem de cada carta, pelo código base (arte alternativa conta igual). Navegador: `mesa.collection.v1`; conta: `coll:<conta>`.
 - `src/features/decks/collection.ts` tem as regras (sem tela) e `useCollection.ts` guarda e sincroniza. O envio diz em qual versão se baseia; se outro aparelho salvou antes, o servidor devolve a versão atual e o app junta as duas.
 
+### Liga entre amigos
+- Só quem perdeu registra: no fim da partida no app (`onLoss`, em `worker/routes/profile.ts`, entra em todas as ligas da dupla) ou pelo botão "Perdi" da tela da liga, para partidas sem o app. Contam no máximo `per_pair` partidas por dupla.
+- Quem cuida da liga é o participante mais antigo; se sair, passa para o próximo. Sair apaga as partidas da pessoa da tabela.
+
 ### Primeira partida guiada
 `guided.ts` tem os dois decks já em ordem e `nextTip`, que olha a mesa e devolve a próxima dica (por isso ela se adapta quando o jogador faz outra coisa). `GuidedCoach.tsx` mostra a dica e destaca onde clicar. Roda dentro do `SoloPractice` (prop `guided`), com o robô no Fácil, 3 vidas e fora do histórico. Mudou o robô Fácil ou os seletores da mesa? O teste "primeira partida guiada" do `e2e/regress.mjs` joga a partida inteira só seguindo o destaque.
 
@@ -87,6 +92,9 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 - `features/game/daily.ts` monta a mesa e guarda o progresso no navegador (`mesa.daily.v1`: tentativas, sequência). `DailyPanel.tsx` são as janelas; a partida roda no `SoloPractice` (prop `daily`). O link `/?desafio` abre direto.
 - `features/game/lethal.ts` é o resolvedor exato: "existe jogada que vence neste turno contra **toda** defesa?". Roda no worker do robô e decide a defesa do oponente, a dica e "Ver a solução". Linhas que dependem da ordem do deck não valem como solução.
 - Desafios novos: `scripts/daily-puzzles.ts` (`gera` acha as mesas em partidas de robôs, `escolhe` monta a lista). `tests/unit/daily.test.ts` confere que todos têm solução: mudou uma regra ou um efeito e um deles quebrou? O teste diz qual.
+
+### Treinar um confronto
+`TrainView` escolhe os dois decks, o nível e quem começa; a partida roda no `SoloPractice` (prop `train`), remontado a cada jogo. A taxa sai das linhas de `mesa.stats.v1` com `train: true` (contas em `training.ts`): o confronto é deck + líder dos dois lados + nível do robô. A partida em andamento fica em `mesa.train.save`, separada da Prática solo. Fica só no navegador.
 
 ## Próximos passos de organização (por etapas, sem parar o jogo)
 1. ~~Site em módulos por área~~ (feito em 22/12).

@@ -1,0 +1,98 @@
+import { LEAGUE_PER_PAIR, LEAGUE_WEEKS } from '../../shared/league.ts'
+import { body, fail, json, query } from '../core/http.ts'
+import type { AuthCtx, Route } from '../core/router.ts'
+import { normUser } from '../core/validate.ts'
+import { K } from '../db/keys.ts'
+import { addManualLoss, createLeague, deleteLeague, getLeague, joinLeague, leaveLeague, listLeagues, removeLeagueGame } from '../db/leagues.ts'
+import { areFriends } from '../db/social.ts'
+import { rateLimit } from '../db/store.ts'
+import { sendPush } from '../services/push.ts'
+
+const CODE = '([A-Z0-9]{6})'
+// Sem letras e números que se confundem (0/O, 1/I).
+const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => ABC[b % ABC.length]).join('')
+const NOT_FOUND = 'Liga não encontrada, ou você não participa dela.'
+
+/** Liga atualizada, para a tela se redesenhar depois de cada mudança. */
+async function show({ env, user }: AuthCtx, code: string) {
+  const league = await getLeague(env.DB, code, user)
+  return league ? json({ league }) : fail(NOT_FOUND, 404)
+}
+
+/** Ligas entre amigos: grupo com tabela própria, por semanas. As partidas do app entram sozinhas (routes/profile.ts). */
+export const authRoutes: Route<AuthCtx>[] = [
+  { method: 'GET', path: '/api/leagues', handler: async ({ env, user }) => json({ leagues: await listLeagues(env.DB, user) }) },
+  {
+    method: 'POST',
+    path: '/api/leagues',
+    handler: async (c) => {
+      const b = await body<{ name: string; weeks: number; perPair: number }>(c.req)
+      const name = String(b.name ?? '').trim().slice(0, 40)
+      if (!name) return fail('Dê um nome para a liga.')
+      if (!LEAGUE_WEEKS.includes(b.weeks!) || !LEAGUE_PER_PAIR.includes(b.perPair!)) return fail('Duração ou número de partidas inválido.')
+      if (!(await rateLimit(c.env.DB, K.rate('lgrate', c.user), 10))) return fail('Muitas ligas criadas seguidas. Espere um pouco.', 429)
+      for (let i = 0; i < 5; i++) {
+        const code = newCode()
+        const problem = await createLeague(c.env.DB, code, c.user, name, b.weeks!, b.perPair!)
+        if (problem === null) return show(c, code)
+        if (problem) return fail(problem)
+      }
+      return fail('Não consegui criar a liga. Tente de novo.', 500)
+    },
+  },
+  { method: 'GET', path: new RegExp(`^/api/leagues/${CODE}$`), handler: (c) => show(c, c.params[0]) },
+  {
+    method: 'DELETE',
+    path: new RegExp(`^/api/leagues/${CODE}$`),
+    handler: async ({ env, user, params }) => ((await deleteLeague(env.DB, params[0], user)) ? json({ ok: true }) : fail('Só quem cuida da liga pode apagar.', 403)),
+  },
+  {
+    method: 'POST',
+    path: new RegExp(`^/api/leagues/${CODE}/join$`),
+    handler: async (c) => {
+      const problem = await joinLeague(c.env.DB, c.params[0], c.user)
+      return problem ? fail(problem) : show(c, c.params[0])
+    },
+  },
+  {
+    method: 'POST',
+    path: new RegExp(`^/api/leagues/${CODE}/invite$`),
+    handler: async ({ req, env, user, params, origin }) => {
+      const to = normUser((await body<{ to: string }>(req)).to)
+      const league = await getLeague(env.DB, params[0], user)
+      if (!league) return fail(NOT_FOUND, 404)
+      if (!to || !(await areFriends(env.DB, user, to))) return fail('Só dá para convidar amigos.', 403)
+      if (!(await rateLimit(env.DB, K.rate('invrate', user), 30))) return fail('Muitos convites seguidos. Espere um pouco.', 429)
+      const sent = await sendPush(env.DB, [`user:${to}`], { title: 'Convite para uma liga', body: `${user} chamou você para a liga "${league.name}".`, url: `/?liga=${league.code}`, tag: `liga-${league.code}` }, origin)
+      return json({ sent })
+    },
+  },
+  {
+    // Só quem perdeu registra: ninguém inventa a própria vitória.
+    method: 'POST',
+    path: new RegExp(`^/api/leagues/${CODE}/loss$`),
+    handler: async (c) => {
+      const to = normUser((await body<{ to: string }>(c.req)).to)
+      const league = await getLeague(c.env.DB, c.params[0], c.user)
+      if (!league) return fail(NOT_FOUND, 404)
+      if (to === c.user || !league.members.includes(to)) return fail('Essa pessoa não está na liga.')
+      if (league.ends <= Date.now()) return fail('Essa liga já terminou.')
+      if (!(await addManualLoss(c.env.DB, league.code, c.user, to)))
+        return fail('Não contou: ou vocês já jogaram todas as partidas da dupla, ou essa derrota já foi registrada há menos de 10 minutos.', 409)
+      return show(c, league.code)
+    },
+  },
+  {
+    method: 'DELETE',
+    path: new RegExp(`^/api/leagues/${CODE}/games/(\\d{1,15})$`),
+    handler: async (c) => ((await removeLeagueGame(c.env.DB, c.params[0], c.user, Number(c.params[1]))) ? show(c, c.params[0]) : fail('Só quem venceu ou quem cuida da liga pode tirar a partida.', 403)),
+  },
+  {
+    // Sair (sem ?u=) ou, para quem cuida da liga, tirar alguém.
+    method: 'DELETE',
+    path: new RegExp(`^/api/leagues/${CODE}/members$`),
+    handler: async ({ req, env, user, params }) =>
+      (await leaveLeague(env.DB, params[0], user, normUser(query(req, 'u')) || user)) ? json({ ok: true }) : fail('Só quem cuida da liga pode tirar alguém.', 403),
+  },
+]

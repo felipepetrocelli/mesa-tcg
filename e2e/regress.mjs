@@ -861,6 +861,70 @@ test('conquistas e missões: vitória contra o robô conta uma vez, assistir rob
   }
 })
 
+for (const mobile of [false, true])
+  test(`treinar um confronto: vitória, derrota, quem começa alterna e taxa certa (22/12, ${mobile ? 'celular' : 'PC'})`, async (errs) => {
+    const web = await serveDist()
+    try {
+      const R = await page(browser, { errs, mobile })
+      R.on('dialog', (d) => void d.accept())
+      await R.addInitScript(() => localStorage.setItem('mesa.botFast', '1'))
+      const snap = () => R.evaluate(() => window.__solo)
+      const started = () => R.waitForFunction(() => window.__solo?.turn >= 1, null, { timeout: 20000 })
+      const keep = async () => {
+        await R.click('text=/Manter mão e colocar \\d+ vidas/')
+        await started()
+      }
+      // No celular, os botões da partida ficam no painel lateral.
+      const side = async () => { if (mobile) await R.click('.mob-nav') }
+      await R.goto(web.url)
+      await R.click('text=Treinar um confronto')
+      await R.waitForSelector('.train-decks')
+      const opts = await R.locator('.train-decks select').first().locator('option').allInnerTexts()
+      await R.locator('.train-decks select').nth(0).selectOption({ index: 0 })
+      await R.locator('.train-decks select').nth(1).selectOption({ index: 1 })
+      const box = await R.locator('.dialog.train').boundingBox()
+      assert.ok(box.x >= 0 && box.x + box.width <= R.viewportSize().width, 'a janela saiu da tela')
+      await R.click('text=Começar o treino')
+      await keep()
+      let g = await snap()
+      assert.equal(g.first, 0, 'a primeira partida começa com você')
+      assert.ok(opts[0].startsWith(g.p[0].deckName) && opts[1].startsWith(g.p[1].deckName), 'decks trocados')
+      // Fecha a aba no meio, com o robô a uma carta de perder; volta pelo treino e vence.
+      await R.waitForTimeout(500)
+      await R.goto(web.url)
+      await R.evaluate(() => {
+        const v = JSON.parse(localStorage.getItem('mesa.train.save'))
+        Object.assign(v.g, { turn: 9, active: 0, side: 0 })
+        v.g.p[1].deck = v.g.p[1].deck.slice(0, 1)
+        localStorage.setItem('mesa.train.save', JSON.stringify(v))
+      })
+      await R.click('text=Treinar um confronto')
+      await R.click('.dialog.train >> text=Continuar')
+      await soloPass(R)
+      await R.waitForSelector('.gameover.won .train-score', { timeout: 15000 })
+      assert.match(await R.locator('.gameover .train-rate').innerText(), /100%\s+1 vitória e 0 derrotas/)
+      // Clique imediato em "Próxima partida": o robô começa, os decks são os mesmos.
+      await R.click('.gameover >> text=Próxima partida')
+      await keep()
+      g = await snap()
+      assert.equal(g.first, 1, 'quem começa não alternou')
+      assert.ok(opts[0].startsWith(g.p[0].deckName) && opts[1].startsWith(g.p[1].deckName))
+      await side()
+      await R.click('.solo-side >> text=Desistir')
+      await R.waitForSelector('.gameover.lost .train-score')
+      assert.match(await R.locator('.gameover .train-rate').innerText(), /50%\s+1 vitória e 1 derrota/)
+      await R.click('.gameover >> text=Trocar confronto')
+      assert.match(await R.locator('.train-list button').innerText(), /50% de 2/)
+      assert.equal(await R.locator('.dialog.train >> text=Continuar').count(), 0, 'partida terminada ainda aparece para continuar')
+      // Zerar o confronto não apaga as estatísticas gerais.
+      await R.click('text=Zerar este confronto')
+      assert.equal(await R.locator('.train-list').count(), 0)
+      assert.equal(await R.evaluate(() => JSON.parse(localStorage.getItem('mesa.stats.v1')).length), 2)
+    } finally {
+      web.close()
+    }
+  })
+
 let fail = 0
 for (const c of cases) {
   if (only && !c.name.includes(only)) continue
