@@ -1,0 +1,226 @@
+/* ===== Tela da partida (todos os modos) =====
+   Vale por cima do index.css. Ordem: painel lateral, preparação e espera, tapete, câmera, assistir, celular. */
+
+/* ——— Painel lateral ——— */
+.table .icon { flex: none; vertical-align: middle; }
+.side-top, .solo-side .side-top { display: flex; flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 8px; padding: 10px; border-radius: 12px; }
+.side-top .status { margin-left: auto; }
+.side-top > strong { font-size: 1rem; }
+.mp-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.mp-tools { display: flex; gap: 6px; flex-wrap: nowrap; }
+.mp-tools > button, .mp-tools .emote-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 1 1 0; min-width: 36px; height: 36px; padding: 0 6px !important; border-radius: 9px; font-size: .82rem; white-space: nowrap; }
+.mp-tools > .mp-off, .mp-tools > .mp-on { flex: 1.8 1 0; }
+.mp-tools > .mp-off { color: #ffb3ab; }
+.mp-tools > .mp-on { color: #8fe3b4; border-color: #2f7f57; }
+.mp-more { border: 1px solid var(--border); border-radius: 10px; background: rgba(8, 13, 24, .3); }
+.mp-more > summary { display: flex; align-items: center; gap: 8px; padding: 8px 10px; cursor: pointer; list-style: none; font-size: .88rem; font-weight: 600; }
+.mp-more > summary::-webkit-details-marker { display: none; }
+.mp-more > summary::after { content: '▾'; margin-left: auto; color: var(--muted); }
+.mp-more[open] > summary::after { content: '▴'; }
+.mp-more-body { display: flex; flex-direction: column; gap: 10px; padding: 4px 10px 10px; }
+.mp-more-body .room { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.mp-more-body .room > span { flex: 1 1 100%; }
+.mp-more-body .spec-allow { margin: 0; }
+.mp-more-body label { display: flex; align-items: center; gap: 8px; }
+.mp-more-body select { flex: 1; min-width: 0; padding: 5px 8px; font-size: .85rem; }
+.mp-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.mp-more-body button, .mp-end button, .wait-btns button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.mp-end { display: flex; gap: 6px; }
+.mp-end button { flex: 1; padding: 7px 9px; }
+/* Painel escondido: tudo numa faixa fina no alto */
+.topbar { flex-wrap: wrap; overflow: visible; position: relative; z-index: 60; }
+.topbar .mp-tools > button, .topbar .emote-toggle { flex: 0 0 auto; height: 32px; }
+.topbar .mp-more { position: relative; }
+.topbar .mp-more > summary { padding: 5px 10px; }
+.topbar .mp-more-body { position: absolute; top: calc(100% + 6px); left: 0; width: 320px; padding: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 12px 34px rgba(0, 0, 0, .6); }
+.topbar .mp-end { margin-left: auto; }
+.topbar .mp-end button { padding: 5px 10px; }
+/* Reações: ficam junto dos outros botões (antes cobriam a vida) */
+.mp-tools .emote-box { position: relative; inset: auto; transform: none; z-index: 5; display: flex; flex: 1 1 0; min-width: 36px; }
+.mp-tools .emote-toggle { width: 100%; box-shadow: none; }
+.mp-tools .emote-list { position: absolute; top: calc(100% + 6px); right: 0; z-index: 90; }
+.table .guide { margin: 0; padding: 9px 12px; line-height: 1.4; }
+.side2 .fold-head { padding: 9px 12px; }
+.side2 .log .row { flex-wrap: nowrap; }
+.side2 .log .row input { min-width: 0; }
+.solo-side .solo-log { padding: 10px 12px; }
+.solo-side .replay { justify-content: center; }
+
+/* ——— Antes de começar: escolha do deck e espera do oponente ——— */
+.solo-setup, .vplay.vp-prep { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 22px; }
+.half .vplay.vp-prep { padding: 14px 18px; border: 1px solid var(--border); background: var(--panel); border-radius: 12px; }
+.table.solo .half:has(> .solo-setup) { flex: 1 1 0; }
+.solo-setup { flex: 1; padding: 18px; }
+.opp-half .solo-setup { background: radial-gradient(ellipse at 50% 100%, #34203f, #1d1528); border-color: #5b3466; }
+.my-half .solo-setup { background: radial-gradient(ellipse at 50% 0%, #1f3157, #131c30); border-color: #2f4677; }
+.prep-leader { width: clamp(70px, 19vh, 170px); height: auto; aspect-ratio: 600 / 838; border-radius: 8px; object-fit: cover; flex: none; box-shadow: 0 8px 22px rgba(0, 0, 0, .5); }
+.vp-prep .prep-leader { width: clamp(60px, 12vh, 110px); }
+.prep-main { display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: min(400px, 100%); min-width: 0; }
+.vp-prep .prep-main { width: min(620px, 100%); }
+.prep-main select { width: 100%; }
+.vp-prep .prep-main .row select { flex: 1 1 200px; width: auto; min-width: 0; }
+.prep-main > button.primary { padding: 9px 14px; }
+.prep-decks { background: none; }
+.solo-first { margin: 0; }
+.wait-card { position: absolute; inset: 0; z-index: 4; margin: auto; width: min(430px, calc(100% - 24px)); height: fit-content; max-height: calc(100% - 16px); overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 20px 24px; text-align: center; border: 1px solid #34507f; border-radius: 16px; background: linear-gradient(160deg, #1f3157, #151d30); box-shadow: 0 12px 34px rgba(0, 0, 0, .5); }
+.wait-card h2 { margin: 0; font-size: 1.25rem; }
+.wait-card p { margin: 0; line-height: 1.4; }
+.wait-code { font: 800 2rem/1.2 ui-monospace, Consolas, monospace; letter-spacing: 6px; padding: 6px 10px 6px 16px; border-radius: 10px; background: rgba(8, 13, 24, .6); border: 1px dashed var(--accent-2); color: #ffe2a6; user-select: all; }
+.wait-btns { display: flex; gap: 8px; width: 100%; }
+.wait-btns button { flex: 1; padding: 10px; font-weight: 600; }
+.wait-btns button:first-child { background: var(--accent); border-color: var(--accent); }
+.wait-card .friends { width: 100%; text-align: left; }
+.wait-dots { color: var(--muted); animation: wait-dots 1.8s ease-in-out infinite; }
+@keyframes wait-dots { 50% { opacity: .45; } }
+.opp-cam { position: relative; }
+
+/* ——— Tapete ——— */
+/* De quem é a vez: a borda do tapete acende. */
+.mat { transition: border-color .25s, box-shadow .25s; }
+.turn-mine .my-half .mat, .turn-theirs .opp-half .mat, .spec-half.active .mat { border-color: var(--accent-2); box-shadow: 0 0 0 1px var(--accent-2), 0 0 18px rgba(242, 177, 52, .22); }
+.life-n { position: absolute; right: -6px; bottom: -6px; z-index: 3; min-width: 1.5em; padding: 0 .3em; text-align: center; font-size: calc(var(--cw) * .27); line-height: 1.45; border-radius: 999px; background: #c8372e; color: #fff; border: 2px solid #0b1424; pointer-events: none; }
+.life-n.low { background: #ffb020; color: #2a1500; }
+.tok-pop { position: relative; align-self: center; }
+.tok-pop > summary { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 10px; font-size: .75rem; cursor: pointer; list-style: none; border: 1px solid var(--border); border-radius: 9px; background: var(--panel-2); }
+.tok-pop > summary::-webkit-details-marker { display: none; }
+.tok-pop[open] > summary { border-color: var(--accent-2); }
+.tok-pop-box { position: fixed; z-index: 70; right: 350px; bottom: calc(var(--hand-h, 150px) + 18px); width: 300px; padding: 12px; border: 1px solid #4a6aa8; border-radius: 12px; background: #1b2740; box-shadow: 0 12px 34px rgba(0, 0, 0, .6); }
+.no-side .tok-pop-box { right: 14px; }
+.hand-tools .hand-new { background: none; border-color: transparent; color: var(--muted); }
+.half-head.inline h2 { line-height: 26px; }
+
+@media (min-width: 901px) and (min-height: 561px) {
+  /* As cartas crescem até os dois tabuleiros e a mão caberem inteiros na tela, sem rolar.
+     Altura: 2 linhas do oponente (90%), 2 minhas e a mão = 6,72 cartas; o resto são rótulos e espaços. */
+  .play { --side: 340px; --top: 0px; --cw: clamp(44px, min((100dvh - var(--top) - 246px) / 6.72, (100vw - var(--side)) / 11.4), 190px); }
+  .no-side .play { --side: 20px; --top: 50px; }
+  /* Mão minimizada: o espaço dela vira carta maior. */
+  .play:has(.vhand.min) { --cw: clamp(44px, min((100dvh - var(--top) - 285px) / 5.32, (100vw - var(--side)) / 11.4), 190px); }
+  .opp-half.is-virtual { --cw: inherit; }
+  .opp-half.is-virtual .vplay { --cw: calc(var(--cw-mine) * .9); }
+  .play { --cw-mine: var(--cw); }
+  .opp-half.is-virtual { flex: 0 0 auto; }
+  .my-half:not(.idle):not(.my-cam) { overflow: visible; }
+}
+
+@media (min-width: 901px) and (min-height: 561px) {
+  .vhand.min .hand-tools { flex-direction: row; align-items: center; }
+}
+
+/* ——— Câmera ——— */
+.my-cam { position: relative; }
+.half-head .counters { flex-wrap: nowrap; }
+.opp-cam:has(.wait-card) .video-bar, .opp-cam:has(.wait-card) .video-bar-show { display: none; }
+.side2 .fold.grow { flex: 1 0 180px; }
+.side2 .fold .log { min-height: 130px; }
+.seg button { padding: 6px 10px; }
+@media (min-width: 901px) and (min-height: 561px) and (min-aspect-ratio: 19/10) {
+  /* (Só em tela larga; nas mais quadradas o vídeo ocupa a largura toda e a linha do nome continua em cima.)
+     O vídeo é mais estreito que a mesa: nome, vida e opções vão para as faixas pretas dos lados,
+     e o vídeo fica com a altura toda. */
+  .opp-half.is-cam, .my-half.my-cam { position: relative; overflow: hidden; }
+  .opp-half.is-cam > .half-head, .my-cam > .half-head { position: absolute; z-index: 4; top: 10px; left: 10px; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; }
+  .opp-half.is-cam > .half-head > *, .my-cam > .half-head > * { pointer-events: auto; }
+  .is-cam > .half-head h2, .my-cam > .half-head h2 { padding: 2px 10px; border-radius: 8px; background: rgba(8, 13, 24, .78); max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .is-cam > .half-head h2:empty { display: none; }
+  .is-cam > .half-head .spacer { display: none; }
+  .half-head .counters { flex-direction: column; gap: 5px; }
+  .half-head .counter { justify-content: space-between; min-width: 150px; padding: 3px 8px; background: rgba(16, 24, 42, .86); }
+  .counters.theirs .counter { min-width: 128px; }
+  .is-cam > .half-head .seg { flex-direction: column; margin-top: 4px; background: rgba(16, 24, 42, .86); }
+  .is-cam > .half-head .seg button { max-width: 150px; text-align: left; line-height: 1.25; border-bottom: 1px solid var(--border); }
+  .is-cam > .half-head .seg button:last-child { border-bottom: 0; }
+  .my-cam .video-bar { position: absolute; right: 10px; top: 10px; z-index: 3; }
+  .my-cam .video-label { display: none; }
+  .opp-cam.view-digital .vboard { padding: 6px; }
+  .opp-cam.view-digital .vboard-head { display: none; }
+  .game-float { left: calc(100vw - 340px - 116px); bottom: 24px; }
+  .table:has(.no-side) .game-float { left: calc(100vw - 126px); }
+  .game-float .turnbar { flex-direction: column; align-items: stretch; border: 0; padding: 0; text-align: center; }
+  .game-float { max-width: 220px; }
+}
+
+/* ——— Assistir ——— */
+@media (min-width: 901px) and (min-height: 561px) {
+  .spectator .play { --cw: clamp(44px, min((100dvh - 304px) / 5.6, (100vw - 340px) / 11.4), 190px); }
+  .spectator .opp-half.is-virtual .vplay { --cw: var(--cw-mine); }
+}
+.spec-half { padding: 0 !important; flex: 1 1 0 !important; }
+.spec-half.is-virtual { flex: 0 0 auto !important; }
+.spec-half.active { outline: 0; }
+.spec-half.active .spec-video { outline: 2px solid var(--accent-2); }
+.spec-row { flex: 1; }
+.spec-row .vplay.opp .opp-hand { padding-left: 0; }
+.spec-video { max-height: 100%; min-height: 0; height: 100%; }
+
+/* ——— Celular ——— */
+@media (max-width: 900px), (max-height: 560px) {
+  .half { flex: 0 0 auto !important; min-height: 0; max-height: none !important; }
+  .mp-panel { display: none !important; }
+  .topbar .mp-panel { display: inline-flex !important; }
+  .side2 .mp-tools { flex-wrap: wrap; }
+  .mp-tools .emote-box { position: fixed; top: 8px; right: 58px; z-index: 95; min-width: 0; }
+  .mp-tools .emote-toggle { width: 38px; height: 38px; background: rgba(20, 26, 44, .92); }
+  /* Câmera: vídeo inteiro na largura, com nome e contadores numa linha */
+  .opp-cam { display: block; height: auto; }
+  .opp-cam .video:not(.pip), .my-cam .video { height: auto; }
+  .opp-cam .video:not(.pip) .video-frame, .my-cam .video-frame { flex: none; width: 100%; height: auto; aspect-ratio: 16 / 9; }
+  .opp-cam:has(.wait-card) { min-height: 320px; }
+  .opp-cam:has(.wait-card) .video { display: none; }
+  .opp-cam.view-digital .vboard { height: auto; padding: 4px; }
+  .opp-cam.view-digital .vboard-head { display: none; }
+  .opp-cam.view-digital .vboard-mat { width: 100%; height: auto; flex: none; }
+  .video.pip { width: 96px !important; }
+  .half-head { gap: 5px; }
+  .half-head .counters { gap: 4px; flex: 1 1 100%; }
+  .half-head .counters.theirs { flex: 1 1 0; }
+  .half-head .counter { flex: 1 1 auto; justify-content: space-between; min-width: 0; padding: 2px 5px; gap: 2px; }
+  .half-head .counters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .half-head .counter { flex-wrap: wrap; justify-content: center; }
+  .half-head .c-label { font-size: .66rem; line-height: 1.2; flex: 1 1 100%; text-align: center; }
+  .half-head .c-value { min-width: 0; flex: 1; line-height: 1.3; }
+  .half-head .step { padding: 5px 8px; }
+  .half-head .seg { width: 100%; }
+  .half-head .seg button { flex: 1; font-size: .72rem; padding: 7px 4px; }
+  .table:has(.my-cam) .board2 { padding-bottom: 110px; }
+  .solo-setup, .vplay.vp-prep { gap: 12px; padding: 12px; }
+  .prep-leader, .vp-prep .prep-leader { width: 76px; align-self: flex-start; }
+  .tok-pop > summary span { display: none; }
+  .tok-pop-box { right: 8px; left: 8px; width: auto; }
+}
+/* Deitado: a mão vira uma coluna à direita e os dois tabuleiros cabem na tela. */
+@media (max-height: 560px) and (orientation: landscape) {
+  .play:has(.vhand) { --cw: clamp(28px, calc((100dvh - 100px) / 5.6), 70px) !important; padding-right: 176px; gap: 3px; }
+  .play:has(.vhand) :is(.opp-half.is-virtual, .my-half) { --cw: inherit !important; }
+  .play .vhand { position: fixed; top: 50px; right: 4px; bottom: 4px; width: 172px; z-index: 30; display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 4px; padding: 5px; overflow: hidden; }
+  .play .vhand > .hand-label { width: auto; flex-direction: row; gap: 6px; align-items: baseline; }
+  .play .vhand > .vz-cards { order: 3; flex: 1 1 0; min-height: 0; flex-wrap: wrap; align-content: flex-start; justify-content: center; overflow: hidden auto; }
+  .play .vhand > .hand-tools { order: 4; flex-wrap: nowrap; }
+  .play .vhand > .hand-tools button { flex: 1; padding: 3px 2px; font-size: .62rem; }
+  .play .vhand .hand-new, .play .hand-min-btn { display: none; }
+  .play .vhand.min .vz-cards { display: flex; }
+  .play .hand-extra { order: 2; flex: 0 0 auto; border: 0; padding: 0; max-height: none; align-items: center; }
+  .play .hand-turn { order: 2; flex: 0 0 auto; max-width: none; flex-direction: column; align-items: stretch; gap: 2px; padding: 0; }
+  .play .hand-extra .hand-turn { flex: 1; }
+  .play .a-chars, .play .a-cost .don-row { min-height: 0; }
+  .play .a-chars { min-height: calc(var(--cw) * 1.4 + 14px); }
+  .play .a-label { font-size: .5rem; line-height: 1; }
+  .play .area { padding: 1px 2px; gap: 1px; }
+  .play .a-btns { gap: 1px; }
+  .play .a-btns .mini { font-size: .56rem; line-height: 1.3; padding: 0 4px; }
+  .play .mat { gap: 2px; padding: 3px; }
+  .play .half .vplay { gap: 0; }
+  .play .opp-half .opp-hand { position: absolute; z-index: 2; top: 5px; right: 8px; min-height: 0; padding: 0; }
+  .play .opp-half .opp-hand > .muted { display: none; }
+  .play .opp-half .half-head.inline { left: auto; right: 110px; top: 3px; }
+  .play .opp-half .half-head.inline h2 { font-size: .75rem; line-height: 1.4; }
+}
+/* Notebook (tela baixa): botões do tapete menores, para a linha não ficar mais alta que a carta. */
+@media (min-width: 901px) and (min-height: 561px) and (max-height: 760px) {
+  .a-btns { gap: 1px; }
+  .a-btns .mini, .area > .mini { font-size: .68rem; line-height: 1.35; padding: 0 6px; }
+  .hand-tools { gap: 2px; }
+  .hand-tools button { padding: 1px 8px; font-size: .74rem; }
+  .hand-turn button.primary { padding: 8px 12px; font-size: .92rem; }
+  .tok-pop > summary { padding: 5px 8px; }
+}

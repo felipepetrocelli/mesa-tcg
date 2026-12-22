@@ -1,3 +1,4 @@
+import { Icon } from '../../shared/Icon'
 import { useEffect, useRef, useState } from 'react'
 import { sfx } from '../../shared/sfx'
 
@@ -30,7 +31,7 @@ export function EmoteButton({ onSend }: { onSend: (text: string) => void }) {
         </div>
       )}
       <button className="emote-toggle" title="Reações rápidas para o oponente" onClick={() => setOpen((o) => !o)}>
-        {open ? '✕' : '😀'}
+        {open ? '✕' : <Icon name="smile" />}
       </button>
     </div>
   )

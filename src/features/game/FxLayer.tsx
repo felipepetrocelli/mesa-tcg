@@ -1,3 +1,4 @@
+import { Icon } from '../../shared/Icon'
 import { useEffect, useState } from 'react'
 import type { Card } from '../decks/cards'
 import { flashCards, onFlash, type Flash } from '../../shared/fx'
@@ -49,7 +50,7 @@ export function SfxToggle() {
         if (!on) sfx('play')
       }}
     >
-      {on ? '🔊' : '🔇'}
+      <Icon name={on ? 'sound' : 'soundOff'} />
     </button>
   )
 }

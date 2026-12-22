@@ -3,6 +3,7 @@ import type { Card } from '../decks/cards'
 import { Spectator, type RoomStatus, type SpecMsg } from './room'
 import type { PlayerState } from '../../shared/types'
 import type { PublicBoard } from '../game/virtual'
+import { Icon } from '../../shared/Icon'
 import { LogText } from '../../shared/LogText'
 import { OppBoardView } from '../game/VirtualPlay'
 
@@ -93,7 +94,7 @@ export function SpectatorView({ code, byId, onExit }: { code: string; byId: Map<
   const half = (w: Who) => {
     const s = sides[w]
     return (
-      <div className={`spec-half ${active === w ? 'active' : ''}`}>
+      <div className={`half spec-half ${w === 'host' ? 'my-half' : 'opp-half'} ${s.board ? 'is-virtual' : ''} ${active === w ? 'active' : ''}`}>
         <div className="spec-head">
           <strong>{nm(w)}</strong>
           {s.state && !s.board && (
@@ -104,7 +105,7 @@ export function SpectatorView({ code, byId, onExit }: { code: string; byId: Map<
           {active === w && <span className="my-turn">jogando</span>}
         </div>
         <div className="spec-row">
-          {s.board ? <OppBoardView b={s.board} byId={byId} onFocus={() => {}} who={nm(w)} /> : null}
+          {s.board ? <OppBoardView b={s.board} byId={byId} onFocus={() => {}} who={nm(w)} mine={w === 'host'} /> : null}
           {s.stream && !s.board && <Vid stream={s.stream} />}
           {!s.board && !s.stream && <span className="muted">Esperando o tabuleiro ou a câmera de {nm(w)}…</span>}
         </div>
@@ -131,12 +132,12 @@ export function SpectatorView({ code, byId, onExit }: { code: string; byId: Map<
         </section>
         <aside className="side2">
           <div className="side-top">
-            <strong>👁 Assistindo a sala {code}</strong>
+            <strong>Assistindo a sala {code}</strong>
             <span className={`status ${status.s}`}>{status.s === 'conectado' ? 'Conectado' : status.d || 'Conectando…'}</span>
             <span className="muted small">Você só assiste: ninguém vê você e nada do que você clica muda a partida.</span>
             <span className="row">
-              <button onClick={() => setSound((x) => !x)}>{sound ? '🔊 Som ligado' : '🔇 Ligar som'}</button>
-              <button onClick={onExit}>Sair</button>
+              <button onClick={() => setSound((x) => !x)}><Icon name={sound ? 'sound' : 'soundOff'} size={17} /> {sound ? 'Som ligado' : 'Ligar som'}</button>
+              <button onClick={onExit}><Icon name="exit" size={17} /> Sair</button>
             </span>
           </div>
           <div className="solo-turn">{turn ? <span>Turno {turn.turn}: <strong className="my-turn">{active ? nm(active) : ''}</strong></span> : <span>A partida ainda não começou.</span>}</div>

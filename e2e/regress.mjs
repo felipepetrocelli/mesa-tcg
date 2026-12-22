@@ -117,10 +117,15 @@ for (const mobile of [false, true])
     assert.equal(await P.locator('.gd-coach').count(), 0)
   })
 
-test('ataque arrastado até o vídeo da câmera; Concluído apaga a marca (17/12)', async (errs) => {
+/** Deck próprio para o jogador de cartas físicas. */
+const camDeck = () => {
   const pre = JSON.parse(fs.readFileSync(`${ROOT}/src/data/presetDecks.json`, 'utf8')).decks[0]
   const cards = Object.fromEntries(pre.cards.split(' ').map((x) => { const [id, n] = x.split('x'); return [id, +n] }))
-  const A = await page(browser, { errs }), B = await page(browser, { errs, decks: [{ name: 'Meu deck', leader: pre.leader, cards, updated: Date.now() }] })
+  return { name: 'Meu deck', leader: pre.leader, cards, updated: Date.now() }
+}
+
+test('ataque arrastado até o vídeo da câmera; Concluído apaga a marca (17/12)', async (errs) => {
+  const A = await page(browser, { errs }), B = await page(browser, { errs, decks: [camDeck()] })
   await A.goto(APP)
   await A.click('.mode-pick >> text=Deck virtual')
   await A.locator('select').filter({ has: A.locator('option', { hasText: 'Nico Robin' }) }).first().selectOption({ label: 'Nico Robin (50 cartas)' })
@@ -256,6 +261,40 @@ test('celular: segurar e arrastar carta da mão para o campo; mexer cedo só rol
     }
   }
   assert.ok(ok, 'nenhuma carta da mão entrou como Personagem com o dedo')
+})
+
+test('mesa cabe na tela sem rolar: PC, notebook e celular deitado (22/12)', async (errs) => {
+  const { A, B } = await twoDigital(errs)
+  for (const [P, w, h] of [[A, 1910, 909], [A, 1366, 650], [A, 1280, 720], [B, 863, 360]]) {
+    await P.setViewportSize({ width: w, height: h })
+    await P.waitForTimeout(400)
+    const r = await P.evaluate(() => {
+      const box = (q) => document.querySelector(q).getBoundingClientRect()
+      return { opp: box('.mat.theirs'), mine: box('.mat.mine'), hand: box('.vhand'), doc: document.documentElement.scrollHeight }
+    })
+    const at = `${w}x${h}`
+    assert.ok(r.opp.top >= 0 && r.mine.top >= r.opp.bottom, `${at}: tabuleiros se cobrem`)
+    assert.ok(r.mine.bottom <= h && r.hand.bottom <= h && r.doc <= h + 1, `${at}: a mesa passa da tela`)
+    assert.ok(r.hand.top >= r.mine.bottom - 1 || r.hand.left >= r.mine.right - 1, `${at}: a mão cobre o tabuleiro`)
+  }
+})
+
+test('câmera no celular: os dois vídeos aparecem inteiros, um embaixo do outro (22/12)', async (errs) => {
+  const P = await page(browser, { errs, mobile: true, decks: [camDeck()] })
+  await P.context().grantPermissions(['camera', 'microphone'])
+  await P.goto(APP)
+  await P.click('.mode-pick >> text=Cartas físicas')
+  await P.fill('input[placeholder="Ex.: Felipe"]', 'Camera')
+  const sel = P.locator('select').filter({ has: P.locator('option', { hasText: 'Meu deck' }) }).first()
+  await sel.selectOption({ label: (await sel.locator('option', { hasText: 'Meu deck' }).first().textContent()) ?? '' })
+  await P.click('button:has-text("Criar sala")')
+  await P.waitForSelector('.wait-card', { timeout: 20000 })
+  const code = (await P.textContent('.wait-code')).trim()
+  assert.equal(code, (await P.textContent('.room code')).trim())
+  const wait = await P.locator('.opp-half').boundingBox(), mine = await P.locator('.my-cam .video-frame').boundingBox()
+  assert.ok(mine.height > 180, `minha câmera ficou com ${mine.height}px`)
+  assert.ok(wait.height > 180 && wait.y + wait.height <= mine.y, 'a espera cobre a minha câmera')
+  assert.ok((await P.evaluate(() => document.documentElement.scrollWidth)) <= 413, 'a tela passa para o lado')
 })
 
 test('ordem do começo: dados antes da mão inicial (21/12)', async (errs) => {
@@ -629,6 +668,8 @@ test('conquistas e missões: vitória contra o robô conta uma vez, assistir rob
     s.g.p[1].deck = s.g.p[1].deck.slice(0, 1)
     await R.evaluate(() => { localStorage.setItem('mesa.soloBot', '1'); localStorage.setItem('mesa.botFast', '1') })
     await soloLoad(R, web.url, s)
+    // Com a partida em andamento, as opções do treino ficam recolhidas.
+    if (!(await R.locator('label:has-text("Assistir robô contra robô")').isVisible())) await R.click('text=Opções do treino')
     await R.locator('label:has-text("Assistir robô contra robô") input').check()
     await R.waitForSelector('.gameover', { timeout: 30000 })
     await R.waitForTimeout(2500)

@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 
 /** Seção do painel lateral que abre e fecha. */
-export function Fold({ title, open, onToggle, grow, children }: { title: string; open: boolean; onToggle: () => void; grow?: boolean; children: ReactNode }) {
+export function Fold({ title, open, onToggle, grow, children }: { title: ReactNode; open: boolean; onToggle: () => void; grow?: boolean; children: ReactNode }) {
   return (
     <section className={`fold ${open ? 'open' : ''} ${grow && open ? 'grow' : ''}`}>
       <button className="fold-head" onClick={onToggle}>

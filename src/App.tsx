@@ -31,6 +31,8 @@ import { FriendsPanel } from './features/online/FriendsPanel'
 import { zoneAt } from './features/camera/zones'
 import { LogText } from './shared/LogText'
 import { CLOCK_OFF, ChessClock, switchClock, type ClockState } from './features/game/ChessClock'
+import { Icon } from './shared/Icon'
+import './features/game/match.css'
 import { Movable } from './shared/Movable'
 import { AuthError, fetchCloudDecks, forgetSession, loadSession, mergeDecks, pushCloudDecks, reportResult, signOut, type Session } from './features/account/account'
 import { OppBoardView, VirtualPlay, type Act } from './features/game/VirtualPlay'
@@ -1273,7 +1275,7 @@ export default function App() {
     if (dragAtk && !oppBoard) return { text: `Solte ${byId.get(dragAtk.id)?.name ?? 'o atacante'} no vídeo do oponente, em cima do Líder ou do Personagem que você quer atacar.` }
     if (picking) return { text: `Escolha o alvo de ${byId.get(picking.id)?.name ?? 'seu ataque'}: o Líder do oponente ou um Personagem descansado. Esc cancela.` }
     if (triggers.length) return { text: 'Você revelou um [Trigger]: decida se usa o efeito.', alert: true }
-    if (!turn && first == null) return { text: mode === 'virtual' && oppBoard ? 'Os dados rolam sozinhos: quem tirar o maior escolhe quem começa. Depois vem a mão inicial.' : 'Clique em 🎲 Jogar dados: quem tirar o maior escolhe quem começa. Depois vem a mão inicial.' }
+    if (!turn && first == null) return { text: mode === 'virtual' && oppBoard ? 'Os dados rolam sozinhos: quem tirar o maior escolhe quem começa. Depois vem a mão inicial.' : 'Clique em "Jogar dados": quem tirar o maior escolhe quem começa. Depois vem a mão inicial.' }
     if (vs && !vs.started) return { text: vs.hand.length ? 'Veja sua mão: mantenha ou faça mulligan (uma vez só).' : 'Escolha o deck e clique em Embaralhar e comprar 5.' }
     if (!turn) return { text: diceWait ?? 'Começando…' }
     if (!myTurn) return { text: vs ? 'Turno do oponente. Quando ele atacar, a janela de defesa abre para você.' : 'Turno do oponente. Acompanhe pela câmera e use os marcadores se precisar.' }
@@ -1347,6 +1349,7 @@ export default function App() {
         {newVerEl}
       <DragArrow />
         <FxLayer byId={byId} />
+        <MobileNav />
       </>
     )
   }
@@ -1561,9 +1564,8 @@ export default function App() {
           )}
     </>
   )
-  const tokenBoxEl = (compact?: boolean) => (
+  const tokenBoxEl = () => (
     <TokenBox
-      compact={compact}
       tool={tokTool}
       setTool={setTokTool}
       myCount={mode === 'fisico' ? myTokens.length : 0}
@@ -1579,82 +1581,130 @@ export default function App() {
     />
   )
 
+  const copyRoom = (
+    <button onClick={() => void navigator.clipboard.writeText(shareUrl).then(() => notify(isFile ? 'Código copiado.' : 'Link copiado.'))}>
+      <Icon name="copy" size={17} /> {isFile ? 'Copiar código' : 'Copiar link'}
+    </button>
+  )
+  const inviteBtn = (
+    <button onClick={() => void shareInvite(shareUrl, room.code, isFile).then((r) => r === 'copied' && notify('Convite copiado: cole no WhatsApp ou onde quiser.'))} title="Mandar o convite da sala para um amigo">
+      <Icon name="send" size={17} /> Convidar
+    </button>
+  )
+  const waiting = status === 'aguardando'
+
   const topContent = (
     <>
+      <div className="mp-head">
         <strong className="brand-mini">Playmat <span>Live</span></strong>
         <span className={`status ${status}`}>
           {STATUS_TEXT[status]}
           {statusDetail ? `: ${statusDetail}` : ''}
         </span>
-        <span className="room">
-          Sala <code>{room.code}</code>
-          <button onClick={() => navigator.clipboard.writeText(shareUrl)}>{isFile ? 'Copiar código' : 'Copiar link'}</button>
-          <button onClick={() => void shareInvite(shareUrl, room.code, isFile).then((r) => r === 'copied' && notify('Convite copiado: cole no WhatsApp ou onde quiser.'))} title="Mandar o convite da sala para um amigo">
-            📨 Convidar
-          </button>
-          {ended && !gameOver && status === 'conectado' && !req && (
-            <button className="primary" onClick={() => askReq('rematch')} title="Pedir ao oponente para jogar de novo, na mesma sala">
-              🔁 Revanche
-            </button>
-          )}
-          {turn && !ended && !gameOver && status === 'conectado' && (
-            <button onClick={() => setConfirmLoss(true)} title="Encerra a partida: o oponente vence e o resultado fica registrado">
-              🏳 Perdi
-            </button>
-          )}
-          {confirmLoss && !gameOver && createPortal(
-            <span className="end-confirm floating" role="alertdialog">
-              <span>Encerrar a partida com vitória de {opp?.name ?? 'seu oponente'}?</span>
-              <span className="ec-btns">
-                <button className="primary" onClick={concede}>
-                  Sim, perdi
-                </button>
-                <button onClick={() => setConfirmLoss(false)}>Continuar jogando</button>
-              </span>
-            </span>,
-            document.body,
-          )}
-          {session && status === 'aguardando' && <FriendsPanel session={session} roomCode={room.code} mode={mode} byId={byId} />}
-          {room.isHost && (
-            <label className="small spec-allow" title="Quem tiver o código pode assistir pelo botão 👁 Assistir do lobby, sem jogar">
-              <input type="checkbox" defaultChecked={room.allowSpectators} onChange={(e) => (room.allowSpectators = e.target.checked)} /> 👁 {spectators ? `${spectators} assistindo` : 'Espectadores'}
-            </label>
-          )}
-        </span>
-        {/* Modo câmera: turno, dados e Passar turno ficam numa janela flutuante, fácil de ver e de mover. */}
-        {!turnInHand && mode === 'virtual' && <span className="turnbar">{turnInner}</span>}
-        {!turnInHand && mode !== 'virtual' && (
-          <Movable id="partida-cam" className="game-float">
-            <span className="gf-title">Partida</span>
-            <span className="turnbar">{turnInner}</span>
-          </Movable>
-        )}
-        <span className="spacer" />
+      </div>
+      {/* Deck virtual, antes do turno 1: quem começa fica aqui. Com câmera, turno e dados ficam numa janela que dá para mover. */}
+      {!turnInHand && mode === 'virtual' && !waiting && <span className="turnbar">{turnInner}</span>}
+      {!turnInHand && mode !== 'virtual' && !waiting && (
+        <Movable id="partida-cam2" className="game-float">
+          <span className="gf-title">Partida</span>
+          <span className="turnbar">{turnInner}</span>
+        </Movable>
+      )}
+      <div className="mp-tools">
+        <button className={micOn ? 'mp-on' : 'mp-off'} onClick={() => setMicOn((m) => !m)} title={micOn ? 'Microfone ligado (clique para desligar)' : 'Microfone desligado (clique para ligar)'}>
+          <Icon name={micOn ? 'mic' : 'micOff'} /> <span>{micOn ? 'Mic' : 'Mudo'}</span>
+        </button>
         <SfxToggle />
-        <FeedbackButton where={`partida ${room.code}`} compact />
+        {status === 'conectado' && (
+          <EmoteButton
+            onSend={(text) => {
+              room?.send({ type: 'emote', text })
+              setEmote({ text, from: 'me', key: Date.now() })
+              addLog('eu', text)
+            }}
+          />
+        )}
         <RulesButton />
         <button onClick={() => setTut(true)} title="Passo a passo de como jogar">
-          ❓
+          <Icon name="help" />
         </button>
-        <button onClick={() => togglePanel('side')} title="Mostrar ou esconder o painel lateral">
-          {panels.side ? '⇥ Painel' : '⇤ Painel'}
+        <button className="mp-panel" onClick={() => togglePanel('side')} title={panels.side ? 'Esconder o painel: mais espaço para a mesa' : 'Mostrar o painel lateral'}>
+          <Icon name={panels.side ? 'panelHide' : 'panelShow'} />
         </button>
-        <select value={cameraId} onChange={(e) => chooseCamera(e.target.value)} title="Trocar câmera">
-          {cameras.map((c) => (
-            <option key={c.deviceId} value={c.deviceId}>
-              {c.label}
-            </option>
-          ))}
-        </select>
-        <button
-          onClick={() => setMode(mode === 'virtual' ? 'fisico' : 'virtual')}
-          title="Alternar entre cartas físicas (câmera) e deck virtual"
-        >
-          {mode === 'virtual' ? '📷 Físicas' : '🃏 Virtual'}
+      </div>
+      <details className="mp-more">
+        <summary>
+          <Icon name="gear" size={18} /> Sala e opções
+        </summary>
+        <div className="mp-more-body">
+          <div className="room">
+            <span>
+              Sala <code>{room.code}</code>
+            </span>
+            {copyRoom}
+            {inviteBtn}
+          </div>
+          {room.isHost && (
+            <label className="small spec-allow" title="Quem tiver o código pode assistir pelo botão Assistir da tela inicial, sem jogar">
+              <input type="checkbox" defaultChecked={room.allowSpectators} onChange={(e) => (room.allowSpectators = e.target.checked)} /> {spectators ? `Deixar assistir (${spectators} assistindo)` : 'Deixar assistir com o código'}
+            </label>
+          )}
+          <label className="small mp-cam">
+            Câmera
+            <select value={cameraId} onChange={(e) => chooseCamera(e.target.value)} title="Trocar câmera">
+              {cameras.map((c) => (
+                <option key={c.deviceId} value={c.deviceId}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <ChessClock
+            clock={clock}
+            isHost={room.isHost}
+            myName={me.name}
+            oppName={opp?.name ?? 'Oponente'}
+            part="limit"
+            onLimit={setClockLimit}
+          />
+          <div className="mp-row">
+            <button onClick={() => setMode(mode === 'virtual' ? 'fisico' : 'virtual')} title="Alternar entre cartas físicas (câmera) e deck virtual">
+              <Icon name={mode === 'virtual' ? 'camera' : 'cards'} size={17} /> {mode === 'virtual' ? 'Usar cartas físicas' : 'Usar deck virtual'}
+            </button>
+            <button onClick={() => setShowDecks(true)} title="Meus decks">
+              <Icon name="library" size={17} /> Decks
+            </button>
+            <FeedbackButton where={`partida ${room.code}`} compact />
+          </div>
+        </div>
+      </details>
+      <div className="mp-end">
+        {ended && !gameOver && status === 'conectado' && !req && (
+          <button className="primary" onClick={() => askReq('rematch')} title="Pedir ao oponente para jogar de novo, na mesma sala">
+            <Icon name="repeat" size={17} /> Revanche
+          </button>
+        )}
+        {turn && !ended && !gameOver && status === 'conectado' && (
+          <button onClick={() => setConfirmLoss(true)} title="Encerra a partida: o oponente vence e o resultado fica registrado">
+            <Icon name="flag" size={17} /> Perdi
+          </button>
+        )}
+        <button onClick={leave}>
+          <Icon name="exit" size={17} /> Sair
         </button>
-        <button onClick={() => setShowDecks(true)} title="Meus decks">🗂️ Decks</button>
-        <button onClick={() => setMicOn((m) => !m)}>{micOn ? '🎙️ Mic' : '🔇 Mudo'}</button>
-        <button onClick={leave}>Sair</button>
+      </div>
+      {confirmLoss && !gameOver && createPortal(
+        <span className="end-confirm floating" role="alertdialog">
+          <span>Encerrar a partida com vitória de {opp?.name ?? 'seu oponente'}?</span>
+          <span className="ec-btns">
+            <button className="primary" onClick={concede}>
+              Sim, perdi
+            </button>
+            <button onClick={() => setConfirmLoss(false)}>Continuar jogando</button>
+          </span>
+        </span>,
+        document.body,
+      )}
     </>
   )
 
@@ -1664,22 +1714,22 @@ export default function App() {
 
       <main className={`board2 ${panels.side ? '' : 'no-side'}`}>
         <RemoteAudio stream={remote} />
-        <section className="play">
+        <section className={`play ${turn ? (myTurn ? 'turn-mine' : 'turn-theirs') : ''}`}>
           <div className={`half opp-half ${oppBoard ? 'is-virtual' : 'is-cam'}`}>
             <div className={`half-head ${oppBoard ? 'inline' : ''}`}>
-              <h2>{opp?.name ?? 'Oponente'}</h2>
+              <h2>{opp?.name ?? (waiting ? '' : 'Oponente')}</h2>
               {opp && !oppBoard && <Counters state={opp} editable={false} />}
               <span className="spacer" />
-              {!oppBoard && (
+              {!oppBoard && !waiting && (
                 <span className="seg">
                   {(
                     [
-                      ['cam', '📷 Câmera'],
-                      ['overlay', '📷+🃏 Câmera com cartas digitais'],
-                      ['digital', '🃏 Tabuleiro digital'],
+                      ['cam', 'Câmera', 'Só o vídeo do oponente'],
+                      ['overlay', 'Câmera com cartas digitais', 'As cartas reconhecidas aparecem nítidas por cima do vídeo'],
+                      ['digital', 'Tabuleiro digital', 'Só as cartas reconhecidas, num tabuleiro; o vídeo fica pequeno no canto'],
                     ] as const
-                  ).map(([k, label]) => (
-                    <button key={k} className={oppView === k ? 'on' : ''} onClick={() => chooseOppView(k)}>
+                  ).map(([k, label, tip]) => (
+                    <button key={k} className={oppView === k ? 'on' : ''} title={tip} onClick={() => chooseOppView(k)}>
                       {label}
                     </button>
                   ))}
@@ -1696,19 +1746,28 @@ export default function App() {
                 onCardMenu={mode !== 'virtual' ? (c, kind) => setOppMenu({ c, kind }) : undefined}
               />
             ) : (
-              <div ref={oppCamRef} className={`opp-cam view-${oppView}`}>
+              <div ref={oppCamRef} className={`opp-cam view-${waiting ? 'cam' : oppView}`}>
+                {waiting && (
+                  <div className="wait-card">
+                    <h2>Chame seu oponente</h2>
+                    <p className="muted">{isFile ? 'Mande este código. A partida começa quando ele entrar.' : 'Mande o link ou este código. A partida começa quando ele entrar.'}</p>
+                    <code className="wait-code">{room.code}</code>
+                    <div className="wait-btns">
+                      {copyRoom}
+                      {inviteBtn}
+                    </div>
+                    {session && <FriendsPanel session={session} roomCode={room.code} mode={mode} byId={byId} />}
+                    <span className="wait-dots small" role="status">
+                      Aguardando o oponente entrar
+                    </span>
+                  </div>
+                )}
                 <VideoView
                   stream={remote}
                   muted
                   overlayCards={oppView === 'overlay'}
                   label="Mesa do oponente"
-                  placeholder={
-                    status === 'aguardando'
-                      ? isFile
-                        ? `Mande o código ${room.code} para o oponente`
-                        : 'Mande o link da sala para o oponente'
-                      : 'Aguardando vídeo do oponente'
-                  }
+                  placeholder={waiting ? ' ' : 'Aguardando vídeo do oponente'}
                   controls
                   autoFrame
                   tokens={oppTokens}
@@ -1725,7 +1784,7 @@ export default function App() {
                     if (document.fullscreenElement) void document.exitFullscreen()
                     else void oppCamRef.current?.requestFullscreen?.()
                   }}
-                  className={oppView === 'digital' ? 'big pip' : 'big'}
+                  className={oppView === 'digital' && !waiting ? 'big pip' : 'big'}
                   onPick={(cropImg, teach) => {
                     teachRef.current = teach
                     setCrop(cropImg)
@@ -1740,7 +1799,7 @@ export default function App() {
                     if (!panels.card) togglePanel('card')
                   }}
                 />
-                {oppView === 'digital' && (
+                {oppView === 'digital' && !waiting && (
                   <VirtualBoard
                     tracks={oppTracks.tracks}
                     size={oppTracks.size}
@@ -1756,6 +1815,10 @@ export default function App() {
           </div>
           {mode === 'fisico' && (
             <div className="half my-half my-cam">
+              <div className="half-head">
+                <h2>{me.name}</h2>
+                <Counters state={me} editable onChange={updateMe} />
+              </div>
               <VideoView
                 stream={local}
                 muted
@@ -1903,7 +1966,12 @@ export default function App() {
                   turnInHand ? (
                     <div className="hand-extra">
                       <span className="turnbar hand-turn">{turnInner}</span>
-                      {tokenBoxEl(true)}
+                      <details className="tok-pop">
+                        <summary title="Marcadores: poder, fichas e avisos nas cartas">
+                          <Icon name="tag" size={17} /> <span>Marcadores</span>
+                        </summary>
+                        <div className="tok-pop-box">{tokenBoxEl()}</div>
+                      </details>
                     </div>
                   ) : null
                 }
@@ -1916,24 +1984,20 @@ export default function App() {
         {panels.side && (
           <aside className="side2">
             <div className="side-top">{topContent}</div>
-            <div className="player-head">
-              <h2>{me.name}</h2>
-              {!vs?.started && <Counters state={me} editable={!vs} onChange={updateMe} />}
-            </div>
-            {guide && <div className={`guide ${guide.alert ? 'alert' : ''}`}>🧭 {guide.text}</div>}
+            {guide && <div className={`guide ${guide.alert ? 'alert' : ''}`}>{guide.text}</div>}
             <ChessClock
               clock={clock}
               isHost={room.isHost}
               myName={me.name}
               oppName={opp?.name ?? 'Oponente'}
-              onLimit={setClockLimit}
+              part="faces"
               onTimeout={(mine) => {
                 const who = mine ? me.name : (opp?.name ?? 'Oponente')
                 addLog('sistema', `⏰ Acabou o tempo de ${who}.`)
                 if (mine) notify('⏰ Seu tempo acabou!')
               }}
             />
-            {room && !turnInHand && (
+            {!waiting && !turnInHand && (
               <Fold title="Marcadores" open={panels.tokens} onToggle={() => togglePanel('tokens')}>
                 {tokenBoxEl()}
               </Fold>
@@ -1956,7 +2020,7 @@ export default function App() {
                 }
               />
             </Fold>
-            {oppBoard && (
+            {oppBoard && remote && (
               <Fold title="Câmera do oponente" open={panels.oppCam} onToggle={() => togglePanel('oppCam')}>
                 <VideoView stream={remote} muted label="" className="small" />
               </Fold>
@@ -2109,15 +2173,6 @@ export default function App() {
           onClose={() => setOppMenu(null)}
           onAttack={camAttack}
           onEffect={camEffect}
-        />
-      )}
-      {status === 'conectado' && (
-        <EmoteButton
-          onSend={(text) => {
-            room?.send({ type: 'emote', text })
-            setEmote({ text, from: 'me', key: Date.now() })
-            addLog('eu', text)
-          }}
         />
       )}
       <EmoteBubble show={emote} />
