@@ -13,11 +13,5 @@ await startSupabase()
 const t = makeEnv(SUPABASE)
 t.DB.data.set('db:mode', 'supabase2')
 
-const site = await serveDist(async (req, res) => {
-  const chunks = []
-  for await (const c of req) chunks.push(c)
-  const auth = req.headers.authorization
-  const r = await t.call(req.method, req.url, chunks.length ? Buffer.concat(chunks).toString() : undefined, auth ? { authorization: auth } : {})
-  res.writeHead(r.status, { 'content-type': 'application/json' }).end(typeof r.data === 'string' ? r.data : JSON.stringify(r.data))
-})
+const site = await serveDist({ api: true, env: t.env })
 console.log(site.url)

@@ -58,7 +58,7 @@ export function SafetyDialog({ target, inGame, onClose, onDone }: { target: Targ
           <p className="small muted">Este jogador entrou sem conta numa sala por código, então não dá para bloquear. Para não jogar com ele de novo, não mande outro código.</p>
         )}
         <p className="small muted">
-          {canBlock && 'Quem você bloqueia não cai mais com você na Partida rápida e não pode mandar convites nem decks. '}O jogador não recebe aviso da denúncia nem do bloqueio. A partida não é gravada, então o seu relato ajuda.
+          {canBlock && 'Quem você bloqueia não cai mais com você na Partida rápida, não vê a sua sala na lista e não pode mandar convites nem decks. '}O jogador não recebe aviso da denúncia nem do bloqueio. A partida não é gravada, então o seu relato ajuda.
         </p>
         {err && <p className="fb-err">{sent ? `A denúncia foi enviada, mas o bloqueio falhou: ${err}` : err}</p>}
         <div className="safety-btns">
@@ -77,7 +77,7 @@ export function SafetyDialog({ target, inGame, onClose, onDone }: { target: Targ
   )
 }
 
-/** Tela inicial: último oponente da Partida rápida e a lista de bloqueados. */
+/** Tela inicial: último oponente da Partida rápida ou das salas abertas e a lista de bloqueados. */
 export function BlockedPanel({ session }: { session: Session | null }) {
   const [list, setList] = useState<Block[]>([])
   const [target, setTarget] = useState<Target | null>(null)
@@ -115,7 +115,7 @@ export function BlockedPanel({ session }: { session: Session | null }) {
       {last && (
         <div className="bl-last">
           <span>
-            Última Partida rápida: <b>{last.name}</b>
+            Último oponente achado pelo app: <b>{last.name}</b>
           </span>
           <button className="mini" onClick={() => setTarget(last)}>
             🚩 Denunciar ou bloquear

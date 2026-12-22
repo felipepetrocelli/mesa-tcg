@@ -1201,6 +1201,83 @@ test('celular: segurar a carta, travar e trocar o idioma (22/12)', async (errs) 
   assert.equal(await P.locator('.hover-preview').count(), 0)
 })
 
+test('salas abertas: abrir, entrar com um toque, bloquear e não ver mais (22/12)', async (errs) => {
+  const web = await serveDist({ api: true })
+  try {
+    const A = await page(browser, { errs }), B = await page(browser, { errs, mobile: true }), C = await page(browser, { errs })
+    for (const [P, name] of [[A, 'Ana'], [B, 'Beto'], [C, 'Caio']]) {
+      await P.goto(web.url)
+      await P.click('.mode-pick >> text=Deck virtual')
+      await P.fill('#lp-name', name)
+      await P.waitForSelector('text=Ninguém esperando agora')
+    }
+    const reload = async (P) => {
+      const r = P.waitForResponse('**/api/rooms/list')
+      await P.reload()
+      await r
+      await P.waitForTimeout(300)
+    }
+    // Sala comum é privada; o dono pode mostrar e esconder enquanto espera.
+    await A.click('text=Criar sala')
+    await A.waitForSelector('.status.aguardando', { timeout: 20000 })
+    assert.equal(await A.locator('.wait-open input').isChecked(), false)
+    await reload(B)
+    assert.equal(await B.locator('.lp-rooms li').count(), 0, 'sala privada apareceu na lista')
+    await A.check('.wait-open input')
+    await A.waitForSelector('text=Aparece para todos com o seu nome')
+    await reload(B)
+    assert.match(await B.locator('.lp-rooms li').innerText(), /Ana/)
+    assert.ok((await B.locator('.lp-room-who').boundingBox()).width > 60, 'o nome do dono ficou espremido')
+    if (process.env.SHOTS) for (const [P, f] of [[A, 'espera-pc'], [B, 'lista-celular'], [C, 'lista-pc']]) {
+      if (P !== A) { await reload(P); await P.locator('.lp-rooms').scrollIntoViewIfNeeded() }
+      await P.screenshot({ path: `${process.env.SHOTS}/${f}.png` })
+    }
+    const off = A.waitForResponse((r) => r.request().method() === 'DELETE')
+    await A.uncheck('.wait-open input')
+    await off
+    await reload(B)
+    assert.equal(await B.locator('.lp-rooms li').count(), 0)
+    await A.check('.wait-open input')
+    await A.waitForSelector('text=Aparece para todos com o seu nome')
+    await reload(B)
+    await reload(C)
+    await B.locator('.lp-rooms li button').tap()
+    await A.waitForSelector('.status.conectado', { timeout: 30000 })
+    // C ainda via a sala: entrar avisa que ela já foi e tira da lista.
+    await C.click('.lp-rooms li button')
+    await C.waitForSelector('text=Essa sala não está mais aberta')
+    await C.waitForSelector('text=Ninguém esperando agora')
+
+    // Os dois têm como bloquear, mesmo sem conta. Depois, ninguém vê a sala do outro.
+    await A.waitForFunction(() => localStorage.getItem('mesa.lastQuick'))
+    assert.deepEqual(await A.evaluate(() => JSON.parse(localStorage.getItem('mesa.lastQuick')).name), 'Beto')
+    assert.deepEqual(await B.evaluate(() => JSON.parse(localStorage.getItem('mesa.lastQuick')).name), 'Ana')
+    await A.goto(web.url)
+    await A.click('.blocked summary')
+    await A.click('text=Denunciar ou bloquear')
+    await A.click('text=Só bloquear')
+    await A.waitForSelector('text=Beto foi bloqueado')
+    await A.click('text=Abrir a minha')
+    await A.waitForSelector('text=Aparece para todos com o seu nome', { timeout: 20000 })
+    await B.goto(web.url)
+    await reload(B)
+    assert.equal(await B.locator('.lp-rooms li').count(), 0, 'o bloqueado viu a sala')
+    await reload(C)
+    assert.match(await C.locator('.lp-rooms li').innerText(), /Ana/)
+    // Quem está no outro modo vê que há gente esperando.
+    await C.click('.mode-pick >> text=Cartas físicas')
+    await C.click('text=/Ver quem espera com deck virtual/')
+    assert.equal(await C.locator('.lp-rooms li').count(), 1)
+    // Fechar a página tira a sala da lista.
+    await A.close({ runBeforeUnload: false })
+    await C.waitForTimeout(500)
+    await reload(C)
+    assert.equal(await C.locator('.lp-rooms li').count(), 0, 'sala de quem fechou continua na lista')
+  } finally {
+    web.close()
+  }
+})
+
 let fail = 0
 for (const c of cases) {
   if (only && !c.name.includes(only)) continue

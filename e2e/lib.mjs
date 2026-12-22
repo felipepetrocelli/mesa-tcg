@@ -90,14 +90,20 @@ export async function active(A, B) {
   return (await A.locator('.turnbar button.primary:enabled').count()) ? [A, B] : [B, A]
 }
 
-/** Serve dist-e2e por http (localhost), como o site de verdade. Alguns testes precisam: no file:// o Chromium de teste às vezes perde o localStorage. */
-/** Serve dist-e2e por HTTP. `api` (opcional) responde o que começa com /api/. */
-export async function serveDist(api) {
+/** Serve dist-e2e por http (localhost), como o site de verdade. Alguns testes precisam: no file:// o Chromium de teste às vezes perde o localStorage. Com `api`, responde /api/* com o servidor de verdade, em memória (`env`: outro ambiente, como o do api-server.mjs, com banco). */
+export async function serveDist({ api = false, env = null } = {}) {
+  const worker = api ? (await import('../worker/index.ts')).default : null
+  if (api) env ??= (await import('../worker/test/fakes.ts')).makeEnv().env
   const http = await import('node:http')
   const dir = path.join(ROOT, 'dist-e2e')
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
-  const srv = http.createServer((req, res) => {
-    if (api && req.url.startsWith('/api/')) return void api(req, res)
+  const srv = http.createServer(async (req, res) => {
+    if (worker && req.url.startsWith('/api/')) {
+      const chunks = []
+      for await (const c of req) chunks.push(c)
+      const r = await worker.fetch(new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers: req.headers, body: chunks.length ? Buffer.concat(chunks) : undefined }), env)
+      return res.writeHead(r.status, Object.fromEntries(r.headers)).end(Buffer.from(await r.arrayBuffer()))
+    }
     const u = decodeURIComponent(new URL(req.url, 'http://x').pathname)
     const f = path.join(dir, u === '/' ? 'index.html' : u)
     if (!f.startsWith(dir) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return res.writeHead(404).end()
