@@ -131,7 +131,10 @@ export type RankedState = 'open' | 'counted' | 'void'
 export type PendingAsk = { id: string; opp: string; at: number }
 export type PendingResults = { ask: PendingAsk[]; mine: (PendingAsk & { state: RankedState })[] }
 /** `ask` = o oponente disse que venceu e espera a minha resposta; `mine` = as que eu já mandei. */
-export const fetchPending = (s: Session) => call<PendingResults>('/api/result/pending', { token: s.token })
+export async function fetchPending(s: Session): Promise<PendingResults> {
+  const r = await call<Partial<PendingResults>>('/api/result/pending', { token: s.token })
+  return { ask: r.ask ?? [], mine: r.mine ?? [] }
+}
 export const answerResult = (s: Session, id: string, lost: boolean) => call<Profile>('/api/result/confirm', { method: 'POST', token: s.token, body: JSON.stringify({ id, lost }) })
 
 /**
