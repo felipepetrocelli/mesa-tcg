@@ -18,6 +18,7 @@ export const CollectionView = later(() => import('./CollectionView').then((m) =>
 export const SoloPractice = later(() => import('./SoloPractice').then((m) => m.SoloPractice))
 export const TourneyView = later(() => import('./TourneyView').then((m) => m.TourneyView))
 export const RankingView = later(() => import('./RankingView').then((m) => m.RankingView))
+export const GoalsView = later(() => import('./GoalsView').then((m) => m.GoalsView))
 export const HistoryView = later(() => import('./HistoryView').then((m) => m.HistoryView))
 export const SharedReplay = later(() => import('./HistoryView').then((m) => m.SharedReplay))
 export const SpectatorView = later(() => import('./SpectatorView').then((m) => m.SpectatorView))
