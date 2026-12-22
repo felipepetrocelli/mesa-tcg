@@ -34,7 +34,7 @@ function ReportInfo({ r, total }: { r: Row; total: number }) {
         {total > 1 && <b className="fb-many"> · {total} denúncias contra essa conta</b>}
       </span>
       <span className="muted">
-        {r.report.verified ? '✓ Partida confirmada pelo servidor' : '⚠ Não confirmado: sala por código, o nome veio do app dos jogadores'}
+        {r.report.verified ? 'Partida confirmada pelo servidor' : 'Não confirmado: sala por código, o nome veio do app dos jogadores'}
         {r.report.code && ` · sala ${r.report.code}`}
       </span>
     </div>
@@ -47,7 +47,7 @@ function autoInfo(where: string) {
   return `${where} · ${innerWidth}×${innerHeight} · ${location.protocol === 'file:' ? 'arquivo' : 'site'} · ${ua}`.slice(0, 600)
 }
 
-/** Botão "💬 Bugs e sugestões": qualquer jogador manda; quem cuida do app (admin) também lê as recebidas. */
+/** Botão "Bugs e sugestões": qualquer jogador manda; quem cuida do app (admin) também lê as recebidas. */
 export function FeedbackButton({ where, compact }: { where: string; compact?: boolean }) {
   const [open, setOpen] = useState(false)
   const [unread, setUnread] = useState(0)

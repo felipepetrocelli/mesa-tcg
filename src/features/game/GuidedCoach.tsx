@@ -1,3 +1,4 @@
+import { SMOOTH } from '../../shared/motion'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { defensePlan, nextTip, type DefensePlan, type GuidedCtx, type Way } from './guided'
@@ -43,7 +44,7 @@ export function GuidedCoach({ ctx }: { ctx: Omit<GuidedCtx, 'plan'> }) {
         el?.setAttribute('data-guided', '')
         cur = el
         if (el) {
-          el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
+          el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: SMOOTH })
         }
       }
       // No celular a caixa fica do lado oposto ao destaque.

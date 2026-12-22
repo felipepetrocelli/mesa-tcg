@@ -109,7 +109,7 @@ export function CollectionView({ decks, session, onClose }: Props) {
             {deckSize(deck) < 50 && ' · deck ainda incompleto'}
           </small>
         </span>
-        <span aria-hidden="true">{openDeck === key ? '▴' : '▾'}</span>
+        <Icon name={openDeck === key ? 'up' : 'down'} size={16} />
       </button>
       {openDeck === key && <MissingCards deck={deck} owned={owned} byId={byId} onChange={change} />}
     </div>

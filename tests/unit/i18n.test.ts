@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
 import dict from '../../src/i18n/en/index.ts'
+import { touchWords } from '../../src/i18n/touch.ts'
 import { makeTranslator } from '../../src/i18n/tr.ts'
 
 const tr = makeTranslator(dict)
@@ -48,4 +49,14 @@ test('inglês: todo trecho variável da tradução existe no original', () => {
     assert.ok(Math.max(0, ...named) <= n && (v.match(/\{\}/g)?.length ?? 0) <= n, k)
     assert.ok(!(named.length && v.includes('{}')), `${k}: use {} ou {1}, não os dois`)
   }
+})
+
+test('celular: o texto fala em tocar e segurar, não em clicar e passar o mouse', () => {
+  assert.equal(touchWords('Clique numa carta e depois clique no alvo.', false), 'Toque numa carta e depois toque no alvo.')
+  assert.equal(touchWords('Clique adiciona · botão direito tira', false).startsWith('Toque'), true)
+  assert.equal(touchWords('Duplo clique joga a carta', false), 'Tocar duas vezes joga a carta')
+  assert.equal(touchWords('Mude aqui ou, ao clicar em "Salvar", guarde uma cópia', false), 'Mude aqui ou, ao tocar em "Salvar", guarde uma cópia')
+  assert.equal(touchWords('Passe o mouse (no celular, segure) para ler', false), 'Segure para ler')
+  assert.equal(touchWords('Click the card, then hover over it', true), 'Tap the card, then hold it')
+  assert.equal(touchWords('Meus decks', false), 'Meus decks')
 })

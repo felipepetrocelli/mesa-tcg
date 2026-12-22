@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { devices } from 'playwright-core'
 import { spawn } from 'node:child_process'
-import { APP, ROOT, active, center, digitalRoom, drag, launch, page, pass, serveDist } from './lib.mjs'
+import { APP, ROOT, active, center, digitalRoom, drag, homeTab, launch, page, pass, serveDist } from './lib.mjs'
 
 const only = process.argv[2]
 const browser = await launch()
@@ -130,7 +130,7 @@ async function solveByHints(P, mobile) {
   const menu = '.vactions'
   for (let i = 0; i < 12 && !(await P.locator('.dy-end').count()); i++) {
     await side('.dy-panel >> text=Dica')
-    await P.waitForFunction(() => /^💡 (Agora|Daqui|Não)/.test(document.querySelector('.dy-hint')?.textContent ?? ''), null, { timeout: 20000 })
+    await P.waitForFunction(() => /^\s*(Agora|Daqui|Não)/.test(document.querySelector('.dy-hint')?.textContent ?? ''), null, { timeout: 20000 })
     const h = await P.textContent('.dy-hint')
     if (mobile) await P.click('.mob-nav')
     const m = /Agora (?:dê (\d+) DON!! para (.+?) e )?ataque o Líder com (.+?)(?:, sem dar mais DON!!)?\.$/.exec(h)
@@ -158,6 +158,7 @@ for (const mobile of [false, true])
       // Nº 55: só ataques e DON!!, que o teste sabe seguir pela dica.
       await P.clock.setFixedTime(new Date('2027-02-14T15:00:00Z'))
       await P.goto(srv.url)
+      await homeTab(P, 'Treinar')
       await P.click('button:has-text("Desafio do dia")')
       await P.click('.dy-dialog .primary')
       await P.click('button:has-text("Encerrar turno")')
@@ -207,6 +208,7 @@ test('desafio e treino na conta, em dois aparelhos, e ranking (22/12)', async (e
     await PC.waitForSelector('.dy-end.lost')
     // No celular a tentativa do PC já aparece, e a vitória sai na segunda.
     const M = await device(true)
+    await homeTab(M, 'Treinar')
     await M.click('button:has-text("Desafio do dia")')
     await M.waitForFunction(() => /Tentativas: 1/.test(document.body.textContent))
     await M.click('.dy-dialog .primary')
@@ -215,7 +217,7 @@ test('desafio e treino na conta, em dois aparelhos, e ranking (22/12)', async (e
     await M.click('.dy-end >> text=Ver o ranking')
     await M.waitForSelector('.dy-rank tbody tr')
     const table = (P) => P.locator('.dy-rank tbody tr').evaluateAll((l) => l.map((r) => [...r.cells].map((c) => (c.querySelector('.rk-user')?.lastChild ?? c).textContent.trim()).join('|')))
-    assert.deepEqual(await table(M), ['🥇|beto|1|Não', '🥈|ana|2|💡 Sim'])
+    assert.deepEqual(await table(M), ['🥇|beto|1|Não', '🥈|ana|2|Sim'])
     assert.equal(await M.locator('.dy-end >> text=não entrou no ranking').count(), 0)
     if (process.env.SHOTS) await M.screenshot({ path: `${process.env.SHOTS}/celular.png` })
     // Treino: sobe do PC, aparece no celular, zera lá e some do PC.
@@ -223,6 +225,7 @@ test('desafio e treino na conta, em dois aparelhos, e ranking (22/12)', async (e
     await PC.waitForFunction(() => /Resolvido hoje/.test(document.body.textContent))
     const train = async (P) => {
       await P.goto(url)
+      await homeTab(P, 'Treinar')
       await P.click('button:has-text("Treinar um confronto")')
       await P.waitForSelector('text=O placar fica guardado na sua conta.')
     }
@@ -356,7 +359,7 @@ test('celular: assistente de câmera cabe deitado e avisa se a imagem está em p
   await P.waitForSelector('.camwiz >> text=A imagem está em pé', { timeout: 10000 })
   const body = await P.locator('.camwiz-body').boundingBox(), text = await P.locator('.camwiz-text').boundingBox(), nav = await P.locator('.camwiz-nav').boundingBox()
   assert.ok(nav.y >= Math.max(body.y + body.height, text.y + text.height) - 1, 'botões do assistente em cima do texto')
-  await P.click('.camwiz .dialog-head button')
+  await P.click('.camwiz .dialog-x')
   assert.equal(await P.evaluate(() => window.__locks), 0, 'travou a tela fora da partida')
   await P.click('button:has-text("Contra o robô")')
   await P.waitForFunction(() => window.__locks === 1, null, { timeout: 5000 })
@@ -389,6 +392,7 @@ test('iPhone: segurar a carta abre a carta grande; câmera que cai volta sozinha
     t.dispatchEvent(new Event('ended'))
   })
   await P.waitForFunction(() => window.__cams.length > window.__n, null, { timeout: 5000 })
+  await homeTab(P, 'Treinar')
   await P.click('button:has-text("Contra o robô")')
   await P.locator('button:text-is("Você")').first().click()
   await P.locator('button:has-text("Embaralhar e comprar 5"):enabled').last().click()
@@ -693,7 +697,7 @@ async function soloSave(R, url) {
     await R.click(h + ' >> text=Embaralhar e comprar 5')
   }
   await R.click('text=/Manter mão e colocar \\d+ vidas/')
-  await R.click('text=⇄ Jogar como Jogador 2')
+  await R.click('text=Jogar como Jogador 2')
   await R.click('text=/Manter mão e colocar \\d+ vidas/')
   await R.click('text=Começar partida')
   await R.waitForTimeout(1200)
@@ -951,7 +955,7 @@ test('análise no fim da partida: robôs, histórico no celular e online (22/12)
   await R.locator('.an-key').first().click()
   assert.match(await R.locator('.replay-n').last().innerText(), new RegExp(`Turno ${t} `))
   for (let i = 0; i < 3; i++) await R.keyboard.press('ArrowLeft')
-  await R.click('.replay-win button:has-text("Fechar")')
+  await R.click('.replay-win .dialog-x')
   assert.equal(await R.evaluate(() => window.__solo.turn), end)
   assert.equal(await R.locator('.gameover').count(), 1, 'as setas voltaram jogadas da partida')
   await R.waitForTimeout(1800)
@@ -960,6 +964,7 @@ test('análise no fim da partida: robôs, histórico no celular e online (22/12)
   const C = await page(browser, { errs, mobile: true })
   await C.addInitScript((h) => localStorage.setItem('mesa.history.v1', h), saved)
   await C.goto(APP)
+  await homeTab(C, 'Competir')
   await C.locator('button:has-text("Histórico")').first().click()
   await C.locator('.hist-open').first().click()
   await C.click('.replay-tabs >> text=Análise')
@@ -1032,6 +1037,7 @@ test('coleção: marcar cartas, ver o que falta e guardar ao recarregar (22/12)'
   try {
     const P = await page(browser, { mobile: true, errs, decks: [{ name: 'Teste', leader: 'OP01-001', cards: { 'OP01-016': 4 }, updated: 1 }] })
     await P.goto(web.url)
+    await homeTab(P, 'Decks')
     await P.click('text=Minha coleção')
     await P.fill('.col-q', 'OP01-016')
     const card = P.locator('.col-card[data-card-id="OP01-016"]')
@@ -1039,6 +1045,7 @@ test('coleção: marcar cartas, ver o que falta e guardar ao recarregar (22/12)'
     await card.locator('.col-ctl button').nth(1).click()
     assert.equal(await card.locator('.col-ctl b').innerText(), '2')
     await P.reload()
+    await homeTab(P, 'Decks')
     await P.click('text=Minha coleção')
     await P.click('text=O que falta nos decks')
     await P.locator('.col-dhead').first().click()
@@ -1058,7 +1065,9 @@ test('testar mão inicial: compra 5, mulligan uma vez, chance das cartas marcada
     const P = await page(browser, { mobile: true, errs, decks: [{ name: 'Teste', leader: 'OP01-001', cards, updated: 1 }] })
     const open = async () => {
       await P.goto(web.url)
+      await homeTab(P, 'Decks')
       await P.click('text=Meus decks')
+      await P.click('.db-morebtn')
       await P.click('text=Testar mão')
     }
     await open()
@@ -1113,7 +1122,7 @@ test('conquistas e missões: vitória contra o robô conta uma vez, assistir rob
     const storySize = () => R.locator('.share-prev img').evaluate(async (i) => (await i.decode(), [i.naturalWidth, i.naturalHeight]))
     await R.click('.gameover button:has-text("Compartilhar vitória")')
     assert.deepEqual(await storySize(), [1080, 1920])
-    await R.click('.share-story >> text=Fechar')
+    await R.click('.share-story .dialog-x')
     assert.equal(await R.locator('.gameover').count(), 1, 'fechar a imagem fechou o fim de partida')
     await R.goto(web.url)
     await R.waitForSelector('.missions li')
@@ -1169,6 +1178,7 @@ for (const mobile of [false, true])
       // No celular, os botões da partida ficam no painel lateral.
       const side = async () => { if (mobile) await R.click('.mob-nav') }
       await R.goto(web.url)
+      await homeTab(R, 'Treinar')
       await R.click('text=Treinar um confronto')
       await R.waitForSelector('.train-decks')
       const opts = await R.locator('.train-decks select').first().locator('option').allInnerTexts()
@@ -1190,6 +1200,7 @@ for (const mobile of [false, true])
         v.g.p[1].deck = v.g.p[1].deck.slice(0, 1)
         localStorage.setItem('mesa.train.save', JSON.stringify(v))
       })
+      await homeTab(R, 'Treinar')
       await R.click('text=Treinar um confronto')
       await R.click('.dialog.train >> text=Continuar')
       await soloPass(R)
@@ -1342,6 +1353,7 @@ test('cartas novas: avisa uma vez, sugere trocas, troca e desfaz (22/12)', async
     assert.deepEqual((await saved()).map((x) => x.name), ['Karoo (OP-19)', 'Karoo'])
     assert.ok(await P.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'a tela passou da largura')
     await P.reload()
+    await homeTab(P, 'Decks')
     await P.waitForSelector('text=Minha coleção')
     await P.waitForTimeout(2500)
     assert.equal(await P.locator('.new-bar').count(), 0, 'o aviso voltou depois de visto')
@@ -1422,6 +1434,72 @@ test('salas abertas: abrir, entrar com um toque, bloquear e não ver mais (22/12
     await C.waitForTimeout(500)
     await reload(C)
     assert.equal(await C.locator('.lp-rooms li').count(), 0, 'sala de quem fechou continua na lista')
+  } finally {
+    web.close()
+  }
+})
+
+// Revisão de layout: toda janela cabe no celular, com o fechar à vista, e fecha com Voltar e com Esc.
+test('janelas: cabem no celular, o Voltar e o Esc fecham sem sair do app, o Tab não escapa (22/12)', async (errs) => {
+  const web = await serveDist()
+  try {
+    for (const mobile of [true, false]) {
+      const P = await page(browser, { errs, mobile })
+      await P.goto(web.url)
+      const closed = () => P.waitForFunction(() => !document.querySelector('.overlay'), null, { timeout: 3000 })
+      for (const [tab, sel] of [['Jogar', 'button:has-text("Regras")'], ['Jogar', 'button:has-text("Bugs e sugestões")'], ['Competir', '.lp-tiles button:has-text("Ranking")'], ['Competir', '.lp-tiles button:has-text("Torneio")'], ['Competir', '.lp-tiles button:has-text("Histórico")'], ['Treinar', 'button:has-text("Treinar um confronto")']]) {
+        await homeTab(P, tab)
+        await P.locator(sel).first().click()
+        await P.waitForSelector('.overlay .dialog-x')
+        const fit = await P.evaluate(() => {
+          const r = (q) => document.querySelector(q).getBoundingClientRect()
+          const d = r('.overlay .dialog'), x = r('.overlay .dialog-x')
+          return { d: d.left >= 0 && d.top >= 0 && d.right <= innerWidth && d.bottom <= innerHeight, x: x.top >= 0 && x.right <= innerWidth && Math.min(x.width, x.height) }
+        })
+        assert.ok(fit.d && fit.x, `${sel}: a janela passou da tela`)
+        if (mobile) assert.ok(fit.x >= 40, `${sel}: botão de fechar com ${fit.x}px`)
+        for (let i = 0; i < 12; i++) await P.keyboard.press('Tab')
+        assert.ok(await P.evaluate(() => !!document.activeElement.closest('.overlay')), `${sel}: o Tab saiu da janela`)
+        await P.goBack()
+        await closed()
+        assert.equal(P.url(), web.url, `${sel}: o Voltar saiu do app`)
+        await P.locator(sel).first().click()
+        await P.waitForSelector('.overlay .dialog-x')
+        await P.keyboard.press('Escape')
+        await closed()
+      }
+      assert.equal(await P.locator('.lobby').count(), 1)
+    }
+  } finally {
+    web.close()
+  }
+})
+
+test('histórico: partida apagada volta com Desfazer (22/12)', async (errs) => {
+  const web = await serveDist()
+  try {
+    const R = await page(browser, { errs })
+    const s = await soloSave(R, web.url)
+    s.bot = true
+    Object.assign(s.g, { turn: 9, active: 0, side: 0 })
+    s.g.p[1].deck = s.g.p[1].deck.slice(0, 1)
+    await R.evaluate(() => { localStorage.setItem('mesa.soloBot', '1'); localStorage.setItem('mesa.botFast', '1') })
+    await soloLoad(R, web.url, s)
+    await soloPass(R)
+    await R.waitForSelector('.gameover', { timeout: 20000 })
+    await R.goto(web.url)
+    await R.locator('.lp-tiles button:has-text("Histórico")').click()
+    await R.waitForSelector('.hist-open')
+    assert.equal(await R.locator('.hist-open').count(), 1)
+    await R.click('.history [aria-label="Apagar do histórico"]')
+    await R.waitForSelector('.undo-bar')
+    assert.equal(await R.locator('.hist-open').count(), 0)
+    await R.click('.undo-bar >> text=Desfazer')
+    assert.equal(await R.locator('.hist-open').count(), 1)
+    await R.reload()
+    await R.locator('.lp-tiles button:has-text("Histórico")').click()
+    await R.waitForSelector('.hist-open')
+    assert.equal(await R.locator('.hist-open').count(), 1, 'a partida não voltou de verdade')
   } finally {
     web.close()
   }

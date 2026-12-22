@@ -1,3 +1,5 @@
+import { Icon } from '../../shared/Icon'
+import { ZoneBtns } from './ZoneBtns'
 import type { Look } from '../../../shared/look'
 import '../profile/look.css'
 import { parseEffect } from './effects'
@@ -222,7 +224,7 @@ export function VCardView({
             onEffect()
           }}
         >
-          ⚡ Ativar
+          <Icon name="bolt" size={16} /> Ativar
         </span>
       )}
       {power != null && <span className={`vc-pow ${power !== (card?.power ?? 0) ? 'mod' : ''}`}>{power}</span>}
@@ -385,7 +387,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
         )}
         {fmtWarn.length > 0 && (
           <div className="vp-format-warn">
-            ⚠️ Fora do formato {FORMAT_NAME[fmt]} (dá para jogar se o oponente concordar):
+            <Icon name="report" size={16} /> Fora do formato {FORMAT_NAME[fmt]} (dá para jogar se o oponente concordar):
             <ul>
               {fmtWarn.slice(0, 4).map((e) => (
                 <li key={e}>{e}</li>
@@ -660,17 +662,21 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
               act(setLifeUp(s, c.uid, !c.up), { text: c.up ? 'virou 1 carta da vida para baixo.' : `virou ${nm} da vida para cima.`, public: true })
             }}
           />
-          <div className="a-btns">
-            <button className="mini" disabled={!s.life.length} title="Tomar dano: a carta de cima da vida vai para a mão" onClick={() => act(takeLife(s), { text: `tomou 1 de dano (vida ${s.life.length} → ${s.life.length - 1}).`, public: true })}>
-              Dano
-            </button>
+          <ZoneBtns
+            title="Vida"
+            main={
+              <button className="mini" disabled={!s.life.length} title="Tomar dano: a carta de cima da vida vai para a mão" onClick={() => act(takeLife(s), { text: `tomou 1 de dano (vida ${s.life.length} → ${s.life.length - 1}).`, public: true })}>
+                Dano
+              </button>
+            }
+          >
             <button className="mini" disabled={!s.life.length} title="Carta de cima da vida vai para o lixo" onClick={() => act(moveTo(s, s.life[s.life.length - 1].uid, 'trash'), { text: 'mandou 1 vida para o lixo.', public: true })}>
               → lixo
             </button>
             <button className="mini" disabled={!s.deck.length} title="Topo do deck vai para a vida" onClick={() => act(moveTo(s, s.deck[0].uid, 'life'), { text: 'adicionou o topo do deck à vida.', public: true })}>
               + vida
             </button>
-          </div>
+          </ZoneBtns>
         </div>
         <div className="area a-chars" {...drop('chars')}>
           <span className="a-label">Personagens · {s.chars.length}/5</span>
@@ -691,10 +697,14 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
         <div className="area a-deck" {...drop('deckTop')}>
           <span className="a-label">Deck</span>
           <CardBack n={s.deck.length} label="cartas" />
-          <div className="a-btns">
-            <button className="mini" disabled={!s.deck.length} onClick={() => act(draw(s), { text: 'comprou 1 carta.', public: true })}>
-              Comprar
-            </button>
+          <ZoneBtns
+            title="Deck"
+            main={
+              <button className="mini" disabled={!s.deck.length} onClick={() => act(draw(s), { text: 'comprou 1 carta.', public: true })}>
+                Comprar
+              </button>
+            }
+          >
             <button
               className={`mini ${view === 'deck' ? 'on' : ''}`}
               onClick={() => {
@@ -708,7 +718,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
             <button className="mini" onClick={() => act({ ...s, deck: shuffle(s.deck) }, { text: 'embaralhou o deck.', public: true })}>
               Embaralhar
             </button>
-          </div>
+          </ZoneBtns>
         </div>
         <div className="area a-dondeck">
           <span className="a-label">DON!! deck</span>
@@ -748,7 +758,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
             ))}
             {!s.donActive && !s.donRested && <span className="muted small">sem DON!!</span>}
           </div>
-          <div className="a-btns">
+          <ZoneBtns title="DON!!">
             <button
               className="mini"
               disabled={!s.donActive && !s.donRested}
@@ -761,7 +771,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
             >
               Devolver 1
             </button>
-          </div>
+          </ZoneBtns>
         </div>
         <div className="area a-trash" {...drop('trash')}>
           <span className="a-label">Lixo · {s.trash.length}</span>
@@ -866,18 +876,18 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
       )}
       {warn && (
         <Movable id="aviso-regra" className="rule-warn" onClick={() => setWarn(null)}>
-          ⚠️ {warn} <span className="muted small">(clique para fechar)</span>
+          <Icon name="report" size={16} /> {warn} <span className="muted small">(clique para fechar)</span>
         </Movable>
       )}
       {donNote && (
         <Movable id="aviso-don" className="rule-warn don-note" onClick={() => setDonNote(null)}>
-          ✨ <strong>{donNote.name}</strong> com {donNote.n} DON!!: {donNote.text} <span className="muted small">(clique para fechar)</span>
+          <Icon name="spark" size={16} /> <strong>{donNote.name}</strong> com {donNote.n} DON!!: {donNote.text} <span className="muted small">(clique para fechar)</span>
         </Movable>
       )}
       {selCard && selZone && (
         <Movable id="acoes" className="vactions">
           <button className="va-x" title="Fechar (Esc)" onClick={() => setSel(null)}>
-            ✕
+            <Icon name="close" size={18} />
           </button>
           <strong>{name(selCard)}</strong>
           {(() => {
@@ -907,7 +917,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
               if (onEffect && parseEffect(effects.get(selCard.id)).some((g) => (FX_TIMINGS as readonly string[]).includes(g.timing)))
                 btns.push(
                   <button key="fx" className="effect-btn" title="Usar um efeito desta carta" onClick={() => { onEffect(selCard); setSel(null) }}>
-                    ⚡ Ativar efeito
+                    <Icon name="bolt" size={16} /> Ativar efeito
                   </button>,
                 )
               if (selZone !== 'stage') {
@@ -915,7 +925,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
                 if (!why && !attacking)
                   btns.push(
                     <button key="atk" className="attack-btn" title="Escolha o alvo no tabuleiro do oponente" onClick={() => { onAttack(selCard); setSel(null) }}>
-                      ⚔️ Atacar
+                      <Icon name="sword" size={16} /> Atacar
                     </button>,
                   )
                 else if (why && myTurn) hint = `Não pode atacar: ${why}`
@@ -962,7 +972,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
 
       <div ref={handRef} className={`vhand ${handMin ? 'min' : ''}`} {...drop('hand')}>
         <button className="hand-min-btn" onClick={() => setHandMin((m) => !m)} title={handMin ? 'Mostrar as cartas da mão' : 'Minimizar a mão para ver mais do campo'}>
-          {handMin ? '▲ Mostrar mão' : '▼ Minimizar'}
+          <Icon name={handMin ? 'up' : 'down'} size={15} /> {handMin ? 'Mostrar mão' : 'Minimizar'}
         </button>
         <span className="hand-label">
           Mão · {s.hand.length}
@@ -975,11 +985,11 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
         </div>
         <div className="hand-tools">
           <button onClick={cycleSort} title="Ordem da mão (tecla O)">
-            ⇅ {SORT_NAME[handSort]}
+            <Icon name="swap" size={16} /> {SORT_NAME[handSort]}
           </button>
           {onUndo && (
             <button onClick={onUndo} title="Desfaz a última ação">
-              ↶ Desfazer
+              <Icon name="undo" size={16} /> Desfazer
             </button>
           )}
           <button

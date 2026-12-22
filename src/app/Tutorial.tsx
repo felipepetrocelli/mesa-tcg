@@ -1,3 +1,5 @@
+import { SMOOTH } from '../shared/motion'
+import { Icon } from '../shared/Icon'
 import { useEffect, useState } from 'react'
 
 export type TutStep = { title: string; text: string; sel?: string }
@@ -14,7 +16,7 @@ export function Tutorial({ steps, onClose, id }: { steps: TutStep[]; onClose: ()
       return
     }
     el.classList.add('tut-hi')
-    el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    el.scrollIntoView({ block: 'center', behavior: SMOOTH })
     const r = el.getBoundingClientRect()
     setBelow(r.top + r.height / 2 < innerHeight / 2)
     return () => el.classList.remove('tut-hi')
@@ -34,11 +36,11 @@ export function Tutorial({ steps, onClose, id }: { steps: TutStep[]; onClose: ()
         <button onClick={close}>Fechar</button>
         <span className="spacer" />
         <button disabled={i === 0} onClick={() => setI(i - 1)}>
-          ◀ Anterior
+          <Icon name="prev" size={16} /> Anterior
         </button>
         {i < steps.length - 1 ? (
           <button className="primary" onClick={() => setI(i + 1)}>
-            Próximo ▶
+            Próximo <Icon name="next" size={16} />
           </button>
         ) : (
           <button className="primary" onClick={close}>
@@ -69,9 +71,9 @@ export const GAME_STEPS: TutStep[] = [
   { title: 'Personagens', sel: '.my-half .a-chars', text: 'Até 5 Personagens em campo. Com o campo cheio, solte a carta nova em cima de um Personagem para trocar (o antigo vai para o lixo).' },
   { title: 'DON!!', sel: '.my-half .a-cost', text: 'DON!! paga o custo das cartas. Você ganha 2 por turno (1 no primeiro turno de quem começa). Dar um DON!! a uma carta (arraste ou "+1 DON!!") soma +1000 de poder no seu turno.' },
   { title: 'Jogar uma carta', sel: '.my-half .vhand', text: 'Clique na carta da mão para ver o que dá para fazer, dê duplo clique para jogar ou arraste para o campo. No celular, segure a carta um instante e arraste. O app só mostra as jogadas permitidas e paga o DON!! sozinho.' },
-  { title: 'Atacar', sel: '.my-half .a-leader', text: 'Clique no Líder ou num Personagem ativo e em "⚔️ Atacar"; depois clique no alvo: o Líder do oponente ou um Personagem descansado. Ninguém ataca no primeiro turno de cada um.' },
-  { title: 'Defender', text: 'Quando o oponente ataca, a defesa tem 2 etapas: 1) bloquear com um [Blocker] (botão 🛡 Bloquear na carta) e 2) usar counters da mão e eventos [Counter]. O oponente vê em destaque o que você usou.' },
-  { title: 'Efeitos', text: 'Efeitos de [On Play], [When Attacking], [On K.O.] e outros abrem uma janela: o que é obrigatório acontece sozinho e o que é opcional ("you may", "up to") pergunta antes. Cartas com efeito para usar mostram o botão "⚡ Ativar".' },
+  { title: 'Atacar', sel: '.my-half .a-leader', text: 'Clique no Líder ou num Personagem ativo e em "Atacar"; depois clique no alvo: o Líder do oponente ou um Personagem descansado. Ninguém ataca no primeiro turno de cada um.' },
+  { title: 'Defender', text: 'Quando o oponente ataca, a defesa tem 2 etapas: 1) bloquear com um [Blocker] (botão Bloquear na carta) e 2) usar counters da mão e eventos [Counter]. O oponente vê em destaque o que você usou.' },
+  { title: 'Efeitos', text: 'Efeitos de [On Play], [When Attacking], [On K.O.] e outros abrem uma janela: o que é obrigatório acontece sozinho e o que é opcional ("you may", "up to") pergunta antes. Cartas com efeito para usar mostram o botão "Ativar".' },
   { title: 'Passar o turno', sel: '.solo-turn, .turnbar', text: 'Quando terminar, clique em "Passar turno". No turno seguinte tudo desvira, você compra 1 carta e ganha DON!! automaticamente.' },
-  { title: 'Dicas', text: 'O registro mostra tudo o que aconteceu (passe o mouse no nome da carta para vê-la). Na Prática solo, ◀ volta jogadas. Os botões do painel ligam o microfone e os sons e mandam reações rápidas ao oponente; em "Sala e opções" ficam o código da sala, a câmera e o relógio. No celular, ☰ abre o painel. Se fechar a aba sem querer, abra o site de novo e clique em "↩ Voltar à partida". Bom jogo!' },
+  { title: 'Dicas', text: 'O registro mostra tudo o que aconteceu (passe o mouse no nome da carta para vê-la). Na Prática solo, as setas voltam jogadas. Os botões do painel ligam o microfone e os sons e mandam reações rápidas ao oponente; em "Sala e opções" ficam o código da sala, a câmera e o relógio. No celular, o botão de três riscos abre o painel. Se fechar a aba sem querer, abra o site de novo e clique em "Voltar à partida". Bom jogo!' },
 ]

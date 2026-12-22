@@ -1,3 +1,4 @@
+import { Icon } from '../../shared/Icon'
 import { LOCALE } from '../../i18n'
 import { useEffect, useState } from 'react'
 import { accountAvailable, answerResult, fetchPending, type PendingAsk, type Session } from '../account/account'
@@ -39,7 +40,7 @@ export function PendingResults({ session }: { session: Session | null }) {
       {asks.map((a) => (
         <div key={a.id} className="resume-bar pending-result">
           <span>
-            🏅 <b>{a.opp}</b> disse que venceu a partida rápida de {when(a.at)}. Você perdeu essa partida?
+            <Icon name="medal" size={16} /> <b>{a.opp}</b> disse que venceu a partida rápida de {when(a.at)}. Você perdeu essa partida?
             <br />
             <span className="muted small">Sem a sua resposta, ela não vale pontos no ranking para ninguém.</span>
           </span>
@@ -57,7 +58,7 @@ export function PendingResults({ session }: { session: Session | null }) {
         <div className="resume-bar small">
           <span>{msg}</span>
           <button className="mini" title="Fechar o aviso" onClick={() => setMsg(null)}>
-            ✕
+            <Icon name="close" size={18} />
           </button>
         </div>
       )}

@@ -21,6 +21,7 @@ import { applyVact, atkCostPrompt, awayCands, detectEffects, endOfTurnPrompts, o
 import { FeedbackButton } from '../account/Feedback'
 import { SfxToggle, showDefense } from './FxLayer'
 import { GAME_STEPS, Tutorial, tutSeen } from '../../app/Tutorial'
+import { Dialog } from '../../shared/Dialog'
 import { Icon } from '../../shared/Icon'
 import { CardImg } from '../../shared/CardImg'
 import './match.css'
@@ -95,7 +96,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
   /** Robô contra robô: os dois lados jogam sozinhos (para assistir ou testar). */
   const [both, setBoth] = useState(() => !match && !staged && !train && localStorage.getItem('mesa.soloBot') === '2')
   const isBot = (sd: Side) => bot && (both || demo || sd === BOT)
-  const NAMES = match ? [match.myName, match.botName] : bot ? (both ? ['🤖 Robô 1', '🤖 Robô 2'] : ['Você', '🤖 Robô']) : DEFAULT_NAMES
+  const NAMES = match ? [match.myName, match.botName] : bot ? (both ? ['Robô 1', 'Robô 2'] : ['Você', 'Robô']) : DEFAULT_NAMES
   const [botLevel, setBotLevel] = useState<BotLevel>(() => (guided ? 'easy' : daily ? 'hard' : (train?.setup.level ?? match?.bot.level)) ?? ((localStorage.getItem('mesa.botLevel') as BotLevel) || 'normal'))
   /** Testes: "mesa.botLevel1" dá outro nível ao robô do lado de cima (comparar níveis trocando de lado). */
   const levelOf = (sd: Side): BotLevel => (sd === 1 && !staged && (localStorage.getItem('mesa.botLevel1') as BotLevel)) || botLevel
@@ -803,10 +804,10 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
   /** Análise aberta no fim da partida. */
   const [review, setReview] = useState<Match | null>(null)
   const matchNow = () => buildMatch(hist.steps.slice(0, hist.at + 1), matchId.current ?? { id: 'solo', at: Date.now() })
-  const analyzeBtn = <button onClick={() => setReview(matchNow())}>📈 Analisar partida</button>
+  const analyzeBtn = <button onClick={() => setReview(matchNow())}><Icon name="trend" size={16} /> Analisar partida</button>
   /** Imagem da vitória para os stories. */
   const [story, setStory] = useState<Story | null>(null)
-  const shareBtn = bot && !both && g.winner === 0 && <button onClick={() => setStory(winStory(matchNow(), byId))}>📸 Compartilhar vitória</button>
+  const shareBtn = bot && !both && g.winner === 0 && <button onClick={() => setStory(winStory(matchNow(), byId))}><Icon name="image" size={16} /> Compartilhar vitória</button>
 
   // ---- Robô: uma jogada por vez, com pausa para você acompanhar. ----
   const botTried = useRef<{ turn: number; set: Set<string> }>({ turn: -1, set: new Set() })
@@ -942,14 +943,14 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
   }
 
   const guide = (() => {
-    if (g.winner != null) return `${NAMES[g.winner]} venceu!${train ? '' : ' Volte jogadas (◀) para testar outra linha, ou recomece.'}`
+    if (g.winner != null) return `${NAMES[g.winner]} venceu!${train ? '' : ' Volte jogadas para testar outra linha, ou recomece.'}`
     if (g.turn === 0 && g.first == null && !(bot && both)) return 'Primeiro: escolha quem começa (ou sorteie). Depois cada lado embaralha e decide a mão.'
     if (!g.p[0] || !g.p[1]) return 'Escolha o deck de cada lado e clique em "Embaralhar".'
-    if (g.turn === 0) return 'Veja as mãos (⇄ troca o lado) e mantenha ou faça mulligan: a partida começa quando todos decidirem.'
+    if (g.turn === 0) return 'Veja as mãos dos dois lados e mantenha ou faça mulligan: a partida começa quando todos decidirem.'
     if (bot && isBot(g.active) && !battle) return 'O robô está jogando. Acompanhe pelo registro.'
     if (battle) return isBot(battle.defender) ? 'O robô está defendendo.' : `${NAMES[battle.defender]} defende: escolha bloqueador e counters.`
     if (picking) return 'Escolha o alvo no tabuleiro de cima. Esc cancela.'
-    if (!myTurn) return `Você está vendo o lado de ${NAMES[side]}, mas o turno é de ${NAMES[g.active]}. Use ⇄ para voltar.`
+    if (!myTurn) return `Você está vendo o lado de ${NAMES[side]}, mas o turno é de ${NAMES[g.active]}. Use “Jogar como” para voltar.`
     if (g.turn <= 2) return `${NAMES[side]}: primeiro turno, ninguém ataca. Duplo clique joga uma carta da mão.`
     return `${NAMES[side]}: ${s?.donActive ?? 0} DON!! ativos. Jogue, dê DON!!, ataque e passe o turno.`
   })()
@@ -1054,14 +1055,14 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
                   className="trigger"
                   cardId={triggers.cards[0].id}
                   card={byId.get(triggers.cards[0].id)}
-                  title={<>✨ {NAMES[triggers.side]}: [Trigger] de {byId.get(triggers.cards[0].id)?.name ?? triggers.cards[0].id}</>}
+                  title={<><Icon name="spark" size={16} /> {NAMES[triggers.side]}: [Trigger] de {byId.get(triggers.cards[0].id)?.name ?? triggers.cards[0].id}</>}
                   sub="Esta carta saiu da vida. Use o efeito ou guarde a carta na mão."
                   text={effects.get(`trigger:${triggers.cards[0].id}`)}
                 >
                   <button className="primary" onClick={() => resolveTrigger(true)}>
-                    ✨ Ativar o efeito
+                    <Icon name="spark" size={16} /> Ativar o efeito
                   </button>
-                  <button onClick={() => resolveTrigger(false)}>✋ Deixar na mão</button>
+                  <button onClick={() => resolveTrigger(false)}><Icon name="hand" size={16} /> Deixar na mão</button>
                 </CardChoice>
               )}
             </Queued>
@@ -1157,7 +1158,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
             </Queued>
             {picking && (
               <div className="battle-bar solo-trigger">
-                ⚔️ Escolha o alvo de <strong>{byId.get(picking.id)?.name}</strong>: Líder ou Personagem descansado.
+                <Icon name="sword" size={16} /> Escolha o alvo de <strong>{byId.get(picking.id)?.name}</strong>: Líder ou Personagem descansado.
                 {atkWarn && <span className="warn"> {atkWarn}</span>}
                 <button onClick={() => setPicking(null)}>Cancelar</button>
               </div>
@@ -1184,14 +1185,14 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
                 <span>Quem começa?</span>
                 {match ? (
                   <button className="primary" onClick={() => chooseFirst(Math.random() < 0.5 ? 0 : 1)}>
-                    🎲 Sortear
+                    <Icon name="dice" size={16} /> Sortear
                   </button>
                 ) : (
                   <>
                     <button onClick={() => chooseFirst(0)}>{NAMES[0]}</button>
                     <button onClick={() => chooseFirst(1)}>{NAMES[1]}</button>
                     <button onClick={() => chooseFirst(Math.random() < 0.5 ? 0 : 1)} title="Sorteia quem começa">
-                      🎲
+                      <Icon name="dice" size={18} />
                     </button>
                   </>
                 )}
@@ -1238,14 +1239,14 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
                     <span>1º passo: quem começa?</span>
                     {match ? (
                       <button className="primary" onClick={() => chooseFirst(Math.random() < 0.5 ? 0 : 1)}>
-                        🎲 Sortear
+                        <Icon name="dice" size={16} /> Sortear
                       </button>
                     ) : (
                       <>
                         <button onClick={() => chooseFirst(0)}>{NAMES[0]}</button>
                         <button onClick={() => chooseFirst(1)}>{NAMES[1]}</button>
                         <button className="primary" onClick={() => chooseFirst(Math.random() < 0.5 ? 0 : 1)}>
-                          🎲 Sortear
+                          <Icon name="dice" size={16} /> Sortear
                         </button>
                       </>
                     )}
@@ -1268,12 +1269,12 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
         <aside className="side2 solo-side">
           <div className="side-top">
             <strong>{daily ? `Desafio do dia nº ${log.n}` : guided ? 'Partida guiada' : train ? 'Treino de confronto' : bot ? 'Contra o robô' : 'Prática solo'}</strong>
-            <span className="muted small">{daily ? (demo ? 'Assista à solução.' : `Tentativas: ${log.tries}${streak ? ` · 🔥 ${streak} ${streak === 1 ? 'dia' : 'dias'} em seguida` : ''}`) : guided ? 'Siga as dicas, ou jogue do seu jeito: elas se adaptam.' : bot ? 'A partida fica guardada se fechar a aba.' : 'Você joga pelos dois lados. A partida fica guardada se fechar a aba.'}</span>
+            <span className="muted small">{daily ? (demo ? 'Assista à solução.' : `Tentativas: ${log.tries}${streak ? ` · ${streak} ${streak === 1 ? 'dia' : 'dias'} em seguida` : ''}`) : guided ? 'Siga as dicas, ou jogue do seu jeito: elas se adaptam.' : bot ? 'A partida fica guardada se fechar a aba.' : 'Você joga pelos dois lados. A partida fica guardada se fechar a aba.'}</span>
             {saved && g.turn === 0 && (
               <div className="resume-bar small">
                 <span>Partida salva {saved.bot ? 'contra o robô' : 'solo'} (turno {saved.g.turn}).</span>
                 <button className="primary mini" onClick={resumeSolo}>
-                  ↩ Continuar
+                  <Icon name="undo" size={16} /> Continuar
                 </button>
                 <button
                   className="mini"
@@ -1299,7 +1300,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
                 <TrainScore sum={score} compact />
               </>
             )}
-            {match && <span className="small">🏆 Partida do torneio contra {match.botName}</span>}
+            {match && <span className="small"><Icon name="trophy" size={16} /> Partida do torneio contra {match.botName}</span>}
             {!match && !staged && !train && (
               <details className="mp-more" key={g.turn > 0 ? 'jogo' : 'inicio'} open={g.turn === 0}>
                 <summary>
@@ -1347,7 +1348,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
             <span className="row mp-tools">
               {!bot && (
                 <button onClick={swap} title="Mostrar e controlar o outro lado">
-                  ⇄ Jogar como {NAMES[other]}
+                  <Icon name="swap" size={16} /> Jogar como {NAMES[other]}
                 </button>
               )}
               <SfxToggle />
@@ -1369,20 +1370,20 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
             </span>
           </div>
           {!match && !staged && !train && <div className="replay" title="Voltar e avançar jogadas (setas ← →). Jogar a partir de um ponto antigo cria uma nova linha.">
-            <button onClick={() => goTo(0)} disabled={hist.at === 0}>
-              ⏮
+            <button onClick={() => goTo(0)} disabled={hist.at === 0} title="Ir para o começo" aria-label="Ir para o começo">
+              <Icon name="first" size={18} />
             </button>
-            <button onClick={() => goTo(hist.at - 1)} disabled={hist.at === 0}>
-              ◀
+            <button onClick={() => goTo(hist.at - 1)} disabled={hist.at === 0} title="Voltar uma jogada" aria-label="Voltar uma jogada">
+              <Icon name="prev" size={18} />
             </button>
             <span className="replay-n">
               {hist.at} / {hist.steps.length - 1}
             </span>
-            <button onClick={() => goTo(hist.at + 1)} disabled={!rewound}>
-              ▶
+            <button onClick={() => goTo(hist.at + 1)} disabled={!rewound} title="Avançar uma jogada" aria-label="Avançar uma jogada">
+              <Icon name="next" size={18} />
             </button>
-            <button onClick={() => goTo(hist.steps.length - 1)} disabled={!rewound}>
-              ⏭
+            <button onClick={() => goTo(hist.steps.length - 1)} disabled={!rewound} title="Ir para o fim" aria-label="Ir para o fim">
+              <Icon name="last" size={18} />
             </button>
           </div>}
           {daily && o && <DailyPanel d={daily} opp={o} byId={byId} hint={hint} demo={demo} canSee={!!log.seen || log.tries > (begun && !lostTurn ? 1 : 0)} busy={!!front || !!picking || g.winner != null || lostTurn} onHint={() => void askHint()} onRestart={() => startDaily()} onSolution={() => startDaily(true)} />}
@@ -1390,9 +1391,13 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
           {daily && (g.winner != null || lostTurn) && <DailyEnd key={log.tries} won={g.winner === 0} demo={demo} log={log} onRestart={() => startDaily()} onSolution={() => startDaily(true)} onExit={onExit} />}
           {tut && <Tutorial id="game" steps={GAME_STEPS} onClose={() => setTut(false)} />}
           {g.winner != null && !daily && endClosed !== hist.at && (
-            <div className="overlay">
-              <div className={`dialog gameover ${g.winner === 0 || !bot || both ? 'won' : 'lost'}`}>
-                <h2>{bot && !both ? (g.winner === 0 ? '🏆 Vitória!' : 'Derrota') : `🏆 ${NAMES[g.winner]} venceu!`}</h2>
+            <Dialog
+              className={`gameover ${g.winner === 0 || !bot || both ? 'won' : 'lost'}`}
+              icon={g.winner === 0 || !bot || both ? 'trophy' : 'flag'}
+              title={bot && !both ? (g.winner === 0 ? 'Vitória!' : 'Derrota') : `${NAMES[g.winner]} venceu!`}
+              onClose={() => setEndClosed(hist.at)}
+              stay
+            >
                 <p>{bot && !both ? (g.winner === 0 ? 'Você venceu o robô!' : 'O robô venceu esta partida.') : 'Fim da partida.'} Turno {g.turn}.</p>
                 {guided ? (
                   <>
@@ -1403,10 +1408,10 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
                     </p>
                     <div className="row">
                       <button className={g.winner === 0 ? 'primary' : ''} onClick={guided.onNormal}>
-                        🤖 Jogar sem dicas (Fácil)
+                        <Icon name="robot" size={16} /> Jogar sem dicas (Fácil)
                       </button>
                       <button className={g.winner === 0 ? '' : 'primary'} onClick={() => setGuidedN((n) => n + 1)}>
-                        🔁 Repetir a guiada
+                        <Icon name="repeat" size={16} /> Repetir a guiada
                       </button>
                       <button onClick={onExit}>Voltar ao início</button>
                     </div>
@@ -1419,7 +1424,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
                     <TrainScore sum={score} />
                     <div className="row">
                       <button className="primary" onClick={train.onNext}>
-                        ▶ Próxima partida
+                        <Icon name="next" size={16} /> Próxima partida
                       </button>
                       {analyzeBtn}
                       {shareBtn}
@@ -1431,7 +1436,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
                   <div className="row">
                     <span className="muted small">O resultado foi para o torneio.</span>
                     <button className="primary" onClick={onExit}>
-                      🏆 Voltar ao torneio
+                      <Icon name="trophy" size={16} /> Voltar ao torneio
                     </button>
                     {shareBtn}
                     {analyzeBtn}
@@ -1440,26 +1445,25 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
                 ) : (
                 <div className="row">
                   <button className="primary" onClick={rematch}>
-                    🔁 Nova partida (mesmos decks)
+                    <Icon name="repeat" size={16} /> Nova partida (mesmos decks)
                   </button>
                   {shareBtn}
                   {analyzeBtn}
-                  <button onClick={() => (setEndClosed(null), goTo(hist.at - 1))}>◀ Voltar 1 jogada</button>
+                  <button onClick={() => (setEndClosed(null), goTo(hist.at - 1))}><Icon name="prev" size={16} /> Voltar 1 jogada</button>
                   <button onClick={() => setEndClosed(hist.at)}>Ver o tabuleiro</button>
                   <button onClick={onExit}>Sair</button>
                 </div>
                 )}
-              </div>
-            </div>
+            </Dialog>
           )}
           {g.winner != null && !staged && endClosed === hist.at && (
             <button className="primary solo-rematch" onClick={match ? onExit : train ? train.onNext : rematch}>
-              {match ? '🏆 Voltar ao torneio' : train ? '▶ Próxima partida' : '🔁 Nova partida'}
+              {match ? 'Voltar ao torneio' : train ? 'Próxima partida' : 'Nova partida'}
             </button>
           )}
           {story && <ShareStory story={story} onClose={() => setStory(null)} />}
           {review && <Replay m={review} byId={byId} analysis onClose={() => setReview(null)} />}
-          {rewound && <div className="guide">⏪ Você voltou jogadas. Se jogar daqui, as jogadas seguintes são descartadas.</div>}
+          {rewound && <div className="guide"><Icon name="undo" size={16} /> Você voltou jogadas. Se jogar daqui, as jogadas seguintes são descartadas.</div>}
           {!staged && <div className={`guide ${battle ? 'alert' : ''}`}>{guide}</div>}
           <div className="panel log solo-log">
             <div className="log-list">

@@ -1,3 +1,4 @@
+import { Icon } from '../../shared/Icon'
 import { useState } from 'react'
 import { shuffle } from '../game/virtual'
 import type { Card } from './cards'
@@ -128,7 +129,7 @@ export function HandTest({ deck, byId }: Props) {
             <button key={id} className={`ht-pick${on ? ' on' : ''}`} data-card-id={id} aria-pressed={on} title={c?.name ?? id} onClick={() => toggle(id)}>
               <CardImg id={id} alt={c?.name ?? id} card={c} />
               <span className="db-n">×{copies[id]}</span>
-              {on && <span className="ht-star">⭐</span>}
+              {on && <span className="ht-star"><Icon name="star" size={16} /></span>}
               <span className="ht-pct">
                 {pct(drawOdds(size, [copies[id]], HAND, 'any'))} · <b>{pct(mulliganOdds(size, [copies[id]], 0, 'any'))}</b>
               </span>

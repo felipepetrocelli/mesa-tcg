@@ -1,10 +1,10 @@
 /**
  * O React chama estas funções para cada elemento (jsxImportSource no tsconfig e no vite.config).
- * Em português são as do próprio React; em inglês, o texto do elemento passa antes pelo dicionário.
+ * Em português, no PC, são as do próprio React; na tela de toque só troca "clique" por "toque"; em inglês, o texto do elemento passa antes pelo dicionário.
  * translate="no" num elemento deixa o texto dele como está (nome de jogador, mensagem de alguém…).
  */
 import { Fragment, jsx as reactJsx, jsxs as reactJsxs } from 'react/jsx-runtime'
-import { EN, tr } from './index'
+import { EN, TOUCH, tr } from './index'
 
 export { Fragment }
 export type { JSX } from 'react/jsx-runtime'
@@ -50,5 +50,5 @@ function propsIn(type: unknown, props: Props): Props {
   return out ?? props
 }
 
-export const jsx: typeof reactJsx = EN ? (type, props, key) => reactJsx(type, propsIn(type, props as Props), key) : reactJsx
-export const jsxs: typeof reactJsxs = EN ? (type, props, key) => reactJsxs(type, propsIn(type, props as Props), key) : reactJsxs
+export const jsx: typeof reactJsx = EN || TOUCH ? (type, props, key) => reactJsx(type, propsIn(type, props as Props), key) : reactJsx
+export const jsxs: typeof reactJsxs = EN || TOUCH ? (type, props, key) => reactJsxs(type, propsIn(type, props as Props), key) : reactJsxs

@@ -4,6 +4,7 @@ O código, os dados salvos e as mensagens entre os jogadores ficam **em portugu�
 
 - `jsx-runtime.ts`: o React chama este arquivo para criar cada elemento (`jsxImportSource`). Em inglês, ele traduz o texto do elemento e os atributos `title`, `placeholder`, `aria-label`, `alt` e `label`. Em português, usa direto as funções do React.
 - `tr.ts`: acha a tradução de uma frase. `index.ts`: idioma escolhido (`mesa.lang`) e `tr()` para texto fora do JSX (aviso do sistema, compartilhar, canvas).
+- `touch.ts`: em tela de toque, troca "clique" por "toque" e "passe o mouse" por "segure", nos dois idiomas. Na tela, escreva sempre "clique".
 - `en/`: o dicionário, um arquivo por área. Só é baixado por quem usa inglês.
 - Páginas legais: `public/privacy.html` e `public/terms.html` são a tradução de `privacidade.html` e `termos.html`. Mudou uma, mude a outra.
 - Avisos com o app fechado: a tradução fica em `public/sw.js`.

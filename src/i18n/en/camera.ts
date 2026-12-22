@@ -92,4 +92,6 @@ export default {
   'Lixo': 'Trash',
   'DON!! deck': 'DON!! deck',
   'Área de custo (DON!!)': 'Cost area (DON!!)',
+  // Playmat ilustrado
+  'Playmat vazio guardado': 'Empty playmat saved',
 } satisfies Record<string, string>

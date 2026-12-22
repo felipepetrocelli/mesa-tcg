@@ -1,3 +1,4 @@
+import { Icon } from '../../shared/Icon'
 import { useEffect, useState } from 'react'
 import { sfx } from '../../shared/sfx'
 
@@ -103,10 +104,10 @@ export function DiceRoll({
   return (
     <div className="dice-back">
       <div className="dice-win" role="dialog" aria-label="Dados para decidir quem começa">
-        <button className="win-x" onClick={onClose} title="Esconder (dá para abrir de novo em 🎲)">
+        <button className="win-x" onClick={onClose} title="Esconder (dá para abrir de novo no botão do dado)">
           ×
         </button>
-        <h3>🎲 Quem começa?</h3>
+        <h3><Icon name="dice" size={16} /> Quem começa?</h3>
         <div className="dice-row">
           <div className="dice-player">
             <span className="dp-name">{myName || 'Você'}</span>

@@ -1,3 +1,4 @@
+import { SMOOTH } from '../shared/motion'
 import { LangButton } from '../i18n/LangButton'
 import '../features/game/guided.css'
 import './lobby.css'
@@ -85,6 +86,9 @@ type Props = {
   byId?: Map<string, import('../features/decks/cards').Card>
 }
 
+/** Celular: ao sair de um treino, a tela inicial volta na mesma parte. */
+let lastTab: HomeTab = 'jogar'
+
 export function Lobby(p: Props) {
   const [code, setCode] = useState(p.initialCode)
   /** Cartas físicas: o deck escolhido vai para o oponente e guia o reconhecimento, então é obrigatório. */
@@ -102,9 +106,13 @@ export function Lobby(p: Props) {
   }, [p.mode, p.preview, tut])
   // Celular: uma parte por vez, trocada na barra de baixo. No PC tudo aparece junto.
   const phone = usePhone()
-  const [tab, setTab] = useState<HomeTab>('jogar')
+  const [tab, setTab_] = useState<HomeTab>(lastTab)
+  const setTab = (t: HomeTab) => {
+    lastTab = t
+    setTab_(t)
+  }
   const show = (t: HomeTab) => !phone || tab === t
-  const [newcomer, knowsHow] = useNewcomer(p.decks.filter((d) => !d.preset).length)
+  const [newcomer, knowsHow] = useNewcomer(!p.session && !p.decks.some((d) => !d.preset))
   const [rank, setRank] = useState(false)
   const [collection, setCollection] = useState(false)
   /** Cartas novas: a coleção aberta ('' = a mais nova). */
@@ -209,7 +217,7 @@ export function Lobby(p: Props) {
             <h1 className="brand">
               Playmat <span>Live</span>
             </h1>
-            <p>{TAGLINE}</p>
+            {show('jogar') && <p>{TAGLINE}</p>}
           </div>
           {show('jogar') && <div className="hero-btns">
             {installable && (
@@ -549,7 +557,7 @@ function NotifToggle({ onInstall }: { onInstall?: () => void }) {
   // iPhone: o Safari só libera avisos no app instalado na Tela de Início.
   if (!notifSupported())
     return onInstall ? (
-      <button className="notif-toggle" onClick={() => (onInstall(), window.scrollTo({ top: 0, behavior: 'smooth' }))}>
+      <button className="notif-toggle" onClick={() => (onInstall(), window.scrollTo({ top: 0, behavior: SMOOTH }))}>
         <Icon name="bellOff" size={16} /> Avisos: instale o app
       </button>
     ) : null

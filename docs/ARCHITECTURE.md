@@ -84,13 +84,22 @@ A partida em si o servidor não vê (vai direto entre os navegadores), então o 
 | `features/goals/` | conquistas e missões semanais na tela (`goals`, `Goals`, `GoalsView`); as regras ficam em `/shared/goals.ts` |
 | `i18n/` | app em inglês: `tr` (acha a tradução de uma frase), `jsx-runtime` (o React passa cada texto por ele), `en/` (dicionário por área), `LangButton`. As telas seguem em português no código; guia em `src/i18n/README.md` |
 | `features/share/` | imagem 1080 × 1920 de vitória ou conquista para os stories: `story` (o que vai na imagem e o desenho em canvas, sem servidor) e `ShareStory` (prévia, compartilhar, baixar). O nome do oponente não entra |
-| `shared/` | peças usadas em todo lugar (`types`, `brand`, `fx`, `sfx`, `mouseDrag`, `longPress` (segurar o dedo no iPhone), `Movable`, `CardImg`, `Logo`...) |
+| `shared/` | peças usadas em todo lugar (`types`, `brand`, `fx`, `sfx`, `mouseDrag`, `longPress` (segurar o dedo no iPhone), `Dialog`, `Tabs`, `Icon`, `Movable`, `CardImg`, `Logo`...) |
 | `data/` | cartas, índice de reconhecimento, decks prontos, banlist |
 
 Layout da tela da partida (todos os modos): `features/game/match.css`, carregado depois do `index.css`. O tamanho das cartas (`--cw`) sai de uma conta com a altura e a largura da janela, para os dois tabuleiros e a mão caberem sem rolar; mudou a altura de alguma parte da mesa, ajuste a conta. O teste "mesa cabe na tela" do `e2e/regress.mjs` confere.
 
 Regras: arquivo novo vai na pasta da sua área; uma área pode usar `shared/` e outras áreas, mas `shared/` não importa de `features/`.
 Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scripts/reorg-src.mjs` (move o que sobrou e corrige os imports), depois `npm run check`.
+
+### Padrão visual
+- **Janela**: sempre `shared/Dialog.tsx` (título com ícone, X no alto, miolo que rola). Ela já cabe no celular e fecha com Esc e com o Voltar; o Tab não sai dela. Tela cheia sem `Dialog` (coleção, gaveta da partida) usa `useWindow` de `shared/windows.ts`, que faz o mesmo.
+- **Abas**: `shared/Tabs.tsx`. A escolhida fica amarela; vermelho é só para o botão principal e avisos de erro.
+- **Letras e cores**: use as variáveis do começo do `index.css` (`--fs-xs` a `--fs-xl`, `--accent`, `--bad`, `--ok-2`, `--border-2`, `--float`), não valores soltos. Texto precisa de contraste 4,5 ou mais.
+- **Ícones**: `shared/Icon.tsx`, não emoji (vários somem no fundo escuro no Windows). Ficam em emoji só as reações, as medalhas e as conquistas. Botão só com ícone leva `aria-label` ou `title`.
+- **Celular** (`shared/usePhone.ts`): botões com 40 px ou mais (na mesa, 38). A tela inicial mostra uma parte por vez (`app/HomeNav.tsx`); na mesa, cada zona tem o botão principal e um "⋯" com o resto (`features/game/ZoneBtns.tsx`).
+- **Textos de toque**: escreva "clique"; em tela de toque o app troca sozinho por "toque" e "segure" (`i18n/touch.ts`).
+- **Movimento**: animação nova não precisa de regra própria para quem pediu menos movimento; o fim do `index.css` desliga todas. Rolagem por código usa `SMOOTH` de `shared/motion.ts`.
 
 ### Coleção
 - Quantas cópias o jogador tem de cada carta, pelo código base (arte alternativa conta igual). Navegador: `mesa.collection.v1`; conta: `coll:<conta>`.

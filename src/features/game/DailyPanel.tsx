@@ -50,7 +50,7 @@ export function DailyIntro({ d, log, opp, byId, onStart }: { d: Daily; log: Dail
           <strong>Vença neste turno.</strong> Dá para ganhar mesmo com o oponente se defendendo da melhor forma possível. É o mesmo desafio para todo mundo, e troca à meia-noite.
         </p>
         <OppOpen opp={opp} byId={byId} />
-        <p className="muted small">Essas cartas ficam à mostra no painel da mesa (no celular, botão ☰). A solução não depende de sorte na compra. Cada mesa em que você faz uma jogada conta como tentativa.</p>
+        <p className="muted small">Essas cartas ficam à mostra no painel da mesa (no celular, botão de três riscos). A solução não depende de sorte na compra. Cada mesa em que você faz uma jogada conta como tentativa.</p>
         <button className="primary" onClick={onStart}>
           Começar
         </button>
@@ -88,15 +88,13 @@ export function DailyEnd({ won, demo, log, onRestart, onSolution, onExit }: { wo
   const [rank, setRank] = useState(false)
   const [text] = useState(() => shareText(log, link()).split('\n').map(tr).join('\n'))
   return (
-    <div className="overlay">
-      <div className={`dialog gameover dy-end ${won ? 'won' : 'lost'}`}>
-        <h2>{demo ? 'Essa era a jogada' : won ? 'Desafio resolvido!' : 'Ainda não foi'}</h2>
+    <Dialog className={`gameover dy-end ${won ? 'won' : 'lost'}`} icon="puzzle" title={demo ? 'Essa era a jogada' : won ? 'Desafio resolvido!' : 'Ainda não foi'} onClose={onExit} stay>
         {demo ? (
           <p>Amanhã tem outro. Se quiser, refaça a jogada com as suas mãos.</p>
         ) : won ? (
           <p>
             {log.solved
-              ? `Você achou a jogada em ${log.tries} ${log.tries === 1 ? 'tentativa' : 'tentativas'}${log.hint ? ', com dica' : ''}.${streak > 1 ? ` 🔥 ${streak} dias seguidos!` : ''}`
+              ? `Você achou a jogada em ${log.tries} ${log.tries === 1 ? 'tentativa' : 'tentativas'}${log.hint ? ', com dica' : ''}.${streak > 1 ? ` ${streak} dias seguidos!` : ''}`
               : 'Muito bem! Como você já tinha visto a solução, este não conta na sequência.'}{' '}
             Volte amanhã para o próximo.
           </p>
@@ -114,7 +112,6 @@ export function DailyEnd({ won, demo, log, onRestart, onSolution, onExit }: { wo
           {!won && <button onClick={onSolution}>Ver a solução</button>}
           <button onClick={onExit}>Voltar ao início</button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   )
 }

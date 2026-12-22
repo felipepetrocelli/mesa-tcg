@@ -1,3 +1,4 @@
+import { Icon } from '../../shared/Icon'
 import { useEffect, useRef, useState } from 'react'
 import { setEmptyMat, useRecognition, type Tracked } from './useRecognition'
 import { englishImg, type Card } from '../decks/cards'
@@ -410,13 +411,13 @@ export function VideoView(p: Props) {
       </div>
       {p.autoFrame && barHidden ? (
         <button className="video-bar-show" onClick={() => setBarHidden(false)} title="Mostrar os controles do vídeo">
-          ☰
+          <Icon name="menu" size={18} />
         </button>
       ) : (
       <div className="video-bar">
         {p.autoFrame && (
           <button className="video-bar-hide" onClick={() => setBarHidden(true)} title="Esconder os controles">
-            ✕
+            <Icon name="close" size={18} />
           </button>
         )}
         <span className="video-label" title={controls && onPick ? HINT : undefined}>
@@ -425,11 +426,11 @@ export function VideoView(p: Props) {
         {stream && (
           <span className="video-tools">
             <button className={showZones ? 'on' : ''} onClick={() => setShowZones((z) => !z)} title="Mostrar onde colocar cada carta">
-              ▦ Zonas
+              <Icon name="panelShow" size={16} /> Zonas
             </button>
             {p.recognize && (
               <button className={auto ? 'on' : ''} onClick={() => setAuto((a) => !a)} title="Reconhecer cartas automaticamente">
-                🔎 Auto {auto ? `(${recognized.length})` : 'desligado'}
+                <Icon name="search" size={16} /> Auto {auto ? `(${recognized.length})` : 'desligado'}
               </button>
             )}
             {p.recognize && (
@@ -446,12 +447,12 @@ export function VideoView(p: Props) {
                 }}
                 title={emptyMat ? 'Esquecer a foto do playmat vazio' : 'Playmat ilustrado: com o playmat VAZIO na câmera, clique para fotografar. Depois o app acha as cartas pelo que mudou em relação à foto. Não mexa a câmera depois.'}
               >
-                📸 {emptyMat ? 'Playmat vazio ✓' : 'Fotografar playmat vazio'}
+                <Icon name="image" size={16} /> {emptyMat ? 'Playmat vazio guardado' : 'Fotografar playmat vazio'}
               </button>
             )}
             {p.onFullscreen && document.fullscreenEnabled && (
               <button onClick={p.onFullscreen} title="Tela cheia (Esc para sair)">
-                ⛶ Tela cheia
+                <Icon name="full" size={16} /> Tela cheia
               </button>
             )}
             {controls && (
@@ -461,7 +462,7 @@ export function VideoView(p: Props) {
             )}
             {p.autoFrame && (
               <button className={frameOn ? 'on' : ''} onClick={() => setFrameOn((a) => !a)} title="Aproximar automaticamente na área das cartas">
-                🎯 Enquadrar
+                <Icon name="target" size={16} /> Enquadrar
               </button>
             )}
             {controls && [1, 1.5, 2, 3].map((z) => (

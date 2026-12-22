@@ -14,7 +14,7 @@ export default {
   'Desafio do dia nº {}': 'Daily challenge #{}',
   'Vença neste turno': 'Win this turn',
   'Dá para ganhar mesmo com o oponente se defendendo da melhor forma possível. É o mesmo desafio para todo mundo, e troca à meia-noite': 'You can win even if your opponent defends as well as possible. It\'s the same challenge for everyone, and it changes at midnight (Brazil time)',
-  'Essas cartas ficam à mostra no painel da mesa (no celular, botão ☰). A solução não depende de sorte na compra. Cada mesa em que você faz uma jogada conta como tentativa': 'These cards stay visible in the board panel (on your phone, the ☰ button). The solution doesn\'t depend on lucky draws. Every board where you make a play counts as a try',
+  'Essas cartas ficam à mostra no painel da mesa (no celular, botão de três riscos). A solução não depende de sorte na compra. Cada mesa em que você faz uma jogada conta como tentativa': 'These cards stay visible in the board panel (on your phone, the three-line button). The solution doesn\'t depend on lucky draws. Every board where you make a play counts as a try',
   'Começar': 'Start',
   'Recomeçar': 'Start over',
   'Diz a próxima jogada, ou avisa se daqui não dá mais para vencer': 'Tells you the next play, or warns you if you can no longer win from here',

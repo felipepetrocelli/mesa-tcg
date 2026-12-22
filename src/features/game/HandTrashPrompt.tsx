@@ -1,3 +1,4 @@
+import { Icon } from '../../shared/Icon'
 import { useState } from 'react'
 import type { Card } from '../decks/cards'
 import type { VAct } from './effectRun'
@@ -18,7 +19,7 @@ export function HandTrashPrompt({ hand, n, src, act, byId, onDone }: { hand: VCa
       id="descarte"
       cardId={card?.id}
       card={card}
-      title={title ?? <>🗑 Descarte {k} carta{s} da sua mão</>}
+      title={title ?? <><Icon name="trash" size={16} /> Descarte {k} carta{s} da sua mão</>}
       sub={title ? `Efeito do oponente${src ? ` (${src})` : ''}. Toque para escolher.` : `Efeito do oponente${src ? ` (${src})` : ''}. Toque nas cartas que vão para o lixo.`}
       text={
         <div className="eq-cands">

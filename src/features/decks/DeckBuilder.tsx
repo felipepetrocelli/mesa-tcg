@@ -369,7 +369,7 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account, ses
             <optgroup label={`Decks prontos (meta de ${PRESETS_UPDATED.split('-').reverse().join('/')})`}>
               {presets.map((d, i) => (
                 <option key={i} value={`p:${i}`}>
-                  ★ {d.name}
+                  {d.name}
                 </option>
               ))}
             </optgroup>
@@ -610,7 +610,7 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account, ses
         </button>
       </header>
       {err && <div className="error">{err}</div>}
-      {presetIdx != null && <p className="db-note">Deck pronto: dá para jogar com ele direto, ou mudar aqui e clicar em "Salvar nos meus decks" para guardar uma cópia sua.</p>}
+      {presetIdx != null && <p className="db-note">Deck pronto: dá para jogar com ele direto, ou mudar aqui e clicar em "Salvar" para guardar uma cópia sua.</p>}
       {flash && <div className="db-flash">{flash}</div>}
 
       {panel && (
@@ -673,7 +673,7 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account, ses
                 setDraft({ name: `${d.name} (de ${from})`, leader: d.leader, cards: { ...d.cards }, updated: Date.now() })
                 setDirty(true)
                 setPanel(null)
-                note(`Deck de ${from} aberto. Clique em "Salvar nos meus decks" para guardar.`)
+                note(`Deck de ${from} aberto. Clique em "Salvar" para guardar.`)
               }}
             />
           ) : (

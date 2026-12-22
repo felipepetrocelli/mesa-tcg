@@ -1,3 +1,4 @@
+import { Icon } from '../../shared/Icon'
 import { useState } from 'react'
 import type { Analysis, TurnReport } from './analysis'
 import type { Match } from './history'
@@ -33,7 +34,7 @@ export function MatchAnalysis({ m, report, at, onGo }: { m: Match; report: Analy
   const name = (r: TurnReport) => (r.who === 'a' ? m.me.name : m.opp.name)
   const move = (r: TurnReport) => (
     <span className={`an-move ${r.after >= r.before ? 'up' : 'down'}`}>
-      {r.after >= r.before ? '▲' : '▼'} {pct(r.before)} → {pct(r.after)}
+      <Icon name={r.after >= r.before ? 'up' : 'down'} size={14} /> {pct(r.before)} → {pct(r.after)}
     </span>
   )
   return (

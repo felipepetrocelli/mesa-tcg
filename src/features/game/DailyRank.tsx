@@ -39,7 +39,7 @@ export function DailyRank() {
       <td>
         <b>{x.tries}</b>
       </td>
-      <td>{x.hint ? '💡 Sim' : 'Não'}</td>
+      <td>{x.hint ? 'Sim' : 'Não'}</td>
     </tr>
   )
   return (

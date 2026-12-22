@@ -5,11 +5,11 @@ import { Tile } from './Tile'
 
 const KEY = 'mesa.startHere'
 
-/** Quem nunca jogou neste aparelho: sem partida, sem guiada feita e sem deck próprio. */
-export function useNewcomer(ownDecks: number): [boolean, () => void] {
+/** Quem nunca jogou neste aparelho: sem partida nem guiada feita. `maybe`: sem conta e sem deck próprio. */
+export function useNewcomer(maybe: boolean): [boolean, () => void] {
   const [off, setOff] = useState(() => localStorage.getItem(KEY) === '0' || localStorage.getItem('mesa.guided') === '1' || loadHistory().length > 0)
   return [
-    !off && !ownDecks,
+    !off && maybe,
     () => {
       localStorage.setItem(KEY, '0')
       setOff(true)
