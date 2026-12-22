@@ -7,7 +7,7 @@ import { HandTrashPrompt } from './components/HandTrashPrompt'
 import { applyReplace, type RepOpt } from './lib/replace'
 import { useMemo, useCallback, useEffect, useRef, useState } from 'react'
 import { Lobby } from './components/Lobby'
-import { DeckBuilder, SoloPractice, HistoryView, SpectatorView, SharedReplay } from './components/lazy'
+import { DeckBuilder, SoloPractice, HistoryView, SpectatorView, SharedReplay, Replay } from './components/lazy'
 import { VideoView, type Teach } from './components/VideoView'
 import { Counters } from './components/Counters'
 import { IdentifyDialog } from './components/IdentifyDialog'
@@ -235,12 +235,12 @@ export default function App() {
   const [oppBoard, setOppBoard] = useState<PublicBoard | null>(null)
   const [byId, setById] = useState<Map<string, Card>>(new Map())
   useEffect(() => {
-    if (mode !== 'virtual' && !oppBoard) return
+    if (mode !== 'virtual' && !oppBoard && !showHistory && !replayId) return
     if (byId.size) return
     loadCatalog()
       .then((all) => setById(new Map(all.map((c) => [c.id, c]))))
       .catch(() => {})
-  }, [mode, oppBoard, byId.size])
+  }, [mode, oppBoard, showHistory, replayId, byId.size])
   const oppRef = useRef<PlayerState | null>(null)
   /** Cartas que o oponente buscou para a mão (janela para eu ver qual foi). */
   const [battleHidden, setBattleHidden] = useState(false)
@@ -1019,6 +1019,8 @@ export default function App() {
 
   // Histórico: cada mudança dos tabuleiros vira um quadro da partida (para o replay).
   const matchRef = useRef<Match | null>(null)
+  /** Análise aberta no fim da partida. */
+  const [review, setReview] = useState<Match | null>(null)
   const matchLogId = useRef(0)
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => {
@@ -1040,7 +1042,7 @@ export default function App() {
     const fresh = matchLogId.current === Infinity ? [] : log.filter((e) => e.id > matchLogId.current)
     if (log.length) matchLogId.current = log[log.length - 1].id
     const mlog = fresh.length ? [...m.log, ...fresh.map((e) => ({ from: e.from, text: e.text }))] : m.log
-    const frame = { t: turn.turn, a: vs ? toPublic(vs) : null, h: vs ? vs.hand.map((c) => c.id) : [], b: oppBoard, n: mlog.length }
+    const frame = { t: turn.turn, a: vs ? toPublic(vs) : null, h: vs ? vs.hand.map((c) => c.id) : [], b: oppBoard, n: mlog.length, w: turn.activeIsHost === room.isHost ? ('a' as const) : ('b' as const) }
     m = {
       ...m,
       turns: Math.max(m.turns, turn.turn),
@@ -1978,7 +1980,8 @@ export default function App() {
           setReq(null)
         }}
       />
-      <GameOverDialog result={gameOver} canRematch={!!room && status === 'conectado'} waiting={req?.from === 'me'} onRematch={() => askReq('rematch')} onClose={() => setGameOver(null)} />
+      <GameOverDialog result={gameOver} canRematch={!!room && status === 'conectado'} waiting={req?.from === 'me'} onRematch={() => askReq('rematch')} onAnalyze={vs && oppBoard ? () => setReview(matchRef.current) : undefined} onClose={() => setGameOver(null)} />
+      {review && <Replay m={review} byId={byId} analysis onClose={() => setReview(null)} />}
       {crop && <IdentifyDialog crop={crop} onChoose={chooseCard} onClose={closeIdentify} />}
     </div>
   )

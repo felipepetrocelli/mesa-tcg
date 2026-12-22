@@ -847,6 +847,29 @@ button.don-chip:hover { outline: 2px solid #f5b13d; }
 .replay-card { width: var(--cw); aspect-ratio: 63 / 88; display: inline-block; }
 .replay-card img, .replay-card .text-card { width: 100%; height: 100%; object-fit: cover; border-radius: 4px; }
 .replay-log { overflow: auto; }
+.replay-tabs { align-self: flex-start; flex-shrink: 0; margin-bottom: 8px; }
+.an-body { display: flex; flex-direction: column; gap: 8px; }
+.an-body p { margin: 0; }
+.an-chart { width: 100%; max-width: 460px; display: block; }
+.an-chart text { fill: var(--muted); font-size: 10px; }
+.an-grid { stroke: var(--border); }
+.an-mid { stroke: var(--muted); stroke-opacity: .6; stroke-dasharray: 3 3; }
+.an-line { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.an-now { fill: var(--accent-2); fill-opacity: .16; }
+.an-hit { fill: transparent; cursor: pointer; }
+.an-dot { stroke: var(--panel); stroke-width: 2; paint-order: stroke; pointer-events: none; }
+.an-dot.up { fill: var(--ok); }
+.an-dot.down { fill: var(--accent); }
+.an-read { min-height: 1.4em; }
+.an-move { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.an-move.up::first-letter { color: var(--ok); }
+.an-move.down::first-letter { color: var(--accent); }
+.an-key { text-align: left; padding: 8px 10px; font-size: .85rem; }
+.an-key.on-now { border-color: var(--accent-2); }
+.an-key-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; }
+.an-key ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); }
+.an-all summary { cursor: pointer; font-size: .85rem; }
+.an-all button { display: flex; justify-content: space-between; gap: 8px; width: 100%; margin-top: 4px; padding: 5px 10px; font-size: .82rem; }
 .replay-ctl { display: flex; gap: 6px; align-items: center; }
 .replay-ctl input[type='range'] { flex: 1; }
 
@@ -1388,4 +1411,12 @@ button.life-card { padding: 0; cursor: pointer; }
 @media (max-width: 560px) {
   .cc-img, .cc-card img { width: 92px; }
   .card-choice { top: 60px; }
+}
+
+/* Replay e análise no celular em pé: tabuleiros em cima, registro/análise embaixo. */
+@media (max-width: 900px) and (orientation: portrait) {
+  .replay-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+  .replay-ctl { flex-wrap: wrap; }
+  .replay-ctl input[type='range'] { order: -1; flex: 1 1 100%; }
+  .replay-win .dialog-head { flex-wrap: wrap; gap: 6px; }
 }

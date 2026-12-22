@@ -3,7 +3,8 @@ import type { PublicBoard } from './virtual'
 import { recordResult } from './stats'
 
 /** Um momento da partida: meu tabuleiro (com a mão), o do oponente e quantas linhas do registro já existiam. */
-export type Frame = { t: number; a: PublicBoard | null; h: string[]; b: PublicBoard | null; n: number }
+/** w: de quem é o turno (partidas gravadas antes de 22/12/2026 não têm). */
+export type Frame = { t: number; a: PublicBoard | null; h: string[]; b: PublicBoard | null; n: number; w?: 'a' | 'b' }
 export type LogLine = { from: 'eu' | 'oponente' | 'sistema'; text: string }
 
 export type Match = {
