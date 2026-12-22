@@ -16,6 +16,7 @@ export const K = {
   champions: 'champions', // Champ[] (top 3 de cada temporada)
   decks: (u: string) => `decks:${u}`, // decks salvos da conta (JSON livre do app)
   deckInbox: (u: string) => `dinbox:${u}`, // SharedDeck[] recebidos (30 dias)
+  collection: (u: string) => `coll:${u}`, // Collection (cartas que o jogador tem)
   friends: (u: string) => `friends:${u}`, // string[]
   versus: (loser: string, winner: string) => `versus:${loser}:${winner}`, // Losses: derrotas de uma conta para um amigo (só quem perdeu escreve)
   versusPrefix: 'versus:',

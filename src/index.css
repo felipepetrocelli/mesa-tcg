@@ -1407,3 +1407,40 @@ button.life-card { padding: 0; cursor: pointer; }
   .cc-img, .cc-card img { width: 92px; }
   .card-choice { top: 60px; }
 }
+
+/* ——— Minha coleção ——— */
+.lobby .col .col-q { flex: 1 1 240px; width: auto; margin: 0; }
+.lobby .col .db-frow select { width: auto; margin: 0; }
+.col-sum, .col-missing > p { margin: 0; }
+.col-grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
+.col-card { border-radius: 7px; overflow: hidden; border: 2px solid transparent; background: #0b1424; }
+.col-card.in { border-color: var(--ok); }
+.col-img { display: block; width: 100%; padding: 0; border: 0; border-radius: 0; background: #000; }
+.col-img img, .col-img .text-card, .col-mcard img, .col-mcard .text-card { width: 100%; aspect-ratio: 600 / 838; object-fit: cover; display: block; }
+.col-card:not(.in) .col-img img { filter: grayscale(.8) brightness(.65); }
+.col-ctl { display: flex; align-items: center; justify-content: space-between; padding: 3px; }
+.col-ctl button { width: 36px; height: 34px; padding: 0; font-size: 1.1rem; font-weight: 800; }
+.col-list { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.lobby .col .col-list button { width: auto; }
+.col-list textarea { flex: 1 1 260px; font-family: ui-monospace, monospace; background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px; }
+.col-decks { flex: 1; min-height: 0; overflow-y: auto; }
+.col-decks h3 { margin: 12px 0 6px; font-size: 0.95rem; }
+.col-deck { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 6px; }
+.col-deck .col-missing, .col-deck > .col-done { padding: 0 12px 12px; }
+.col-dhead { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 12px; text-align: left; background: none; border: 0; }
+.col-dhead img, .col-dhead .text-card { width: 40px; flex-shrink: 0; border-radius: 4px; }
+.col-dname { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.col-bar { height: 6px; border-radius: 3px; background: var(--panel-2); overflow: hidden; }
+.col-bar i { display: block; height: 100%; background: var(--ok); }
+.col-mlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin: 8px 0; }
+.db-pop .col-mlist { max-height: 50vh; overflow-y: auto; }
+.col-mcard { position: relative; border-radius: 7px; overflow: hidden; background: #0b1424; }
+.col-mcard .small-btn { width: 100%; border-radius: 0; padding: 6px 2px; }
+.col-mn { position: absolute; top: 4px; right: 4px; background: var(--accent-2); color: #1b1405; font-weight: 800; font-size: 0.7rem; padding: 1px 6px; border-radius: 6px; }
+@media (max-width: 760px) {
+  .col .db-head h2 { flex: 1; }
+  .col .db-head .col-close { order: 1; }
+  .col .db-head .spacer { order: 2; flex: 0 0 100%; }
+  .col .db-head .col-tab { order: 3; flex: 1; padding: 8px 6px; font-size: 0.85rem; }
+  .col .db-head .col-sync { order: 4; }
+}
