@@ -1,11 +1,11 @@
-/** Motor sem tela (src/lib/sim.ts) e robô difícil (src/lib/botSearch.ts), com os 20 decks do campeonato. */
+/** Motor sem tela (src/features/game/sim.ts) e robô difícil (src/features/game/botSearch.ts), com os 20 decks do campeonato. */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import type { Card } from '../../src/lib/cards'
-import { candidates, hideFrom, searchDefense, searchMove } from '../../src/lib/botSearch'
-import { other, seeded, shuffleWith, Sim, type Cards, type Side, type SimState } from '../../src/lib/sim'
-import { newGame, startGame, startTurn, type VState } from '../../src/lib/virtual'
+import type { Card } from '../../src/features/decks/cards'
+import { candidates, hideFrom, searchDefense, searchMove } from '../../src/features/game/botSearch'
+import { other, seeded, shuffleWith, Sim, type Cards, type Side, type SimState } from '../../src/features/game/sim'
+import { newGame, startGame, startTurn, type VState } from '../../src/features/game/virtual'
 
 const read = (p: string) => JSON.parse(fs.readFileSync(new URL(p, import.meta.url), 'utf8'))
 const texts: Record<string, [string | null, string | null]> = read('../fixtures/effects.json')

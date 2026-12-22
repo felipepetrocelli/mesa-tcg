@@ -1,5 +1,5 @@
 /**
- * Leitor de efeitos (src/lib/effects.ts) contra o texto de todas as cartas.
+ * Leitor de efeitos (src/features/game/effects.ts) contra o texto de todas as cartas.
  * - nenhuma parte de efeito pode ficar sem ação (seria "resolva manualmente");
  * - o resultado de cada carta é comparado com tests/fixtures/actions.snap.json:
  *   mudou de propósito? rode `npm run test:update` e confira a diferença no git.
@@ -7,7 +7,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { parseEffect } from '../../src/lib/effects'
+import { parseEffect } from '../../src/features/game/effects'
 
 const FIX = new URL('../fixtures/', import.meta.url)
 const cards: Record<string, [string | null, string | null]> = JSON.parse(fs.readFileSync(new URL('effects.json', FIX), 'utf8'))

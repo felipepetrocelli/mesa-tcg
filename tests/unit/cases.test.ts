@@ -2,9 +2,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { computeCont } from '../../src/lib/contFx'
-import type { Card } from '../../src/lib/cards'
-import type { VState } from '../../src/lib/virtual'
+import { computeCont } from '../../src/features/game/contFx'
+import type { Card } from '../../src/features/decks/cards'
+import type { VState } from '../../src/features/game/virtual'
 
 const cards: Record<string, [string | null, string | null]> = JSON.parse(fs.readFileSync(new URL('../fixtures/effects.json', import.meta.url), 'utf8'))
 const effects = new Map(Object.entries(cards).map(([id, [e]]) => [id, e]))
@@ -21,8 +21,8 @@ test('Loki OP17-119: +12 de custo sempre e +3000 de poder só no turno do oponen
 })
 
 test('Desvirar (Líder Nico Robin): só aparecem as cartas viradas que servem', async () => {
-  const { canTarget } = await import('../../src/lib/targets')
-  const { parseEffect } = await import('../../src/lib/effects')
+  const { canTarget } = await import('../../src/features/game/targets')
+  const { parseEffect } = await import('../../src/features/game/effects')
   const robin = Object.keys(cards).find((id) => /Set up to 1 of your Characters with the <Wisdom> attribute and 6000 power or less as active/.test(cards[id][0] ?? ''))!
   const a = parseEffect(cards[robin][0]).flatMap((g) => g.actions).find((x) => x.kind === 'target' && x.op === 'active')
   assert.ok(a && a.kind === 'target')
@@ -36,7 +36,7 @@ test('Desvirar (Líder Nico Robin): só aparecem as cartas viradas que servem', 
 })
 
 test('"would be K.O.\'d … instead" só vale para K.O., não para voltar à mão; "by your opponent\'s effect" não vale em batalha', async () => {
-  const { replaceOptions } = await import('../../src/lib/replace')
+  const { replaceOptions } = await import('../../src/features/game/replace')
   const byId = new Map([['ST22-012', card('ST22-012')], ['X', card('X', { category: 'Event' } as Partial<Card>)]])
   const s = { ...state(['ST22-012']), hand: [{ uid: 'h1', id: 'X' }] }
   assert.equal(replaceOptions(s, 'u0', 'ko', 'effect', false, 3, byId, effects).length, 1)
@@ -47,7 +47,7 @@ test('"would be K.O.\'d … instead" só vale para K.O., não para voltar à mã
 })
 
 test('"would be removed from the field" vale para K.O., voltar à mão e fundo do deck', async () => {
-  const { replaceOptions } = await import('../../src/lib/replace')
+  const { replaceOptions } = await import('../../src/features/game/replace')
   const byId = new Map([['OP10-037', card('OP10-037', { types: ['ODYSSEY'] } as Partial<Card>)], ['O', card('O', { types: ['ODYSSEY'] } as Partial<Card>)]])
   const s = state(['OP10-037', 'O'])
   for (const op of ['ko', 'bounce', 'bottom']) assert.equal(replaceOptions(s, 'u0', op, 'effect', false, 3, byId, effects).length, 1, op)
@@ -57,7 +57,7 @@ test('"would be removed from the field" vale para K.O., voltar à mão e fundo d
 })
 
 test('Descansar só mostra cartas ativas; K.O. respeita "cost of N or less"', async () => {
-  const { canTarget } = await import('../../src/lib/targets')
+  const { canTarget } = await import('../../src/features/game/targets')
   const byId = new Map([['A', card('A', { cost: 3 })], ['B', card('B', { cost: 3 })], ['C', card('C', { cost: 6 })]])
   const s = state(['A', 'B', 'C'])
   s.chars[1] = { ...s.chars[1], rested: true }
@@ -70,13 +70,13 @@ test('Descansar só mostra cartas ativas; K.O. respeita "cost of N or less"', as
 })
 
 test('OP03-083: olhar 5 e mandar até 2 para o lixo', async () => {
-  const { parseEffect } = await import('../../src/lib/effects')
+  const { parseEffect } = await import('../../src/features/game/effects')
   const a = parseEffect(cards['OP03-083'][0]).flatMap((g) => g.actions)
   assert.deepEqual(a, [{ kind: 'look', n: 5, take: 2, filter: '', rest: 'bottom', to: 'trash' }])
 })
 
 test('OP10-033: DON!! do oponente que não desviram no próximo Refresh', async () => {
-  const { startTurn } = await import('../../src/lib/virtual')
+  const { startTurn } = await import('../../src/features/game/virtual')
   const s = { ...state([]), leader: { uid: 'L', id: 'L', tags: [{ t: 'DON!! não desviram: 1', fx: 4 }] }, donActive: 0, donRested: 5, donDeck: 5, deck: [{ uid: 'd', id: 'd' }] }
   const n = startTurn(s, { first: false, turn: 5 })
   assert.equal(n.donRested, 1)
@@ -84,8 +84,8 @@ test('OP10-033: DON!! do oponente que não desviram no próximo Refresh', async 
 })
 
 test('Etiqueta "vai para o lixo no fim do turno" vira parte do fim do turno', async () => {
-  const { endOfTurnPrompts } = await import('../../src/lib/effectRun')
-  const { EOT_TRASH } = await import('../../src/lib/effects')
+  const { endOfTurnPrompts } = await import('../../src/features/game/effectRun')
+  const { EOT_TRASH } = await import('../../src/features/game/effects')
   const s = state(['A'])
   s.chars[0] = { ...s.chars[0], tags: [{ t: EOT_TRASH }] }
   const p = endOfTurnPrompts(s, new Map(), 3)
@@ -94,7 +94,7 @@ test('Etiqueta "vai para o lixo no fim do turno" vira parte do fim do turno', as
 })
 
 test('Proibições do Líder: não jogar Personagens custo 5+, não atacar o Líder', async () => {
-  const { attackBan, playBan } = await import('../../src/lib/rules')
+  const { attackBan, playBan } = await import('../../src/features/game/rules')
   const s = { leader: { uid: 'L', id: 'L', tags: [{ t: 'Não joga Personagens de custo ≥ 5 neste turno' }, { t: 'Não ataca o Líder neste turno' }] } }
   assert.ok(playBan(s, card('X', { cost: 5 })))
   assert.equal(playBan(s, card('X', { cost: 4 })), null)
@@ -103,7 +103,7 @@ test('Proibições do Líder: não jogar Personagens custo 5+, não atacar o Lí
 })
 
 test('"Reveal 1 card … If that card\'s type includes X": revela de verdade e confere a carta', async () => {
-  const { parseEffect, revealedFilter, matchesFilter } = await import('../../src/lib/effects')
+  const { parseEffect, revealedFilter, matchesFilter } = await import('../../src/features/game/effects')
   const a = parseEffect(cards['ST22-012'][0]).find((g) => g.timing === 'whenAttacking')!.actions
   assert.equal(a[0].kind, 'revealTop')
   const f = revealedFilter(a[1].cond!)!

@@ -9,10 +9,10 @@
  * Uso: npx tsx scripts/audit-effects.ts [--all]   (--all mostra cada item)
  */
 import fs from 'node:fs'
-import { lookFilter, parseEffect } from '../src/lib/effects'
-import { parseFilter } from '../src/lib/cardFilter'
-import { replaceRules } from '../src/lib/replace'
-import { missedReactions } from '../src/lib/reactions'
+import { lookFilter, parseEffect } from '../src/features/game/effects'
+import { parseFilter } from '../src/features/game/cardFilter'
+import { replaceRules } from '../src/features/game/replace'
+import { missedReactions } from '../src/features/game/reactions'
 
 export type Audit = { segs: number; noAction: string[]; manual: string[]; unknownFilter: string[]; missedReplace: string[]; missedReactions: string[]; revealNoSource: string[] }
 

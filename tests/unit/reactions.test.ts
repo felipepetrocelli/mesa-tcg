@@ -1,10 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Card } from '../../src/lib/cards'
-import { diffMine, reactionPrompts } from '../../src/lib/reactions'
-import { matchFilter, parseFilter } from '../../src/lib/cardFilter'
-import { detectEffects, endOfTurnPrompts } from '../../src/lib/effectRun'
-import { leaveField, moveTo, type VState } from '../../src/lib/virtual'
+import type { Card } from '../../src/features/decks/cards'
+import { diffMine, reactionPrompts } from '../../src/features/game/reactions'
+import { matchFilter, parseFilter } from '../../src/features/game/cardFilter'
+import { detectEffects, endOfTurnPrompts } from '../../src/features/game/effectRun'
+import { leaveField, moveTo, type VState } from '../../src/features/game/virtual'
 
 // Casos que o Felipe achou jogando (21/12): Líder Nico Robin EB05-010, Borsalino EB04-058, Nico Robin OP18-031.
 const ROBIN_LEADER = "[Once Per Turn] When one of your Characters with the <Wisdom> attribute and without [Blocker] is K.O.'d, add up to 1 card from the top of your deck to the top of your Life cards."

@@ -1,7 +1,7 @@
 // Protótipo: acha retângulos de carta pelas bordas (perímetro com borda forte). Uso: node scripts/rects.ts img
 import { readFileSync } from 'node:fs'
 import sharp from 'sharp'
-import { warpCard, feature, FEAT_LEN, type Quad } from '../src/lib/vision.ts'
+import { warpCard, feature, FEAT_LEN, type Quad } from '../src/features/camera/vision.ts'
 const idx = JSON.parse(readFileSync('/tmp/cardIndex.json', 'utf8'))
 const ids: string[] = idx.ids.split(',')
 const feats = new Int8Array(Buffer.from(idx.feats, 'base64'))
