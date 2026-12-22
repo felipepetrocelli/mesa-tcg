@@ -1,3 +1,5 @@
+import type { Db } from '../db/open.ts'
+
 /** Tipos do ambiente da Cloudflare (bindings do wrangler.jsonc). */
 export type KV = {
   get(key: string): Promise<string | null>
@@ -20,7 +22,11 @@ export type Env = {
   /** Login com Google (opcional): sem essas duas variáveis o botão "Entrar com Google" não aparece. */
   GOOGLE_CLIENT_ID?: string
   GOOGLE_CLIENT_SECRET?: string
-  DB: KV
+  /** Supabase (banco dos dados permanentes): endereço em wrangler.jsonc, chave secreta no painel da Cloudflare. */
+  SUPABASE_URL?: string
+  SUPABASE_SECRET_KEY?: string
+  /** Nas rotas já vem aberto por db/open.ts (com `sql` quando o Supabase está ligado). */
+  DB: Db
   ASSETS: { fetch(req: Request): Promise<Response> }
   MATCH: DONamespace
   TOURNEY: DONamespace

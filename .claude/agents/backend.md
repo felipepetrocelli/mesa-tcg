@@ -10,7 +10,7 @@ Você cuida do servidor do **Playmat Live**, em `worker/`.
 - `worker/index.ts` — só junta as rotas e exporta os Durable Objects. Não coloque regra de negócio aqui.
 - `worker/core/` — `env.ts` (bindings), `http.ts` (`json`, `fail`, `body`, `query`), `router.ts` (`Route`, `Ctx`, `AuthCtx`), `validate.ts`, `crypto.ts`.
 - `worker/routes/<assunto>.ts` — exporta `publicRoutes` e/ou `authRoutes` (estas já recebem `user`). Registre no `index.ts`.
-- `worker/db/` — acesso ao KV. Rotas não montam chaves na mão: usam `db/keys.ts` (`K`) e as funções de `db/*.ts`. Peça ao agente `database` quando precisar de chave ou formato novo.
+- `worker/db/` — acesso aos dados (Supabase e KV). Rotas não montam chaves na mão: usam `db/keys.ts` (`K`) e as funções de `db/*.ts`. Peça ao agente `database` quando precisar de chave ou formato novo.
 - `worker/services/` — integrações externas (Web Push, importar deck, OAuth).
 
 ## Regras

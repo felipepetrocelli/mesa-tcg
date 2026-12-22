@@ -1,0 +1,22 @@
+# Banco de dados (Supabase)
+
+Contas, perfis, ranking, decks, amigos e feedback ficam no Supabase. O que é temporário fica na Cloudflare (veja "Dados" em `ARCHITECTURE.md`).
+
+## Ligar (uma vez)
+1. Aplicar `supabase/migrations/` no projeto do Supabase, em ordem.
+2. Endereço do projeto em `vars.SUPABASE_URL`, no `wrangler.jsonc`.
+3. Chave secreta: Supabase → **Project Settings → API Keys → Secret keys** → copiar. Cloudflare → **Workers e Pages → mesa-tcg → Configurações → Variáveis e segredos** → adicionar `SUPABASE_SECRET_KEY`, tipo **Segredo**. Nunca no código, nem na conversa.
+4. No site, com a conta de admin: **Bugs e sugestões → Banco de dados → Copiar para o Supabase**.
+
+Até o passo 4 o site segue no KV. A cópia espera 65 s (o tempo de as últimas gravações do KV valerem em todo lugar), bloqueia gravações, copia em passos, confere o total de contas e só então liga. Se parar no meio, dá para repetir ou cancelar: o KV não é alterado. Depois de ligar, a cópia não roda mais.
+
+## Mudar uma tabela ou função
+- Arquivo novo em `supabase/migrations/<data e hora>_<assunto>.sql`. Nunca edite um já aplicado.
+- Aplique no Supabase **antes** de publicar o código que depende dele, sem quebrar o código que está no ar.
+- Dado de uma conta: `references public.accounts on delete cascade` (é o que faz o "Apagar minha conta" funcionar).
+- Tabela: `enable row level security`, sem política. Função: `revoke execute ... from public, anon, authenticated` e `grant execute ... to service_role`.
+- `npm run test:worker` roda as migrações num Postgres de verdade em memória e confere as permissões.
+
+## Bom saber
+- Plano gratuito: o projeto pausa depois de 7 dias com pouco uso. O Worker acessa uma vez por dia (`crons`), mas quem garante mesmo é ter jogadores ou o plano pago. Se pausar: painel do Supabase → **Resume project**.
+- A cópia antiga continua no KV até ser apagada. "Apagar minha conta" limpa os dois lugares.
