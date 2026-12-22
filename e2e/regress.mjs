@@ -1,6 +1,7 @@
 // Testes de navegador dos bugs já reportados. Cada caso falha (exit 1) se o problema voltar.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { devices } from 'playwright-core'
 import { APP, ROOT, active, center, digitalRoom, drag, launch, page, pass, serveDist } from './lib.mjs'
 
 const only = process.argv[2]
@@ -213,6 +214,55 @@ test('celular: assistente de câmera cabe deitado e avisa se a imagem está em p
   assert.equal(await P.evaluate(() => window.__locks), 0, 'travou a tela fora da partida')
   await P.click('button:has-text("Contra o robô")')
   await P.waitForFunction(() => window.__locks === 1, null, { timeout: 5000 })
+})
+
+test('iPhone: segurar a carta abre a carta grande; câmera que cai volta sozinha (22/12)', async (errs) => {
+  const c = await browser.newContext({ ...devices['iPhone 13'], defaultBrowserType: undefined, deviceScaleFactor: 1 })
+  const P = await c.newPage()
+  P.on('pageerror', (e) => errs.push(e.message))
+  await P.route(/dotgg|optcgapi|digitaloceanspaces|limitless/, (r) => r.abort())
+  await P.addInitScript(() => {
+    for (const k of ['mesa.tut.lobby', 'mesa.tut.game', 'mesa.camwiz', 'mesa.guided']) localStorage.setItem(k, '1')
+    localStorage.setItem('mesa.sfx', '0')
+    delete window.Notification // como no Safari do iPhone fora do app instalado
+    window.__cams = []
+    navigator.mediaDevices.getUserMedia = async () => {
+      const s = Object.assign(document.createElement('canvas'), { width: 1280, height: 720 }).captureStream(5)
+      window.__cams.push(s)
+      return s
+    }
+  })
+  await P.goto(APP)
+  await P.waitForFunction(() => window.__cams.length > 0)
+  await P.waitForTimeout(500)
+  // O aparelho desligou a câmera: o app abre outra.
+  await P.evaluate(() => {
+    const t = window.__cams.at(-1).getVideoTracks()[0]
+    window.__n = window.__cams.length
+    t.stop()
+    t.dispatchEvent(new Event('ended'))
+  })
+  await P.waitForFunction(() => window.__cams.length > window.__n, null, { timeout: 5000 })
+  await P.click('button:has-text("Contra o robô")')
+  await P.locator('button:text-is("Você")').first().click()
+  await P.locator('button:has-text("Embaralhar e comprar 5"):enabled').last().click()
+  const card = P.locator('.vhand .vp-card').first()
+  await card.waitFor()
+  // Toques feitos na página: aqui o navegador não dispara o "contextmenu" sozinho, igual ao iPhone.
+  const press = (ms) =>
+    card.evaluate(async (el, ms) => {
+      const r = el.getBoundingClientRect()
+      const t = new Touch({ identifier: 1, target: el, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 })
+      const ev = (type, on) => el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: on ? [t] : [], changedTouches: [t] }))
+      ev('touchstart', true)
+      await new Promise((ok) => setTimeout(ok, ms))
+      return !ev('touchend', false)
+    }, ms)
+  assert.equal(await press(150), false, 'toque rápido foi engolido')
+  assert.equal(await P.locator('.hover-preview').count(), 0, 'toque rápido abriu a carta grande')
+  assert.equal(await press(700), true, 'soltar depois de segurar virou toque na carta')
+  assert.equal(await P.locator('.hover-preview.touch').count(), 1, 'segurar não abriu a carta grande')
+  await c.close()
 })
 
 test('celular: segurar e arrastar carta da mão para o campo; mexer cedo só rola (21/12)', async (errs) => {
