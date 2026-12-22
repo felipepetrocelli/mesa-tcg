@@ -8,7 +8,7 @@ import { applyReplace, nextReplace, replaceVact, type RepAsk, type RepOpt } from
 import { boardView } from './features/game/contFx'
 import { useMemo, useCallback, useEffect, useRef, useState } from 'react'
 import { Lobby } from './app/Lobby'
-import { DeckBuilder, SoloPractice, TrainView, HistoryView, SpectatorView, SharedReplay, ShareStory, Replay } from './app/lazy'
+import { DailyChallenge, DeckBuilder, SoloPractice, TrainView, HistoryView, SpectatorView, SharedReplay, ShareStory, Replay } from './app/lazy'
 import type { TrainSetup } from './features/game/training'
 import { VideoView, type Teach } from './features/camera/VideoView'
 import { Counters } from './features/game/Counters'
@@ -22,6 +22,8 @@ import { MobileNav } from './shared/MobileNav'
 import { GAME_STEPS, Tutorial } from './app/Tutorial'
 import { sfx } from './shared/sfx'
 import { FeedbackButton } from './features/account/Feedback'
+import { SafetyDialog } from './features/online/PlayerSafety'
+import { lastQuick, type Target } from './features/online/safety'
 import { hit, startUsage } from './features/account/usage'
 import { SfxToggle } from './features/game/FxLayer'
 import { TokenBox, type TokenTool } from './features/camera/TokenBox'
@@ -35,7 +37,7 @@ import { CLOCK_OFF, ChessClock, switchClock, type ClockState } from './features/
 import { Icon } from './shared/Icon'
 import './features/game/match.css'
 import { Movable } from './shared/Movable'
-import { AuthError, fetchCloudDecks, fetchPending, fetchProfile, forgetSession, loadSession, mergeDecks, pushCloudDecks, reportResult, signOut, type Session } from './features/account/account'
+import { accountAvailable, AuthError, fetchCloudDecks, fetchPending, fetchProfile, forgetSession, loadSession, mergeDecks, pushCloudDecks, reportResult, signOut, type Session } from './features/account/account'
 import { OppBoardView, VirtualPlay, type Act } from './features/game/VirtualPlay'
 import { loadDecks, saveDecks, type Deck } from './features/decks/decks'
 import { PRESET_DECKS } from './data/presetDecks'
@@ -152,6 +154,8 @@ export default function App() {
   const [solo, setSolo] = useState(false)
   /** Primeira partida guiada (Prática solo com o treinador). */
   const [guided, setGuided] = useState(false)
+  /** Desafio do dia (o link ?desafio abre direto). */
+  const [daily, setDaily] = useState(() => new URLSearchParams(location.search).has('desafio'))
   /** Partida do torneio contra um robô (Prática solo com o resultado indo para o torneio). */
   const [tmatch, setTmatch] = useState<BotMatch | null>(null)
   /** Treinar um confronto: a janela de escolha e a partida atual (n muda a cada partida). */
@@ -252,12 +256,12 @@ export default function App() {
   const [byId, setById] = useState<Map<string, Card>>(new Map())
   useEffect(() => {
     // Os treinos usam sempre o deck virtual, mesmo com "Cartas físicas" marcado na tela inicial.
-    if (mode !== 'virtual' && !oppBoard && !solo && !guided && !tmatch && !train && !showTrain && !showHistory && !replayId) return
+    if (mode !== 'virtual' && !oppBoard && !solo && !daily && !guided && !tmatch && !train && !showTrain && !showHistory && !replayId) return
     if (byId.size) return
     loadCatalog()
       .then((all) => setById(new Map(all.map((c) => [c.id, c]))))
       .catch(() => {})
-  }, [mode, oppBoard, byId.size, solo, guided, tmatch, train, showTrain, showHistory, replayId])
+  }, [mode, oppBoard, byId.size, solo, daily, guided, tmatch, train, showTrain, showHistory, replayId])
   const oppRef = useRef<PlayerState | null>(null)
   /** Cartas que o oponente buscou para a mão (janela para eu ver qual foi). */
   const [battleHidden, setBattleHidden] = useState(false)
@@ -431,6 +435,7 @@ export default function App() {
   sessionRef.current = session
   /** Conta do oponente (vazio se ele não está logado). */
   const oppAccRef = useRef('')
+  const [safety, setSafety] = useState<Target | null>(null)
   const oppBlkRef = useRef(false)
   const turnRef = useRef(turn)
   turnRef.current = turn
@@ -1384,7 +1389,13 @@ export default function App() {
     setFocus(c)
   }
 
+  const openSafety = () => {
+    if (!room || !opp) return
+    const quick = lastQuick()
+    setSafety({ name: opp.name, code: room.code, qid: quick?.code === room.code ? quick.qid : undefined, acc: oppAccRef.current || undefined })
+  }
   const leave = () => {
+    setSafety(null)
     if (room) localStorage.removeItem(gameKey(room.code))
     room?.close()
     setRoom(null)
@@ -1418,6 +1429,25 @@ export default function App() {
         <HoverPreview />
         {newVerEl}
       <DragArrow />
+        <FxLayer byId={byId} />
+        <MobileNav />
+      </>
+    )
+  }
+
+  if (!room && daily) {
+    const exit = () => {
+      const url = new URL(location.href)
+      url.searchParams.delete('desafio')
+      history.replaceState(null, '', url)
+      setDaily(false)
+    }
+    return (
+      <>
+        <DailyChallenge decks={playDecks} byId={byId} onOpenDecks={() => {}} onExit={exit} />
+        <HoverPreview />
+        {newVerEl}
+        <DragArrow />
         <FxLayer byId={byId} />
         <MobileNav />
       </>
@@ -1538,6 +1568,7 @@ export default function App() {
         account={accountBox}
         onSolo={() => setSolo(true)}
         onGuided={() => setGuided(true)}
+        onDaily={() => setDaily(true)}
         onTrain={() => setShowTrain(true)}
         onTourneyBot={setTmatch}
         onHistory={() => setShowHistory(true)}
@@ -1562,6 +1593,7 @@ export default function App() {
       <HoverPreview />
         {newVerEl}
       <DragArrow />
+      {toast && <div className="toast">{toast}</div>}
       </>
     )
   }
@@ -1749,6 +1781,11 @@ export default function App() {
               <Icon name="library" size={17} /> Decks
             </button>
             <FeedbackButton where={`partida ${room.code}`} compact />
+            {opp && accountAvailable && (
+              <button className="safety-open" onClick={openSafety} title={`Denunciar ou bloquear ${opp.name}`}>
+                <Icon name="report" size={17} /> Denunciar
+              </button>
+            )}
           </div>
         </div>
       </details>
@@ -1792,6 +1829,11 @@ export default function App() {
           <div className={`half opp-half ${oppBoard ? 'is-virtual' : 'is-cam'}`}>
             <div className={`half-head ${oppBoard ? 'inline' : ''}`}>
               <h2>{opp?.name ?? (waiting ? '' : 'Oponente')}</h2>
+              {opp && !oppBoard && accountAvailable && (
+                <button className="mini safety-open" onClick={openSafety} title={`Denunciar ou bloquear ${opp.name}`} aria-label="Denunciar ou bloquear">
+                  <Icon name="report" size={16} />
+                </button>
+              )}
               {opp && !oppBoard && <Counters state={opp} editable={false} />}
               <span className="spacer" />
               {!oppBoard && !waiting && (
@@ -2142,6 +2184,18 @@ export default function App() {
       {tut && <Tutorial id="game" steps={GAME_STEPS} onClose={() => setTut(false)} />}
       <HandPopWindow cards={handPop} oppName={opp?.name ?? 'Oponente'} byId={byId} onClose={() => setHandPop([])} />
       {toast && <div className="toast">{toast}</div>}
+      {safety && (
+        <SafetyDialog
+          target={safety}
+          inGame
+          onClose={() => setSafety(null)}
+          onDone={(text, blocked) => {
+            setSafety(null)
+            if (blocked) leave()
+            notify(text)
+          }}
+        />
+      )}
       <OppAskBox asks={asks} onDone={answerAsk} />
       <Queued show={front === 'trigger'}>
         {triggers.length > 0 && vs && (

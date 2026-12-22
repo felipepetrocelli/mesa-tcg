@@ -1,4 +1,5 @@
-import { lazy, Suspense, type ComponentProps, type ComponentType } from 'react'
+import { lazy, Suspense, useState, type ComponentProps, type ComponentType } from 'react'
+import type { Daily } from '../features/game/daily'
 
 /** Telas abertas só de vez em quando: baixadas na primeira vez que aparecem, para o app abrir mais rápido no celular. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -26,3 +27,12 @@ export const HistoryView = later(() => import('../features/game/HistoryView').th
 export const Replay = later(() => import('../features/game/HistoryView').then((m) => m.Replay))
 export const SharedReplay = later(() => import('../features/game/HistoryView').then((m) => m.SharedReplay))
 export const SpectatorView = later(() => import('../features/online/SpectatorView').then((m) => m.SpectatorView))
+/** Desafio do dia: a mesa da Prática solo com a posição de hoje (a lista de desafios só baixa aqui). */
+export const DailyChallenge = later(async () => {
+  const [{ SoloPractice: Solo }, { default: list }, { dailyNumber, dailyOf }] = await Promise.all([import('../features/game/SoloPractice'), import('../data/dailyPuzzles.json'), import('../features/game/daily')])
+  return function DailyChallenge(p: Omit<ComponentProps<typeof Solo>, 'daily' | 'guided' | 'match'>) {
+    // Quem abriu perto da meia-noite termina o desafio que começou.
+    const [d] = useState(() => dailyOf(list as Daily[], dailyNumber(Date.now())))
+    return <Solo {...p} daily={d} />
+  }
+})

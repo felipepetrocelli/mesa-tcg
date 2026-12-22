@@ -1,0 +1,17 @@
+/* ——— Desafio do dia ——— */
+.dy-dialog { width: min(520px, 100%); overflow: auto; align-items: flex-start; }
+.dy-dialog h2, .dy-dialog p { margin: 0; }
+.dy-dialog .primary { align-self: stretch; }
+.dy-level { font-size: .78rem; font-weight: 700; padding: 2px 9px; border-radius: 99px; border: 1px solid currentColor; }
+.dy-level.l1 { color: #6fdc9a; }
+.dy-level.l2 { color: #f5c451; }
+.dy-level.l3 { color: #ff8d8d; }
+.dy-panel { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+.dy-panel .row { flex-wrap: wrap; }
+.dy-open { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.dy-cards { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 3px; }
+.dy-card { position: relative; width: 50px; aspect-ratio: 5 / 7; border-radius: 4px; overflow: hidden; }
+.dy-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.dy-card b { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, .78); color: #fff; font-size: .68rem; text-align: center; }
+.dy-hint { margin: 0; color: #f5c451; }
+.dy-end .row { flex-wrap: wrap; justify-content: center; }

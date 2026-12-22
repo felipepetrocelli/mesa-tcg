@@ -1,6 +1,7 @@
 import { body, fail, json, query } from '../core/http.ts'
 import type { AuthCtx, Route } from '../core/router.ts'
 import { cleanCode, normUser } from '../core/validate.ts'
+import { hasBlocked } from '../db/blocks.ts'
 import { K } from '../db/keys.ts'
 import { addFriend, areFriends, getFriends, removeFriend } from '../db/social.ts'
 import { rateLimit } from '../db/store.ts'
@@ -39,6 +40,8 @@ export const authRoutes: Route<AuthCtx>[] = [
       if (!(await userExists(env.DB, name))) return fail('Não achei essa conta. Confira o nome.', 404)
       if (list.includes(name)) return json({ ok: true })
       if (list.length >= 100) return fail('Lista de amigos cheia (100).')
+      if (await hasBlocked(env.DB, user, name)) return fail('Você bloqueou essa conta. Desbloqueie antes de adicionar.', 403)
+      if (await hasBlocked(env.DB, name, user)) return fail('Não dá para adicionar essa conta.', 403)
       await addFriend(env.DB, user, name)
       await sendPush(env.DB, [`user:${name}`], { title: 'Novo amigo', body: `${user} adicionou você como amigo no Playmat Live.`, url: '/?amigos=1', tag: `amigo-${user}` }, origin)
       return json({ ok: true })

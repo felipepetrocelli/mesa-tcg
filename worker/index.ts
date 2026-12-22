@@ -13,6 +13,7 @@ import type { Env } from './core/env.ts'
 import { cors, fail } from './core/http.ts'
 import { match, type AuthCtx, type Ctx, type Route } from './core/router.ts'
 import { Frozen, openDb } from './db/open.ts'
+import { cleanMatches } from './durable/matchmaker.ts'
 import { sessionUser } from './db/users.ts'
 import * as auth from './routes/auth.ts'
 import * as collection from './routes/collection.ts'
@@ -27,6 +28,7 @@ import * as oauth from './routes/oauth.ts'
 import * as play from './routes/play.ts'
 import * as profile from './routes/profile.ts'
 import * as push from './routes/push.ts'
+import * as safety from './routes/safety.ts'
 import { daily } from './services/backup.ts'
 
 export { Matchmaker } from './durable/matchmaker.ts'
@@ -39,6 +41,7 @@ const publicRoutes: Route<Ctx>[] = [
   ...push.publicRoutes,
   ...content.publicRoutes,
   ...feedback.publicRoutes,
+  ...safety.publicRoutes,
   ...profile.publicRoutes,
   ...auth.publicRoutes,
   ...oauth.publicRoutes,
@@ -49,6 +52,7 @@ const authRoutes: Route<AuthCtx>[] = [
   ...leagues.authRoutes,
   ...play.authRoutes,
   ...feedback.authRoutes,
+  ...safety.authRoutes,
   ...profile.authRoutes,
   ...goals.authRoutes,
   ...decks.authRoutes,
@@ -84,6 +88,8 @@ export default {
   },
   /** Uma vez por dia (crons no wrangler.jsonc): limpeza e backup. O acesso também evita que o plano gratuito do Supabase pause o projeto por falta de uso. */
   async scheduled(_: unknown, env: Env): Promise<void> {
-    if (env.DB) await daily(async () => ({ ...env, DB: await openDb(env) }), env, 'https://mesa-tcg.favpetrocelli.workers.dev')
+    if (!env.DB) return
+    await daily(async () => ({ ...env, DB: await openDb(env) }), env, 'https://mesa-tcg.favpetrocelli.workers.dev')
+    await cleanMatches(env)
   },
 }

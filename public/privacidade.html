@@ -81,6 +81,21 @@
             <td>Até você apagar o item ou a conta. Decks recebidos somem em até 30 dias sem novos envios.</td>
           </tr>
           <tr>
+            <th scope="row">Jogadores bloqueados</th>
+            <td>Quem você bloqueou, com o nome usado na partida e a data. De quem veio da Partida rápida, também um código embaralhado que reconhece o navegador. Só você vê a sua lista, e o jogador não é avisado. Sem conta, a lista fica só no seu navegador.</td>
+            <td>Até você desbloquear ou até um dos dois apagar a conta.</td>
+          </tr>
+          <tr>
+            <th scope="row">Denúncias</th>
+            <td>Quem denunciou, quem foi denunciado, o motivo, o relato e o código da sala, para cuidarmos da segurança das partidas. Só quem cuida do site lê, e o denunciado não fica sabendo quem denunciou.</td>
+            <td>Até a denúncia ser apagada por quem cuida do site.</td>
+          </tr>
+          <tr>
+            <th scope="row">Encontros na Partida rápida</th>
+            <td>Os dois nomes, as contas, o código da sala e um código embaralhado de cada navegador, para confirmar uma denúncia ou um bloqueio.</td>
+            <td>Até 2 dias.</td>
+          </tr>
+          <tr>
             <th scope="row">Coleção de cartas</th>
             <td>Quais cartas você marcou que tem e quantas, para mostrar o que falta nos seus decks. Só você vê.</td>
             <td>Até você desmarcar as cartas ou apagar a conta.</td>
@@ -153,7 +168,7 @@
         </tbody>
       </table>
       <p>
-        Na partida rápida, seu nome e o código da sala ficam só na memória do servidor enquanto procuramos um oponente.
+        Enquanto você procura um oponente na Partida rápida, seu nome, o código da sala e a lista de quem você bloqueou ficam só na memória do servidor.
       </p>
 
       <h2>Apagar sua conta</h2>
@@ -166,6 +181,7 @@
         <li>Por até 60 dias, seu nome de usuário e a hora em que a conta foi apagada, só para encerrar os acessos abertos em outros aparelhos.</li>
         <li>Por até 14 dias, seus dados nas cópias de segurança do banco. Elas só servem para recuperar o site depois de um problema, e nesse caso sua conta continua apagada.</li>
         <li>Suas mensagens de “Bugs e sugestões”, sem o seu usuário e sem o contato que você deixou.</li>
+        <li>As denúncias que você fez ou recebeu, sem o seu usuário. Fica o nome que o denunciado usava na partida.</li>
         <li>Seu nome no histórico de quem jogou com você, em torneios, em decks que você mandou e em partidas compartilhadas por link. Partidas compartilhadas e decks enviados somem nos prazos da tabela. Para o resto, faça um pedido como explicado em “Seus direitos”.</li>
         <li>O que está salvo no seu aparelho, até você limpar os dados do site no navegador.</li>
       </ul>
@@ -188,8 +204,8 @@
       <h2>Serviços que ajudam o site a funcionar</h2>
       <p>Estes serviços recebem o seu endereço IP e dados técnicos do navegador quando são usados. Eles têm políticas próprias, e parte deles fica fora do Brasil.</p>
       <ul>
-        <li><strong>Cloudflare:</strong> hospeda o site e guarda o que é temporário (logins abertos, avisos e limites de uso), os torneios, a última vez online, a contagem de uso, as partidas compartilhadas e uma cópia de segurança diária do banco de dados, apagada depois de 14 dias.</li>
-        <li><strong>Supabase:</strong> guarda contas, perfis, rankings, decks, amigos, placar entre amigos, ligas, coleção de cartas, conquistas e missões, correções de cartas, bugs e sugestões, num banco de dados em São Paulo.</li>
+        <li><strong>Cloudflare:</strong> hospeda o site e guarda o que é temporário (logins abertos, avisos e limites de uso), os torneios, a última vez online, a contagem de uso, os encontros na Partida rápida, as partidas compartilhadas e uma cópia de segurança diária do banco de dados, apagada depois de 14 dias.</li>
+        <li><strong>Supabase:</strong> guarda contas, perfis, rankings, decks, amigos, bloqueios, denúncias, placar entre amigos, ligas, coleção de cartas, conquistas e missões, correções de cartas, bugs e sugestões, num banco de dados em São Paulo.</li>
         <li><strong>PeerJS e Google:</strong> ajudam os dois aparelhos a se encontrarem para a partida. O PeerJS também pode repassar o vídeo e a voz criptografados.</li>
         <li><strong>GitHub, DotGG, OPTCG API e Limitless TCG:</strong> entregam os textos e as imagens das cartas.</li>
         <li><strong>Google, Mozilla, Apple ou Microsoft:</strong> entregam os avisos, conforme o seu navegador.</li>
