@@ -4,10 +4,12 @@ import { call } from './account'
 type Step = { phase: string; cursor?: string }
 type Status = {
   configured: boolean
-  mode: 'kv' | 'copying' | 'supabase'
+  mode: 'kv' | 'copying' | 'supabase' | 'copying2' | 'supabase2'
+  /** Por onde a próxima cópia começa. */
+  first: string
   /** Milissegundos até a cópia poder começar. */
   wait: number
-  summary: { accounts: number; decks: number; friendships: number; feedback: number } | null
+  summary: Record<'accounts' | 'decks' | 'friendships' | 'feedback' | 'goals' | 'collections' | 'versus' | 'fixes', number> | null
 }
 const PHASES: Record<string, string> = {
   accounts: 'Copiando contas, perfis e decks…',
@@ -15,6 +17,11 @@ const PHASES: Record<string, string> = {
   seasons: 'Copiando rankings…',
   feedback: 'Copiando bugs e sugestões…',
   finish: 'Conferindo e ligando o Supabase…',
+  goals: 'Copiando conquistas e missões…',
+  collections: 'Copiando coleções…',
+  versus: 'Copiando placares entre amigos…',
+  learned: 'Copiando correções de cartas…',
+  finish2: 'Conferindo e ligando o Supabase…',
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -47,35 +54,44 @@ export function AdminDatabase({ token }: { token: string }) {
         setBusy(`Esperando as últimas gravações terminarem: ${left} s`)
         await sleep(1000)
       }
-      let step: Step | null = { phase: 'accounts' }
+      let step: Step | null = { phase: s.first }
       while (step) {
         setBusy(PHASES[step.phase] ?? 'Copiando…')
         step = (await post<{ next: Step | null }>({ action: 'run', step })).next
       }
     })
 
+  const second = st?.mode === 'supabase' || st?.mode === 'copying2'
+  const stopped = st?.mode === 'copying' || st?.mode === 'copying2'
   if (!st) return <p className="small">{err || 'Carregando…'}</p>
   return (
     <div className="fb-inbox">
-      {st.mode === 'supabase' ? (
+      {st.mode === 'supabase2' ? (
         <p className="small">
-          <b>Tudo certo: o site usa o Supabase.</b>
-          {st.summary && ` Contas: ${st.summary.accounts}. Decks: ${st.summary.decks}. Amizades: ${st.summary.friendships}. Mensagens: ${st.summary.feedback}.`}
+          <b>Tudo certo: todos os dados dos jogadores estão no Supabase.</b>
+          {st.summary && ` Contas: ${st.summary.accounts}. Decks: ${st.summary.decks}. Amizades: ${st.summary.friendships}. Mensagens: ${st.summary.feedback}. Conquistas: ${st.summary.goals}. Coleções: ${st.summary.collections}. Placares: ${st.summary.versus}. Correções de cartas: ${st.summary.fixes}.`}
         </p>
       ) : !st.configured ? (
         <p className="small">Falta colocar a chave do Supabase na Cloudflare (SUPABASE_SECRET_KEY). Enquanto isso, o site continua no banco antigo.</p>
       ) : (
         <>
-          <p className="small">
-            Copia as contas, decks, amigos e rankings para o Supabase e passa a usar ele. Leva uns 2 minutos. Nesse tempo <b>ninguém consegue criar conta, salvar deck nem somar pontos</b>, então
-            escolha uma hora sem partidas. Deixe esta tela aberta até o fim.
-          </p>
-          {st.mode === 'copying' && !busy && <p className="fb-err">A cópia parou no meio. Comece de novo ou cancele para o site voltar ao normal. Nada foi perdido.</p>}
+          {second ? (
+            <p className="small">
+              Contas, decks, amigos e rankings já estão no Supabase. Falta copiar conquistas, missões, coleções, placares entre amigos e correções de cartas. Leva uns 2 minutos. Nesse tempo{' '}
+              <b>esses dados não podem ser salvos</b>, então escolha uma hora sem partidas. Deixe esta tela aberta até o fim.
+            </p>
+          ) : (
+            <p className="small">
+              Copia as contas, decks, amigos e rankings para o Supabase e passa a usar ele. Leva uns 2 minutos. Nesse tempo <b>ninguém consegue criar conta, salvar deck nem somar pontos</b>, então
+              escolha uma hora sem partidas. Deixe esta tela aberta até o fim.
+            </p>
+          )}
+          {stopped && !busy && <p className="fb-err">A cópia parou no meio. Comece de novo ou cancele para o site voltar ao normal. Nada foi perdido.</p>}
           <div className="row">
             <button className="primary" disabled={!!busy} onClick={() => void copy()}>
-              {st.mode === 'copying' ? 'Copiar de novo' : 'Copiar para o Supabase'}
+              {stopped ? 'Copiar de novo' : second ? 'Copiar o que falta' : 'Copiar para o Supabase'}
             </button>
-            {st.mode === 'copying' && !busy && <button onClick={() => void act(async () => void (await post({ action: 'cancel' })))}>Cancelar</button>}
+            {stopped && !busy && <button onClick={() => void act(async () => void (await post({ action: 'cancel' })))}>Cancelar</button>}
           </div>
         </>
       )}

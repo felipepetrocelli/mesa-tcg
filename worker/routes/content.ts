@@ -3,7 +3,8 @@ import { body, clientIp, cors, fail, json, query } from '../core/http.ts'
 import type { Ctx, Route } from '../core/router.ts'
 import { CARD_RE } from '../core/validate.ts'
 import { K } from '../db/keys.ts'
-import { getJson, putJson, rateLimit } from '../db/store.ts'
+import { addLearned, getLearned } from '../db/learned.ts'
+import { putJson, rateLimit } from '../db/store.ts'
 import { deckUrl } from '../services/deckImport.ts'
 
 const REPLAY_TTL = 60 * 60 * 24 * 180
@@ -44,10 +45,8 @@ export const publicRoutes: Route<Ctx>[] = [
   {
     method: 'GET',
     path: '/api/learned',
-    handler: async ({ env }) => {
-      const raw = (await env.DB.get(K.learned)) ?? '[]'
-      return new Response(`{"entries":${raw}}`, { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=900', ...cors } })
-    },
+    handler: async ({ env }) =>
+      new Response(JSON.stringify({ entries: await getLearned(env.DB) }), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=900', ...cors } }),
   },
   {
     method: 'POST',
@@ -58,13 +57,7 @@ export const publicRoutes: Route<Ctx>[] = [
       const feat = Array.isArray(b.feat) ? b.feat : []
       if (!CARD_RE.test(id) || feat.length < 100 || feat.length > 600 || !feat.every((x) => Number.isInteger(x) && x >= -128 && x <= 127)) return fail('Dados inválidos.')
       if (!(await rateLimit(env.DB, K.rate('lrnrate', clientIp(req)), 60))) return fail('Muitas correções seguidas. Tente de novo mais tarde.', 429)
-      type Row = { id: string; f: string; at: number }
-      const list = await getJson<Row[]>(env.DB, K.learned, [])
-      const f = btoa(String.fromCharCode(...feat.map((x) => x & 255)))
-      // Até 4 exemplos por carta e 1000 no total (os mais novos ficam).
-      const drop = new Set(list.filter((r) => r.id === id).slice(3).map((r) => r.f))
-      const next = [{ id, f, at: Date.now() }, ...list.filter((r) => !drop.has(r.f) && r.f !== f)].slice(0, 1000)
-      await putJson(env.DB, K.learned, next)
+      await addLearned(env.DB, id, btoa(String.fromCharCode(...feat.map((x) => x & 255))))
       return json({ ok: true })
     },
   },

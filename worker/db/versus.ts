@@ -1,5 +1,6 @@
 import type { KV } from '../core/env.ts'
 import { K } from './keys.ts'
+import type { Db } from './open.ts'
 import { getJson, putJson } from './store.ts'
 
 /**
@@ -17,15 +18,23 @@ const REPEAT_MS = 30_000
 
 const getLosses = (db: KV, loser: string, winner: string) => getJson<Losses>(db, K.versus(loser, winner), { n: 0, last: [] })
 
-export async function addLoss(db: KV, loser: string, winner: string, row: LossRow) {
+export async function addLoss(db: Db, loser: string, winner: string, row: LossRow) {
+  if (db.sql2) return void (await db.sql2('versus_add', { p_loser: loser, p_winner: winner, p_row: row }))
   const cur = await getLosses(db, loser, winner)
   if (cur.last[0] && row.at - cur.last[0].at < REPEAT_MS) return
   await putJson(db, K.versus(loser, winner), { n: cur.n + 1, last: [row, ...cur.last].slice(0, KEEP) } satisfies Losses)
 }
 
-/** Placar de `me` contra `opp`, com as últimas partidas dos dois lados (mais nova primeiro). */
-export async function getVersus(db: KV, me: string, opp: string): Promise<Versus> {
-  const [lost, won] = await Promise.all([getLosses(db, me, opp), getLosses(db, opp, me)])
+/** Placar de `me` contra cada conta da lista. */
+export async function getVersus(db: Db, me: string, opps: string[]): Promise<Record<string, Versus>> {
+  // No Supabase é uma busca só: o Worker tem limite de chamadas por pedido.
+  const rows = db.sql2 ? new Map((await db.sql2<(Losses & { loser: string; winner: string })[]>('versus_get', { p_name: me })).map((r) => [K.versus(r.loser, r.winner), r])) : null
+  const losses = async (loser: string, winner: string) => (rows ? (rows.get(K.versus(loser, winner)) ?? { n: 0, last: [] }) : getLosses(db, loser, winner))
+  return Object.fromEntries(await Promise.all(opps.map(async (opp) => [opp, score(...(await Promise.all([losses(me, opp), losses(opp, me)])))] as const)))
+}
+
+/** Junta os dois lados, com as últimas partidas (mais nova primeiro). */
+function score(lost: Losses, won: Losses): Versus {
   const recent = [
     ...lost.last.map((r) => ({ ...r, won: false })),
     // Gravado por quem perdeu: os Líderes ficam trocados do meu ponto de vista.
