@@ -2,7 +2,8 @@ import { fail, json } from '../core/http.ts'
 import type { AuthCtx, Ctx, Route } from '../core/router.ts'
 import { cleanId } from '../core/validate.ts'
 import { isAdmin, sessionUser } from '../db/users.ts'
-import { queueFetch } from '../durable/matchmaker.ts'
+import { queueFetch, type Pair } from '../durable/matchmaker.ts'
+import { openRanked } from '../durable/ranked.ts'
 import { statsStub } from '../durable/stats.ts'
 import { MAX_TOURNEY, tourneyCode } from '../durable/tournament.ts'
 import { sendPush } from '../services/push.ts'
@@ -21,7 +22,19 @@ export const publicRoutes: Route<Ctx>[] = [
     },
   },
   // Fila para achar oponente: um único Durable Object guarda quem está esperando.
-  { method: '*', path: '/api/queue', handler: async ({ req, env }) => queueFetch(env, req, await sessionUser(env, req)) },
+  {
+    method: '*',
+    path: '/api/queue',
+    handler: async ({ req, env }) => {
+      if (req.method !== 'POST') return queueFetch(env, req, null)
+      // A conta vem da sessão, nunca do que o navegador diz: é ela que vale no ranking e no bloqueio.
+      const r = await queueFetch(env, req, await sessionUser(env, req))
+      const { pair, ...d } = (await r.json()) as { pair?: Pair; code: string }
+      // Se o ranking falhar, a partida acontece do mesmo jeito, só não vale pontos.
+      if (pair) await openRanked(env, d.code, pair.users, pair.names).catch((e: Error) => console.error(`Ranking: ${e.message}`))
+      return json(d, r.status)
+    },
+  },
   {
     method: 'POST',
     path: '/api/tourney',

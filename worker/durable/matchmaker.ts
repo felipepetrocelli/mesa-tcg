@@ -6,7 +6,9 @@ import { playerKeys } from '../../shared/reports.ts'
 
 /** Quem entrou na fila. `user` só vem do servidor (sessão conferida); `browser` é o resumo do número do navegador. */
 export type Player = { id: string; name: string; user: string | null; browser: string | null }
-type Waiting = Player & { mode: string; code: string; ts: number; avoid: string[]; matched?: { name: string } }
+type Waiting = Player & { mode: string; code: string; ts: number; avoid: string[]; matched?: { name: string; ranked: boolean } }
+/** Só para a rota (não vai para o navegador): as duas contas de uma partida que vale ranking. */
+export type Pair = { users: [string, string]; names: [string, string] }
 type Match = { at: number; players: Player[] }
 
 const stub = (env: Env) => env.MATCH.get(env.MATCH.idFromName('fila'))
@@ -56,7 +58,7 @@ export class Matchmaker {
     // Alguém me escolheu: eu crio a sala com o meu código.
     if (me?.matched) {
       this.list.delete(id)
-      return json({ status: 'matched', role: 'host', code: me.code, opp: me.matched.name })
+      return json({ status: 'matched', role: 'host', code: me.code, opp: me.matched.name, ranked: me.matched.ranked })
     }
     // O app manda a sessão só de vez em quando; nas outras voltas vale a conta já conferida.
     const user = req.headers.get('x-user') ?? me?.user ?? null
@@ -65,12 +67,14 @@ export class Matchmaker {
     // Tem alguém esperando no mesmo modo, sem bloqueio de nenhum dos lados: entro na sala dele.
     const other = [...this.list.values()].find((w) => w.id !== id && !w.matched && w.mode === mode && !blocked(w, mine) && !blocked(mine, w))
     if (other) {
-      other.matched = { name }
+      // Vale ranking quando os dois têm login (e não são a mesma conta em duas abas).
+      const pair: Pair | null = user && other.user && user !== other.user ? { users: [other.user, user], names: [other.name, name] } : null
+      other.matched = { name, ranked: !!pair }
       other.ts = now
       this.list.delete(id)
       const player = (w: Waiting): Player => ({ id: w.id, name: w.name, user: w.user, browser: w.browser })
       await this.state.storage.put(`m:${other.code}`, { at: now, players: [player(other), player(mine)] } satisfies Match)
-      return json({ status: 'matched', role: 'guest', code: other.code, opp: other.name })
+      return json({ status: 'matched', role: 'guest', code: other.code, opp: other.name, ranked: !!pair, ...(pair ? { pair } : {}) })
     }
     this.list.set(id, mine)
     return json({ status: 'waiting', waiting: this.waiting() })

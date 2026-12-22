@@ -1,10 +1,12 @@
+import type { Env } from '../core/env.ts'
 import { body, fail, json, query } from '../core/http.ts'
 import type { AuthCtx, Ctx, Route } from '../core/router.ts'
-import { normUser, USER_RE } from '../core/validate.ts'
+import { cleanCode, normUser, USER_RE } from '../core/validate.ts'
 import { getGoals } from '../db/goals.ts'
-import { champions, getProfile, getRanking, recordMatch, seasonOf, type MatchRow } from '../db/profiles.ts'
+import { champions, getProfile, getRanking, profileOf, recordMatch, seasonOf, type MatchRow } from '../db/profiles.ts'
 import { areFriends } from '../db/social.ts'
-import { addLoss } from '../db/versus.ts'
+import { addLoss, type LossRow } from '../db/versus.ts'
+import { confirmRanked, listRanked, RankedError, reportRanked } from '../durable/ranked.ts'
 
 /** Ranking da partida rápida e perfis (leitura pública). */
 export const publicRoutes: Route<Ctx>[] = [
@@ -32,25 +34,60 @@ export const publicRoutes: Route<Ctx>[] = [
   },
 ]
 
-/** Fim de partida online: confere os dados e atualiza perfil e ranking.
- * `vs` = conta do oponente: se for amigo, a derrota entra no placar da dupla. */
+/** Quem perdeu admitiu a derrota: ponto único do que soma por confronto entre duas contas (placar entre amigos). */
+export async function onLoss(env: Env, loser: string, winner: string, row: LossRow) {
+  if (await areFriends(env.DB, loser, winner)) await addLoss(env.DB, loser, winner, row)
+}
+const lossRow = ({ at, leader, oppLeader, turns }: MatchRow): LossRow => ({ at, leader, oppLeader, turns })
+
+/**
+ * Fim de partida online. Se a sala (`code`) veio da fila com as duas contas logadas, o resultado espera o do oponente
+ * (durable/ranked.ts) e `ranked` diz em que ponto está; senão entra direto no histórico, sem pontos.
+ * `vs` = conta do oponente, para o placar entre amigos.
+ */
 async function result({ req, env, user }: AuthCtx) {
-  const b = await body<MatchRow & { vs: string }>(req)
+  const b = await body<MatchRow & { vs: string; code: string }>(req)
   const row: MatchRow = {
     at: Date.now(),
     won: !!b.won,
-    quick: !!b.quick,
+    quick: false, // quem decide se vale ranking é o servidor
     opp: String(b.opp ?? '').slice(0, 24),
     leader: String(b.leader ?? '').slice(0, 16),
     oppLeader: String(b.oppLeader ?? '').slice(0, 16),
     deck: String(b.deck ?? '').slice(0, 40),
     turns: Math.max(0, Math.min(99, Math.round(Number(b.turns)) || 0)),
   }
-  const prof = await recordMatch(env.DB, user, row)
+  const code = cleanCode(b.code, 8)
+  const r = code ? await reportRanked(env, user, code, row) : { state: null }
+  const prof = r.state ? await profileOf(env.DB, user) : await recordMatch(env.DB, user, row)
   const vs = normUser(b.vs)
-  if (!row.won && vs !== user && USER_RE.test(vs) && (await areFriends(env.DB, user, vs)))
-    await addLoss(env.DB, user, vs, { at: row.at, leader: row.leader, oppLeader: row.oppLeader, turns: row.turns })
-  return json(prof)
+  if (!row.won && vs !== user && USER_RE.test(vs)) await onLoss(env, user, vs, lossRow(row))
+  return json(r.state ? { ...prof, ranked: r } : prof)
 }
 
-export const authRoutes: Route<AuthCtx>[] = [{ method: 'POST', path: '/api/result', handler: result }]
+export const authRoutes: Route<AuthCtx>[] = [
+  { method: 'POST', path: '/api/result', handler: result },
+  {
+    // Partidas da conta que valem ranking: as que esperam a resposta dela e as que ela já mandou.
+    method: 'GET',
+    path: '/api/result/pending',
+    handler: async ({ env, user }) => json(await listRanked(env, user)),
+  },
+  {
+    // Quem perdeu fechou a página antes de mandar: responde depois, na tela inicial.
+    method: 'POST',
+    path: '/api/result/confirm',
+    handler: async ({ req, env, user }) => {
+      const b = await body<{ id: string; lost: boolean }>(req)
+      if (typeof b.lost !== 'boolean') return fail('Resposta inválida.')
+      try {
+        const { winner, row } = await confirmRanked(env, user, String(b.id ?? ''), b.lost)
+        if (b.lost) await onLoss(env, user, winner, lossRow(row))
+      } catch (e) {
+        if (e instanceof RankedError) return fail(e.message, e.status)
+        throw e
+      }
+      return json(await profileOf(env.DB, user))
+    },
+  },
+]

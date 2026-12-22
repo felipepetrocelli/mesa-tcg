@@ -1,5 +1,6 @@
 import type { Block } from '../../shared/reports.ts'
 import type { Env, KV } from '../core/env.ts'
+import { forgetRanked } from '../durable/ranked.ts'
 import { forgetSeen } from '../durable/stats.ts'
 import { KEEP_DAYS } from '../services/backup.ts'
 import { listFeedback, saveFeedback } from './feedback.ts'
@@ -67,6 +68,7 @@ export async function eraseAccount(env: Env, u: User) {
       .map((f) => saveFeedback(db, f.user === u.name ? { ...f, user: null, contact: '' } : { ...f, reported: null })),
   )
   await forgetSeen(env, u.name)
+  await forgetRanked(env, u.name)
   await Promise.all(accountKeys(u.name).map((k) => db.delete(k)))
   await Promise.all(Object.entries(u.social ?? {}).map(([provider, sub]) => db.delete(K.social(provider, sub))))
   await db.delete(K.user(u.name))

@@ -1,5 +1,5 @@
 /** Imitações em memória do KV e dos Durable Objects da Cloudflare, para testar a API sem deploy. */
-import worker, { Matchmaker, Stats, Tournament } from '../index.ts'
+import worker, { Matchmaker, Ranked, Stats, Tournament } from '../index.ts'
 
 export class MemoryKV {
   data = new Map<string, string>()
@@ -21,8 +21,15 @@ export class MemoryKV {
 
 class MemoryStorage {
   m = new Map<string, unknown>()
+  alarmAt: number | null = null
+  async getAlarm() {
+    return this.alarmAt
+  }
+  async setAlarm(at: number) {
+    this.alarmAt = at
+  }
   async get<T>(k: string) {
-    return this.m.get(k) as T | undefined
+    return structuredClone(this.m.get(k)) as T | undefined
   }
   async put(k: string, v: unknown) {
     this.m.set(k, structuredClone(v))
@@ -31,7 +38,7 @@ class MemoryStorage {
     return this.m.delete(k)
   }
   async list<T>(o: { prefix: string }) {
-    return new Map([...this.m].filter(([k]) => k.startsWith(o.prefix))) as Map<string, T>
+    return new Map([...this.m].filter(([k]) => k.startsWith(o.prefix)).map(([k, v]) => [k, structuredClone(v)])) as Map<string, T>
   }
 }
 
@@ -50,6 +57,8 @@ function namespace(make: (state: { storage: MemoryStorage }) => DO) {
 
 export function makeEnv(vars: Record<string, string> = {}) {
   const DB = new MemoryKV()
+  const rankedStorage = new MemoryStorage()
+  let ranked: Ranked
   const env = {
     ADMINS: 'admin1',
     ...vars,
@@ -58,6 +67,17 @@ export function makeEnv(vars: Record<string, string> = {}) {
     MATCH: namespace((s) => new Matchmaker(s)),
     TOURNEY: namespace((s) => new Tournament(s)),
     STATS: namespace((s) => new Stats(s)),
+    RANKED: namespace(() => ranked),
+  }
+  ranked = new Ranked({ storage: rankedStorage }, env as never)
+  /** Adianta o relógio do ranking: tudo o que está guardado fica `ms` mais velho e o alarme toca, se venceu. */
+  const passRanked = async (ms: number) => {
+    for (const m of rankedStorage.m.values()) (m as { due: number }).due -= ms
+    if (rankedStorage.alarmAt !== null) rankedStorage.alarmAt -= ms
+    if (rankedStorage.alarmAt !== null && rankedStorage.alarmAt <= Date.now()) {
+      rankedStorage.alarmAt = null
+      await ranked.alarm()
+    }
   }
   const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
     const init: RequestInit = { method, headers: { 'content-type': 'application/json', ...headers } }
@@ -72,5 +92,13 @@ export function makeEnv(vars: Record<string, string> = {}) {
     }
     return { status: r.status, data }
   }
-  return { env, DB, call }
+  /** Duas contas (tokens) que se acham pela partida rápida, numa sala com esse código. */
+  const quick = async (host: string, guest: string, code: string) => {
+    const post = (id: string, token: string, c: string) => call('POST', '/api/queue', { id: `${id}${code}`, name: id, mode: 'virtual', code: c }, { authorization: `Bearer ${token}` })
+    await post('host', host, code)
+    const g = (await post('guest', guest, 'OUTRA')).data
+    const h = (await post('host', host, code)).data
+    return { g, h }
+  }
+  return { env, DB, call, quick, passRanked, rankedStorage }
 }

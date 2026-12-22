@@ -5,7 +5,8 @@ import { loadDetail, type Card } from '../decks/cards'
 import type { Deck } from '../decks/decks'
 import { ATK_COST, attackBan, hasKw, hasTag, powerOf, type AttackMsg, type BattleResult } from './rules'
 import { pushFrame, saveMatch, type Frame, type Match } from './history'
-import { Replay } from '../../app/lazy'
+import { Replay, ShareStory } from '../../app/lazy'
+import { winStory, type Story } from '../share/story'
 import { BOT_LEVEL_NAME, botChoosesTrash, botMove, botMs, botWantsMulligan, THINK_FX_MS, THINK_MS, type BotLevel, type BotMove } from './bot'
 import { deckOut, gameStartPrompt, settle, startOfTurnPrompts, turnStart } from './fieldRules'
 import { attackEvents, battleEndEvents, blockEvents, diffMine, diffOpp, reactionPrompts, type RxEvent } from './reactions'
@@ -665,7 +666,11 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided }
   }
   /** Análise aberta no fim da partida. */
   const [review, setReview] = useState<Match | null>(null)
-  const analyzeBtn = <button onClick={() => setReview(buildMatch(hist.steps.slice(0, hist.at + 1), matchId.current ?? { id: 'solo', at: Date.now() }))}>📈 Analisar partida</button>
+  const matchNow = () => buildMatch(hist.steps.slice(0, hist.at + 1), matchId.current ?? { id: 'solo', at: Date.now() })
+  const analyzeBtn = <button onClick={() => setReview(matchNow())}>📈 Analisar partida</button>
+  /** Imagem da vitória para os stories. */
+  const [story, setStory] = useState<Story | null>(null)
+  const shareBtn = bot && !both && g.winner === 0 && <button onClick={() => setStory(winStory(matchNow(), byId))}>📸 Compartilhar vitória</button>
 
   // ---- Robô: uma jogada por vez, com pausa para você acompanhar. ----
   const botTried = useRef<{ turn: number; set: Set<string> }>({ turn: -1, set: new Set() })
@@ -1233,6 +1238,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided }
                     <button className="primary" onClick={onExit}>
                       🏆 Voltar ao torneio
                     </button>
+                    {shareBtn}
                     {analyzeBtn}
                     <button onClick={() => setEndClosed(hist.at)}>Ver o tabuleiro</button>
                   </div>
@@ -1241,6 +1247,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided }
                   <button className="primary" onClick={rematch}>
                     🔁 Nova partida (mesmos decks)
                   </button>
+                  {shareBtn}
                   {analyzeBtn}
                   <button onClick={() => (setEndClosed(null), goTo(hist.at - 1))}>◀ Voltar 1 jogada</button>
                   <button onClick={() => setEndClosed(hist.at)}>Ver o tabuleiro</button>
@@ -1255,6 +1262,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided }
               {match ? '🏆 Voltar ao torneio' : '🔁 Nova partida'}
             </button>
           )}
+          {story && <ShareStory story={story} onClose={() => setStory(null)} />}
           {review && <Replay m={review} byId={byId} analysis onClose={() => setReview(null)} />}
           {rewound && <div className="guide">⏪ Você voltou jogadas. Se jogar daqui, as jogadas seguintes são descartadas.</div>}
           {!guided && <div className={`guide ${battle ? 'alert' : ''}`}>🧭 {guide}</div>}
