@@ -1,7 +1,22 @@
 /** Estatísticas: um registro leve de cada partida terminada (deck, líderes, resultado), separado do histórico com replay. */
+import type { BotLevel } from '../../../shared/goals'
 import type { Match } from '../game/history'
 
-export type StatRow = { id: string; at: number; kind: Match['kind']; deck: string; leader?: string; oppDeck: string; oppLeader?: string; result: 'win' | 'loss'; turns: number }
+export type StatRow = {
+  id: string
+  at: number
+  kind: Match['kind']
+  deck: string
+  leader?: string
+  oppDeck: string
+  oppLeader?: string
+  result: 'win' | 'loss'
+  turns: number
+  /** Só nas partidas de treino de confronto (`game/training.ts`). */
+  train?: true
+  level?: BotLevel
+  first?: boolean
+}
 const KEY = 'mesa.stats.v1'
 const MAX = 2000
 
@@ -16,8 +31,19 @@ export function loadStats(): StatRow[] {
 /** Grava o resultado (uma vez por partida; atualiza se a mesma partida for salva de novo). */
 export function recordResult(m: Match) {
   if (!m.result) return
-  const row: StatRow = { id: m.id, at: m.at, kind: m.kind, deck: m.me.deck, leader: m.me.leader, oppDeck: m.opp.deck, oppLeader: m.opp.leader, result: m.result, turns: m.turns }
+  const row: StatRow = { id: m.id, at: m.at, kind: m.kind, deck: m.me.deck, leader: m.me.leader, oppDeck: m.opp.deck, oppLeader: m.opp.leader, result: m.result, turns: m.turns, ...(m.train ? { train: true, level: m.level, first: m.first } : {}) }
   const list = [row, ...loadStats().filter((r) => r.id !== m.id)].slice(0, MAX)
+  try {
+    localStorage.setItem(KEY, JSON.stringify(list))
+  } catch {
+    /* sem espaço: ignora */
+  }
+}
+
+/** Zera a contagem de um confronto treinado; as partidas continuam nas estatísticas gerais. */
+export function untrain(ids: string[]) {
+  const gone = new Set(ids)
+  const list = loadStats().map((r) => (gone.has(r.id) ? { ...r, train: undefined } : r))
   try {
     localStorage.setItem(KEY, JSON.stringify(list))
   } catch {

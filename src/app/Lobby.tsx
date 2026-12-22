@@ -59,6 +59,8 @@ type Props = {
   onSolo?: () => void
   /** Primeira partida guiada, para quem nunca jogou. */
   onGuided?: () => void
+  /** Treinar um confronto: vários jogos contra um deck do robô, com a taxa de vitória. */
+  onTrain?: () => void
   onHistory?: () => void
   /** Partida do torneio contra um robô. */
   onTourneyBot?: (m: import('../features/tourney/TourneyView').BotMatch) => void
@@ -366,6 +368,7 @@ export function Lobby(p: Props) {
                 />
               )}
               <Tile icon="robot" tone="gold" title="Contra o robô" text="Partida completa contra o computador" hint="Jogue contra um robô que joga cartas, usa efeitos, ataca e defende sozinho" onClick={() => { hit('bot', ux()); solo('1') }} />
+              {p.onTrain && <Tile icon="target" tone="gold" title="Treinar um confronto" text="Várias partidas contra o mesmo deck e a sua taxa de vitória" hint="Escolha o seu deck e o deck do robô, jogue várias partidas e veja quantas você vence" onClick={p.onTrain} />}
               <Tile icon="swap" tone="gold" title="Prática solo" text="Você joga pelos dois lados e pode voltar jogadas" hint="Jogue pelos dois lados para testar decks e linhas de jogo, com voltar jogadas" onClick={() => { hit('solo', ux()); solo('0') }} />
             </div>
           </section>
