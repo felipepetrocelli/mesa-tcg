@@ -5,6 +5,7 @@ import { K } from './keys.ts'
 import type { Champ, RankRow } from './profiles.ts'
 import { getJson, putJson } from './store.ts'
 import { dropAllSessions, type User } from './users.ts'
+import { forgetVersus } from './versus.ts'
 
 /** Teto de listas de amigos conferidas: o Worker aceita no máximo 1000 operações de KV por pedido. */
 const MAX_FRIEND_LISTS = 500
@@ -48,6 +49,7 @@ export async function eraseAccount(env: Env, u: User) {
   const db = env.DB
   await dropAllSessions(db, u.name)
   await leaveSharedLists(db, u.name)
+  await forgetVersus(db, u.name)
   // As mensagens de bugs e sugestões ficam, sem dizer de quem são.
   await Promise.all((await listFeedback(db)).filter((f) => f.user === u.name).map((f) => saveFeedback(db, { ...f, user: null, contact: '' })))
   await forgetSeen(env, u.name)
