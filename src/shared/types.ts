@@ -26,7 +26,7 @@ export type Token = {
 export type Msg =
   /** on: 'sender' = marcadores sobre a câmera de quem manda; 'receiver' = sobre a câmera de quem recebe. */
   | { type: 'tokens'; tokens: Token[]; on?: 'sender' | 'receiver' }
-  | { type: 'hello'; name: string; v?: string; /** Conta de quem está logado (para o placar entre amigos). */ acc?: string }
+  | { type: 'hello'; name: string; v?: string; /** Conta de quem está logado (para o placar entre amigos). */ acc?: string; /** Este app responde ao aviso de bloqueio ('block'). */ blk?: true }
   | { type: 'state'; state: PlayerState }
   | { type: 'chat'; text: string; at: number }
   | { type: 'coin'; result: 'cara' | 'coroa'; by: string; at: number }
@@ -50,7 +50,9 @@ export type Msg =
   | { type: 'vaskdone'; id: number; text: string }
   /** Dados para decidir quem começa: cada rodada é [dado do anfitrião, dado do convidado]; empates jogam de novo. */
   /** O atacante terminou os efeitos [When Attacking]: a defesa pode concluir. */
-  | { type: 'atkready' }
+  | { type: 'atkready'; /** Resposta a um 'block': o bloqueador que ela confirma. */ block?: string }
+  /** O defensor bloqueou com esta carta: os efeitos do atacante ("When this Character battles …") resolvem antes do dano. */
+  | { type: 'block'; uid: string; id: string; attackerUid: string }
   /** Reação rápida (Boa jogada!, GG, emoji). */
   | { type: 'emote'; text: string }
   /** Pedidos que o outro aceita ou recusa: revanche (nova partida) e desfazer a última ação. */

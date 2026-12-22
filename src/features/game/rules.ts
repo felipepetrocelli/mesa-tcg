@@ -89,6 +89,10 @@ export type AttackMsg = {
   unblockable?: boolean
   /** O atacante tem efeito [When Attacking] para resolver antes da defesa. */
   waitFx?: boolean
+  /** Quem bloqueou (uid): o bloqueio já foi declarado e não muda mais. */
+  blocker?: string
+  /** O defensor espera o atacante resolver o que o bloqueio disparou. */
+  waitBlock?: boolean
 }
 
 export type BattleResult = {
