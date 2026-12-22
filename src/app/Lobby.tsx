@@ -29,7 +29,8 @@ import { normalizeCode } from '../features/online/room'
 import { OpenRooms } from '../features/online/OpenRooms'
 import { VideoView } from '../features/camera/VideoView'
 import { PendingResults } from '../features/profile/PendingResults'
-import { CollectionView, LeagueView, TourneyView, RankingView } from './lazy'
+import { NewSetBar } from '../features/decks/NewSetBar'
+import { CollectionView, NewCardsView, LeagueView, TourneyView, RankingView } from './lazy'
 
 type Props = {
   /** Lista de amigos (precisa de login). */
@@ -58,6 +59,8 @@ type Props = {
   deckIdx: number
   setDeckIdx: (i: number) => void
   onOpenDecks: () => void
+  /** Guarda os decks do jogador (trocas sugeridas de uma coleção nova). */
+  onSaveDecks: (decks: Deck[]) => void
   account?: React.ReactNode
   /** Abre a janela de personalizar (tapete, verso e figura). */
   onLook?: () => void
@@ -95,6 +98,8 @@ export function Lobby(p: Props) {
   }, [p.mode, p.preview, tut])
   const [rank, setRank] = useState(false)
   const [collection, setCollection] = useState(false)
+  /** Cartas novas: a coleção aberta ('' = a mais nova). */
+  const [newSet, setNewSet] = useState<string | null>(null)
   const [tourney, setTourney] = useState<string | null>(() => new URLSearchParams(location.search).get('torneio'))
   const [league, setLeague] = useState<string | null>(() => new URLSearchParams(location.search).get('liga'))
   const [installable, setInstallable] = useState(canInstall)
@@ -232,6 +237,7 @@ export function Lobby(p: Props) {
         </div>
       )}
       <PendingResults session={p.session ?? null} />
+      <NewSetBar onOpen={setNewSet} />
       <div className="lobby-grid">
         <section className="panel lp-prep">
           <h2>
@@ -286,6 +292,9 @@ export function Lobby(p: Props) {
                 </button>
                 <button onClick={() => setCollection(true)} title="Marque as cartas que você tem e veja o que falta para montar um deck">
                   <Icon name="library" size={17} /> Minha coleção
+                </button>
+                <button onClick={() => setNewSet('')} title="Veja as cartas da coleção mais nova e o que trocar nos seus decks">
+                  <Icon name="spark" size={17} /> Cartas novas
                 </button>
                 {p.onLook && (
                   <button onClick={p.onLook} title="Escolha o tapete, o verso das cartas e a figura do perfil">
@@ -432,6 +441,9 @@ export function Lobby(p: Props) {
 
       {camWiz && <CameraWizard stream={p.preview} onClose={() => setCamWiz(false)} />}
       {collection && <CollectionView decks={p.decks} session={p.session ?? null} onClose={() => setCollection(false)} />}
+      {newSet !== null && (
+        <NewCardsView initialSet={newSet} decks={p.decks.filter((d) => !d.preset)} deckIdx={p.deckIdx} onSave={p.onSaveDecks} onClose={() => setNewSet(null)} />
+      )}
       {rank && p.byId && <RankingView byId={p.byId} onClose={() => setRank(false)} />}
       {league !== null && <LeagueView session={p.session ?? null} initialCode={league} byId={p.byId} onClose={() => setLeague(null)} />}
       {tourney !== null && (
