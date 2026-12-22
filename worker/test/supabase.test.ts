@@ -131,7 +131,7 @@ test('Supabase: apagar a conta não deixa nada, nem na cópia antiga do KV', asy
     assert.equal(await count(`${t} = 'ana'`), 0, t)
   assert.equal(await count(`feedback where contact = ''`), 1)
   const old = [...DB.data].filter(([k, v]) => /\bana\b/.test(k) || /"ana"|^ana$|zap/.test(v)).map(([k]) => k.split(':')[0])
-  assert.deepEqual([...new Set(old)].sort(), ['session', 'since'])
+  assert.deepEqual([...new Set(old)].sort(), ['erased', 'session', 'since'])
   assert.equal((await call('GET', '/api/me', undefined, auth(beto))).status, 200)
 })
 
@@ -334,6 +334,65 @@ test('Supabase fora do ar ou sem chave: erro claro, sem voltar para os dados ant
   console.error = err
   assert.equal(r.status, 500)
   assert.match(r.data.error, /banco de dados não respondeu/)
+})
+
+test('backup: guarda tudo, volta igual, dá para desfazer e não ressuscita conta apagada', async () => {
+  const t = live()
+  const h = await extras(t, () => {})
+  const adm = auth(await t.reg('admin1'))
+  await t.call('PUT', '/api/decks', { decks: [{ name: 'Zoro 😀', cards: { 'OP09-002': 4, 'OP01-016': 2 }, public: true }] }, h.ana)
+  await t.call('POST', '/api/feedback', { kind: 'bug', text: 'a carta sumiu', contact: 'zap' }, h.ana)
+  const dump = async () => JSON.parse((await db.pg.query<{ d: string }>('select backup_dump()::text as d')).rows[0].d) as Record<string, unknown[]>
+  const all = async () => Object.fromEntries(Object.entries(await dump()).map(([k, rows]) => [k, rows.map((r) => JSON.stringify(r)).sort()]))
+  const names = (await db.pg.query<{ relname: string }>(`select relname from pg_class where relkind = 'r' and relnamespace = 'public'::regnamespace and relname <> 'app_state'`)).rows.map((r) => r.relname)
+  assert.deepEqual(Object.keys(await dump()).sort(), names.sort(), 'toda tabela entra no backup')
+
+  assert.equal((await t.call('GET', '/api/admin/backup', undefined, h.ana)).status, 403)
+  assert.equal((await t.call('POST', '/api/admin/backup', { action: 'create' }, h.ana)).status, 403)
+  await worker.scheduled(null, t.env as never)
+  const { list, info } = (await t.call('GET', '/api/admin/backup', undefined, adm)).data
+  assert.deepEqual([list.length, list[0].kind, info.ok], [1, 'diario', true])
+  const saved = await all()
+
+  // Estraga tudo: decks apagados, conta nova, conta apagada, partida nova.
+  await new Promise((r) => setTimeout(r, 5))
+  await t.call('PUT', '/api/decks', { decks: [] }, h.ana)
+  await t.reg('nova')
+  await t.call('POST', '/api/result', { won: true, quick: true, leader: 'OP01-001' }, h.ana)
+  const broken = await all()
+  assert.equal((await t.call('POST', '/api/admin/backup', { action: 'restore', id: '1:diario' }, adm)).status, 500)
+  const back = await t.call('POST', '/api/admin/backup', { action: 'restore', id: list[0].id }, adm)
+  assert.equal(back.status, 200, JSON.stringify(back.data))
+  assert.deepEqual(await all(), saved)
+  // Os números automáticos seguem depois dos restaurados, e a ordem das cartas não muda.
+  assert.equal((await t.call('POST', '/api/result', { won: true, quick: true, leader: 'OP01-001' }, h.ana)).status, 200)
+  assert.equal(JSON.stringify((await t.call('GET', '/api/decks', undefined, h.ana)).data.decks[0].cards), '{"OP09-002":4,"OP01-016":2}')
+
+  // Desfazer: a cópia de antes de restaurar.
+  const undo = back.data.list.find((b: { kind: string }) => b.kind === 'antes')
+  assert.equal((await t.call('POST', '/api/admin/backup', { action: 'restore', id: undo.id }, adm)).status, 200)
+  assert.deepEqual(await all(), broken)
+
+  assert.equal((await t.call('POST', '/api/me/delete', { confirm: 'ana', pass: 'segredo1' }, h.ana)).status, 200)
+  assert.equal((await t.call('POST', '/api/admin/backup', { action: 'restore', id: list[0].id }, adm)).status, 200)
+  assert.equal(await count(`accounts where name = 'ana'`), 0)
+  assert.equal(await count(`feedback where contact = 'zap'`), 0)
+  assert.equal(await count(`accounts where name = 'beto'`), 1)
+})
+
+test('backup que falha: o admin fica sabendo, e as cópias que existem continuam', async () => {
+  const t = live()
+  const adm = auth(await t.reg('admin1'))
+  await t.call('POST', '/api/admin/backup', { action: 'create' }, adm)
+  t.DB.data.set('push:user:admin1', JSON.stringify(['https://push.test/x']))
+  const err = console.error
+  console.error = () => {}
+  await worker.scheduled(null, { ...t.env, SUPABASE_SECRET_KEY: 'errada' } as never)
+  console.error = err
+  const r = (await t.call('GET', '/api/admin/backup', undefined, adm)).data
+  assert.deepEqual([r.info.ok, r.list.length], [false, 1])
+  assert.match(r.info.error, /não respondeu/)
+  assert.match([...t.DB.data].find(([k]) => k.startsWith('pin:'))![1], /backup de hoje falhou/)
 })
 
 test('limpeza diária apaga decks recebidos há mais de 30 dias', async () => {

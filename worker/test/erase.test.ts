@@ -44,7 +44,7 @@ test('apagar conta: some tudo o que é dela e o resto fica', async () => {
 
   // Só podem sobrar: a hora que derruba as sessões e as próprias sessões (as duas expiram em 60 dias).
   const left = [...DB.data].filter(([k, v]) => /\bana\b/.test(k) || /"ana"|^ana$/.test(v)).map(([k]) => k.split(':')[0])
-  assert.deepEqual([...new Set(left)].sort(), ['session', 'since'])
+  assert.deepEqual([...new Set(left)].sort(), ['erased', 'session', 'since'])
   for (const t of [ana, outra]) assert.equal((await call('GET', '/api/me', undefined, auth(t))).status, 401)
   assert.equal((await call('PUT', '/api/decks', { decks: [] }, auth(outra))).status, 401)
   assert.equal((await call('POST', '/api/login', { user: 'ana', pass: 'segredo1' })).status, 401)

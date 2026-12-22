@@ -42,12 +42,14 @@ export function PendingResults({ session }: { session: Session | null }) {
             <br />
             <span className="muted small">Sem a sua resposta, ela não vale pontos no ranking para ninguém.</span>
           </span>
-          <button className="primary" disabled={busy} onClick={() => void answer(a, true)}>
-            Sim, perdi
-          </button>
-          <button disabled={busy} onClick={() => void answer(a, false)}>
-            Não perdi
-          </button>
+          <span className="pending-btns">
+            <button className="primary" disabled={busy} onClick={() => void answer(a, true)}>
+              Sim, perdi
+            </button>
+            <button disabled={busy} onClick={() => void answer(a, false)}>
+              Não perdi
+            </button>
+          </span>
         </div>
       ))}
       {msg && (
