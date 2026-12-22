@@ -1,7 +1,7 @@
 /** Ponte entre a tela e o robô difícil (bot.worker.ts). Resposta null = use o robô de regras fixas. */
 import type { BotMove } from './bot'
-import type { ThinkMsg } from './bot.worker'
-import type { Cards, Defense, SimState } from './sim'
+import type { Think, ThinkMsg } from './bot.worker'
+import type { Cards, Defense, FxAsk, FxChoice, FxPoint, SimState, TrigPoint } from './sim'
 
 let worker: Promise<Worker> | null = null
 let sent: Cards['effects'] | null = null
@@ -20,7 +20,7 @@ function getWorker(): Promise<Worker> {
   return worker
 }
 
-async function ask<T>(type: 'move' | 'defense', x: Cards, s: SimState, ms: number): Promise<T | null> {
+async function ask<T>(what: Think, x: Cards, s: SimState, ms: number): Promise<T | null> {
   if (broken) return null
   try {
     const w = await getWorker()
@@ -50,7 +50,7 @@ async function ask<T>(type: 'move' | 'defense', x: Cards, s: SimState, ms: numbe
       }, ms * 3 + 4000)
       w.addEventListener('message', on)
       w.addEventListener('error', fail)
-      w.postMessage({ type, id, s, ms } satisfies ThinkMsg)
+      w.postMessage({ ...what, id, s, ms } satisfies ThinkMsg)
     })
   } catch {
     // Sem internet na hora de baixar, por exemplo: tenta de novo na próxima jogada.
@@ -60,5 +60,7 @@ async function ask<T>(type: 'move' | 'defense', x: Cards, s: SimState, ms: numbe
   }
 }
 
-export const thinkMove = (x: Cards, s: SimState, ms: number) => ask<BotMove>('move', x, s, ms)
-export const thinkDefense = (x: Cards, s: SimState, ms: number) => ask<Defense>('defense', x, s, ms)
+export const thinkMove = (x: Cards, s: SimState, ms: number) => ask<BotMove>({ type: 'move' }, x, s, ms)
+export const thinkDefense = (x: Cards, s: SimState, ms: number) => ask<Defense>({ type: 'defense' }, x, s, ms)
+export const thinkEffect = (x: Cards, s: SimState, pt: FxPoint, a: FxAsk, ms: number) => ask<FxChoice>({ type: 'effect', pt, ask: a }, x, s, ms)
+export const thinkTrigger = (x: Cards, s: SimState, pt: TrigPoint, ms: number) => ask<boolean>({ type: 'trigger', pt }, x, s, ms)

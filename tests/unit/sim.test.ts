@@ -3,8 +3,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import type { Card } from '../../src/lib/cards'
-import { candidates, hideFrom, searchDefense, searchMove } from '../../src/lib/botSearch'
-import { other, seeded, shuffleWith, Sim, type Cards, type Side, type SimState } from '../../src/lib/sim'
+import { candidates, effectOptions, hideFrom, searchDecider, searchDefense, searchEffect, searchMove } from '../../src/lib/botSearch'
+import { other, seeded, shuffleWith, Sim, type Cards, type FxAsk, type FxPoint, type Side, type SimState } from '../../src/lib/sim'
 import { newGame, startGame, startTurn, type VState } from '../../src/lib/virtual'
 
 const read = (p: string) => JSON.parse(fs.readFileSync(new URL(p, import.meta.url), 'utf8'))
@@ -98,4 +98,79 @@ test('fim de turno: o motor resolve [End of Your Turn] antes de passar', () => {
   g.passTurn()
   assert.equal(g.p[0].hand.length, n + 1)
   assert.equal(g.active, 1)
+})
+
+const quick = { ms: 60_000, sims: 40, seed: 3 }
+
+/** Efeito inventado no Líder do turno: devolve onde ele parou para decidir e o que perguntou. */
+function stopAt(text: string, kind: FxAsk['kind'], d = decks[0], seed = 42): { x: Cards; s: SimState; pt: FxPoint; ask: FxAsk } {
+  const g0 = middle(d, seed)
+  const s = g0.snapshot()
+  const L = s.p[s.active].leader!
+  const fake: Cards = { byId, effects: new Map(effects).set(L.id, text) }
+  const g = new Sim(fake, s, seeded(1))
+  let hit: { pt: FxPoint; ask: FxAsk } | null = null
+  g.decider[s.active] = {
+    effect: (_, pt, ask) => {
+      if (ask.kind === kind) hit ??= { pt, ask }
+      return null
+    },
+    trigger: () => true,
+  }
+  g.apply({ kind: 'activate', c: L })
+  assert.ok(hit, `não perguntou (${kind})`)
+  return { x: fake, s, ...(hit as { pt: FxPoint; ask: FxAsk }) }
+}
+
+test('dentro do efeito: recusa um custo opcional que só atrapalha', () => {
+  // Descartar 2 cartas para perder poder: a regra fixa usa, a simulação vê que é ruim.
+  const bad = stopAt('[Activate: Main] You may trash 2 cards from your hand: Give this Leader -5000 power during this turn.', 'use')
+  assert.deepEqual(effectOptions(bad.ask), [{ kind: 'use', use: true }, { kind: 'use', use: false }])
+  assert.deepEqual(searchEffect(bad.x, bad.s, bad.pt, bad.ask, { ...quick, sims: 200 }), { kind: 'use', use: false })
+})
+
+test('dentro do efeito: não espia o que está escondido e só escolhe carta que serve', () => {
+  const { x: f, s, pt, ask } = stopAt('[Activate: Main] Trash 1 card from your hand.', 'pick')
+  assert.equal(ask.kind, 'pick')
+  if (ask.kind !== 'pick') return
+  const me = s.active
+  const c = searchEffect(f, s, pt, ask, quick)
+  assert.ok(c.kind === 'pick' && c.uids.length === 1 && s.p[me].hand.some((h) => h.uid === c.uids[0]))
+  const swapped = hideFrom(s, me, seeded(999))
+  assert.notDeepEqual(swapped.p[other(me)].hand, s.p[other(me)].hand)
+  assert.deepEqual(searchEffect(f, swapped, pt, ask, quick), c)
+})
+
+test('olhando o topo do deck, as cartas vistas continuam lá nas simulações', () => {
+  const s = middle(decks[0], 42).snapshot()
+  const me = s.active
+  const w = hideFrom(s, me, seeded(5), { deckTop: 5 })
+  assert.deepEqual(w.p[me].deck.slice(0, 5).map((c) => c.uid), s.p[me].deck.slice(0, 5).map((c) => c.uid))
+  assert.notDeepEqual(w.p[me].deck.slice(5).map((c) => c.uid), s.p[me].deck.slice(5).map((c) => c.uid))
+})
+
+test('opções de escolha respeitam quantidade exata, soma de custos e nomes diferentes', () => {
+  const cands = [['a', 'X', 3], ['b', 'X', 2], ['c', 'Y', 4]].map(([uid, name, cost]) => ({ uid, name, cost }) as { uid: string; name: string; cost: number })
+  const pick = (o: Partial<Extract<FxAsk, { kind: 'pick' }>>) => effectOptions({ kind: 'pick', base: ['a'], cands, max: 2, exact: false, known: {}, ...o }).map((c) => (c.kind === 'pick' ? [...c.uids].sort().join('') : ''))
+  assert.deepEqual(pick({ exact: true, base: ['a', 'b'] }).sort(), ['ab', 'ac', 'bc'])
+  assert.ok(!pick({ total: 5 }).includes('ac') && pick({ total: 5 }).includes('ab'))
+  assert.ok(!pick({ distinct: true }).includes('ab') && pick({ distinct: true }).includes('ac'))
+})
+
+test('partidas com o robô pensando dentro dos efeitos: 50 cartas, DON!! certo, sem travar', () => {
+  for (const [i, d] of decks.slice(0, 6).entries()) {
+    const g = new Sim(x, start(d, i * 100), seeded(i))
+    const total = g.p.map(don)
+    let n = 0
+    g.decider = [searchDecider(() => ({ ms: 60_000, sims: 6, seed: ++n })), null]
+    for (let k = 0; g.winner == null && k < 3000; k++) {
+      g.step()
+      for (const s of [0, 1] as Side[]) {
+        assert.equal(new Set(cards(g.p[s]).map((v) => v.uid)).size, 50, d.name)
+        assert.equal(don(g.p[s]), total[s], `${d.name}: DON!!`)
+      }
+    }
+    assert.notEqual(g.winner, null, `${d.name}: partida sem fim`)
+    assert.ok(n > 0, `${d.name}: não perguntou nada`)
+  }
 })
