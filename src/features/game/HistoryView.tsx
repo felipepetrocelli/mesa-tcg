@@ -5,6 +5,8 @@ import type { Card } from '../decks/cards'
 import { deleteMatch, loadHistory, type Match } from './history'
 import { analyze } from './analysis'
 import { MatchAnalysis } from './MatchAnalysis'
+import { ShareStory } from '../../app/lazy'
+import { winStory, type Story } from '../share/story'
 import { CardImg } from '../../shared/CardImg'
 import { LogText } from '../../shared/LogText'
 import { OppBoardView } from './VirtualPlay'
@@ -17,6 +19,7 @@ export function HistoryView({ byId, onClose }: { byId: Map<string, Card>; onClos
   const [list, setList] = useState(loadHistory)
   const [open, setOpen] = useState<Match | null>(null)
   const [tab, setTab] = useState<'hist' | 'stats'>('hist')
+  const [story, setStory] = useState<Story | null>(null)
   if (open) return <Replay m={open} byId={byId} onBack={() => setOpen(null)} onClose={onClose} />
   const name = (id?: string) => (id ? (byId.get(id)?.name ?? id) : '?')
   return (
@@ -51,6 +54,11 @@ export function HistoryView({ byId, onClose }: { byId: Map<string, Card>; onClos
                   {KIND[m.kind]} · {fmt(m.at)} · {m.turns} turno{m.turns === 1 ? '' : 's'} · {m.frames.length} jogadas
                 </span>
               </button>
+              {m.result === 'win' && m.kind !== 'solo' && !m.watched && (
+                <button className="mini" title="Compartilhar vitória nos stories" aria-label="Compartilhar vitória nos stories" onClick={() => setStory(winStory(m, byId))}>
+                  📸
+                </button>
+              )}
               <button
                 className="mini"
                 title="Apagar do histórico"
@@ -66,6 +74,7 @@ export function HistoryView({ byId, onClose }: { byId: Map<string, Card>; onClos
         </div>
         </>
         )}
+        {story && <ShareStory story={story} onClose={() => setStory(null)} />}
       </div>
     </div>
   )
