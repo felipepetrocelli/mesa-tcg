@@ -8,7 +8,7 @@ import { costOf, hasKw, powerOf, type AttackMsg, type BattleResult } from './rul
 import type { OppView } from './contFx'
 import { counterEvent, extraPrompt, type CounterEvent } from './counterEvent'
 import type { Prompt } from './effectRun'
-import { findField, leaveField, mapCard, moveTo, noteEv, type VCard, type VState } from './virtual'
+import { findField, flipLife, leaveField, mapCard, moveTo, noteEv, type VCard, type VState } from './virtual'
 import { applyReplace, botPicksReplace, replaceOptions } from './replace'
 import { noKoInBattle } from './targets'
 import { handCounter } from './handCounter'
@@ -47,7 +47,7 @@ type Props = {
   opp?: OppView | null
 }
 
-/** "[On Your Opponent's Attack] [Once Per Turn] You may turn 1 card … face-down: Change the target of the attack to your [X] with N base power or more" (ST36-005). */
+/** "[On Your Opponent's Attack] [Once Per Turn] You may turn 1 card … face-down (precisa ter uma virada para cima): Change the target of the attack to your [X] with N base power or more" (ST36-005). */
 const REDIRECT = /\[On Your Opponent's Attack\] \[Once Per Turn\] You may turn 1 card from the top or bottom of your Life cards face-down: Change the target of the attack to your \[([^\]]+)\] with (\d+) base power or more/
 
 /** Defesa: bloqueador, counters da mão, bônus de efeitos; depois resolve o dano. */
@@ -117,7 +117,7 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
   const payUsed = new Set(Object.values(evPay).flat())
   const counterCards = counterCards0.filter((c) => !payUsed.has(c.uid))
   // Mudar o alvo do ataque (não descansa, vale contra [Unblockable]): custo virar 1 vida para baixo.
-  const redirects = s.life.length
+  const redirects = s.life.at(-1)?.up || s.life[0]?.up
     ? [s.leader, s.stage, ...s.chars].flatMap((src) => {
         const m = src && src.opt !== turnNo ? REDIRECT.exec(effects.get(src.id) ?? '') : null
         if (!src || !m) return []
@@ -147,7 +147,8 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
   // Robô: escolhe bloqueador e counters, mostra a escolha e conclui.
   const [planned, setPlanned] = useState(false)
   useEffect(() => {
-    if (!auto || waiting || planned) return
+    // Espera os efeitos da fila (mudar o alvo, bônus de poder): a defesa se decide com o ataque como ele ficou.
+    if (!auto || waiting || planned || busy) return
     let stale = false
     const t = setTimeout(async () => {
       const tgt = s.leader?.uid === atk0.target.uid ? s.leader : s.chars.find((c) => c.uid === atk0.target.uid)
@@ -195,7 +196,7 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
       clearTimeout(t)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [auto, waiting, planned, attack.power])
+  }, [auto, waiting, planned, busy, attack.power, attack.target.uid])
   useEffect(() => {
     if (!planned || busy) return
     const t = setTimeout(() => resolveRef.current(), botMs(1300))
@@ -238,7 +239,7 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
       return
     }
     if (redirect) {
-      n = mapCard(n, redirect.src, (c) => ({ ...c, opt: turnNo }))
+      n = mapCard(flipLife(n, false, 1)[0], redirect.src, (c) => ({ ...c, opt: turnNo }))
       parts.push(`mudou o alvo para ${name(s.chars.find((c) => c.uid === redirect.to))} (efeito de ${name([s.leader, s.stage, ...s.chars].find((c) => c?.uid === redirect.src))}, virou 1 vida para baixo)`)
     }
     if (blocker) {

@@ -15,3 +15,8 @@
 .dy-card b { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, .78); color: #fff; font-size: .68rem; text-align: center; }
 .dy-hint { margin: 0; color: #f5c451; }
 .dy-end .row { flex-wrap: wrap; justify-content: center; }
+.dy-rank { display: flex; flex-direction: column; gap: 8px; width: 100%; text-align: left; }
+.dy-rank .row { flex-wrap: wrap; justify-content: flex-start; }
+.dy-rank p { margin: 0; }
+.dy-rank .rank-table { width: 100%; }
+.dy-rank .rank-table tr { cursor: default; }

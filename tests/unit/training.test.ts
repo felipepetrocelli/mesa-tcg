@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { nextFirst, pct, rowsOf, setupMatchup, summarize, trainedMatchups } from '../../src/features/game/training.ts'
+import { mergeTrain, nextFirst, pct, rowsOf, setupMatchup, summarize, trainedMatchups } from '../../src/features/game/training.ts'
 import type { StatRow } from '../../src/features/profile/stats.ts'
 
 const row = (id: number, x: Partial<StatRow> = {}): StatRow => ({ id: `m${id}`, at: id, kind: 'robo', deck: 'Luffy', leader: 'ST01-001', oppDeck: 'Kaido', oppLeader: 'ST04-001', result: 'win', turns: 8, train: true, level: 'normal', first: true, ...x })
@@ -31,4 +31,20 @@ test('quem começa: alterna com a última partida, sorteia ou fica fixo', () => 
   assert.equal(nextFirst('me', [row(1)]), 0)
   assert.equal(nextFirst('bot', []), 1)
   assert.deepEqual([nextFirst('draw', [], () => 0.2), nextFirst('draw', [], () => 0.8)], [0, 1])
+})
+
+test('treino na conta: junta aparelhos, respeita o que foi zerado e não mistura contas', () => {
+  const g = (id: string, at: number) => ({ id, at, deck: 'A', oppDeck: 'B', result: 'win' as const, turns: 5, level: 'normal' as const, first: true })
+  const row = (id: string, at: number, over = {}): StatRow => ({ ...g(id, at), kind: 'robo', train: true, ...over })
+  const local = [row('nova', 9), row('subiu', 8, { acc: 'ana' }), row('zerada', 7, { acc: 'ana' }), row('do-beto', 6, { acc: 'beto' }), row('mandada', 5), { ...row('comum', 4), train: undefined }]
+  const out = mergeTrain(local, [g('de-fora', 8.5), g('subiu', 8), g('mandada', 5)], 'ana', new Set(['mandada']))
+  assert.deepEqual(out.map((r) => [r.id, !!r.train, r.acc]), [
+    ['nova', true, undefined], // entrou enquanto o pedido ia: sobe no próximo
+    ['de-fora', true, 'ana'],
+    ['subiu', true, 'ana'],
+    ['zerada', false, undefined],
+    ['do-beto', true, 'beto'],
+    ['mandada', true, 'ana'],
+    ['comum', false, undefined],
+  ])
 })

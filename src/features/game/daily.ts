@@ -1,5 +1,5 @@
 /** Desafio do dia: uma mesa pronta, igual para todos, em que dá para vencer neste turno contra qualquer defesa. */
-import { dayOf } from '../../../shared/goals'
+import { dailyNumber, type DailyAccount } from '../../../shared/daily'
 import { donDeckSize } from './handCounter'
 import type { VCard, VState } from './virtual'
 
@@ -20,11 +20,7 @@ export type Level = 1 | 2 | 3
 export const LEVEL_NAME: Record<Level, string> = { 1: 'Fácil', 2: 'Médio', 3: 'Difícil' }
 export type Daily = { level: Level; turn: number; me: DailySide; opp: DailySide }
 
-/** Dia do desafio nº 1, em Brasília. */
-export const FIRST_DAY = '2026-12-22'
-const DAY = 86400_000
-/** Número do desafio de hoje (1, 2, 3…): o mesmo no mundo todo, troca à meia-noite de Brasília. */
-export const dailyNumber = (now: number) => Math.max(1, Math.round((Date.parse(dayOf(now)) - Date.parse(FIRST_DAY)) / DAY) + 1)
+export { dailyNumber }
 export const dailyOf = (list: Daily[], n: number): Daily => list[(n - 1) % list.length]
 
 const pile = (t: string | undefined) => (t ? t.split(' ') : []).flatMap((p) => {
@@ -64,10 +60,10 @@ function side(d: DailySide, tag: string, name: string, turn: number): VState {
 /** A mesa do desafio: [você, oponente]. As cartas têm sempre os mesmos uids. */
 export const dailyStart = (d: Daily): [VState, VState] => [side(d.me, 'm', 'Desafio do dia', d.turn), side(d.opp, 'o', 'Oponente do desafio', d.turn)]
 
-// ---- Progresso neste navegador ----
+// ---- Progresso (neste navegador; com login, dailySync.ts junta com o da conta) ----
 const KEY = 'mesa.daily.v1'
 export type DailyLog = {
-  /** Desafio em andamento: tentativas já perdidas. */
+  /** Desafio em andamento: tentativas começadas (recomeçar a mesa também conta). */
   n: number
   tries: number
   /** Viu a solução: resolver depois não conta. */
@@ -75,27 +71,35 @@ export type DailyLog = {
   solved?: boolean
   /** Pediu dica neste desafio. */
   hint?: boolean
-  /** Dias seguidos resolvendo, o último resolvido e o total. */
-  streak: number
-  last: number
-  total: number
+  /** A vitória entrou no ranking (quem diz é o servidor). */
+  ranked?: boolean
+  /** Números dos desafios resolvidos. */
+  days: number[]
+  /** Conta com que este registro já foi juntado (ausente: jogado sem conta). */
+  acc?: string
 }
-const EMPTY: DailyLog = { n: 0, tries: 0, streak: 0, last: 0, total: 0 }
-/** O registro visto hoje: desafio novo zera as tentativas; pular um dia zera a sequência. */
-export function forDay(l: DailyLog, n: number): DailyLog {
-  const streak = l.last >= n - 1 ? l.streak : 0
-  return l.n === n ? { ...l, streak } : { n, tries: 0, streak, last: l.last, total: l.total }
+const EMPTY: DailyLog = { n: 0, tries: 0, days: [] }
+/** O registro visto hoje: desafio novo zera as tentativas. */
+export const forDay = (l: DailyLog, n: number): DailyLog => (l.n === n ? l : { n, tries: 0, days: l.days, acc: l.acc })
+/** Dias seguidos resolvendo, até hoje ou até ontem (o de hoje ainda dá tempo). */
+export function streakOf(l: DailyLog): number {
+  const days = new Set(l.days)
+  let n = days.has(l.n) ? l.n : l.n - 1
+  let k = 0
+  while (days.has(n--)) k++
+  return k
 }
-export const failed = (l: DailyLog): DailyLog => (l.solved ? l : { ...l, tries: l.tries + 1 })
+export const began = (l: DailyLog): DailyLog => (l.solved ? l : { ...l, tries: l.tries + 1 })
+export const hinted = (l: DailyLog): DailyLog => (l.solved ? l : { ...l, hint: true })
 export const gaveUp = (l: DailyLog): DailyLog => (l.solved ? l : { ...l, seen: true })
-export function solved(l: DailyLog): DailyLog {
-  if (l.solved || l.seen) return l
-  return { ...l, tries: l.tries + 1, solved: true, streak: l.last === l.n - 1 ? l.streak + 1 : 1, last: l.n, total: l.total + 1 }
-}
+export const solved = (l: DailyLog): DailyLog => (l.solved || l.seen ? l : { ...l, solved: true, days: [...l.days.filter((d) => d !== l.n), l.n] })
+
 export function readDaily(now = Date.now()): DailyLog {
   let l = EMPTY
   try {
-    l = { ...EMPTY, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<DailyLog>) }
+    const { streak = 0, last = 0, ...v } = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<DailyLog> & { streak?: number; last?: number }
+    // Até 22/12/2026 ficavam só o último dia resolvido e o tamanho da sequência.
+    l = { ...EMPTY, ...v, days: v.days ?? Array.from({ length: streak }, (_, i) => last - i) }
   } catch {
     /* registro estragado: começa de novo */
   }
@@ -108,6 +112,22 @@ export function writeDaily(l: DailyLog) {
     /* sem espaço */
   }
 }
+
+/** O registro deste navegador que pode subir para a conta: o de outra conta não se mistura. */
+export const mineOf = (l: DailyLog, user: string): DailyLog => (l.acc && l.acc !== user ? { n: l.n, tries: 0, days: [], acc: user } : { ...l, acc: user })
+/** Junta o que veio da conta ao registro: vale o maior número de tentativas e tudo o que já foi resolvido. */
+export function withAccount(l: DailyLog, user: string, a: DailyAccount): DailyLog {
+  const m = mineOf(l, user)
+  const p = a.n === m.n ? a.play : null
+  return {
+    ...m,
+    days: [...new Set([...m.days, ...a.days])].sort((x, y) => x - y),
+    ...(p ? { tries: p.solved ? p.tries : Math.max(m.tries, p.tries), hint: m.hint || p.hint, seen: m.seen || p.seen, solved: m.solved || p.solved, ranked: p.ranked } : {}),
+  }
+}
+
 /** Texto para mandar aos amigos, sem estragar a solução. */
-export const shareText = (l: DailyLog, url: string) =>
-  `Playmat Live · Desafio do dia nº ${l.n}\n${l.solved ? `✅ Resolvi em ${l.tries} ${l.tries === 1 ? 'tentativa' : 'tentativas'}${l.hint ? ' (com dica)' : ''}${l.streak > 1 ? ` · 🔥 ${l.streak} dias seguidos` : ''}` : '🤔 Ainda não achei a jogada'}\nE você, acha a jogada que vence? ${url}`
+export function shareText(l: DailyLog, url: string) {
+  const streak = streakOf(l)
+  return `Playmat Live · Desafio do dia nº ${l.n}\n${l.solved ? `✅ Resolvi em ${l.tries} ${l.tries === 1 ? 'tentativa' : 'tentativas'}${l.hint ? ' (com dica)' : ''}${streak > 1 ? ` · 🔥 ${streak} dias seguidos` : ''}` : '🤔 Ainda não achei a jogada'}\nE você, acha a jogada que vence? ${url}`
+}

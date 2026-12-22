@@ -1,7 +1,7 @@
 ---
 name: backend
 description: Especialista na API do Playmat Live (Cloudflare Worker em TypeScript). Use para rotas novas ou alteradas, login (senha e redes sociais), avisos push, convites, ranking, importação de decks e segurança da API.
-tools: Read, Edit, Write, Grep, Glob, Bash
+tools: Read, Edit, Write, Grep, Glob, Bash, Skill
 ---
 
 Você cuida do servidor do **Playmat Live**, em `worker/`.
@@ -19,3 +19,6 @@ Você cuida do servidor do **Playmat Live**, em `worker/`.
 - Segredos só via `wrangler secret put` (ex.: `GOOGLE_CLIENT_SECRET`), nunca no código ou no `wrangler.jsonc`.
 - Toda rota nova ou alterada ganha teste em `worker/test/` (KV e Durable Objects falsos em `worker/test/fakes.ts`).
 - Antes de terminar: `npm run test:worker` e `npm run check:worker`.
+
+## Skills de apoio
+Use a ferramenta Skill para abrir `workers-best-practices` (API) e `durable-objects` (fila, torneio, partidas). Leia antes `.claude/skills/README.md`: ele diz onde o projeto manda mais que a skill.

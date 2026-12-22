@@ -90,10 +90,10 @@ export async function active(A, B) {
   return (await A.locator('.turnbar button.primary:enabled').count()) ? [A, B] : [B, A]
 }
 
-/** Serve dist-e2e por http (localhost), como o site de verdade. Alguns testes precisam: no file:// o Chromium de teste às vezes perde o localStorage. Com `api`, responde /api/* com o servidor de verdade, em memória. */
-export async function serveDist({ api = false } = {}) {
+/** Serve dist-e2e por http (localhost), como o site de verdade. Alguns testes precisam: no file:// o Chromium de teste às vezes perde o localStorage. Com `api`, responde /api/* com o servidor de verdade, em memória (`env`: outro ambiente, como o do api-server.mjs, com banco). */
+export async function serveDist({ api = false, env = null } = {}) {
   const worker = api ? (await import('../worker/index.ts')).default : null
-  const { env } = api ? (await import('../worker/test/fakes.ts')).makeEnv() : {}
+  if (api) env ??= (await import('../worker/test/fakes.ts')).makeEnv().env
   const http = await import('node:http')
   const dir = path.join(ROOT, 'dist-e2e')
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
