@@ -40,6 +40,7 @@ const PATHS = {
   report: 'M12 4 21 19.500H3z M12 10v4.500 M12 17v.1',
   puzzle: 'M4 8h4.500a2.300 2.300 0 1 1 4.500 0H17v4.500a2.300 2.300 0 1 1 0 4.500V20H4z',
   library: 'M4 4.500h4v15H4z M8 4.500h4v15H8z M13.5 6l3.8-1 3.7 14-3.8 1z',
+  spark: 'M12 3.500l2.200 6.300 6.300 2.200-6.300 2.200L12 20.500l-2.200-6.300L3.500 12l6.300-2.200z M19 3v4 M17 5h4',
   globe: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M3 12h18 M12 3c-5 5-5 13 0 18c5-5 5-13 0-18',
 } as const
 export type IconName = keyof typeof PATHS
