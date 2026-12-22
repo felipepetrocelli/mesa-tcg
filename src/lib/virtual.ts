@@ -14,8 +14,25 @@ export type VCard = { uid: string; id: string; rested?: boolean; don?: number; p
 /** Efeito contínuo que um jogador aplica nos Personagens do outro ("give all of your opponent's Characters −1 cost"). */
 export type Aura = { power: number; cost: number }
 
+/**
+ * Registro do que efeitos e batalhas fizeram com as cartas de um jogador, para as reações saberem a causa
+ * ("is K.O.'d by your opponent's effect" ≠ mandar para o lixo, trocar com o campo cheio ou pagar um custo).
+ * by é do ponto de vista do DONO da carta: mine = efeito dele, opp = efeito do oponente.
+ */
+export type CardEv = {
+  n: number
+  op: 'ko' | 'bounce' | 'bottom' | 'trash' | 'toLife' | 'rest' | 'handTrash' | 'play'
+  by: 'mine' | 'opp' | 'battle'
+  uid: string
+  id: string
+  /** Carta que causou (id de catálogo). */
+  src?: string
+}
+
 export type VState = {
   aura?: Aura
+  /** Últimos acontecimentos (até 12). Ausente em partidas salvas por versões antigas. */
+  evs?: CardEv[]
   deckName: string
   leader: VCard | null
   chars: VCard[]
@@ -55,6 +72,7 @@ export type PublicBoard = {
   /** Já decidiu a mão (manteve ou fez mulligan). */
   started?: boolean
   aura?: Aura
+  evs?: CardEv[]
 }
 
 let uidN = 0
@@ -78,6 +96,7 @@ export function newGame(deck: Deck): VState {
   const hand = shuffled.slice(0, 5)
   const rest = shuffled.slice(5)
   return {
+    evs: [],
     deckName: deck.name,
     leader: deck.leader ? { uid: uid(), id: deck.leader } : null,
     chars: [],
@@ -160,6 +179,8 @@ export function toPublic(s: VState, revealed: VCard | null = null): PublicBoard 
     revealed,
     started: s.started,
     aura: s.aura,
+    // A carta descartada da mão fica no lixo (pública); o resto do registro também é público.
+    ...(s.evs ? { evs: s.evs } : {}),
   }
 }
 
@@ -215,6 +236,36 @@ export function moveTo(s: VState, uidv: string, zone: Zone): VState {
     default:
       return s
   }
+}
+
+/** Anota um acontecimento com uma carta. */
+export function noteEv(s: VState, e: Omit<CardEv, 'n'>): VState {
+  const old = s.evs ?? []
+  return { ...s, evs: [...old.slice(-11), { ...e, n: (old.at(-1)?.n ?? 0) + 1 }] }
+}
+/** Acontecimentos novos entre dois estados. null = versão antiga, sem registro. */
+export function newEvs(prev: { evs?: CardEv[] } | null, next: { evs?: CardEv[] }): CardEv[] | null {
+  if (!next.evs) return null
+  const last = prev?.evs?.at(-1)?.n ?? 0
+  return next.evs.filter((e) => e.n > last)
+}
+const LEAVE_ZONE = { ko: 'trash', trash: 'trash', bounce: 'hand', bottom: 'deckBottom', toLife: 'life' } as const
+/** Uma carta do campo sai por efeito ou batalha: move e anota a causa. */
+export function leaveField(s: VState, uidv: string, op: keyof typeof LEAVE_ZONE, by: CardEv['by'], src?: string): VState {
+  const c = [s.stage, ...s.chars].find((x) => x?.uid === uidv)
+  const n = moveTo(s, uidv, LEAVE_ZONE[op])
+  return c ? noteEv(n, { op, by, uid: c.uid, id: c.id, ...(src ? { src } : {}) }) : n
+}
+/** Efeito descansa uma carta (só conta se ela estava ativa). */
+export function restByFx(s: VState, uidv: string, by: CardEv['by'], src?: string): VState {
+  const c = [s.leader, s.stage, ...s.chars].find((x) => x?.uid === uidv)
+  if (!c || c.rested) return s
+  return noteEv(mapCard(s, uidv, (x) => ({ ...x, rested: true })), { op: 'rest', by, uid: c.uid, id: c.id, ...(src ? { src } : {}) })
+}
+/** Efeito descarta uma carta da mão. */
+export function discardByFx(s: VState, uidv: string, by: CardEv['by'], src?: string): VState {
+  const c = s.hand.find((x) => x.uid === uidv)
+  return c ? noteEv(moveTo(s, uidv, 'trash'), { op: 'handTrash', by, uid: c.uid, id: c.id, ...(src ? { src } : {}) }) : s
 }
 
 export function mapCard(s: VState, uidv: string, f: (c: VCard) => VCard): VState {

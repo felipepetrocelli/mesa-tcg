@@ -4,6 +4,7 @@
  * O jogador sempre decide se usa (condições e custos aparecem no texto).
  */
 import type { Card } from './cards'
+import { matchFilter, parseFilter, type FilterCtx } from './cardFilter'
 
 export type Timing = 'onPlay' | 'whenAttacking' | 'onKO' | 'activateMain' | 'main' | 'counter' | 'trigger' | 'endOfTurn' | 'oppAttack' | 'onBlock' | 'continuous' | 'reaction'
 
@@ -760,35 +761,18 @@ export function actionLabel(a: Action): string {
   }
 }
 
-/** A carta combina com o filtro do texto ("{Straw Hat Crew} type", "type including "CP"", "<Wisdom>", "[Trigger]", "other than [X]")? */
-export function matchesFilter(card: Card, hasTrigger: boolean, filterText: string, attributes?: string[]): boolean {
-  const f = filterText
-  const not = [...f.matchAll(/other than \[([^\]]+)\]/g)].map((m) => m[1])
-  if (not.includes(card.name)) return false
-  const conds: boolean[] = []
-  for (const m of f.matchAll(/\{([^}]+)\} type/g)) conds.push(card.types.some((t) => t === m[1] || t.includes(m[1])))
-  for (const m of f.matchAll(/type including "([^"]+)"/g)) conds.push(card.types.some((t) => t.includes(m[1])))
-  if (/\bStage cards?\b/.test(f)) conds.push(card.category === 'Stage')
-  if (/\bEvent\b/.test(f)) conds.push(card.category === 'Event')
-  const names = [...f.replace(/other than \[[^\]]+\]/g, '').matchAll(/\[([^\]]+)\]/g)].map((m) => m[1]).filter((n) => n !== 'Trigger')
-  for (const n of names) conds.push(card.name === n)
-  const attrs = attributes ?? card.attributes
-  if (attrs) for (const m of f.matchAll(/<([A-Za-z]+)> attribute/g)) conds.push(attrs.includes(m[1]))
-  // Restrições que sempre valem (E): custo, poder, cor, categoria.
-  const cost = /cost of (\d+) or less/.exec(f)
-  const costMin = /cost of (\d+) or more/.exec(f)
-  const costEq = /(?<!total )cost of (\d+)(?! or)\b/.exec(f)
-  const okCost = (!cost || (card.cost ?? 0) <= Number(cost[1])) && (!costMin || (card.cost ?? 0) >= Number(costMin[1])) && (!costEq || (card.cost ?? 0) === Number(costEq[1]))
-  const pwMax = /(\d+) power or less/.exec(f)
-  const pwMin = /(\d+) power or more/.exec(f)
-  const pwEq = !pwMax && !pwMin ? /with (\d+) power\b/.exec(f) : null
-  const okPow = (!pwMax || (card.power ?? 0) <= Number(pwMax[1])) && (!pwMin || (card.power ?? 0) >= Number(pwMin[1])) && (!pwEq || (card.power ?? 0) === Number(pwEq[1]))
-  const color = /\b(red|green|blue|purple|black|yellow)\b/i.exec(f.replace(/\[[^\]]*\]|\{[^}]*\}|"[^"]*"/g, ''))
-  const okColor = !color || card.colors.some((c) => c.toLowerCase() === color[1].toLowerCase())
-  const needsChar = /Character card|type Character\b|Character cards/.test(f)
-  const okCat = !needsChar || card.category === 'Character'
-  const okTrig = !/(?:with|and) a \[Trigger\]/.test(f) || hasTrigger
-  return okCost && okPow && okColor && okCat && okTrig && (conds.length === 0 || conds.some(Boolean))
+/** Tira o verbo e o destino do trecho ("reveal up to 1 {X} type card and add it to your hand" → "{X} type card"). */
+export const lookFilter = (f: string) =>
+  f
+    .replace(/^[\s,]*(?:and )?(?:play|reveal|add) (?:a total of )?up to (?:a total of )?\d+ /i, '')
+    .replace(/^[\s,]*(?:and )?reveal a total of up to \d+ /i, '')
+    .replace(/,? (?:and )?add (?:it|them) to your hand.*$/, '')
+    .replace(/ to (?:your hand|the top of your Life cards.*)$/, '')
+    .replace(/ rested$/, '')
+
+/** A carta (na mão, no lixo ou no deck) combina com a descrição do texto? Leitura completa em cardFilter.ts. */
+export function matchesFilter(card: Card, hasTrigger: boolean, filterText: string, x: FilterCtx = {}): boolean {
+  return matchFilter(parseFilter(lookFilter(filterText)), card, { ...x, hasTrigger })
 }
 
 /** Custo efetivo: base + "This Character gains +N cost". */

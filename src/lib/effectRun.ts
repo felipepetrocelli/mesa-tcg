@@ -4,8 +4,8 @@
  */
 import type { Card } from './cards'
 import { NEGATED, parseEffect, type Segment, type Timing } from './effects'
-import { computeCont, type OppView } from './contFx'
-import { applyMod, mapCard, moveTo, setLifeUp, takeLife, type Aura, type VCard, type VState } from './virtual'
+import { computeCont, KW, type OppView } from './contFx'
+import { applyMod, discardByFx, leaveField, mapCard, newEvs, restByFx, setLifeUp, takeLife, type Aura, type VCard, type VState } from './virtual'
 
 /** Um efeito esperando o jogador decidir (fila de efeitos). */
 export type Prompt = { key: string; uid: string; id: string; timing: Timing; segs: Segment[] }
@@ -20,6 +20,8 @@ export type VAct = {
   up?: boolean
   /** Nome da carta que causou o efeito (para o registro). */
   src?: string
+  /** Id de catálogo da carta que causou ("K.O.'d by effects of Characters with …"). */
+  srcId?: string
   /** Turno em que o efeito foi usado (etiquetas expiram). */
   turn?: number
   /** Custo: vale até o fim deste turno (turn) ou do próximo (turn + 1). */
@@ -32,10 +34,14 @@ export type VAct = {
   rested?: boolean
 }
 
+/** O efeito desta carta está negado agora (por efeito do oponente ou contínuo)? */
+export const isNegated = (c: VCard) => !!c.tags?.some((t) => t.t === NEGATED) || !!c.ck?.includes(NEGATED)
+
 let pk = 0
 /** Partes do efeito da carta para um momento ([On Play], [On K.O.]…). Só as que têm algo para fazer. */
 export function promptFor(c: VCard, timing: Timing | Timing[], effects: Map<string, string | null>, turn?: number, myTurn?: boolean): Prompt | null {
   const ts = Array.isArray(timing) ? timing : [timing]
+  if (isNegated(c)) return null
   const segs = parseEffect(effects.get(c.id), effects.get(`trigger:${c.id}`)).filter((s) => ts.includes(s.timing) && (!s.don || (c.don ?? 0) >= s.don) && !(s.turn && myTurn != null && (s.turn === 'mine') !== myTurn) && !(turn != null && c.opt === turn && /\[Once Per Turn\]/.test(s.text)))
   if (!segs.length) return null
   return { key: `p${++pk}`, uid: c.uid, id: c.id, timing: ts[0], segs }
@@ -50,13 +56,17 @@ export function detectEffects(prev: VState | null, next: VState, logText: string
   const onField = new Set([prev.stage, ...prev.chars].filter(Boolean).map((c) => c!.uid))
   const wasTrash = new Set(prev.trash.map((c) => c.uid))
   const push = (p: Prompt | null) => p && out.push(p)
+  /** Personagens com o efeito negado: não disparam nada ao sair. */
+  const prevNeg = new Set(prev.chars.filter((c) => isNegated(c)).map((c) => c.uid))
   // Jogou da mão para o campo: [On Play]. Negados pelo próprio Líder ("Your [On Play] effects are negated") ou por efeito do oponente.
   const negated = /(?:^|\. )Your \[On Play\] effects are negated/.test(effects.get(next.leader?.id ?? '') ?? '') || (next.noOnPlay != null && next.lastTurnDone <= next.noOnPlay)
   if (!negated) for (const c of [next.stage, ...next.chars]) if (c && (inHand.has(c.uid) || wasTrash.has(c.uid))) push(promptFor(c, 'onPlay', effects, undefined, myTurn))
+  // [On K.O.] só com K.O. de verdade (efeito ou batalha): ir para o lixo por custo, troca ou "trash" não conta.
+  const evs = newEvs(prev, next)
+  const wasKo = (u: string) => (evs ? evs.some((e) => e.op === 'ko' && e.uid === u) : onField.has(u))
   for (const c of next.trash) {
     if (wasTrash.has(c.uid)) continue
-    // Personagem que saiu do campo para o lixo: [On K.O.].
-    if (onField.has(c.uid) && byId.get(c.id)?.category === 'Character') push(promptFor(c, 'onKO', effects, undefined, myTurn))
+    if (wasKo(c.uid) && byId.get(c.id)?.category === 'Character' && !prevNeg.has(c.uid)) push(promptFor(c, 'onKO', effects, undefined, myTurn))
     // Evento usado da mão: [Main] (ou [Counter] no turno do oponente).
     if (inHand.has(c.uid) && byId.get(c.id)?.category === 'Event' && logText?.startsWith('usou o evento')) push(promptFor(c, ['main', 'counter'], effects, undefined, myTurn))
   }
@@ -80,16 +90,16 @@ export function applyVact(s: VState, a: VAct, byId: Map<string, Card>): { next: 
   let n = s
   switch (a.op) {
     case 'ko':
-      for (const u of a.uids ?? []) n = moveTo(n, u, 'trash')
+      for (const u of a.uids ?? []) n = leaveField(n, u, 'ko', 'opp', a.srcId)
       return { next: n, text: `KO em ${names}${src}.` }
     case 'rest':
-      for (const u of a.uids ?? []) n = mapCard(n, u, (c) => ({ ...c, rested: true }))
+      for (const u of a.uids ?? []) n = restByFx(n, u, 'opp', a.srcId)
       return { next: n, text: `descansou ${names}${src}.` }
     case 'bounce':
-      for (const u of a.uids ?? []) n = moveTo(n, u, 'hand')
+      for (const u of a.uids ?? []) n = leaveField(n, u, 'bounce', 'opp', a.srcId)
       return { next: n, text: `devolveu ${names} para a sua mão${src}.` }
     case 'bottom':
-      for (const u of a.uids ?? []) n = moveTo(n, u, 'deckBottom')
+      for (const u of a.uids ?? []) n = leaveField(n, u, 'bottom', 'opp', a.srcId)
       return { next: n, text: `mandou ${names} para o fundo do seu deck${src}.` }
     case 'power':
       for (const u of a.uids ?? []) n = applyMod(n, u, { kind: 'power', value: a.value, until: a.until != null && a.turn != null && a.until > a.turn ? a.until : undefined })
@@ -98,7 +108,8 @@ export function applyVact(s: VState, a: VAct, byId: Map<string, Card>): { next: 
       for (const u of a.uids ?? []) n = applyMod(n, u, { kind: 'label', text: a.label, fx: a.label === NEGATED && a.turn != null ? a.turn - 1 : a.turn })
       return { next: n, text: `"${a.label}" em ${names}${src}.` }
     case 'restAll':
-      return { next: { ...n, chars: n.chars.map((c) => ({ ...c, rested: true })) }, text: `descansou todos os seus Personagens${src}.` }
+      for (const c of s.chars) if (!c.ck?.includes(KW.noRestFx)) n = restByFx(n, c.uid, 'opp', a.srcId)
+      return { next: n, text: `descansou todos os seus Personagens${src}.` }
     case 'lifeTrash': {
       if (!n.life.length) return { next: n, text: `tentou mandar uma vida sua para o lixo, mas não há vidas${src}.` }
       const top = n.life[n.life.length - 1]
@@ -110,10 +121,13 @@ export function applyVact(s: VState, a: VAct, byId: Map<string, Card>): { next: 
       for (const u of a.uids ?? []) n = applyMod(n, u, { kind: 'cost', value: a.value, fx: a.until ?? a.turn })
       return { next: n, text: `${(a.value ?? 0) > 0 ? '+' : '−'}${Math.abs(a.value ?? 0)} de custo em ${names}${src}.` }
     case 'trash':
-      for (const u of a.uids ?? []) n = moveTo(n, u, 'trash')
+      for (const u of a.uids ?? []) n = leaveField(n, u, 'trash', 'opp', a.srcId)
       return { next: n, text: `mandou ${names} para o seu lixo${src}.` }
     case 'toLife':
-      for (const u of a.uids ?? []) n = a.up ? setLifeUp(moveTo(n, u, 'life'), u, true) : moveTo(n, u, 'life')
+      for (const u of a.uids ?? []) {
+        n = leaveField(n, u, 'toLife', 'opp', a.srcId)
+        if (a.up) n = setLifeUp(n, u, true)
+      }
       return { next: n, text: `colocou ${names} no topo da sua vida${a.up ? ' virada para cima' : ''}${src}.` }
     case 'restDon': {
       const k = Math.min(a.n ?? 1, n.donActive)
@@ -123,7 +137,7 @@ export function applyVact(s: VState, a: VAct, byId: Map<string, Card>): { next: 
       // Quem descarta escolhe; sem escolha (robô), vão as de menor counter e custo. a.uids = escolhidas.
       const k = Math.min(a.n ?? 1, n.hand.length)
       const pick = a.uids?.length ? a.uids.slice(0, k) : cheapest(n.hand, k, byId)
-      for (const u of pick) n = moveTo(n, u, 'trash')
+      for (const u of pick) n = discardByFx(n, u, 'opp', a.srcId)
       const nm2 = pick.map((u) => byId.get(s.hand.find((h) => h.uid === u)?.id ?? '')?.name ?? '?').join(', ')
       return { next: n, text: `descartou ${pick.length} da mão (${nm2})${src}.` }
     }
@@ -157,8 +171,8 @@ export function applyVact(s: VState, a: VAct, byId: Map<string, Card>): { next: 
 }
 
 /** Calcula os efeitos contínuos de cada carta em campo: poder (cb), custo (cc) e palavras-chave (ck). Sobrescreve sempre, para não ficar valor velho. */
-export function withCont(s: VState, effects: Map<string, string | null>, byId: Map<string, Card>, myTurn: boolean, opp: (OppView & { aura?: Aura }) | null = null): VState {
-  const { mine, oppPower, oppCost } = computeCont({ s, opp, myTurn, byId, effects })
+export function withCont(s: VState, effects: Map<string, string | null>, byId: Map<string, Card>, myTurn: boolean, opp: (OppView & { aura?: Aura }) | null = null, turn?: number): VState {
+  const { mine, oppPower, oppCost } = computeCont({ s, opp, myTurn, byId, effects, turn })
   const inc = opp?.aura
   let changed = false
   const same = (a: string[] | undefined, b: string[]) => (a ?? []).join('|') === b.join('|')
