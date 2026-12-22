@@ -167,31 +167,45 @@ test('celular: segurar e arrastar carta da mão para o campo; mexer cedo só rol
   const A = await page(browser, { errs, mobile: true }), B = await page(browser, { errs, mobile: true })
   await digitalRoom(A, B)
   for (let i = 0; i < 2; i++) { const [P, Q] = await active(A, B); await pass(P); await Q.waitForTimeout(2500) }
-  const [P] = await active(A, B)
-  const cdp = await P.context().newCDPSession(P)
-  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
-  const chars = () => P.locator('.vplay:not(.opp) .a-chars .vp-card').count()
-  const before = await chars()
-  const swipe = async (s, t, holdMs) => {
-    await touch('touchStart', s.x, s.y)
-    await P.waitForTimeout(holdMs)
-    for (let k = 1; k <= 12; k++) { await touch('touchMove', s.x + ((t.x - s.x) * k) / 12, s.y + ((t.y - s.y) * k) / 12); await P.waitForTimeout(30) }
-    await touch('touchEnd', t.x, t.y)
-    await P.waitForTimeout(1500)
+  // A mão é sorteada: sem Personagem jogável, passa a vez e tenta no próximo turno (até 6 vezes), como no teste de computador.
+  const semEfeito = async (P) => { for (const b of ['.effect-queue button:has-text("Não usar")', '.effect-queue button:has-text("Concluir")']) if (await P.locator(b).count()) await P.locator(b).first().click().catch(() => {}) }
+  let ok = false, cedo = false
+  for (let tries = 0; tries < 6 && !ok; tries++) {
+    const [P, Q] = await active(A, B)
+    const cdp = await P.context().newCDPSession(P)
+    const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+    const chars = () => P.locator('.vplay:not(.opp) .a-chars .vp-card').count()
+    const before = await chars()
+    const swipe = async (s, t, holdMs) => {
+      await touch('touchStart', s.x, s.y)
+      await P.waitForTimeout(holdMs)
+      for (let k = 1; k <= 12; k++) { await touch('touchMove', s.x + ((t.x - s.x) * k) / 12, s.y + ((t.y - s.y) * k) / 12); await P.waitForTimeout(30) }
+      await touch('touchEnd', t.x, t.y)
+      await P.waitForTimeout(1500)
+    }
+    const zone = await center(P.locator('.vplay:not(.opp) .a-chars').first())
+    // O botão de reações não pode cobrir as cartas da mão.
+    const eb = await P.locator('.emote-toggle').boundingBox(), hb = await P.locator('.vhand').boundingBox()
+    if (eb && hb) assert.ok(eb.y + eb.height <= hb.y + 2, `botão de reações em cima da mão (${eb.y + eb.height} > ${hb.y})`)
+    const n = await P.locator('.vhand .vp-card.can-act').count()
+    // Mexer o dedo logo de cara: não arrasta.
+    if (n) {
+      await swipe(await center(P.locator('.vhand .vp-card.can-act').first()), zone, 20)
+      assert.equal(await chars(), before, 'arrastou sem segurar')
+      cedo = true
+    }
+    for (let i = 0; i < n && (await chars()) === before; i++) {
+      const card = P.locator('.vhand .vp-card.can-act').nth(i)
+      if (!(await card.count())) break
+      await swipe(await center(card), zone, 400)
+      await semEfeito(P)
+    }
+    ok = (await chars()) === before + 1
+    await cdp.detach()
+    if (!ok) { await pass(P); await Q.waitForTimeout(2500) }
   }
-  const zone = await center(P.locator('.vplay:not(.opp) .a-chars').first())
-  // O botão de reações não pode cobrir as cartas da mão.
-  const eb = await P.locator('.emote-toggle').boundingBox(), hb = await P.locator('.vhand').boundingBox()
-  if (eb && hb) assert.ok(eb.y + eb.height <= hb.y + 2, `botão de reações em cima da mão (${eb.y + eb.height} > ${hb.y})`)
-  // Mexer o dedo logo de cara: não arrasta.
-  await swipe(await center(P.locator('.vhand .vp-card.can-act').first()), zone, 20)
-  assert.equal(await chars(), before, 'arrastou sem segurar')
-  const n = await P.locator('.vhand .vp-card.can-act').count()
-  for (let i = 0; i < n && (await chars()) === before; i++) {
-    await swipe(await center(P.locator('.vhand .vp-card.can-act').nth(i)), zone, 400)
-    for (const b of ['.effect-queue button:has-text("Não usar")', '.effect-queue button:has-text("Concluir")']) if (await P.locator(b).count()) await P.locator(b).first().click().catch(() => {})
-  }
-  assert.equal(await chars(), before + 1, 'a carta não entrou com o dedo')
+  assert.ok(cedo, 'nenhuma carta jogável na mão em 6 turnos')
+  assert.ok(ok, 'a carta não entrou com o dedo')
 })
 
 test('ordem do começo: dados antes da mão inicial (21/12)', async (errs) => {
