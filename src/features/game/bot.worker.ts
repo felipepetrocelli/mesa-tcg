@@ -1,0 +1,32 @@
+/** Pensa a jogada do robô difícil fora da tela, para a partida não travar. */
+import type { Card } from '../decks/cards'
+import { searchDefense, searchEffect, searchMove, searchTrigger } from './botSearch'
+import type { Cards, FxAsk, FxPoint, SimState, TrigPoint } from './sim'
+
+/** O que decidir: jogada do turno, defesa, escolha dentro de um efeito ou usar um [Trigger]. */
+export type Think = { type: 'move' | 'defense' } | { type: 'effect'; pt: FxPoint; ask: FxAsk } | { type: 'trigger'; pt: TrigPoint }
+export type ThinkMsg = { type: 'cards'; cards: [string, Card][]; effects: [string, string | null][] } | (Think & { id: number; s: SimState; ms: number })
+
+function think(m: Think & { s: SimState; ms: number }) {
+  const o = { ms: m.ms }
+  if (m.type === 'effect') return searchEffect(x, m.s, m.pt, m.ask, o)
+  if (m.type === 'trigger') return searchTrigger(x, m.s, m.pt, o)
+  return m.type === 'move' ? searchMove(x, m.s, o) : searchDefense(x, m.s, o)
+}
+
+let x: Cards = { byId: new Map(), effects: new Map() }
+self.onmessage = (e: MessageEvent<ThinkMsg>) => {
+  const m = e.data
+  if (m.type === 'cards') {
+    x = { byId: new Map(m.cards), effects: new Map(m.effects) }
+    return
+  }
+  let r = null
+  try {
+    r = think(m)
+  } catch (err) {
+    // Sem resposta, a tela usa o robô de regras fixas. O erro aparece no console para os testes.
+    console.error('robô difícil:', err)
+  }
+  self.postMessage({ id: m.id, r })
+}

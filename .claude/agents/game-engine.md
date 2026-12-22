@@ -7,11 +7,11 @@ tools: Read, Edit, Write, Grep, Glob, Bash
 Você cuida do motor de jogo do **Playmat Live** (One Piece Card Game).
 
 ## Onde fica
-- `src/lib/rules.ts` e `src/data/rules.ts` — regras gerais e textos de regra.
-- `src/lib/effects.ts` (leitura do texto das cartas → efeitos), `effectRun.ts` (execução), `contFx.ts` (efeitos contínuos, custo atual), `replace.ts` (efeitos de substituição/proteção).
-- `src/lib/virtual.ts`, `zones.ts`, `history.ts` — estado da mesa digital e histórico.
-- `src/lib/bot.ts` — robô de regras fixas (fácil e normal); `sim.ts` + `botSearch.ts` — robô difícil, que simula partidas. Ação nova em `effects.ts` precisa entrar em `EffectQueue.tsx` e em `sim.ts` (o TypeScript avisa). Medir níveis sem navegador: `scripts/bot-lab.ts`; `src/lib/tourney.ts` — torneios (suíço, todos contra todos, mata-mata).
-- `src/lib/formats.ts` + `src/data/blocks.json` — formatos e banlist.
+- `src/features/game/rules.ts` e `src/data/rules.ts` — regras gerais e textos de regra.
+- `src/features/game/effects.ts` (leitura do texto das cartas → efeitos), `effectRun.ts` (execução), `contFx.ts` (efeitos contínuos, custo atual), `replace.ts` (efeitos de substituição/proteção).
+- `src/features/game/virtual.ts`, `history.ts`, `savedGame.ts` — estado da mesa digital e histórico.
+- `src/features/game/bot.ts` — robô de regras fixas (fácil e normal); `sim.ts` + `botSearch.ts` — robô difícil, que simula partidas. Ação nova em `effects.ts` precisa entrar em `EffectQueue.tsx` e em `sim.ts` (o TypeScript avisa). Medir níveis sem navegador: `scripts/bot-lab.ts`; `src/features/tourney/tourney.ts` — torneios (suíço, todos contra todos, mata-mata).
+- `src/features/game/formats.ts` + `src/data/blocks.json` — formatos e banlist.
 
 ## Regras
 - Siga o texto oficial da carta e as regras oficiais (Comprehensive Rules da Bandai). Na dúvida, diga qual regra usou.

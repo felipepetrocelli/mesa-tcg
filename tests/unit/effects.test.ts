@@ -7,7 +7,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { parseEffect } from '../../src/lib/effects'
+import { parseEffect } from '../../src/features/game/effects'
 
 const FIX = new URL('../fixtures/', import.meta.url)
 const cards: Record<string, [string | null, string | null]> = JSON.parse(fs.readFileSync(new URL('effects.json', FIX), 'utf8'))

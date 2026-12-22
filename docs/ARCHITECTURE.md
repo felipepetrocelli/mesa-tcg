@@ -5,8 +5,8 @@
 ```
 Navegador (React + Vite)                       Cloudflare
 ┌───────────────────────────────┐   /api/*   ┌──────────────────────────────┐
-│ src/components  telas         │──────────▶│ worker/  API (Worker)         │
-│ src/lib         lógica        │            │   routes/   rotas por assunto │
+│ src/features    telas+lógica  │──────────▶│ worker/  API (Worker)         │
+│ src/shared      peças comuns  │            │   routes/   rotas por assunto │
 │   jogo: rules, effects, bot   │            │   services/ push, OAuth, deck │
 │   câmera: vision, recog.worker│            │   db/       acesso ao KV ─────┼──▶ KV (DB)
 │   rede: room (PeerJS/WebRTC)  │◀─────────▶│   durable/  fila, torneio,    │──▶ Durable Objects
@@ -23,9 +23,9 @@ Navegador (React + Vite)                       Cloudflare
 |---|---|---|
 | `index.ts` | junta as rotas e exporta os Durable Objects | sem regra de negócio |
 | `core/` | `env.ts` bindings, `http.ts` respostas, `router.ts`, `validate.ts`, `crypto.ts` | genérico, sem assunto do jogo |
-| `routes/` | `auth`, `oauth`, `profile`, `goals` (conquistas e missões), `friends`, `decks`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
+| `routes/` | `auth`, `oauth`, `profile`, `goals` (conquistas e missões), `friends`, `decks`, `collection`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
 | `../shared/` | `goals.ts`: conquistas e missões semanais (listas e contas), usado pelo site e pelo servidor | sem tela e sem banco; ids de missão e conquista ficam salvos, não mudam |
-| `db/` | `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `social`, `feedback` | rotas não montam chave na mão |
+| `db/` | `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `feedback` | rotas não montam chave na mão |
 | `durable/` | `Matchmaker`, `Tournament`, `Stats` | classe nova ⇒ nova `migration` no `wrangler.jsonc` |
 | `services/` | `push.ts` (Web Push VAPID), `deckImport.ts` + `deckText.ts`, `oauth.ts` (Google) | integrações externas |
 | `test/` | `fakes.ts` (KV e DO em memória) + testes | rodam com `npm run test:worker` |
@@ -38,20 +38,32 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 - Apagar a conta: `POST /api/me/delete` (nome digitado + senha; conta de rede social só o nome) chama `db/erase.ts`, que limpa tudo o que é da conta. **Dado novo guardado por conta ⇒ apague-o lá também** (o teste `worker/test/erase.test.ts` procura sobras).
 - Rede social (Google): `/api/oauth/google/start` → Google → `/api/oauth/google/callback` cria ou reaproveita a conta ligada (`social:google:<id>`) e volta para o app com `#login=<token>`. Configuração: `docs/login-social.md`. Para outro provedor (Discord, Facebook, Apple), adicione um `Provider` em `services/oauth.ts`.
 
-## Site (`src/`)
-- `App.tsx` — tela e estado da partida online (grande; ver próximos passos).
-- `components/` — telas e janelas; telas pesadas carregadas sob demanda em `components/lazy.tsx`.
-- `lib/` — lógica:
-  - jogo: `rules`, `effects`, `effectRun`, `contFx`, `replace`, `reactions`, `virtual`, `zones`, `history`, `bot`, `formats`, `tourney`
-  - robô difícil: `sim` (a partida inteira sem tela, com as mesmas funções de regra), `botSearch` (testa cada jogada ou defesa em partidas simuladas até o fim), `bot.worker` + `botThink` (pensa fora da tela; sem worker, joga pelas regras fixas de `bot`). Dentro de um efeito ele também simula: usar ou não, qual opção, quais cartas e o [Trigger] (`searchEffect` e `searchTrigger`, chamados por `EffectQueue` pela prop `think`). As regras fixas dessas escolhas existem em dois lugares: `EffectQueue` (modo auto) e `sim`; mudou um, mude o outro
-  - câmera: `vision`, `edgeDetect`, `recog.worker`, `useRecognition`, `cardIndex`, `handCounter`, `media`
-  - rede e conta: `room`, `matchmaking`, `account`, `pwa`, `bgNotify`, `usage`, `stats`
-  - interface: `fx`, `sfx`, `mouseDrag`, `touch`, `brand`
-- `public/privacidade.html` e `public/termos.html` (endereços `/privacidade` e `/termos`) — páginas estáticas, sem o app. **Guardar um dado novo, mudar um prazo ou usar um serviço externo novo ⇒ atualize a política de privacidade e a data no topo.**
-- `data/` — cartas, índice de reconhecimento, decks prontos, banlist.
+## Site (`src/`) — organizado por área
+| Pasta | O que tem |
+|---|---|
+| `main.tsx`, `App.tsx`, `index.css` | entrada do site e tela da partida online |
+| `app/` | `Lobby` (tela inicial), `Tutorial`, `lazy.tsx` (telas carregadas sob demanda) |
+| `features/game/` | motor do jogo (`rules`, `effects`, `effectRun`, `contFx`, `replace`, `reactions`, `virtual`, `bot`, `formats`, `history`, `savedGame`) e telas da partida (`VirtualPlay`, `BattlePanel`, `EffectQueue`, `SoloPractice`, `HistoryView`...) |
+| | robô difícil (`features/game/`): `sim` (a partida inteira sem tela, com as mesmas funções de regra), `botSearch` (testa cada jogada ou defesa em partidas simuladas até o fim), `bot.worker` + `botThink` (pensa fora da tela; sem worker, joga pelas regras fixas de `bot`). Dentro de um efeito ele também simula: usar ou não, qual opção, quais cartas e o [Trigger] (`searchEffect` e `searchTrigger`, chamados por `EffectQueue` pela prop `think`). As regras fixas dessas escolhas existem em dois lugares: `EffectQueue` (modo auto) e `sim`; mudou um, mude o outro |
+| `features/camera/` | reconhecimento (`vision`, `edgeDetect`, `recog.worker`, `useRecognition`, `cardIndex`, `zones`), câmera (`media`, `VideoView`, `CameraWizard`, `TokenBox`, `VirtualBoard`) |
+| `features/online/` | sala e conexão (`room`, `roomMessages`, `matchmaking`, `version`), `GameDialogs`, `SpectatorView`, `FriendsPanel`, `Emotes` |
+| `features/account/` | conta (`account`, `AccountBox`, `RecoveryCode`, `AdminReset`), `Feedback`, avisos (`bgNotify`, `pwa`), `usage` |
+| `features/profile/` | `RankingView`, `StatsView`, `stats` |
+| `features/decks/` | cartas e decks (`cards`, `decks`, `deckCode`, `qr`, `DeckBuilder`, `DeckOptions`, `DeckFriends`) e coleção (`collection`, `useCollection`, `CollectionView`, `MissingCards`) |
+| `features/tourney/` | `tourney`, `TourneyView` |
+| `features/goals/` | conquistas e missões semanais na tela (`goals`, `Goals`, `GoalsView`); as regras ficam em `/shared/goals.ts` |
+| `shared/` | peças usadas em todo lugar (`types`, `brand`, `fx`, `sfx`, `mouseDrag`, `touch`, `Movable`, `CardImg`, `Logo`...) |
+| `data/` | cartas, índice de reconhecimento, decks prontos, banlist |
+
+Regras: arquivo novo vai na pasta da sua área; uma área pode usar `shared/` e outras áreas, mas `shared/` não importa de `features/`.
+Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scripts/reorg-src.mjs` (move o que sobrou e corrige os imports), depois `npm run check`.
+
+### Coleção
+- Quantas cópias o jogador tem de cada carta, pelo código base (arte alternativa conta igual). Navegador: `mesa.collection.v1`; conta: `coll:<conta>`.
+- `src/features/decks/collection.ts` tem as regras (sem tela) e `useCollection.ts` guarda e sincroniza. O envio diz em qual versão se baseia; se outro aparelho salvou antes, o servidor devolve a versão atual e o app junta as duas.
 
 ## Próximos passos de organização (por etapas, sem parar o jogo)
-1. **Site em módulos por assunto**: mover `src/lib` para `src/features/{game,vision,online,account,decks}` com um `index.ts` por pasta. Fazer num momento sem outra tarefa mexendo nos mesmos arquivos (muitos imports mudam).
+1. ~~Site em módulos por área~~ (feito em 22/12).
 2. **Quebrar o `App.tsx`** (≈2.200 linhas) em hooks (`useOnlineMatch`, `useCloudDecks`, `useRoom`) e telas.
 3. **Mais testes do motor de jogo**: `tests/unit` já cobre os efeitos de todas as cartas e `e2e/` o campeonato de robôs; falta cobrir telas principais.
 4. **D1 (SQL)** para estatísticas por deck/líder e busca de jogadores, quando o KV ficar limitado.

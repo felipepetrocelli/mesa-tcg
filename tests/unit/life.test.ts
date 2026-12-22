@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { flipLife, moveTo, newGame, setLifeUp, takeLife, toPublic, type VState } from '../../src/lib/virtual'
-import { parseEffect } from '../../src/lib/effects'
-import { versionNote } from '../../src/lib/version'
+import { flipLife, moveTo, newGame, setLifeUp, takeLife, toPublic, type VState } from '../../src/features/game/virtual'
+import { parseEffect } from '../../src/features/game/effects'
+import { versionNote } from '../../src/features/online/version'
 
 const withLife = (): VState => {
   const s = newGame({ name: 't', leader: 'OP01-001', cards: { 'OP01-006': 4 } } as never) as VState

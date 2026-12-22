@@ -6,11 +6,11 @@
  * Cada par de partidas usa o mesmo sorteio com os lados trocados, para a vantagem de começar não contar.
  */
 import fs from 'node:fs'
-import type { Card } from '../src/lib/cards'
-import { botWantsMulligan, type BotLevel } from '../src/lib/bot'
-import { other, seeded, shuffleWith, Sim, type Cards, type Side } from '../src/lib/sim'
-import { searchDecider, searchDefense, searchMove } from '../src/lib/botSearch'
-import { newGame, startGame, startTurn, type VState } from '../src/lib/virtual'
+import type { Card } from '../src/features/decks/cards'
+import { botWantsMulligan, type BotLevel } from '../src/features/game/bot'
+import { other, seeded, shuffleWith, Sim, type Cards, type Side } from '../src/features/game/sim'
+import { searchDecider, searchDefense, searchMove } from '../src/features/game/botSearch'
+import { newGame, startGame, startTurn, type VState } from '../src/features/game/virtual'
 
 const [file, A = 'normal', B = 'normal', N = '10', part = '0', parts = '1'] = process.argv.slice(2)
 const raw = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, Record<string, never>>
