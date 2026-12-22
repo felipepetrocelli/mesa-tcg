@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { sfx } from '../lib/sfx'
 import { botDefense, botMs, type BotLevel } from '../lib/bot'
 import type { Card } from '../lib/cards'
+import type { Defense } from '../lib/sim'
 import { costOf, hasKw, powerOf, type AttackMsg, type BattleResult } from '../lib/rules'
 import { parseEffect } from '../lib/effects'
 import { mapCard, moveTo, type VCard, type VState } from '../lib/virtual'
@@ -26,6 +27,8 @@ type Props = {
   /** Robô defende sozinho (Prática solo contra o robô). */
   auto?: boolean
   botLevel?: BotLevel
+  /** Robô difícil: escolhe a defesa por simulação (null = usa as regras fixas). */
+  think?: () => Promise<Defense | null>
   /** Turno atual ([Once Per Turn] de "mudar o alvo do ataque"). */
   turnNo?: number
   /** O bloqueador escolhido tem [On Block]: abre o efeito dele. */
@@ -36,7 +39,7 @@ type Props = {
 const REDIRECT = /\[On Your Opponent's Attack\] \[Once Per Turn\] You may turn 1 card from the top or bottom of your Life cards face-down: Change the target of the attack to your \[([^\]]+)\] with (\d+) base power or more/
 
 /** Defesa: bloqueador, counters da mão, bônus de efeitos; depois resolve o dano. */
-export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, onClose, attacker, waiting, auto, botLevel, turnNo = 0, onBlockFx }: Props) {
+export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, onClose, attacker, waiting, auto, botLevel, think, turnNo = 0, onBlockFx }: Props) {
   // Poder e palavras-chave do atacante ao vivo (efeitos [When Attacking] mudam durante a batalha).
   const atkEff = effects.get(atk0.attackerId)
   const attack: AttackMsg = attacker
@@ -137,7 +140,8 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
   const [planned, setPlanned] = useState(false)
   useEffect(() => {
     if (!auto || waiting || planned) return
-    const t = setTimeout(() => {
+    let stale = false
+    const t = setTimeout(async () => {
       const tgt = s.leader?.uid === atk0.target.uid ? s.leader : s.chars.find((c) => c.uid === atk0.target.uid)
       if (!tgt) {
         // O alvo saiu de campo (efeito de [When Attacking]): só conclui, o ataque termina.
@@ -145,7 +149,9 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
         return
       }
       const info = (c: VCard) => ({ uid: c.uid, power: powerOf(c, byId.get(c.id), false), cost: byId.get(c.id)?.cost ?? 0 })
-      const pl = botDefense({
+      const thought = think ? await think() : null
+      if (stale) return
+      const pl = thought ?? botDefense({
         atk: attack.power,
         doubleAttack: !!attack.doubleAttack,
         targetIsLeader: s.leader?.uid === tgt.uid,
@@ -175,8 +181,11 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
       setEvPay(pay)
       setEvents(okEv)
       setPlanned(true)
-    }, botMs(900))
-    return () => clearTimeout(t)
+    }, botMs(think ? 300 : 900))
+    return () => {
+      stale = true
+      clearTimeout(t)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [auto, waiting, planned, attack.power])
   useEffect(() => {

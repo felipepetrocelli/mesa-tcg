@@ -1069,6 +1069,10 @@ body:has(.lobby) {
 .join button { white-space: nowrap; }
 @media (max-width: 760px) { .lp-cam-body { grid-template-columns: 1fr; } }
 .lp-foot { margin-top: 20px; text-align: center; color: var(--muted); font-size: .78rem; opacity: .8; }
+.lp-legal { display: flex; justify-content: center; gap: 20px; margin-top: 8px; }
+.lp-legal a { padding: 6px 0; }
+.lp-legal a, .account-legal a { color: inherit; text-underline-offset: 3px; }
+.account-legal { flex-basis: 100%; margin: 0; }
 @media (max-width: 760px) {
   .hero { flex-wrap: wrap; padding: 14px; gap: 12px; }
   .hero .logo { width: 52px; height: 52px; }
