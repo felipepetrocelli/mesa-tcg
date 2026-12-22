@@ -49,6 +49,9 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 - `public/privacidade.html` e `public/termos.html` (endereços `/privacidade` e `/termos`) — páginas estáticas, sem o app. **Guardar um dado novo, mudar um prazo ou usar um serviço externo novo ⇒ atualize a política de privacidade e a data no topo.**
 - `data/` — cartas, índice de reconhecimento, decks prontos, banlist.
 
+### Primeira partida guiada
+`guided.ts` tem os dois decks já em ordem e `nextTip`, que olha a mesa e devolve a próxima dica (por isso ela se adapta quando o jogador faz outra coisa). `GuidedCoach.tsx` mostra a dica e destaca onde clicar. Roda dentro do `SoloPractice` (prop `guided`), com o robô no Fácil, 3 vidas e fora do histórico. Mudou o robô Fácil ou os seletores da mesa? O teste "primeira partida guiada" do `e2e/regress.mjs` joga a partida inteira só seguindo o destaque.
+
 ## Próximos passos de organização (por etapas, sem parar o jogo)
 1. **Site em módulos por assunto**: mover `src/lib` para `src/features/{game,vision,online,account,decks}` com um `index.ts` por pasta. Fazer num momento sem outra tarefa mexendo nos mesmos arquivos (muitos imports mudam).
 2. **Quebrar o `App.tsx`** (≈2.200 linhas) em hooks (`useOnlineMatch`, `useCloudDecks`, `useRoom`) e telas.
