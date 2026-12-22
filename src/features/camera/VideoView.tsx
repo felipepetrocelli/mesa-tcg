@@ -97,7 +97,21 @@ export function VideoView(p: Props) {
   const { tracks, busyMs, teachAt } = useRecognition(ref, recognizing)
 
   useEffect(() => {
-    if (ref.current) ref.current.srcObject = stream
+    const v = ref.current
+    if (!v) return
+    v.srcObject = stream
+    if (!stream) return
+    // O iPhone pode segurar o vídeo com som até um toque na tela, e pausa os vídeos quando o app sai da frente.
+    const play = () => {
+      if (v.paused && document.visibilityState === 'visible') void v.play().catch(() => {})
+    }
+    play()
+    document.addEventListener('click', play, true)
+    document.addEventListener('visibilitychange', play)
+    return () => {
+      document.removeEventListener('click', play, true)
+      document.removeEventListener('visibilitychange', play)
+    }
   }, [stream])
 
   const { onTracks } = p
@@ -191,10 +205,13 @@ export function VideoView(p: Props) {
     const pt = toVideoPx(v, r.width, r.height, qx, qy)
     return { x: Math.max(0, Math.min(1, pt.x / v.videoWidth)), y: Math.max(0, Math.min(1, pt.y / v.videoHeight)) }
   }
+  /** Marcador apagado ao segurar: soltar o dedo depois não pode trazê-lo de volta. */
+  const goneTok = useRef<string | null>(null)
   const dragTok = (e: React.PointerEvent, t: Token) => {
     if (!editTokens) return
     e.stopPropagation()
     e.preventDefault()
+    goneTok.current = null
     const sx = e.clientX, sy = e.clientY
     let moved = false
     let cur = tokens
@@ -209,7 +226,7 @@ export function VideoView(p: Props) {
     const up = (ev: PointerEvent) => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
-      if (moved) return
+      if (moved || goneTok.current === t.id) return
       // clique sem arrastar: contador e poder mudam de valor (Shift diminui)
       if (t.kind === 'count') editTokens(tokens.map((x) => (x.id === t.id ? { ...x, value: Math.max(0, (x.value ?? 0) + (ev.shiftKey ? -1 : 1)) } : x)))
       if (t.kind === 'power') editTokens(tokens.map((x) => (x.id === t.id ? { ...x, value: (x.value ?? 0) + (ev.shiftKey ? -1000 : 1000) } : x)))
@@ -221,6 +238,7 @@ export function VideoView(p: Props) {
     if (!editTokens) return
     e.preventDefault()
     e.stopPropagation()
+    goneTok.current = t.id
     editTokens(tokens.filter((x) => x.id !== t.id))
   }
 
@@ -431,7 +449,7 @@ export function VideoView(p: Props) {
                 📸 {emptyMat ? 'Playmat vazio ✓' : 'Fotografar playmat vazio'}
               </button>
             )}
-            {p.onFullscreen && (
+            {p.onFullscreen && document.fullscreenEnabled && (
               <button onClick={p.onFullscreen} title="Tela cheia (Esc para sair)">
                 ⛶ Tela cheia
               </button>

@@ -195,7 +195,7 @@ export function Lobby(p: Props) {
         </div>
         {p.account && <section className="lp-account">{p.account}</section>}
       </header>
-      {iosTip && <div className="resume-bar small">No iPhone/iPad: toque em Compartilhar (□↑) no Safari e depois em “Adicionar à Tela de Início”.</div>}
+      {iosTip && <div className="resume-bar small">No iPhone/iPad: no Safari, toque em Compartilhar (□↑, ou dentro do botão ⋯) e depois em “Adicionar à Tela de Início”. Abra o app pelo ícone novo, entre na sua conta de novo e toque em “Ligar avisos”.</div>}
       {tut && <Tutorial id="lobby" steps={LOBBY_STEPS} onClose={() => setTut(false)} />}
       {rules && <RulesView onClose={() => setRules(false)} />}
 
@@ -287,7 +287,7 @@ export function Lobby(p: Props) {
         <section className="panel lp-online">
           <div className="lp-head">
             <h2>Jogar online</h2>
-            <NotifToggle />
+            <NotifToggle onInstall={showIos ? () => setIosTip(true) : undefined} />
           </div>
           <button className="primary lp-cta" disabled={!ready} onClick={() => { hit('room', ux()); void askNotif(); p.onCreate() }}>
             <Icon name="plus" size={26} />
@@ -456,9 +456,15 @@ function Tile({ icon, tone, title, text, hint, className = '', onClick }: { icon
 }
 
 /** Liga/desliga os avisos do sistema (sua vez, ataque, oponente entrou…) quando o app está em segundo plano. */
-function NotifToggle() {
+function NotifToggle({ onInstall }: { onInstall?: () => void }) {
   const [on, setOn] = useState(notifOn())
-  if (!notifSupported()) return null
+  // iPhone: o Safari só libera avisos no app instalado na Tela de Início.
+  if (!notifSupported())
+    return onInstall ? (
+      <button className="notif-toggle" onClick={() => (onInstall(), window.scrollTo({ top: 0, behavior: 'smooth' }))}>
+        <Icon name="bellOff" size={16} /> Avisos: instale o app
+      </button>
+    ) : null
   const denied = Notification.permission === 'denied'
   return (
     <button

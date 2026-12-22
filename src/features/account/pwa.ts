@@ -20,7 +20,7 @@ export function registerPwa() {
 /** Dá para mostrar o botão "Instalar"? (Chrome/Edge/Android.) */
 export const canInstall = () => !!deferred
 export const isStandalone = () => typeof window !== 'undefined' && (window.matchMedia?.('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true)
-export const isIOS = () => typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent)
+export const isIOS = () => typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) // o iPad se apresenta como Mac
 export function onInstallChange(f: () => void) {
   subs.add(f)
   return () => void subs.delete(f)

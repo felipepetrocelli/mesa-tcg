@@ -51,7 +51,7 @@ import { reportFromRoom, setResult, updateRemote } from './features/tourney/tour
 import type { BotMatch } from './features/tourney/TourneyView'
 import { ATK_COST, attackBan, hasKw, hasTag, powerOf, type AttackMsg, type BattleResult } from './features/game/rules'
 import { useWakeLock } from './shared/wakeLock'
-import { listCameras, openCamera, stopStream, voiceOnlyStream, type CamDevice } from './features/camera/media'
+import { listCameras, openCamera, stopStream, voiceOnlyStream, voiceOnlyStreams, type CamDevice } from './features/camera/media'
 import { Room, newRoomCode, normalizeCode, type RoomStatus } from './features/online/room'
 import { DiceRoll, rollDice } from './features/game/DiceRoll'
 import { BUILD, watchNewVersion } from './features/online/version'
@@ -280,7 +280,27 @@ export default function App() {
     setLog((l) => [...l.slice(-199), { id: ++logId.current, at: Date.now(), from, text }])
   }, [])
 
-  // Abre a câmera (e reabre quando o jogador troca de câmera).
+  /** Muda para abrir a câmera de novo quando o aparelho a desliga (iPhone: ligação, outro app, falha do Safari). */
+  const [camTry, setCamTry] = useState(0)
+  const camDrops = useRef(0)
+  useEffect(() => {
+    if (!local || voiceOnlyStreams.has(local)) return
+    const vt = local.getVideoTracks()[0]
+    if (!vt) return
+    const again = () => {
+      if (document.visibilityState !== 'visible' || vt.readyState !== 'ended') return
+      if (++camDrops.current <= 5) setCamTry((n) => n + 1)
+    }
+    // "ended" só vem quando o aparelho desliga a câmera; quando o app a desliga, não.
+    vt.addEventListener('ended', again)
+    document.addEventListener('visibilitychange', again)
+    return () => {
+      vt.removeEventListener('ended', again)
+      document.removeEventListener('visibilitychange', again)
+    }
+  }, [local])
+
+  // Abre a câmera (e reabre quando o jogador troca de câmera ou quando ela cai).
   useEffect(() => {
     let cancelled = false
     let opened: MediaStream | null = null
@@ -317,7 +337,7 @@ export default function App() {
       void opened
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cameraId])
+  }, [cameraId, camTry])
 
   useWakeLock(!!room)
 
