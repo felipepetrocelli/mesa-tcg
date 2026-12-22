@@ -139,7 +139,7 @@ export function ReqBar({ req, oppName, onAnswer, onCancel }: { req: GameReq | nu
 }
 
 /** Fim da partida: vitória ou derrota, com revanche. */
-export function GameOverDialog({ result, canRematch, waiting, onRematch, onAnalyze, onShare, onClose }: { result: { won: boolean; text: string } | null; canRematch: boolean; waiting: boolean; onRematch: () => void; onAnalyze?: () => void; onShare?: () => void; onClose: () => void }) {
+export function GameOverDialog({ result, canRematch, waiting, onRematch, onAnalyze, onShare, onNominate, onClose }: { result: { won: boolean; text: string } | null; canRematch: boolean; waiting: boolean; onRematch: () => void; onAnalyze?: () => void; onShare?: () => void; /** Indicar para os destaques da semana. */ onNominate?: () => void; onClose: () => void }) {
   if (!result) return null
   return (
     <Dialog className={`gameover ${result.won ? 'won' : 'lost'}`} icon={result.won ? 'trophy' : 'flag'} title={result.won ? 'Vitória!' : 'Derrota'} onClose={onClose}>
@@ -152,6 +152,7 @@ export function GameOverDialog({ result, canRematch, waiting, onRematch, onAnaly
           )}
           {onShare && <button onClick={onShare}><Icon name="image" size={16} /> Compartilhar vitória</button>}
           {onAnalyze && <button onClick={onAnalyze}><Icon name="trend" size={16} /> Analisar partida</button>}
+          {onNominate && <button onClick={onNominate}><Icon name="star" size={16} /> Indicar para os destaques</button>}
         </div>
     </Dialog>
   )

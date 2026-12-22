@@ -46,6 +46,8 @@ const EN = [
   [/^(.+) chamou você para uma partida com cartas físicas\. .*$/, '$1 invited you to a match with physical cards. Tap to join the room.'],
   [/^(.+) chamou você para uma partida com deck digital\. .*$/, '$1 invited you to a match with a virtual deck. Tap to join the room.'],
   [/^(.+) chamou você para uma partida .*$/, '$1 invited you to a match. Tap to join the room.'],
+  [/^Partida em destaque$/, 'Featured match'],
+  [/^(.+) quer mostrar uma partida de vocês nos destaques da semana\. .*$/, '$1 wants to feature one of your matches this week. Do you approve?'],
 ]
 async function translator() {
   const r = await caches.match('/lang', { cacheName: 'playmat-live-lang' }).catch(() => null)

@@ -7,7 +7,8 @@ import { recordResult } from '../profile/stats'
 /** Um momento da partida: meu tabuleiro (com a mão), o do oponente e quantas linhas do registro já existiam. */
 /** w: de quem é o turno (partidas gravadas antes de 22/12/2026 não têm). */
 export type Frame = { t: number; a: PublicBoard | null; h: string[]; b: PublicBoard | null; n: number; w?: 'a' | 'b' }
-export type LogLine = { from: 'eu' | 'oponente' | 'sistema'; text: string }
+/** said: mensagem do chat (não vai para os destaques). */
+export type LogLine = { from: 'eu' | 'oponente' | 'sistema'; text: string; said?: boolean }
 
 export type Match = {
   id: string
@@ -24,6 +25,8 @@ export type Match = {
   watched?: boolean
   /** Partida do "Treinar um confronto": entra na taxa de vitória do confronto. */
   train?: boolean
+  /** Online com login dos dois lados: a minha conta e a do oponente (para indicar aos destaques). */
+  accs?: [string, string]
   /** Você começou a partida. */
   first?: boolean
   turns: number
