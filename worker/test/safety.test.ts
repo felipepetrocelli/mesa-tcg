@@ -236,3 +236,23 @@ test('suspensão com o banco fora do ar não para a fila', async () => {
     await db.pg.exec('alter function fora_do_ar(text, text) rename to suspension_check')
   }
 })
+
+test('suspenso não abre nem entra em salas abertas', async (ctx) => {
+  const { call, reg } = setup(true)
+  const beto = await reg('beto'), adm = await reg('admin1')
+  const room = (path: string, id: string, h = {}, extra = {}) => call('POST', `/api/rooms${path}`, { id, name: `N-${id}`, mode: 'virtual', code: `SALA${id}`, cid: `cid-${id}`, avoid: [], ...extra }, h)
+  await room('', 'A')
+  await room('', 'B', beto)
+  const [a, b] = (await room('/list', 'C')).data.rooms
+  assert.deepEqual([a.name, b.name], ['N-A', 'N-B'])
+  await call('POST', '/api/admin/suspensions', { user: 'beto', days: 1, reason: 'Trapaceou' }, adm)
+  const denied = await room('/join', 'B', beto, { room: a.id })
+  assert.equal(denied.status, 403)
+  assert.match(denied.data.error, /^Sua conta está suspensa/)
+  assert.equal((await room('/join', 'B', {}, { room: a.id })).status, 403, 'nem sem a conta, no mesmo navegador')
+  // A sala que ele já tinha aberto sai da lista em até um minuto.
+  ctx.mock.timers.enable({ apis: ['Date'], now: Date.now() + 61_000 })
+  assert.equal((await room('', 'B', beto)).status, 403)
+  assert.deepEqual((await room('/list', 'C')).data.rooms.map((r: { name: string }) => r.name), ['N-A'])
+  assert.equal((await room('/join', 'C', {}, { room: a.id })).status, 200)
+})

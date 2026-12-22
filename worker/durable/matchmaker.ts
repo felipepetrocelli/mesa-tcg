@@ -5,10 +5,13 @@ import { cleanCode } from '../core/validate.ts'
 import { openDb } from '../db/open.ts'
 import { getSuspension } from '../db/suspensions.ts'
 import { playerKeys, suspendedText } from '../../shared/reports.ts'
+import { OpenRooms } from './openRooms.ts'
 
 /** Quem entrou na fila. `user` só vem do servidor (sessão conferida); `browser` é o resumo do número do navegador. */
 export type Player = { id: string; name: string; user: string | null; browser: string | null }
-type Waiting = Player & { mode: string; code: string; ts: number; /** Última vez que conferi se está suspenso. */ checked: number; avoid: string[]; matched?: { name: string; ranked: boolean } }
+/** Jogador com o que ele procura: modo, código da sala e quem ele não quer encontrar (`avoid`). */
+export type Seat = Player & { mode: string; code: string; ts: number; avoid: string[]; /** Última vez que conferi se está suspenso. */ checked: number }
+type Waiting = Seat & { matched?: { name: string; ranked: boolean } }
 /** Só para a rota (não vai para o navegador): as duas contas de uma partida que vale ranking. */
 export type Pair = { users: [string, string]; names: [string, string] }
 type Match = { at: number; players: Player[] }
@@ -28,9 +31,27 @@ export const matchedOpponent = async (env: Env, code: string, id: string) =>
   (await (await stub(env).fetch(new Request(`https://m/opp?code=${encodeURIComponent(code)}&id=${encodeURIComponent(id)}`))).json()) as Player | null
 export const cleanMatches = (env: Env) => stub(env).fetch(new Request('https://m/clean'))
 
-/** Fila de partidas rápidas (Durable Object único, em memória; quem não renova em 20 s sai da fila). */
+/** Lê e confere o pedido de quem quer jogar. `room` só vem de quem entra numa sala da lista. */
+export async function readSeat(req: Request, now: number): Promise<{ seat: Seat; room: string }> {
+  const b = await body<{ id: string; name: string; mode: string; code: string; cid: string; avoid: string[]; room: string }>(req)
+  const seat: Seat = {
+    id: String(b.id ?? '').slice(0, 40),
+    name: String(b.name ?? '').trim().slice(0, 24) || 'Jogador',
+    user: req.headers.get('x-user'),
+    browser: b.cid ? (await hashCode(String(b.cid).slice(0, 60))).slice(0, 24) : null,
+    mode: b.mode === 'fisico' ? 'fisico' : 'virtual',
+    code: cleanCode(b.code, 8),
+    ts: now,
+    checked: 0,
+    avoid: (Array.isArray(b.avoid) ? b.avoid : []).slice(0, MAX_AVOID).map((k) => String(k).slice(0, 40)),
+  }
+  return { seat, room: String(b.room ?? '') }
+}
+
+/** Fila de partidas rápidas (Durable Object único, em memória; quem não renova em 20 s sai da fila) e lista de salas abertas. */
 export class Matchmaker {
   list = new Map<string, Waiting>()
+  open = new OpenRooms((code, now, players) => this.met(code, now, players), (seat, before) => this.barred(seat, before))
   state: DOState
   env: Env
   constructor(state: DOState, env: Env) {
@@ -48,29 +69,22 @@ export class Matchmaker {
       const ok = m && now - m.at < MATCH_MS && m.players.some((p) => p.id === id)
       return json((ok && m.players.find((p) => p.id !== id)) || null)
     }
+    if (url.pathname.startsWith('/api/rooms')) return this.open.fetch(req, url.pathname, now)
     if (req.method === 'DELETE') {
       this.list.delete(url.searchParams.get('id') ?? '')
       return json({ ok: true })
     }
     if (req.method === 'GET') return json({ waiting: this.waiting() })
-    const b = await body<{ id: string; name: string; mode: string; code: string; cid: string; avoid: string[] }>(req)
-    const id = String(b.id ?? '').slice(0, 40)
-    const name = String(b.name ?? 'Jogador').slice(0, 24)
-    const mode = b.mode === 'fisico' ? 'fisico' : 'virtual'
-    const code = cleanCode(b.code, 8)
+    const { seat } = await readSeat(req, now)
+    const { id, name, mode, code } = seat
     if (!id || code.length < 4) return fail('Pedido inválido.')
-    const browser = b.cid ? (await hashCode(String(b.cid).slice(0, 60))).slice(0, 24) : null
+    const before = this.list.get(id)
     // O app manda a sessão só de vez em quando; nas outras voltas vale a conta já conferida.
-    const user = req.headers.get('x-user') ?? this.list.get(id)?.user ?? null
-    const last = this.list.get(id)
-    let checked = last?.checked ?? 0
-    if (now - checked > CHECK_MS || user !== last?.user) {
-      const s = await getSuspension(await openDb(this.env), user, browser)
-      if (s) {
-        this.list.delete(id)
-        return fail(suspendedText(s), 403)
-      }
-      checked = now
+    seat.user ??= before?.user ?? null
+    const no = await this.barred(seat, before)
+    if (no) {
+      this.list.delete(id)
+      return no
     }
     const me = this.list.get(id)
     // Alguém me escolheu: eu crio a sala com o meu código.
@@ -78,22 +92,34 @@ export class Matchmaker {
       this.list.delete(id)
       return json({ status: 'matched', role: 'host', code: me.code, opp: me.matched.name, ranked: me.matched.ranked })
     }
-    const avoid = (Array.isArray(b.avoid) ? b.avoid : []).slice(0, MAX_AVOID).map((k) => String(k).slice(0, 40))
-    const mine: Waiting = { id, name, user, browser, mode, code: me?.code ?? code, ts: now, checked, avoid }
+    const mine: Waiting = { ...seat, code: me?.code ?? code }
     // Tem alguém esperando no mesmo modo, sem bloqueio de nenhum dos lados: entro na sala dele.
     const other = [...this.list.values()].find((w) => w.id !== id && !w.matched && w.mode === mode && !blocked(w, mine) && !blocked(mine, w))
     if (other) {
       // Vale ranking quando os dois têm login (e não são a mesma conta em duas abas).
-      const pair: Pair | null = user && other.user && user !== other.user ? { users: [other.user, user], names: [other.name, name] } : null
+      const pair: Pair | null = mine.user && other.user && mine.user !== other.user ? { users: [other.user, mine.user], names: [other.name, name] } : null
       other.matched = { name, ranked: !!pair }
       other.ts = now
       this.list.delete(id)
-      const player = (w: Waiting): Player => ({ id: w.id, name: w.name, user: w.user, browser: w.browser })
-      await this.state.storage.put(`m:${other.code}`, { at: now, players: [player(other), player(mine)] } satisfies Match)
+      await this.met(other.code, now, [other, mine])
       return json({ status: 'matched', role: 'guest', code: other.code, opp: other.name, ranked: !!pair, ...(pair ? { pair } : {}) })
     }
     this.list.set(id, mine)
     return json({ status: 'waiting', waiting: this.waiting() })
+  }
+  /** Suspenso? Devolve a recusa. Quem já estava aqui (`before`) só é conferido de novo a cada minuto ou se trocou de conta. */
+  private async barred(seat: Seat, before?: Seat): Promise<Response | null> {
+    if (before && before.user === seat.user && seat.ts - before.checked <= CHECK_MS) {
+      seat.checked = before.checked
+      return null
+    }
+    const s = await getSuspension(await openDb(this.env), seat.user, seat.browser)
+    if (s) return fail(suspendedText(s), 403)
+    seat.checked = seat.ts
+    return null
+  }
+  private async met(code: string, now: number, players: Player[]) {
+    await this.state.storage.put(`m:${code}`, { at: now, players: players.map(({ id, name, user, browser }) => ({ id, name, user, browser })) } satisfies Match)
   }
   private waiting() {
     return [...this.list.values()].filter((w) => !w.matched).length
@@ -104,4 +130,5 @@ export class Matchmaker {
   }
 }
 
-const blocked = (by: Waiting, who: Waiting) => playerKeys(who).some((k) => by.avoid.includes(k))
+/** `by` bloqueou `who`? */
+export const blocked = (by: Seat, who: Player) => playerKeys(who).some((k) => by.avoid.includes(k))

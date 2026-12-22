@@ -116,7 +116,7 @@ export function AccountBox({ session, sync, syncError, onSession, onSignOut }: P
         {info?.suspended && (
           <div className="error account-note" role="status">
             <b>{suspendedText(info.suspended)}</b>
-            <p>Enquanto isso, você não entra na Partida rápida, não manda convites nem decks e não entra em ligas. Seus decks e os treinos contra o robô continuam funcionando.</p>
+            <p>Enquanto isso, você não entra na Partida rápida nem nas Salas abertas, não manda convites nem decks e não entra em ligas. Seus decks e os treinos contra o robô continuam funcionando.</p>
             <p>Acha que foi engano? Escreva em “Bugs e sugestões” e explique o que aconteceu.</p>
           </div>
         )}

@@ -8,7 +8,10 @@ import { avoidKeys, saveLastQuick } from './safety'
 export const quickAvailable = BASE !== null
 export type QueueResult = { status: 'waiting'; waiting: number } | { status: 'matched'; role: 'host' | 'guest'; code: string; opp: string; /** Vale ranking: os dois entraram com login. */ ranked?: boolean }
 
-const myId = () => {
+export type Mode = 'fisico' | 'virtual'
+
+/** Número secreto desta aba na fila e na lista de salas: prova ao servidor quem eu era na partida. */
+export const queueId = () => {
   let id = sessionStorage.getItem('mesa.qid')
   if (!id) {
     id = Math.random().toString(36).slice(2) + Date.now().toString(36)
@@ -18,8 +21,8 @@ const myId = () => {
 }
 
 /** Procura oponente. Chama onUpdate a cada volta; resolve quando achar (ou rejeita ao cancelar). */
-export function findOpponent(name: string, mode: 'fisico' | 'virtual', onUpdate: (waiting: number) => void, token?: string): { done: Promise<Extract<QueueResult, { status: 'matched' }>>; cancel: () => void } {
-  const id = myId()
+export function findOpponent(name: string, mode: Mode, onUpdate: (waiting: number) => void, token?: string): { done: Promise<Extract<QueueResult, { status: 'matched' }>>; cancel: () => void } {
+  const id = queueId()
   const code = newRoomCode()
   let stop = false
   let timer: ReturnType<typeof setTimeout> | undefined

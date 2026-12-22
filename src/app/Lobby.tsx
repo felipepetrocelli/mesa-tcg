@@ -25,6 +25,7 @@ import type React from 'react'
 import { deckSize, type Deck } from '../features/decks/decks'
 import type { CamDevice } from '../features/camera/media'
 import { normalizeCode } from '../features/online/room'
+import { OpenRooms } from '../features/online/OpenRooms'
 import { VideoView } from '../features/camera/VideoView'
 import { PendingResults } from '../features/profile/PendingResults'
 import { CollectionView, LeagueView, TourneyView, RankingView } from './lazy'
@@ -43,6 +44,8 @@ type Props = {
   camError: string | null
   initialCode: string
   onCreate: () => void
+  /** Cria a sala já aparecendo na lista de salas abertas. */
+  onCreateOpen?: () => void
   onJoin: (code: string) => void
   /** Partida rápida: cria a sala com o código combinado pela fila. */
   onHost?: (code: string) => void
@@ -340,6 +343,24 @@ export function Lobby(p: Props) {
             </div>
           )}
           {!ready && <p className="small lp-hint">{notReady}</p>}
+          {quickAvailable && p.onCreateOpen && (
+            <OpenRooms
+              name={p.name}
+              mode={p.mode}
+              setMode={p.setMode}
+              session={p.session ?? null}
+              disabled={!ready || !!quick}
+              onOpen={() => {
+                hit('room', ux())
+                void askNotif()
+                p.onCreateOpen!()
+              }}
+              onJoin={(c) => {
+                hit('join', ux())
+                p.onJoin(c)
+              }}
+            />
+          )}
           <div className="or">ou use o código que seu amigo mandou</div>
           <div className="join">
             <input value={code} placeholder="Código da sala" maxLength={8} onChange={(e) => setCode(normalizeCode(e.target.value))} />

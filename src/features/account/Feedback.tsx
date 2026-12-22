@@ -32,7 +32,7 @@ function ReportInfo({ r, total, suspended }: { r: Row; total: number; suspended?
         {total > 1 && <b className="fb-many"> · {total} denúncias contra essa conta</b>}
       </span>
       <span className="muted">
-        {r.report.verified ? '✓ Partida rápida confirmada pelo servidor' : '⚠ Não confirmado: sala por código, o nome veio do app dos jogadores'}
+        {r.report.verified ? '✓ Partida confirmada pelo servidor' : '⚠ Não confirmado: sala por código, o nome veio do app dos jogadores'}
         {r.report.code && ` · sala ${r.report.code}`}
       </span>
       {suspended && <b className="fb-many">⛔ Conta suspensa {suspendedUntil(suspended.until)}</b>}
