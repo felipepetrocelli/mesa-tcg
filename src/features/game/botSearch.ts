@@ -194,6 +194,7 @@ export function defenses(sim: Sim): Defense[] {
     seen.add(k)
   }
   add({ blocker: null, use: [] })
+  for (const e of d.plays) add({ blocker: null, use: [e.uid] })
   const cs = [...d.cards, ...d.events.filter((e) => !d.cards.some((c) => c.uid === e.uid))].slice(0, 10)
   for (const def of [null, ...d.blockers]) {
     add({ blocker: def?.uid ?? null, use: [] })
@@ -225,7 +226,7 @@ export function searchDefense(x: Cards, s: SimState, o: SearchOpts): Defense {
 /** Opções de uma decisão dentro de um efeito. A primeira é a das regras fixas. */
 export function effectOptions(ask: FxAsk): FxChoice[] {
   if (ask.kind === 'use') return [ask.base, !ask.base].map((use) => ({ kind: 'use', use }))
-  if (ask.kind === 'opt') return Array.from({ length: ask.n }, (_, i) => ({ kind: 'opt', i }))
+  if (ask.kind === 'opt') return Array.from({ length: ask.n }, (_, i) => ({ kind: 'opt', i }) as const).sort((p, q) => Number(q.i === ask.base) - Number(p.i === ask.base))
   const { base, cands, max, exact } = ask
   const at = new Map(cands.map((c) => [c.uid, c]))
   const out: FxChoice[] = [{ kind: 'pick', uids: base }]
@@ -249,6 +250,8 @@ export function effectOptions(ask: FxAsk): FxChoice[] {
       for (const b of base) add([...base.filter((u) => u !== b), c.uid])
     }
     for (const c of cands) add([c.uid])
+    // Exatamente 2 (trocar o poder base): todos os pares.
+    if (exact && max === 2) for (const [i, c] of cands.entries()) for (const d of cands.slice(i + 1)) add([c.uid, d.uid])
   }
   return out.slice(0, 24)
 }

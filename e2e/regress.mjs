@@ -744,6 +744,74 @@ test('Nico Olvia: +3000 no Líder; sem carta escolhida não dá para confirmar p
   }
 })
 
+test('mudar o alvo do ataque: o robô usa na defesa; o jogador usa pelo ⚡ e o alvo muda mesmo (22/12)', async (errs) => {
+  const web = await serveDist()
+  try {
+    const R = await page(browser, { errs })
+    const s = await soloSave(R, web.url)
+    s.bot = true
+    await R.evaluate(() => { localStorage.setItem('mesa.soloBot', '1'); localStorage.setItem('mesa.botFast', '1'); localStorage.setItem('mesa.botLevel', 'normal') })
+    const doffy = (st, chars) => { st.leader.id = 'OP14-060'; Object.assign(st, { chars, donActive: 3, donRested: 0, donDeck: 7, hand: [], life: st.life.slice(0, 1) }) }
+    const [p0, p1] = structuredClone(s.g.p)
+    // Robô na defesa, com a última vida: o ataque vai para o Personagem de custo 1.
+    Object.assign(s.g, { turn: 9, active: 0, side: 0 })
+    doffy(s.g.p[1], [{ uid: 'dq1', id: 'OP05-027', rested: false }])
+    s.g.p[1].life = []
+    s.g.p[0].chars = [{ uid: 'atk1', id: 'OP01-121', rested: false }]
+    await soloLoad(R, web.url, s)
+    await R.locator('.my-half [data-uid="atk1"], .my-half .a-chars .vcard').first().click()
+    await R.locator('button:has-text("Atacar")').first().click()
+    await R.locator('.opp-half .a-leader .vcard, .opp-half .a-leader button').first().click()
+    await R.waitForFunction(() => window.__solo.p[1].chars.length === 0, null, { timeout: 20000 })
+    assert.equal(await R.evaluate(() => window.__solo.winner), null, 'o robô perdeu sem mudar o alvo')
+    assert.ok(await R.evaluate(() => window.__solo.log.some((l) => /mudou o alvo do ataque/.test(l.text))))
+    // Jogador na defesa.
+    s.g.p = [p0, p1]
+    Object.assign(s.g, { turn: 10, active: 1, side: 0 })
+    doffy(s.g.p[0], [{ uid: 'dq1', id: 'OP05-027', rested: false }])
+    Object.assign(s.g.p[1], { chars: [{ uid: 'atk1', id: 'OP01-121', rested: false }], hand: [], donActive: 0, donRested: 10, donDeck: 0 })
+    s.g.p[1].leader.rested = true
+    await soloLoad(R, web.url, s)
+    await R.waitForSelector('.battle', { timeout: 20000 })
+    await R.locator('.my-half .a-leader .vc-fx').click()
+    await R.click('.effect-queue button:has-text("Devolver 1 DON!!")')
+    await R.click('.effect-queue button:has-text("Mudar o alvo do ataque")')
+    await R.locator('.eq-choose .eq-cand[data-card-id="OP05-027"]').click()
+    await R.click('.eq-choose button:text-is("Confirmar")')
+    await R.click('.effect-queue .eq-foot button')
+    const life = await R.evaluate(() => window.__solo.p[0].life.length)
+    await R.click('.battle button:has-text("Concluir defesa")')
+    await R.waitForFunction(() => window.__solo.p[0].chars.length === 0, null, { timeout: 5000 })
+    assert.equal(await R.evaluate(() => window.__solo.p[0].life.length), life, 'o Líder levou o dano')
+  } finally {
+    web.close()
+  }
+})
+
+test('pedido ao oponente na Prática: quem tem a mão escolhe a carta que vai para o fundo do deck (22/12)', async (errs) => {
+  const web = await serveDist()
+  try {
+    const R = await page(browser, { errs })
+    const s = await soloSave(R, web.url)
+    Object.assign(s.g, { turn: 8, active: 0, side: 0 })
+    Object.assign(s.g.p[0], { hand: [{ uid: 'x1', id: 'EB03-026' }], donActive: 6, donDeck: 4 })
+    await soloLoad(R, web.url, s)
+    const before = await R.evaluate(() => window.__solo.p[1].hand.map((c) => c.uid))
+    await R.locator('.vhand .vp-card').first().dblclick()
+    await R.click('.effect-queue .eq-actions button')
+    await R.waitForSelector('.card-choice:has-text("fundo do deck")')
+    if (process.env.SHOT) await R.screenshot({ path: process.env.SHOT })
+    await R.locator('.card-choice .eq-cand').nth(2).click()
+    await R.click('.card-choice button:has-text("Confirmar")')
+    await R.waitForTimeout(400)
+    const p1 = await R.evaluate(() => window.__solo.p[1])
+    assert.equal(p1.hand.length, before.length - 1)
+    assert.equal(p1.deck.at(-1).uid, before[2])
+  } finally {
+    web.close()
+  }
+})
+
 test('[End of Your Turn] abre ao passar o turno; Nico Robin descansada fica em campo (22/12)', async (errs) => {
   const web = await serveDist()
   try {
