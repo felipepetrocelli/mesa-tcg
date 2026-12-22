@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { accountAvailable, hasRecovery, newRecovery, resetPassword, signIn, socialLoginError, socialLoginUrl, socialProviders, type Session, type SignInResult } from '../lib/account'
 import { RecoveryCode } from './RecoveryCode'
+import { PrivacyLink, TermsLink } from './LegalLinks'
 
 type Props = {
   session: Session | null
@@ -119,6 +120,13 @@ export function AccountBox({ session, sync, syncError, onSession, onSignOut }: P
     </a>
   )
 
+  const legal = (
+    <p className="muted small account-legal">
+      Ao criar uma conta ou entrar com Google, você concorda com os <TermsLink>termos de uso</TermsLink> e confirma que leu a{' '}
+      <PrivacyLink>política de privacidade</PrivacyLink>.
+    </p>
+  )
+
   if (!open)
     return (
       <div className="account">
@@ -129,6 +137,7 @@ export function AccountBox({ session, sync, syncError, onSession, onSignOut }: P
             Entrar / criar conta
           </button>
         </span>
+        {google && legal}
         {err && <div className="error">{err}</div>}
       </div>
     )
@@ -203,6 +212,7 @@ export function AccountBox({ session, sync, syncError, onSession, onSignOut }: P
       {googleBtn}
       {err && <div className="error">{err}</div>}
       <p className="muted small">Seus decks deste navegador são juntados aos da conta.</p>
+      {legal}
     </form>
   )
 }
