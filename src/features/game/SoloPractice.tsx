@@ -8,7 +8,7 @@ import { pushFrame, saveMatch, type Frame, type Match } from './history'
 import { Replay } from '../../app/lazy'
 import { BOT_LEVEL_NAME, botChoosesTrash, botMove, botMs, botWantsMulligan, THINK_FX_MS, THINK_MS, type BotLevel, type BotMove } from './bot'
 import { deckOut, gameStartPrompt, settle, startOfTurnPrompts, turnStart } from './fieldRules'
-import { attackEvents, battleEndEvents, battleEvents, diffMine, diffOpp, reactionPrompts, type RxEvent } from './reactions'
+import { attackEvents, battleEndEvents, blockEvents, diffMine, diffOpp, reactionPrompts, type RxEvent } from './reactions'
 import { endBattle, expireTags, findField, mapCard, moveTo, noteEv, mulligan, newGame, startGame, startTurn, toPublic, type Aura, type VCard, type VState } from './virtual'
 import { AttackArrow } from './AttackArrow'
 import { BattlePanel } from './BattlePanel'
@@ -483,7 +483,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided }
     if (!b) return
     const atkSide: Side = b.defender === 0 ? 1 : 0
     pushP(promptFor(c, 'onBlock', effects, gRef.current.turn), b.defender)
-    const ev = battleEvents({ uid: b.attack.attackerUid, id: b.attack.attackerId }, c)
+    const ev = blockEvents({ uid: b.attack.attackerUid, id: b.attack.attackerId }, c)
     fireRx(b.defender, ev.def)
     fireRx(atkSide, ev.atk)
   }
@@ -509,7 +509,6 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided }
     fireRx(b.defender, [...diffMine(prevDef, next), ...ends.def, ...(leaderHit ? [{ kind: 'damage', side: 'mine' } as RxEvent] : [])], next)
     const atkEv: RxEvent[] = prevDef ? diffOpp(toPublic(prevDef), toPublic(next), byId) : []
     if (leaderHit) atkEv.push({ kind: 'damage', side: 'opp', attackerUid: b.attack.attackerUid })
-    if (/bloqueou com/.test(result.text)) atkEv.push({ kind: 'blocker', side: 'opp' })
     if (/foi nocauteado/.test(result.text)) atkEv.push({ kind: 'battleKo', attackerUid: b.attack.attackerUid })
     fireRx(atkSide, [...atkEv, ...ends.atk])
     commit((cur) => {
