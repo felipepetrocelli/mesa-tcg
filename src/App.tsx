@@ -1566,6 +1566,7 @@ export default function App() {
         deckIdx={deckIdx}
         setDeckIdx={setDeckIdx}
         onOpenDecks={() => setShowDecks(true)}
+        onSaveDecks={setDecks}
         account={accountBox}
         onSolo={() => setSolo(true)}
         onGuided={() => setGuided(true)}

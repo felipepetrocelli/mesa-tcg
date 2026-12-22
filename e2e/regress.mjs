@@ -1090,6 +1090,62 @@ test('celular: segurar a carta, travar e trocar o idioma (22/12)', async (errs) 
   assert.equal(await P.locator('.hover-preview').count(), 0)
 })
 
+/** Finge que saiu a OP-19: as cartas da OP-18 com outro código, num pacote novo. */
+async function fakeNewSet(P) {
+  const re = (id) => id.replace('OP18-', 'OP19-')
+  const json = async (r, edit) => {
+    const res = await r.fetch()
+    await r.fulfill({ response: res, json: edit(await res.json()) })
+  }
+  await P.route('**/index/cards_by_id.json', (r) => json(r, (d) => {
+    for (const c of Object.values(d)) if (/^OP18-\d{3}$/.test(c.card_id)) d[re(c.card_id)] = { ...c, card_id: re(c.card_id), pack_id: '569119' }
+    return d
+  }))
+  await P.route('**/english/packs.json', (r) => json(r, (d) => ({ ...d, 569119: { id: '569119', title_parts: { title: 'COLEÇÃO DE TESTE' } } })))
+  await P.route('**/english/data/569119.json', async (r) => {
+    const res = await r.fetch({ url: r.request().url().replace('569119', '569118') })
+    await r.fulfill({ response: res, json: Object.values(await res.json()).map((c) => ({ ...c, id: re(c.id) })) })
+  })
+}
+
+test('cartas novas: avisa uma vez, sugere trocas, troca e desfaz (22/12)', async (errs) => {
+  const web = await serveDist()
+  try {
+    // Karoo (Alabasta) com cartas de outros tipos: as da coleção nova têm de entrar.
+    const cards = { 'OP01-016': 4, 'OP01-024': 4, 'OP01-025': 4, 'OP02-005': 2 }
+    const P = await page(browser, { mobile: true, errs, decks: [{ name: 'Karoo', leader: 'OP18-001', cards, updated: 1 }] })
+    await fakeNewSet(P)
+    await P.goto(web.url)
+    const bar = P.locator('.new-bar')
+    await bar.waitFor({ timeout: 20000 })
+    assert.match(await bar.innerText(), /OP-19 COLEÇÃO DE TESTE.*Veja as \d+ cartas/s)
+    await bar.locator('text=Ver cartas novas').click()
+    await P.waitForSelector('.new-card[data-card-id="OP19-001"]')
+    await P.click('text=Trocas nos meus decks')
+    await P.waitForSelector('.new-swap', { timeout: 20000 })
+    const saved = () => P.evaluate(() => JSON.parse(localStorage.getItem('mesa.decks.v1')))
+    const total = (d) => Object.values(d.cards).reduce((a, b) => a + b, 0)
+    await P.click('text=Trocar neste deck')
+    await P.waitForSelector('text=Desfazer')
+    let [d] = await saved()
+    assert.ok(Object.keys(d.cards).some((id) => id.startsWith('OP19-')), 'nenhuma carta nova entrou')
+    assert.equal(total(d), 14)
+    await P.click('text=Desfazer')
+    ;[d] = await saved()
+    assert.deepEqual(d.cards, cards)
+    await P.click('text=Salvar como deck novo')
+    await P.waitForSelector('text=Desfazer')
+    assert.deepEqual((await saved()).map((x) => x.name), ['Karoo (OP-19)', 'Karoo'])
+    assert.ok(await P.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'a tela passou da largura')
+    await P.reload()
+    await P.waitForSelector('text=Minha coleção')
+    await P.waitForTimeout(2500)
+    assert.equal(await P.locator('.new-bar').count(), 0, 'o aviso voltou depois de visto')
+  } finally {
+    web.close()
+  }
+})
+
 let fail = 0
 for (const c of cases) {
   if (only && !c.name.includes(only)) continue

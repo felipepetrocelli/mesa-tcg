@@ -1446,3 +1446,31 @@ button.life-card { padding: 0; cursor: pointer; }
   .col .db-head .col-tab { order: 3; flex: 1; padding: 8px 6px; font-size: 0.85rem; }
   .col .db-head .col-sync { order: 4; }
 }
+
+/* ——— Cartas novas (coleção que saiu e trocas sugeridas; usa também .db e .col) ——— */
+.new-bar { border-color: var(--accent-2); }
+.new-bar > span:first-child { flex: 1 1 260px; }
+.new-bar > .pending-btns button { white-space: nowrap; }
+.new-n { position: absolute; top: 4px; right: 4px; background: var(--ok); color: #04150c; font-weight: 800; font-size: 0.7rem; padding: 1px 6px; border-radius: 6px; }
+.new-card { position: relative; border-radius: 7px; overflow: hidden; background: #0b1424; }
+.new-card img, .new-card .text-card { width: 100%; aspect-ratio: 600 / 838; object-fit: cover; display: block; }
+.lobby .new-set select, .lobby .new-deck select { width: auto; max-width: 100%; margin: 0; }
+.new-deck { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+.lobby .new-deck label { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 0; }
+.new-swaps { display: grid; grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); gap: 10px; margin: 10px 0; }
+.lobby .new-swap { position: relative; display: grid; grid-template-columns: 24px 84px 18px 84px minmax(0, 1fr); align-items: center; gap: 8px; margin: 0; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); cursor: pointer; }
+.new-swap.on { border-color: var(--accent-2); background: var(--panel-2); }
+.lobby .new-swap input { width: 20px; height: 20px; margin: 0; }
+.new-side { min-width: 0; font-size: 0.72rem; }
+.new-side > b { display: block; margin-bottom: 3px; color: #ff8a80; }
+.new-side.in > b { color: var(--ok); }
+.new-side img, .new-side .text-card { width: 100%; aspect-ratio: 600 / 838; object-fit: cover; display: block; border-radius: 5px; }
+.new-why { margin: 0; overflow-wrap: anywhere; padding-left: 16px; font-size: 0.8rem; line-height: 1.35; }
+.new-why li + li { margin-top: 3px; }
+.new-acts { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; background: var(--bg); }
+.lobby .new-acts button { width: auto; }
+@media (max-width: 760px) {
+  .new-swaps { grid-template-columns: minmax(0, 1fr); }
+  .lobby .new-swap { grid-template-columns: 22px 70px 14px 70px minmax(0, 1fr); gap: 6px; padding: 8px; }
+  .lobby .new-acts button { flex: 1 1 140px; }
+}

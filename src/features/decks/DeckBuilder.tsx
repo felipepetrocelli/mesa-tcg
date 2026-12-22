@@ -1,7 +1,7 @@
 import { tr } from '../../i18n'
 import { DeckFriends } from './DeckFriends'
 import type { Session } from '../account/account'
-import metaLists from '../../data/metaLists.json'
+import { META, metaOf } from '../../data/metaLists'
 import { PRESETS_UPDATED } from '../../data/presetDecks'
 import { useEffect, useMemo, useState } from 'react'
 import { maxCopies } from '../game/rules'
@@ -23,13 +23,6 @@ type Props = {
   account?: React.ReactNode
   /** Conta (para trocar decks com amigos). */
   session?: Session | null
-}
-
-/** Lista mais usada no meta (OPlayTCG) para cada líder: 20 decks prontos + líderes 21 a 60. */
-const META = metaLists as { source: string; updated: string; lists: Record<string, { name: string; cards: string }> }
-const metaOf = (leaderId: string | null | undefined) => {
-  const l = leaderId ? META.lists[leaderId] : undefined
-  return l ? [...l.cards.matchAll(/([A-Z0-9]+-\d{3}[A-Za-z0-9_]*)x(\d+)/g)].map((m) => ({ id: m[1], n: Number(m[2]) })) : []
 }
 
 const empty = (): Deck => ({ name: tr('Novo deck'), leader: null, cards: {}, updated: Date.now() })

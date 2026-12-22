@@ -104,6 +104,48 @@ export function loadDetail(card: Card): Promise<CardDetail> {
   return p
 }
 
+type RawText = { id: string; effect?: string | null; trigger?: string | null }
+const packs = new Map<string, Promise<Map<string, RawText>>>()
+
+/** Texto de uma coleção inteira num pedido só (loadDetail baixa carta por carta). */
+export async function loadPackTexts(packId: string, cards: Card[]): Promise<void> {
+  let p = packs.get(packId)
+  if (!p) {
+    p = fetch(`${BASE}/data/${packId}.json`)
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`)
+        return r.json() as Promise<RawText[] | Record<string, RawText>>
+      })
+      .then((d) => new Map(Object.values(d).map((c) => [c.id, c])))
+    p.catch(() => packs.delete(packId))
+    packs.set(packId, p)
+  }
+  const texts = await p
+  const rest: Card[] = []
+  for (const c of cards) {
+    const t = texts.get(c.id)
+    if (!t) rest.push(c)
+    else {
+      c.effect = t.effect ?? null
+      c.trigger = t.trigger ?? null
+    }
+  }
+  await Promise.all(rest.map(loadDetail))
+}
+
+let packNames: Promise<Record<string, string>> | null = null
+/** Nome de cada coleção pelo `packId` ("THE DOMINANCE OF GOD"). Sem rede, vem vazio. */
+export function loadPackNames(): Promise<Record<string, string>> {
+  packNames ??= fetch(`${BASE}/packs.json`)
+    .then((r) => (r.ok ? r.json() : {}) as Promise<Record<string, { title_parts?: { title?: string } }>>)
+    .then((d) => Object.fromEntries(Object.entries(d).map(([id, x]) => [id, x.title_parts?.title ?? ''])))
+    .catch(() => {
+      packNames = null
+      return {}
+    })
+  return packNames
+}
+
 /** Imagem em inglês principal (dotgg libera CORS, então também serve para o reconhecimento). */
 export function englishImg(id: string): string {
   const tpl = (import.meta.env.VITE_IMG_TEMPLATE as string | undefined) ?? 'https://static.dotgg.gg/onepiece/card/{id}.webp'

@@ -89,6 +89,10 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 - Quantas cópias o jogador tem de cada carta, pelo código base (arte alternativa conta igual). Navegador: `mesa.collection.v1`; conta: `coll:<conta>`.
 - `src/features/decks/collection.ts` tem as regras (sem tela) e `useCollection.ts` guarda e sincroniza. O envio diz em qual versão se baseia; se outro aparelho salvou antes, o servidor devolve a versão atual e o app junta as duas.
 
+### Cartas novas
+- A coleção nova aparece sozinha: o catálogo (punk-records) vem da internet a cada abertura, e `newCards.ts` compara as coleções dele com as que o jogador já viu (`mesa.sets.v1`, só no navegador). Não é preciso publicar nada quando sai uma coleção. A faixa da tela inicial é `NewSetBar`; a tela, `NewCardsView`.
+- Trocas (`suggestSwaps`): contas sobre líder, tipo, texto do efeito, custo, poder e counter, mais a lista do meta (`data/metaLists`) quando ela já tem cartas da coleção. Essa lista é atualizada à mão. O que o meta usa com o líder nunca sai para entrar carta fora do meta. Nada muda no deck sem o jogador clicar.
+
 ### Liga entre amigos
 - Só quem perdeu registra: no fim da partida no app (`onLoss`, em `worker/routes/profile.ts`, entra em todas as ligas da dupla) ou pelo botão "Perdi" da tela da liga, para partidas sem o app. Contam no máximo `per_pair` partidas por dupla.
 - Quem cuida da liga é o participante mais antigo; se sair, passa para o próximo. Sair apaga as partidas da pessoa da tabela.
