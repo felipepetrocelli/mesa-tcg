@@ -12,9 +12,10 @@ export class MemoryKV {
   async delete(key: string) {
     this.data.delete(key)
   }
-  async list(opts: { prefix: string; limit?: number }) {
-    const keys = [...this.data.keys()].filter((k) => k.startsWith(opts.prefix)).sort().slice(0, opts.limit ?? 1000).map((name) => ({ name }))
-    return { keys, list_complete: true }
+  async list(opts: { prefix: string; limit?: number; cursor?: string }) {
+    const all = [...this.data.keys()].filter((k) => k.startsWith(opts.prefix) && k > (opts.cursor ?? '')).sort()
+    const keys = all.slice(0, opts.limit ?? 1000).map((name) => ({ name }))
+    return keys.length < all.length ? { keys, list_complete: false, cursor: keys[keys.length - 1].name } : { keys, list_complete: true }
   }
 }
 
@@ -47,10 +48,11 @@ function namespace(make: (state: { storage: MemoryStorage }) => DO) {
   }
 }
 
-export function makeEnv() {
+export function makeEnv(vars: Record<string, string> = {}) {
   const DB = new MemoryKV()
   const env = {
     ADMINS: 'admin1',
+    ...vars,
     DB,
     ASSETS: { fetch: async () => new Response('site', { status: 200 }) },
     MATCH: namespace(() => new Matchmaker()),

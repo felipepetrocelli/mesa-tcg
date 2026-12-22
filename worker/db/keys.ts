@@ -1,9 +1,11 @@
 /**
  * Mapa de TODAS as chaves do KV (binding DB). Mudar um formato aqui muda o que já está salvo
  * em produção: crie uma chave nova e migre, nunca reaproveite o nome com outro formato.
+ * Com o Supabase ligado, só o temporário continua aqui (veja db/open.ts).
  * Chave nova com dado de uma conta ⇒ apague-a também em db/erase.ts ("Apagar minha conta").
  */
 export const K = {
+  dbMode: 'db:mode', // onde ficam os dados permanentes (db/open.ts)
   user: (u: string) => `user:${u}`, // User (conta e senha)
   session: (token: string) => `session:${token}`, // nome da conta; expira em 60 dias
   sessionsSince: (u: string) => `since:${u}`, // troca de senha: sessões criadas antes desta hora (ms) não valem mais; expira em 60 dias

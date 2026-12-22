@@ -1,7 +1,7 @@
 import { randomB64 } from '../core/crypto.ts'
 import { body, clientIp, fail, json } from '../core/http.ts'
 import type { AuthCtx, Ctx, Route } from '../core/router.ts'
-import { feedbackTime, listFeedback, listFeedbackKeys, saveFeedback, type Feedback } from '../db/feedback.ts'
+import { listFeedback, markFeedbackSeen, removeFeedback, saveFeedback, setFeedbackDone, unreadFeedback, type Feedback } from '../db/feedback.ts'
 import { K } from '../db/keys.ts'
 import { rateLimit } from '../db/store.ts'
 import { isAdmin, sessionUser } from '../db/users.ts'
@@ -42,9 +42,7 @@ export const authRoutes: Route<AuthCtx>[] = [
     path: '/api/feedback/unread',
     handler: async ({ env, user }) => {
       if (!isAdmin(env, user)) return json({ unread: 0 })
-      const seen = Number((await env.DB.get(K.feedbackSeen(user))) ?? 0)
-      const unread = (await listFeedbackKeys(env.DB)).filter((k) => feedbackTime(k.name) > seen).length
-      return json({ unread })
+      return json({ unread: await unreadFeedback(env.DB, user) })
     },
   },
   {
@@ -52,7 +50,7 @@ export const authRoutes: Route<AuthCtx>[] = [
     path: '/api/feedback',
     handler: async ({ env, user }) => {
       if (!isAdmin(env, user)) return fail(ADMIN_ONLY, 403)
-      await env.DB.put(K.feedbackSeen(user), String(Date.now()))
+      await markFeedbackSeen(env.DB, user)
       return json({ list: await listFeedback(env.DB) })
     },
   },
@@ -64,12 +62,10 @@ export const authRoutes: Route<AuthCtx>[] = [
       const b = await body<{ id: string; done: boolean; remove: boolean }>(req)
       if (!b.id?.startsWith(K.feedbackPrefix)) return fail('Mensagem inválida.')
       if (b.remove) {
-        await env.DB.delete(b.id)
+        await removeFeedback(env.DB, b.id)
         return json({ ok: true })
       }
-      const raw = await env.DB.get(b.id)
-      if (!raw) return fail('Mensagem não encontrada.', 404)
-      await env.DB.put(b.id, JSON.stringify({ ...JSON.parse(raw), done: !!b.done }))
+      if (!(await setFeedbackDone(env.DB, b.id, !!b.done))) return fail('Mensagem não encontrada.', 404)
       return json({ ok: true })
     },
   },

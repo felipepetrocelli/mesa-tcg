@@ -2,7 +2,7 @@ import { body, fail, json, query } from '../core/http.ts'
 import type { AuthCtx, Route } from '../core/router.ts'
 import { cleanCode, normUser } from '../core/validate.ts'
 import { K } from '../db/keys.ts'
-import { getFriends, saveFriends } from '../db/social.ts'
+import { addFriend, areFriends, getFriends, removeFriend } from '../db/social.ts'
 import { rateLimit } from '../db/store.ts'
 import { getVersus } from '../db/versus.ts'
 import { userExists } from '../db/users.ts'
@@ -40,7 +40,7 @@ export const authRoutes: Route<AuthCtx>[] = [
       if (!(await userExists(env.DB, name))) return fail('Não achei essa conta. Confira o nome.', 404)
       if (list.includes(name)) return json({ ok: true })
       if (list.length >= 100) return fail('Lista de amigos cheia (100).')
-      await saveFriends(env.DB, user, [...list, name])
+      await addFriend(env.DB, user, name)
       await sendPush(env.DB, [`user:${name}`], { title: 'Novo amigo', body: `${user} adicionou você como amigo no Playmat Live.`, url: '/?amigos=1', tag: `amigo-${user}` }, origin)
       return json({ ok: true })
     },
@@ -50,7 +50,7 @@ export const authRoutes: Route<AuthCtx>[] = [
     path: '/api/friends',
     handler: async ({ req, env, user }) => {
       const name = normUser(query(req, 'u'))
-      await saveFriends(env.DB, user, (await getFriends(env.DB, user)).filter((x) => x !== name))
+      await removeFriend(env.DB, user, name)
       return json({ ok: true })
     },
   },
@@ -62,9 +62,7 @@ export const authRoutes: Route<AuthCtx>[] = [
       const to = normUser(b.to)
       const code = cleanCode(b.code, 12)
       if (!to || !code) return fail('Convite inválido.')
-      const mine = await getFriends(env.DB, user)
-      const theirs = await getFriends(env.DB, to)
-      if (!mine.includes(to) && !theirs.includes(user)) return fail('Só dá para convidar amigos.', 403)
+      if (!(await areFriends(env.DB, user, to))) return fail('Só dá para convidar amigos.', 403)
       if (!(await rateLimit(env.DB, K.rate('invrate', user), 30))) return fail('Muitos convites seguidos. Espere um pouco.', 429)
       const modo = b.mode === 'fisico' ? 'com cartas físicas' : b.mode === 'virtual' ? 'com deck digital' : ''
       const sent = await sendPush(env.DB, [`user:${to}`], { title: 'Convite para jogar', body: `${user} chamou você para uma partida ${modo}. Toque para entrar na sala.`, url: `/?sala=${code}`, tag: `convite-${user}` }, origin)

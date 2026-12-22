@@ -1,6 +1,6 @@
-import type { KV } from '../core/env.ts'
 import { CARD_RE } from '../core/validate.ts'
 import { K } from './keys.ts'
+import type { Db } from './open.ts'
 import { getJson, putJson } from './store.ts'
 
 export type DeckData = { name: string; leader: string | null; cards: Record<string, number> }
@@ -19,9 +19,18 @@ export function cleanDeck(d: unknown): DeckData {
   return { name: String(x.name ?? 'Deck').slice(0, 60), leader, cards }
 }
 
-export const getDecksRaw = (db: KV, user: string) => db.get(K.decks(user))
-export const getDecks = (db: KV, user: string) => getJson<{ public?: boolean }[]>(db, K.decks(user), [])
-export const saveDecks = (db: KV, user: string, decks: unknown[]) => putJson(db, K.decks(user), decks)
+export const getDecks = (db: Db, user: string) =>
+  db.sql ? db.sql<{ public?: boolean }[]>('decks_get', { p_name: user }) : getJson<{ public?: boolean }[]>(db, K.decks(user), [])
+export async function saveDecks(db: Db, user: string, decks: unknown[]) {
+  await (db.sql ? db.sql('decks_save', { p_name: user, p_decks: decks }) : putJson(db, K.decks(user), decks))
+}
 
-export const getInbox = (db: KV, user: string) => getJson<SharedDeck[]>(db, K.deckInbox(user), [])
-export const saveInbox = (db: KV, user: string, box: SharedDeck[]) => putJson(db, K.deckInbox(user), box, INBOX_TTL)
+/** Decks recebidos de amigos: os 30 mais novos, por até 30 dias. */
+export const getInbox = (db: Db, user: string) => (db.sql ? db.sql<SharedDeck[]>('inbox_get', { p_name: user }) : getJson<SharedDeck[]>(db, K.deckInbox(user), []))
+export async function addToInbox(db: Db, user: string, item: SharedDeck) {
+  await (db.sql ? db.sql('inbox_add', { p_name: user, p_item: item }) : putJson(db, K.deckInbox(user), [item, ...(await getInbox(db, user))].slice(0, 30), INBOX_TTL))
+}
+export async function removeFromInbox(db: Db, user: string, id: string) {
+  if (db.sql) return void (await db.sql('inbox_remove', { p_name: user, p_id: id }))
+  await putJson(db, K.deckInbox(user), (await getInbox(db, user)).filter((x) => x.id !== id), INBOX_TTL)
+}

@@ -8,7 +8,7 @@ Navegador (React + Vite)                       Cloudflare
 │ src/features    telas+lógica  │──────────▶│ worker/  API (Worker)         │
 │ src/shared      peças comuns  │            │   routes/   rotas por assunto │
 │   jogo: rules, effects, bot   │            │   services/ push, OAuth, deck │
-│   câmera: vision, recog.worker│            │   db/       acesso ao KV ─────┼──▶ KV (DB)
+│   câmera: vision, recog.worker│            │   db/       acesso a dados ───┼──▶ Supabase + KV
 │   rede: room (PeerJS/WebRTC)  │◀─────────▶│   durable/  fila, torneio,    │──▶ Durable Objects
 └───────────────────────────────┘  P2P vídeo └──────────────────────────────┘
         ▲ e dados entre jogadores               dist/ servido como estático
@@ -25,12 +25,18 @@ Navegador (React + Vite)                       Cloudflare
 | `core/` | `env.ts` bindings, `http.ts` respostas, `router.ts`, `validate.ts`, `crypto.ts` | genérico, sem assunto do jogo |
 | `routes/` | `auth`, `oauth`, `profile`, `goals` (conquistas e missões), `friends`, `decks`, `collection`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
 | `../shared/` | `goals.ts`: conquistas e missões semanais (listas e contas), usado pelo site e pelo servidor | sem tela e sem banco; ids de missão e conquista ficam salvos, não mudam |
-| `db/` | `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `versus` (placar entre amigos), `feedback` | rotas não montam chave na mão |
+| `db/` | `sql.ts` (Supabase), `open.ts` (qual banco vale), `migrate.ts` (cópia do KV), `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `versus` (placar entre amigos), `feedback` | rotas não montam chave na mão |
 | `durable/` | `Matchmaker`, `Tournament`, `Stats` | classe nova ⇒ nova `migration` no `wrangler.jsonc` |
 | `services/` | `push.ts` (Web Push VAPID), `deckImport.ts` + `deckText.ts`, `oauth.ts` (Google) | integrações externas |
-| `test/` | `fakes.ts` (KV e DO em memória) + testes | rodam com `npm run test:worker` |
+| `test/` | `fakes.ts` (KV e DO em memória), `supabase.ts` (Postgres em memória com as migrações) + testes | rodam com `npm run test:worker` |
 
 Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a sessão (`Authorization: Bearer`) → rota com login → senão 404.
+
+### Dados
+- **Supabase (Postgres)**: contas, perfis, partidas, ranking, decks, amigos, feedback. Tabelas e funções em `supabase/migrations/`; guia em `docs/supabase.md`.
+- **KV**: o que é temporário ou arquivo (sessões, limites por hora, login em andamento, avisos, replays, correções do reconhecimento) e, por enquanto, conquistas e missões (`goals`), coleção (`collection`) e placar entre amigos (`versus`).
+- **Durable Objects**: o que é disputado ao vivo (fila, torneio, quem está online, contadores).
+- O navegador nunca fala com o Supabase: só o Worker, com a chave secreta.
 
 ### Login
 - Usuário e senha: PBKDF2 (100 mil rodadas), sessão de 60 dias no KV, trava após 10 erros.
@@ -66,5 +72,5 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 1. ~~Site em módulos por área~~ (feito em 22/12).
 2. **Quebrar o `App.tsx`** (≈2.200 linhas) em hooks (`useOnlineMatch`, `useCloudDecks`, `useRoom`) e telas.
 3. **Mais testes do motor de jogo**: `tests/unit` já cobre os efeitos de todas as cartas e `e2e/` o campeonato de robôs; falta cobrir telas principais.
-4. **D1 (SQL)** para estatísticas por deck/líder e busca de jogadores, quando o KV ficar limitado.
+4. **Tirar o caminho antigo do KV** em `worker/db/*.ts` (e as cópias antigas) depois que o Supabase estiver em uso sem problemas.
 5. **Monetização**: contas com plano (ex.: Premium sem anúncios, torneios com inscrição), pagamentos via Stripe no Worker — começar pelo agente `tech-lead`.

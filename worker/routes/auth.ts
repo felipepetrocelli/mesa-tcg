@@ -5,7 +5,7 @@ import { cleanCode, normUser, USER_RE } from '../core/validate.ts'
 import { eraseAccount } from '../db/erase.ts'
 import { K } from '../db/keys.ts'
 import { rateLimit } from '../db/store.ts'
-import { dropAllSessions, dropSession, getUser, isAdmin, newSession, saveUser, userExists } from '../db/users.ts'
+import { createUser, dropAllSessions, dropSession, getUser, isAdmin, newSession, updateUser, userExists } from '../db/users.ts'
 
 const RESET_TTL = 24 * 60 * 60
 /** Aceita o código com ou sem traços, em maiúsculas ou minúsculas. */
@@ -35,10 +35,10 @@ async function registerOrLogin({ req, env, path }: Ctx) {
   if (badPass(pass)) return fail('A senha deve ter pelo menos 6 caracteres.')
 
   if (path === '/api/register') {
-    if (await userExists(env.DB, user)) return fail('Esse usuário já existe. Escolha outro ou entre.', 409)
     const salt = randomB64(16)
     const recovery = randomCode()
-    await saveUser(env.DB, { name: user, salt, hash: await hashPass(pass, salt), created: Date.now(), recovery: await codeHash(recovery) })
+    const created = await createUser(env.DB, { name: user, salt, hash: await hashPass(pass, salt), created: Date.now(), recovery: await codeHash(recovery) })
+    if (!created) return fail('Esse usuário já existe. Escolha outro ou entre.', 409)
     return json({ user, token: await newSession(env.DB, user), recovery })
   }
 
@@ -63,7 +63,7 @@ async function resetPassword({ req, env }: Ctx) {
   if (!u || !((u.recovery && sameStr(given, u.recovery)) || (temp && sameStr(given, temp)))) return fail('Usuário ou código incorretos.', 401)
   const salt = randomB64(16)
   const recovery = randomCode()
-  await saveUser(env.DB, { ...u, salt, hash: await hashPass(pass, salt), recovery: await codeHash(recovery) })
+  await updateUser(env.DB, { ...u, salt, hash: await hashPass(pass, salt), recovery: await codeHash(recovery) })
   await dropAllSessions(env.DB, user)
   await env.DB.delete(K.resetCode(user))
   await env.DB.delete(K.loginFails(user))
@@ -117,7 +117,7 @@ export const authRoutes: Route<AuthCtx>[] = [
       const u = await getUser(env.DB, user)
       if (!u) return fail('Conta não encontrada.', 404)
       const recovery = randomCode()
-      await saveUser(env.DB, { ...u, recovery: await codeHash(recovery) })
+      await updateUser(env.DB, { ...u, recovery: await codeHash(recovery) })
       return json({ recovery })
     },
   },

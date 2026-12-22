@@ -10,11 +10,14 @@
     "run_worker_first": ["/api/*"]
   },
   // Contas que leem os bugs e sugestões dos jogadores (separadas por vírgula).
-  "vars": { "ADMINS": "felipeavp" },
+  // SUPABASE_URL: projeto "playmat-live" (São Paulo). A chave (SUPABASE_SECRET_KEY) fica só no painel da Cloudflare.
+  "vars": { "ADMINS": "felipeavp", "SUPABASE_URL": "https://fyibhexjsxlwfrreslls.supabase.co" },
   // Não apaga as variáveis criadas no painel da Cloudflare (ex.: GOOGLE_CLIENT_ID) a cada publicação.
   "keep_vars": true,
-  // Contas e decks salvos. Sem "id": o Wrangler cria o namespace KV sozinho no primeiro deploy.
+  // Sessões, limites, avisos e replays (e contas e decks até a mudança para o Supabase, docs/supabase.md). Sem "id": o Wrangler cria o namespace KV sozinho no primeiro deploy.
   "kv_namespaces": [{ "binding": "DB" }],
+  // Rotina diária (scheduled em worker/index.ts): apaga o que venceu no Supabase. Horário UTC.
+  "triggers": { "crons": ["17 9 * * *"] },
   // Fila para achar oponente (partida rápida).
   "durable_objects": {
     "bindings": [
