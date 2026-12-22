@@ -208,6 +208,36 @@ test('estatísticas de uso e online', async () => {
   assert.deepEqual(s.days[0].s.leaders, { 'OP01-001': 1 })
 })
 
+test('estatísticas: cada pessoa conta uma vez, no dia e no período', async (t) => {
+  const { call } = makeEnv()
+  const reg = async (user: string) => auth((await call('POST', '/api/register', { user, pass: 'segredo1' })).data.token)
+  const adm = await reg('admin1'), ana = await reg('ana')
+  const hit = (cid: string, headers = {}, ev = 'visit') => call('POST', '/api/stats/hit', { cid, ev }, headers)
+  const stats = async () => {
+    const { days, unique } = (await call('GET', '/api/stats', undefined, adm)).data
+    return { days: days.map((d: { s: { users: number } }) => d.s.users), ...unique }
+  }
+  const now = Date.now()
+  let clock = now - 10 * 86400_000
+  t.mock.method(Date, 'now', () => clock)
+  await hit('antigo')
+  clock = now - 86400_000
+  await hit('pc')
+  await hit('celular')
+  await hit('visitante')
+  assert.deepEqual(await stats(), { days: [3, 1], week: 3, month: 4 })
+  // Ana entra na conta nos dois aparelhos: vira uma pessoa só, também ontem. Quem não tem conta segue pelo navegador.
+  clock = now
+  await hit('pc', ana)
+  await hit('celular', ana, 'online')
+  await hit('celular', ana)
+  await hit('visitante')
+  assert.deepEqual(await stats(), { days: [2, 2, 1], week: 2, month: 3 })
+  // Conta apagada: a ligação com os navegadores some.
+  assert.equal((await call('POST', '/api/me/delete', { confirm: 'ana', pass: 'segredo1' }, ana)).status, 200)
+  assert.deepEqual(await stats(), { days: [3, 3, 1], week: 3, month: 4 })
+})
+
 test('push: chave pública e aparelho inválido', async () => {
   const { call } = makeEnv()
   const k = await call('GET', '/api/push/key')

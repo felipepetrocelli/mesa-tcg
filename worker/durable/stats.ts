@@ -3,7 +3,11 @@ import { fail, json } from '../core/http.ts'
 
 type DayStats = { users: number; ev: Record<string, number>; leaders: Record<string, number>; modes: Record<string, number> }
 const STAT_EVENTS = new Set(['visit', 'room', 'join', 'quick', 'solo', 'bot', 'tourney'])
-/** Contadores de uso por dia (Durable Object único). Guarda só um número aleatório por navegador, nada pessoal. */
+/**
+ * Contadores de uso por dia (Durable Object único). Chaves:
+ * `d:<dia>` contadores; `u:<dia>:<navegador>` quem apareceu no dia; `cu:<navegador>` a última conta que entrou nele
+ * (a mesma pessoa em dois aparelhos conta uma vez); `on:<navegador>` e `ou:<conta>` último sinal.
+ */
 export class Stats {
   state: DOState
   constructor(state: DOState) {
@@ -21,15 +25,33 @@ export class Stats {
       return json(out)
     }
     if (new URL(req.url).pathname === '/forget') {
-      await this.state.storage.delete(`ou:${new URL(req.url).searchParams.get('user') ?? ''}`)
+      const user = new URL(req.url).searchParams.get('user') ?? ''
+      await this.state.storage.delete(`ou:${user}`)
+      for (const [k, u] of await this.state.storage.list<string>({ prefix: 'cu:' })) if (u === user) await this.state.storage.delete(k)
       return json({ ok: true })
     }
     if (req.method === 'GET') {
       const days: { day: string; s: DayStats }[] = []
+      // Jogador único = a conta ou, sem login, o navegador. Vale também para os dias de antes de a pessoa entrar na conta.
+      const owner = await this.state.storage.list<string>({ prefix: 'cu:' })
+      const week = new Set<string>()
+      const month = new Set<string>()
       for (let i = 0; i < 30; i++) {
         const d = day(now - i * 86400_000)
         const s = await this.state.storage.get<DayStats>(`d:${d}`)
-        if (s) days.push({ day: d, s })
+        if (!s) continue
+        const prefix = `u:${d}:`
+        const people = new Set<string>()
+        for (const k of (await this.state.storage.list<number>({ prefix })).keys()) {
+          const cid = k.slice(prefix.length)
+          const user = owner.get(`cu:${cid}`)
+          people.add(user ? `conta:${user}` : `nav:${cid}`)
+        }
+        for (const p of people) {
+          month.add(p)
+          if (i < 7) week.add(p)
+        }
+        days.push({ day: d, s: { ...s, users: people.size } })
       }
       // Online agora: navegadores que deram sinal nos últimos 6 minutos (os antigos são apagados).
       let online = 0
@@ -37,14 +59,17 @@ export class Stats {
         if (now - t > 6 * 60_000) await this.state.storage.delete(k)
         else online++
       }
-      return json({ online, days })
+      return json({ online, days, unique: { week: week.size, month: month.size } })
     }
     const b = (await req.json().catch(() => ({}))) as { cid?: string; ev?: string; leader?: string; mode?: string }
     const cid = String(b.cid ?? '').slice(0, 40)
     if (!cid) return fail('Pedido inválido.')
     await this.state.storage.put(`on:${cid}`, now)
     const xu = req.headers.get('x-user')
-    if (xu) await this.state.storage.put(`ou:${xu}`, now)
+    if (xu) {
+      await this.state.storage.put(`ou:${xu}`, now)
+      await this.state.storage.put(`cu:${cid}`, xu)
+    }
     const ev = String(b.ev ?? '')
     if (ev === 'online' || !STAT_EVENTS.has(ev)) return json({ ok: true })
     const d = day(now)
