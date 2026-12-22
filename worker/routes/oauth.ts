@@ -4,7 +4,7 @@ import type { Ctx, Route } from '../core/router.ts'
 import { normUser } from '../core/validate.ts'
 import { K } from '../db/keys.ts'
 import { getJson, putJson } from '../db/store.ts'
-import { newSession, saveUser, userExists } from '../db/users.ts'
+import { createUser, newSession, socialAccount, userExists } from '../db/users.ts'
 import { PROVIDERS, type SocialProfile } from '../services/oauth.ts'
 
 const STATE_TTL = 600
@@ -28,13 +28,12 @@ async function freeName(db: Ctx['env']['DB'], p: SocialProfile) {
 
 /** Acha a conta ligada a essa pessoa na rede social, ou cria uma nova (sem senha: a senha é aleatória). */
 export async function accountFor(env: Ctx['env'], provider: string, p: SocialProfile) {
-  const key = K.social(provider, p.sub)
-  const existing = await env.DB.get(key)
-  if (existing && (await userExists(env.DB, existing))) return existing
+  const existing = await socialAccount(env.DB, provider, p.sub)
+  if (existing) return existing
   const name = await freeName(env.DB, p)
   const salt = randomB64(16)
-  await saveUser(env.DB, { name, salt, hash: await hashPass(randomB64(24), salt), created: Date.now(), social: { [provider]: p.sub } })
-  await env.DB.put(key, name)
+  const created = await createUser(env.DB, { name, salt, hash: await hashPass(randomB64(24), salt), created: Date.now(), social: { [provider]: p.sub } })
+  if (!created) throw new Error('Não consegui criar a conta. Tente de novo.')
   return name
 }
 

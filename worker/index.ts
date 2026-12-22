@@ -1,10 +1,10 @@
 /**
- * API do Playmat Live (Cloudflare Worker + KV + Durable Objects).
+ * API do Playmat Live (Cloudflare Worker + Supabase + KV + Durable Objects).
  * O resto do site (pasta dist) é servido como arquivos estáticos.
  *
  * Camadas:
  *   core/     tipos do ambiente, respostas HTTP, roteador, validação, criptografia
- *   db/       acesso ao KV (todas as chaves em db/keys.ts)
+ *   db/       acesso aos dados: Supabase (db/sql.ts) e KV (chaves em db/keys.ts)
  *   durable/  Durable Objects (fila, torneio, estatísticas)
  *   services/ integrações (Web Push, importar deck por link, login social)
  *   routes/   rotas HTTP, uma por assunto; públicas primeiro, depois as que pedem login
@@ -12,9 +12,11 @@
 import type { Env } from './core/env.ts'
 import { cors, fail } from './core/http.ts'
 import { match, type AuthCtx, type Ctx, type Route } from './core/router.ts'
+import { Frozen, openDb } from './db/open.ts'
 import { sessionUser } from './db/users.ts'
 import * as auth from './routes/auth.ts'
 import * as content from './routes/content.ts'
+import * as database from './routes/database.ts'
 import * as decks from './routes/decks.ts'
 import * as feedback from './routes/feedback.ts'
 import * as friends from './routes/friends.ts'
@@ -43,12 +45,14 @@ const authRoutes: Route<AuthCtx>[] = [
   ...feedback.authRoutes,
   ...profile.authRoutes,
   ...decks.authRoutes,
+  ...database.authRoutes,
 ]
 
-async function api(req: Request, env: Env, path: string): Promise<Response> {
+async function api(req: Request, bindings: Env, path: string): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors })
   // Prévia de PR: publicada sem banco de dados, para nunca mexer nos dados dos jogadores (veja "previews" no wrangler.jsonc).
-  if (!env.DB) return fail('Contas e partidas pela internet não funcionam nesta prévia. Use o site oficial.', 503)
+  if (!bindings.DB) return fail('Contas e partidas pela internet não funcionam nesta prévia. Use o site oficial.', 503)
+  const env: Env = { ...bindings, DB: await openDb(bindings) }
   const base = { req, env, path, origin: new URL(req.url).origin }
   const pub = match(publicRoutes, base)
   if (pub) return pub
@@ -64,9 +68,14 @@ export default {
       try {
         return await api(req, env, url.pathname)
       } catch (e) {
+        if (e instanceof Frozen) return fail(e.message, 503)
         return fail(`Erro no servidor: ${(e as Error).message}`, 500)
       }
     }
     return env.ASSETS.fetch(req)
+  },
+  /** Uma vez por dia (crons no wrangler.jsonc). O acesso também evita que o plano gratuito do Supabase pause o projeto por falta de uso. */
+  async scheduled(_: unknown, env: Env): Promise<void> {
+    if (env.DB) await (await openDb(env)).sql?.('daily_cleanup')
   },
 }

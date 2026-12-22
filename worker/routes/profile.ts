@@ -1,8 +1,7 @@
 import { body, fail, json, query } from '../core/http.ts'
 import type { AuthCtx, Ctx, Route } from '../core/router.ts'
-import { LEADER_PREFIX_RE, normUser } from '../core/validate.ts'
-import { K } from '../db/keys.ts'
-import { champions, emptyProfile, getProfile, getRanking, saveProfile, seasonOf, upsertRanking, type MatchRow } from '../db/profiles.ts'
+import { normUser } from '../core/validate.ts'
+import { champions, getProfile, getRanking, recordMatch, seasonOf, type MatchRow } from '../db/profiles.ts'
 
 /** Ranking da partida rápida e perfis (leitura pública). */
 export const publicRoutes: Route<Ctx>[] = [
@@ -14,8 +13,8 @@ export const publicRoutes: Route<Ctx>[] = [
       const cur = seasonOf(now)
       const want = query(req, 'season') ?? cur
       const champs = await champions(env.DB, now)
-      const raw = await getRanking(env.DB, want === 'all' ? K.ranking : K.seasonRanking(want.replace(/[^0-9-]/g, '')))
-      return json({ list: raw ? JSON.parse(raw) : [], season: want === 'all' ? 'all' : want, current: cur, champions: champs })
+      const list = await getRanking(env.DB, want === 'all' ? null : want.replace(/[^0-9-]/g, ''))
+      return json({ list, season: want === 'all' ? 'all' : want, current: cur, champions: champs })
     },
   },
   {
@@ -29,7 +28,7 @@ export const publicRoutes: Route<Ctx>[] = [
   },
 ]
 
-/** Fim de partida online: atualiza o perfil e, na partida rápida, o ranking (vitória +3, derrota −1, nunca abaixo de 0). */
+/** Fim de partida online: confere os dados e atualiza perfil e ranking. */
 async function result({ req, env, user }: AuthCtx) {
   const b = await body<MatchRow>(req)
   const row: MatchRow = {
@@ -40,34 +39,9 @@ async function result({ req, env, user }: AuthCtx) {
     leader: String(b.leader ?? '').slice(0, 16),
     oppLeader: String(b.oppLeader ?? '').slice(0, 16),
     deck: String(b.deck ?? '').slice(0, 40),
-    turns: Math.max(0, Math.min(99, Number(b.turns) || 0)),
+    turns: Math.max(0, Math.min(99, Math.round(Number(b.turns)) || 0)),
   }
-  const prof = (await getProfile(env.DB, user)) ?? emptyProfile(user)
-  if (row.won) prof.wins++
-  else prof.losses++
-  if (LEADER_PREFIX_RE.test(row.leader)) {
-    prof.leaders = prof.leaders ?? {}
-    const L = (prof.leaders[row.leader] = prof.leaders[row.leader] ?? { w: 0, l: 0 })
-    if (row.won) L.w++
-    else L.l++
-  }
-  const season = seasonOf(row.at)
-  if (prof.season !== season) Object.assign(prof, { season, sPoints: 0, sWins: 0, sLosses: 0 })
-  if (row.quick) {
-    if (row.won) prof.rankedWins++
-    else prof.rankedLosses++
-    prof.points = Math.max(0, prof.points + (row.won ? 3 : -1))
-    if (row.won) prof.sWins = (prof.sWins ?? 0) + 1
-    else prof.sLosses = (prof.sLosses ?? 0) + 1
-    prof.sPoints = Math.max(0, (prof.sPoints ?? 0) + (row.won ? 3 : -1))
-  }
-  prof.recent = [row, ...prof.recent].slice(0, 30)
-  await saveProfile(env.DB, prof)
-  if (row.quick) {
-    await upsertRanking(env.DB, K.ranking, { user, points: prof.points, wins: prof.rankedWins, losses: prof.rankedLosses })
-    await upsertRanking(env.DB, K.seasonRanking(season), { user, points: prof.sPoints ?? 0, wins: prof.sWins ?? 0, losses: prof.sLosses ?? 0 })
-  }
-  return json(prof)
+  return json(await recordMatch(env.DB, user, row))
 }
 
 export const authRoutes: Route<AuthCtx>[] = [{ method: 'POST', path: '/api/result', handler: result }]
