@@ -36,13 +36,20 @@ export function validateDeck(d: Pick<Deck, 'leader' | 'cards'>, byId: Map<string
   return errs
 }
 
+const kwCache = new Map<string, Map<string, boolean>>()
 /** Palavras-chave lidas do texto do efeito, ex.: [Blocker], [Rush], [Double Attack], [Banish]. */
 /** Só a palavra-chave própria da carta (no começo de uma frase); "gains [Rush]" com condição vem dos efeitos contínuos (VCard.ck). */
 export const hasKeyword = (effect: string | null | undefined, kw: string) => {
   if (!effect) return false
+  let seen = kwCache.get(kw)
+  if (!seen) kwCache.set(kw, (seen = new Map()))
+  const hit = seen.get(effect)
+  if (hit != null) return hit
   const t = effect.replace(/\([^)]*\)/g, '')
   const k = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return new RegExp(`(?:^|(?<=[.\\]/]\\s*)|\\n)(?<!\\[(?:DON!! x\\d+|Your Turn|Opponent's Turn)\\]\\s*)\\[${k}\\]`, 'i').test(t)
+  const r = new RegExp(`(?:^|(?<=[.\\]/]\\s*)|\\n)(?<!\\[(?:DON!! x\\d+|Your Turn|Opponent's Turn)\\]\\s*)\\[${k}\\]`, 'i').test(t)
+  seen.set(effect, r)
+  return r
 }
 
 /** Poder atual: base + bônus de efeitos (temporários e contínuos) + 1000 por DON!! anexado (só no turno do dono). */

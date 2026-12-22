@@ -5,13 +5,15 @@ import { loadDetail, type Card } from '../lib/cards'
 import type { Deck } from '../lib/decks'
 import { hasKw, powerOf, type AttackMsg, type BattleResult } from '../lib/rules'
 import { pushFrame, saveMatch, type Frame, type Match } from '../lib/history'
-import { BOT_LEVEL_NAME, botMove, botMs, botWantsMulligan, type BotLevel } from '../lib/bot'
+import { BOT_LEVEL_NAME, botChoosesTrash, botMove, botMs, botWantsMulligan, THINK_MS, type BotLevel, type BotMove } from '../lib/bot'
 import { diffMine, diffOpp, reactionPrompts, type RxEvent } from '../lib/reactions'
 import { expireTags, mapCard, moveTo, mulligan, newGame, startGame, startTurn, toPublic, type Aura, type VCard, type VState } from '../lib/virtual'
 import { AttackArrow } from './AttackArrow'
 import { BattlePanel } from './BattlePanel'
 import { EffectQueue } from './EffectQueue'
 import type { OppView } from '../lib/contFx'
+import { thinkDefense, thinkMove } from '../lib/botThink'
+import type { SimBattle } from '../lib/sim'
 import { applyVact, detectEffects, endOfTurnPrompts, promptFor, withCont, type Prompt, type VAct } from '../lib/effectRun'
 import { FeedbackButton } from './Feedback'
 import { SfxToggle, showDefense } from './FxLayer'
@@ -21,10 +23,11 @@ import { LogText } from './LogText'
 import { OppBoardView, VirtualPlay } from './VirtualPlay'
 import { ReplacePrompt } from './ReplacePrompt'
 import { HandTrashPrompt } from './HandTrashPrompt'
-import { botChoosesTrash, ChoicePrompt } from './ChoicePrompt'
+import { ChoicePrompt } from './ChoicePrompt'
 import { CardChoice, frontOf, Queued } from './CardChoice'
 import { GuidedCoach } from './GuidedCoach'
 import { guidedStart } from '../lib/guided'
+import { useWakeLock } from '../lib/wakeLock'
 import { REMOVE_OPS, applyReplace, botPicksReplace, replaceOptions, type RepOpt } from '../lib/replace'
 
 type Side = 0 | 1
@@ -67,6 +70,7 @@ export type SoloMatch = { bot: { deck: string | null; level: BotLevel }; botName
 
 /** guided: primeira partida guiada (decks em ordem, robô Fácil e o treinador na tela). onNormal abre uma partida comum contra o robô. */
 export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided }: { decks: Deck[]; byId: Map<string, Card>; onOpenDecks: () => void; onExit: () => void; match?: SoloMatch; guided?: { onNormal: () => void } }) {
+  useWakeLock(true)
   // Histórico completo: cada ação vira um passo. "at" é o passo que está na tela.
   const [hist, setHist] = useState<{ steps: Snap[]; at: number }>({ steps: [START], at: 0 })
   // Contra o robô: você fica sempre embaixo (Jogador 1) e o robô joga o lado de cima.
@@ -506,6 +510,15 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided }
 
   const atkHalf = battle && battle.defender === side ? '.opp-half' : '.my-half'
   const defHalf = atkHalf === '.my-half' ? '.opp-half' : '.my-half'
+  /** Defesa do robô difícil, escolhida por simulação. */
+  const thinkDef = () => {
+    const cur = gRef.current
+    if (!battle || !cur.p[0] || !cur.p[1]) return Promise.resolve(null)
+    const a = battle.attack
+    const b: SimBattle = { atk: a.attackerUid, atkId: a.attackerId, power: a.power, doubleAttack: a.doubleAttack, banish: a.banish, unblockable: !!a.unblockable, target: { kind: a.target.kind, uid: a.target.uid }, defender: battle.defender }
+    const tried = isBot(cur.active) && botTried.current.turn === cur.turn ? [...botTried.current.set] : []
+    return thinkDefense({ byId, effects }, { p: [cur.p[0], cur.p[1]], active: cur.active, turn: cur.turn, winner: null, tried, battle: b }, botMs(THINK_MS))
+  }
   const arrow = battle ? { from: `${atkHalf} [data-uid="${battle.attack.attackerUid}"]`, to: `${defHalf} [data-uid="${battle.attack.target.uid}"]` } : null
   const defender = battle ? g.p[battle.defender] : null
   // O efeito da vez ainda faz sentido? Se a carta saiu do campo, os efeitos que dependem dela em campo somem da fila.
@@ -575,16 +588,14 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided }
   const botTurn = bot && g.turn > 0 && isBot(g.active) && g.winner == null
   useEffect(() => {
     if (!botTurn || rewound || battle || picking || triggers || prompts.length || !effects.size || pendingPass === g.turn) return
-    const t = setTimeout(() => {
+    let stale = false
+    const hard = levelOf(g.active) === 'hard'
+    const go = (mv: BotMove) => {
       const cur = gRef.current
       const B: Side = cur.active
       const raw = cur.p[B]
-      const me = contOf(B)
-      const opp = contOf(B === 0 ? 1 : 0)
-      if (!raw || !me || !opp) return
-      if (botTried.current.turn !== cur.turn) botTried.current = { turn: cur.turn, set: new Set() }
+      if (!raw) return
       const tried = botTried.current.set
-      const mv = botMove(me, opp, { byId, effects, turn: cur.turn, tried, level: levelOf(B) })
       setBotTick((n) => n + 1)
       const nm = (c: VCard) => byId.get(c.id)?.name ?? c.id
       if (mv.kind === 'play') {
@@ -611,8 +622,23 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided }
         tried.add(`atk:${mv.a.uid}`)
         doAttack(B, mv.a, mv.t, mv.target)
       } else endTurnSolo()
-    }, botMs(900))
-    return () => clearTimeout(t)
+    }
+    const t = setTimeout(async () => {
+      const cur = gRef.current
+      const B: Side = cur.active
+      const me = contOf(B)
+      const opp = contOf(B === 0 ? 1 : 0)
+      if (!me || !opp || !cur.p[0] || !cur.p[1]) return
+      if (botTried.current.turn !== cur.turn) botTried.current = { turn: cur.turn, set: new Set() }
+      const tried = botTried.current.set
+      // Difícil: testa as jogadas em cópias da partida. Se não der (sem worker), joga pelas regras fixas.
+      const mv = hard ? await thinkMove({ byId, effects }, { p: [cur.p[0], cur.p[1]], active: B, turn: cur.turn, winner: null, tried: [...tried], battle: null }, botMs(THINK_MS)) : null
+      if (!stale) go(mv ?? botMove(me, opp, { byId, effects, turn: cur.turn, tried, level: levelOf(B) }))
+    }, botMs(hard ? 300 : 900))
+    return () => {
+      stale = true
+      clearTimeout(t)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [botTurn, g, rewound, battle, picking, triggers, prompts.length, effects, botTick])
   // Robô com [Trigger] na vida: ativa quando o efeito tem algo para fazer.
@@ -738,6 +764,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided }
                   key={battle.n}
                   auto={isBot(battle.defender)}
                   botLevel={levelOf(battle.defender)}
+                  think={levelOf(battle.defender) === 'hard' ? thinkDef : undefined}
                   turnNo={g.turn}
                   onBlockFx={(c) => pushP(promptFor(c, 'onBlock', effects, g.turn), battle.defender)}
                   attack={battle.attack}
@@ -994,7 +1021,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided }
               </label>
             )}
             {bot && !match && !guided && (
-              <label className="row small solo-bot-level" title="Fácil: só defende para não perder. Difícil: guarda bloqueador, defende mais cedo e derruba suas ameaças.">
+              <label className="row small solo-bot-level" title="Fácil: só defende para não perder. Difícil: testa as jogadas em centenas de partidas simuladas antes de escolher (não vê a sua mão).">
                 Nível
                 <select
                   value={botLevel}
