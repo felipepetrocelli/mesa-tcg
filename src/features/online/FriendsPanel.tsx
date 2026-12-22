@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { BASE, call, type Session, type Versus } from '../account/account'
 import { askNotif } from '../account/bgNotify'
+import { Icon } from '../../shared/Icon'
 import type { Card } from '../decks/cards'
 import { BlockedPanel } from './PlayerSafety'
 
@@ -86,7 +87,7 @@ export function FriendsPanel({
   if (!session)
     return (
       <>
-        <div className="friends muted small">👥 Entre na sua conta para ter amigos e chamar eles para jogar.</div>
+        <div className="friends muted small">Entre na sua conta para ter amigos e chamar eles para jogar.</div>
         {!roomCode && <BlockedPanel session={null} />}
       </>
     )
@@ -125,7 +126,7 @@ export function FriendsPanel({
     <>
     <details className="friends" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
       <summary>
-        👥 Amigos{list ? ` (${list.filter((f) => now - f.seen < ONLINE_MS).length} online)` : ''}
+        <Icon name="friends" size={18} /> Amigos{list ? ` (${list.filter((f) => now - f.seen < ONLINE_MS).length} online)` : ''}
       </summary>
       <div className="fr-add row">
         <input value={name} maxLength={32} placeholder="Nome da conta do amigo" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void add()} />

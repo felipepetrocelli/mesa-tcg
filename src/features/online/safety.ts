@@ -42,7 +42,7 @@ export async function getBlocks(): Promise<Block[]> {
   const cached = read<{ user: string; blocks: Block[] } | null>(CACHE, null)
   let mine = cached?.user === s.user ? cached.blocks : []
   try {
-    mine = (await call<{ blocks: Block[] }>('/api/blocks', { token: s.token })).blocks
+    mine = (await call<{ blocks: Block[] }>('/api/blocks', { token: s.token })).blocks ?? []
     write(CACHE, { user: s.user, blocks: mine })
   } catch (e) {
     if (e instanceof AuthError) mine = []

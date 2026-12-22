@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { REASONS, type Block, type Reason } from '../../../shared/reports'
+import { Icon } from '../../shared/Icon'
 import { BASE, type Session } from '../account/account'
 import { block, getBlocks, lastQuick, report, unblock, type Target } from './safety'
 
@@ -110,7 +111,7 @@ export function BlockedPanel({ session }: { session: Session | null }) {
   }
   return (
     <details className="friends blocked">
-      <summary>🚫 Bloquear ou denunciar{list.length ? ` (${list.length} bloqueado${list.length > 1 ? 's' : ''})` : ''}</summary>
+      <summary><Icon name="block" size={18} /> Bloquear ou denunciar{list.length ? ` (${list.length} bloqueado${list.length > 1 ? 's' : ''})` : ''}</summary>
       {last && (
         <div className="bl-last">
           <span>

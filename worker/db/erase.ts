@@ -1,6 +1,7 @@
 import type { Block } from '../../shared/reports.ts'
 import type { Env, KV } from '../core/env.ts'
 import { forgetSeen } from '../durable/stats.ts'
+import { KEEP_DAYS } from '../services/backup.ts'
 import { listFeedback, saveFeedback } from './feedback.ts'
 import { K } from './keys.ts'
 import { kvOnly } from './open.ts'
@@ -69,5 +70,7 @@ export async function eraseAccount(env: Env, u: User) {
   await Promise.all(accountKeys(u.name).map((k) => db.delete(k)))
   await Promise.all(Object.entries(u.social ?? {}).map(([provider, sub]) => db.delete(K.social(provider, sub))))
   await db.delete(K.user(u.name))
+  // Antes de apagar: se um backup for restaurado depois, a conta não volta.
+  await db.put(K.erased(u.name), String(Date.now()), { expirationTtl: KEEP_DAYS * 86400 })
   await env.DB.sql?.('account_delete', { p_name: u.name })
 }
