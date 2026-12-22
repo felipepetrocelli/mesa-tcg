@@ -20,6 +20,10 @@ export class Stats {
       }
       return json(out)
     }
+    if (new URL(req.url).pathname === '/forget') {
+      await this.state.storage.delete(`ou:${new URL(req.url).searchParams.get('user') ?? ''}`)
+      return json({ ok: true })
+    }
     if (req.method === 'GET') {
       const days: { day: string; s: DayStats }[] = []
       for (let i = 0; i < 30; i++) {
@@ -65,4 +69,6 @@ export async function lastSeen(env: Env, users: string[]) {
   const r = await statsStub(env).fetch(new Request(`https://s/seen?users=${encodeURIComponent(users.join(','))}`))
   return (await r.json().catch(() => ({}))) as Record<string, number>
 }
+/** Conta apagada: esquece quando ela foi vista online. */
+export const forgetSeen = (env: Env, user: string) => statsStub(env).fetch(new Request(`https://s/forget?user=${encodeURIComponent(user)}`, { method: 'POST' }))
 export const statsStub = (env: Env) => env.STATS.get(env.STATS.idFromName('uso'))

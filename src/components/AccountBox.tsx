@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { accountAvailable, hasRecovery, newRecovery, resetPassword, signIn, socialLoginError, socialLoginUrl, socialProviders, type Session, type SignInResult } from '../lib/account'
+import { accountAvailable, accountInfo, newRecovery, resetPassword, signIn, socialLoginError, socialLoginUrl, socialProviders, type AccountInfo, type Session, type SignInResult } from '../lib/account'
+import { DeleteAccount } from './DeleteAccount'
 import { RecoveryCode } from './RecoveryCode'
 import { PrivacyLink, TermsLink } from './LegalLinks'
 
@@ -21,6 +22,9 @@ export function AccountBox({ session, sync, syncError, onSession, onSignOut }: P
   // Código recém-gerado, na tela até o jogador dizer que guardou.
   const [recovery, setRecovery] = useState<string | null>(null)
   const [needsCode, setNeedsCode] = useState(false)
+  const [info, setInfo] = useState<AccountInfo | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleted, setDeleted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(socialLoginError)
   const [google, setGoogle] = useState(false)
@@ -31,8 +35,15 @@ export function AccountBox({ session, sync, syncError, onSession, onSignOut }: P
   useEffect(() => {
     if (!session) return
     let alive = true
-    hasRecovery(session)
-      .then((has) => alive && setNeedsCode(!has))
+    setInfo(null)
+    setDeleting(false)
+    setDeleted(false)
+    accountInfo(session)
+      .then((i) => {
+        if (!alive) return
+        setInfo(i)
+        setNeedsCode(!i.recovery)
+      })
       .catch(() => {})
     return () => {
       alive = false
@@ -103,6 +114,26 @@ export function AccountBox({ session, sync, syncError, onSession, onSignOut }: P
         {needsCode && !recovery && <p className="muted small account-note">Crie seu código de recuperação: sem ele, se esquecer a senha, você pode perder a conta e os decks.</p>}
         {recovery && <RecoveryCode user={session.user} code={recovery} onDone={() => setRecovery(null)} />}
         {err && <div className="error">{err}</div>}
+        {info && !info.admin && !deleting && (
+          <button className="link-btn account-del-open" onClick={() => setDeleting(true)}>
+            Apagar minha conta
+          </button>
+        )}
+        {info && deleting && (
+          <DeleteAccount
+            session={session}
+            needsPass={!info.social}
+            onCancel={() => setDeleting(false)}
+            onDeleted={() => {
+              setRecovery(null)
+              setNeedsCode(false)
+              setErr(null)
+              setDeleting(false)
+              setDeleted(true)
+              onSignOut()
+            }}
+          />
+        )}
       </div>
     )
 
@@ -137,6 +168,7 @@ export function AccountBox({ session, sync, syncError, onSession, onSignOut }: P
             Entrar / criar conta
           </button>
         </span>
+        {deleted && <p className="small account-note" role="status">✓ Conta apagada. Os decks deste navegador continuam aqui.</p>}
         {google && legal}
         {err && <div className="error">{err}</div>}
       </div>
