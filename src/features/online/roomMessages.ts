@@ -6,7 +6,7 @@ import { showDefense } from '../game/FxLayer'
 import type { Act } from '../game/VirtualPlay'
 import type { Card } from '../decks/cards'
 import { applyVact, type VAct } from '../game/effectRun'
-import { attackEvents, battleEndEvents, diffOpp, type RxEvent } from '../game/reactions'
+import { attackEvents, battleEndEvents, blockEvents, diffOpp, type RxEvent } from '../game/reactions'
 import { boardView } from '../game/contFx'
 import { nextReplace, type RepAsk } from '../game/replace'
 import type { Room } from './room'
@@ -30,6 +30,8 @@ export type MsgCtx = {
   effectsRef: Ref<Map<string, string | null>>
   fireRxRef: Ref<(events: RxEvent[], st?: VState | null) => number>
   oppAccRef: Ref<string>
+  /** O app do oponente responde ao aviso de bloqueio? */
+  oppBlkRef: Ref<boolean>
   oppBoardRef: Ref<PublicBoard | null>
   oppNameRef: Ref<string>
   oppRef: Ref<PlayerState | null>
@@ -40,6 +42,8 @@ export type MsgCtx = {
   vsRef: Ref<VState | null>
   addLog: (from: LogEntry['from'], text: string) => void
   notify: (text: string) => void
+  /** Bloqueio que ainda preciso confirmar ao defensor (sai quando a minha fila de efeitos esvazia). */
+  setOweBlock: Set<string | null>
   setAsks: Set<{ id: number; text: string }[]>
   setBattle: Set<Battle>
   setBattleHidden: Set<boolean>
@@ -73,6 +77,7 @@ export function handleRoomMessage(m: Msg, x: MsgCtx) {
   switch (m.type) {
     case 'hello':
       x.oppAccRef.current = m.acc ?? ''
+      x.oppBlkRef.current = !!m.blk
       x.addLog('sistema', `${m.name} entrou na mesa.`)
       {
         const note = versionNote(BUILD, m.v, m.name)
@@ -203,14 +208,34 @@ export function handleRoomMessage(m: Msg, x: MsgCtx) {
       x.addLog('oponente', `ataca ${m.attack.target.kind === 'leader' ? 'seu Líder' : m.attack.target.name} com ${m.attack.attackerName} (${m.attack.power}).`)
       break
     case 'atkready':
-      x.setBattle((b) => (b && b.role === 'defender' ? { ...b, attack: { ...b.attack, waitFx: false } } : b))
+      x.setBattle((b) => {
+        if (!b || b.role !== 'defender') return b
+        if (m.block) return b.attack.blocker === m.block ? { ...b, attack: { ...b.attack, waitBlock: false } } : b
+        return { ...b, attack: { ...b.attack, waitFx: false } }
+      })
       break
+    case 'block': {
+      // O defensor bloqueou: resolvo agora o que isso dispara nas minhas cartas; ele só conclui depois do meu 'atkready'.
+      const b = x.battleRef.current
+      if (b?.role === 'attacker' && b.attack.attackerUid === m.attackerUid && b.attack.blocker !== m.uid) {
+        x.setBattle({ ...b, attack: { ...b.attack, blocker: m.uid } })
+        const st = x.vsRef.current
+        if (st && findField(st, m.attackerUid)) x.actRef.current?.(mapCard(st, m.attackerUid, (c) => ({ ...c, bt: x.turnRef.current?.turn })))
+        const note = `bloqueou com ${x.byIdRef.current.get(m.id)?.name ?? m.id}.`
+        x.addLog('oponente', note)
+        x.notify(`${x.oppNameRef.current} ${note}`)
+        x.fireRxRef.current(blockEvents({ uid: m.attackerUid, id: b.attack.attackerId }, m).atk)
+      }
+      x.setOweBlock(m.uid)
+      break
+    }
     case 'battle': {
       const atk = x.battleRef.current?.role === 'attacker' ? x.battleRef.current.attack : null
       if (atk) {
         const ev: RxEvent[] = []
         if (m.result.hit && atk.target.kind === 'leader') ev.push({ kind: 'damage', side: 'opp', attackerUid: atk.attackerUid })
-        if (/bloqueou com/.test(m.result.text)) ev.push({ kind: 'blocker', side: 'opp' })
+        // App antigo do oponente: não avisou na hora do bloqueio.
+        if (!atk.blocker && /bloqueou com/.test(m.result.text)) ev.push({ kind: 'blocker', side: 'opp' })
         if (/foi nocauteado/.test(m.result.text)) ev.push({ kind: 'battleKo', attackerUid: atk.attackerUid })
         // Batalhei com um Personagem: o alvo ou quem bloqueou.
         const foeUid = m.result.blockerUid ?? (atk.target.kind === 'char' ? atk.target.uid : null)

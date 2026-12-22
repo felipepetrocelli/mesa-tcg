@@ -48,7 +48,7 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 | Pasta | O que tem |
 |---|---|
 | `main.tsx`, `App.tsx`, `index.css` | entrada do site e tela da partida online |
-| `app/` | `Lobby` (tela inicial), `Tutorial`, `lazy.tsx` (telas carregadas sob demanda) |
+| `app/` | `Lobby` (tela inicial; estilos em `lobby.css`), `Tutorial`, `lazy.tsx` (telas carregadas sob demanda) |
 | `features/game/` | motor do jogo (`rules`, `effects`, `effectRun`, `contFx`, `replace`, `reactions`, `virtual`, `bot`, `formats`, `history`, `analysis` (chance de vitória por turno na análise pós-partida; pesos calibrados por `scripts/analysis-fit.ts`), `savedGame`) e telas da partida (`VirtualPlay`, `BattlePanel`, `EffectQueue`, `SoloPractice`, `HistoryView`...) |
 | | efeitos de carta (`features/game/`): `effects` + `effectText` (texto → ações), `conditions`, `cardFilter` e `targets` (quando vale e em quem), `contFx` (contínuos), `replace` ("… instead"), `reactions` ("When …"), `fieldRules` (regras do jogo que a carta muda), `counterEvent`, `EffectQueue` (a janela). Auditoria de todas as cartas: `npx tsx scripts/audit-effects.ts`; quem cuida é o agente `card-effects` |
 | | robô difícil (`features/game/`): `sim` (a partida inteira sem tela, com as mesmas funções de regra), `botSearch` (testa cada jogada ou defesa em partidas simuladas até o fim), `bot.worker` + `botThink` (pensa fora da tela; sem worker, joga pelas regras fixas de `bot`). Dentro de um efeito ele também simula: usar ou não, qual opção, quais cartas e o [Trigger] (`searchEffect` e `searchTrigger`, chamados por `EffectQueue` pela prop `think`). As regras fixas dessas escolhas existem em dois lugares: `EffectQueue` (modo auto) e `sim`; mudou um, mude o outro |

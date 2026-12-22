@@ -43,7 +43,7 @@ import { BattlePanel } from './features/game/BattlePanel'
 import { EffectQueue, OppAskBox } from './features/game/EffectQueue'
 import { applyVact, atkCostPrompt, detectEffects, endOfTurnPrompts, promptFor, withCont, type Prompt, type VAct } from './features/game/effectRun'
 import { deckOut, gameStartPrompt, settle, startOfTurnPrompts, turnStart } from './features/game/fieldRules'
-import { attackEvents, battleEndEvents, battleEvents, diffMine, reactionPrompts, type RxEvent } from './features/game/reactions'
+import { attackEvents, battleEndEvents, blockEvents, diffMine, reactionPrompts, type RxEvent } from './features/game/reactions'
 import { loadHistory, pushFrame, saveMatch, type Match } from './features/game/history'
 import { ChoicePrompt } from './features/game/ChoicePrompt'
 import { CardChoice, frontOf, Queued } from './features/game/CardChoice'
@@ -400,11 +400,12 @@ export default function App() {
   sessionRef.current = session
   /** Conta do oponente (vazio se ele não está logado). */
   const oppAccRef = useRef('')
+  const oppBlkRef = useRef(false)
   const turnRef = useRef(turn)
   turnRef.current = turn
   useEffect(() => {
     if (status !== 'conectado' || !room) return
-    room.send({ type: 'hello', name: meRef.current.name, v: BUILD, acc: sessionRef.current?.user })
+    room.send({ type: 'hello', name: meRef.current.name, v: BUILD, acc: sessionRef.current?.user, blk: true })
     room.send({ type: 'state', state: meRef.current })
     if (room.isHost && turnRef.current) room.send({ type: 'turn', ...turnRef.current })
     room.send({ type: 'tokens', tokens: myTokensRef.current, on: 'sender' })
@@ -1042,10 +1043,34 @@ export default function App() {
     atkFx.current = false
     room?.send({ type: 'atkready' })
   }, [prompts.length, room])
+  // O defensor bloqueou: confirmo quando os meus efeitos do bloqueio terminaram (o tabuleiro novo já foi, no efeito acima).
+  const [oweBlock, setOweBlock] = useState<string | null>(null)
+  useEffect(() => {
+    if (!oweBlock || prompts.length) return
+    setOweBlock(null)
+    room?.send({ type: 'atkready', block: oweBlock })
+  }, [oweBlock, prompts.length, room])
+  // Voltei depois de uma queda no meio da batalha: destrava quem estava esperando.
+  const promptsRef = useRef(prompts)
+  promptsRef.current = prompts
+  useEffect(() => {
+    const b = battleRef.current
+    if (status !== 'conectado' || !room || !b) return
+    if (b.role === 'attacker') {
+      if (!promptsRef.current.length) room.send({ type: 'atkready' })
+    } else if (b.attack.waitBlock && b.attack.blocker) {
+      const c = vsRef.current?.chars.find((x) => x.uid === b.attack.blocker)
+      if (c) room.send({ type: 'block', uid: c.uid, id: c.id, attackerUid: b.attack.attackerUid })
+      else setBattle({ ...b, attack: { ...b.attack, waitBlock: false } })
+    }
+  }, [status, room])
   /** Um bloqueador entrou no lugar do alvo: [On Block] e "when this Character battles …". */
   const onBlock = (c: VCard) => {
     pushPrompt(promptFor(c, 'onBlock', effects, turn?.turn))
-    if (battle) fireRx(battleEvents({ uid: battle.attack.attackerUid, id: battle.attack.attackerId }, c).def)
+    if (!battle) return
+    fireRx(blockEvents({ uid: battle.attack.attackerUid, id: battle.attack.attackerId }, c).def)
+    setBattle({ ...battle, attack: { ...battle.attack, blocker: c.uid, waitBlock: !!room && oppBlkRef.current } })
+    room?.send({ type: 'block', uid: c.uid, id: c.id, attackerUid: battle.attack.attackerUid })
   }
   const resolveDefense = (next0: VState, result: BattleResult, trig0: VCard[]) => {
     const prev = vsRef.current
@@ -1340,7 +1365,7 @@ export default function App() {
 
   const deckDialog = showDecks && <DeckBuilder decks={decks} presets={PRESET_DECKS} onSave={setDecks} onClose={closeDecks} account={accountBox} session={session} />
 
-  msgCtx.current = { actRef, battleRef, byIdRef, cardsRef, effectsRef, fireRxRef, oppAccRef, oppBoardRef, oppNameRef, oppRef, reqMsgRef, revealRef, roomRef, turnRef, vsRef, addLog, notify, setAsks, setBattle, setBattleHidden, setChooseAsk, setClock, setDice, setEmote, setFirst, setGameOver, setHandAsk, setHandPop, setMyTokens, setOpp, setOppBoard, setOppIds, setOppTokens, setRepAsk, setTurn, setVerWarn }
+  msgCtx.current = { actRef, battleRef, byIdRef, cardsRef, effectsRef, fireRxRef, oppAccRef, oppBlkRef, oppBoardRef, oppNameRef, oppRef, reqMsgRef, revealRef, roomRef, turnRef, vsRef, addLog, notify, setOweBlock, setAsks, setBattle, setBattleHidden, setChooseAsk, setClock, setDice, setEmote, setFirst, setGameOver, setHandAsk, setHandPop, setMyTokens, setOpp, setOppBoard, setOppIds, setOppTokens, setRepAsk, setTurn, setVerWarn }
   const newVerEl = newVersion && <VersionWarning text={`Saiu uma versão nova do app. Seu app está numa versão mais antiga: recarregue para atualizar${room ? ' (a partida volta sozinha)' : ''}.`} onClose={() => setNewVersion(false)} />
   if (!room && watching) {
     return (
@@ -1837,7 +1862,13 @@ export default function App() {
                       opp={boardView(oppBoard)}
                       attackerGone={!!oppBoard && ![oppBoard.leader, ...oppBoard.chars].some((c) => c?.uid === battle.attack.attackerUid)}
                       attacker={oppBoard ? ([oppBoard.leader, ...oppBoard.chars].find((c) => c?.uid === battle.attack.attackerUid) ?? null) : null}
-                      waiting={battle.attack.waitFx ? `${opp?.name ?? 'O oponente'} ainda está usando o efeito [When Attacking] do atacante.` : null}
+                      waiting={
+                        battle.attack.waitFx
+                          ? `${opp?.name ?? 'O oponente'} ainda está usando o efeito [When Attacking] do atacante.`
+                          : battle.attack.waitBlock
+                            ? `${opp?.name ?? 'O oponente'} está resolvendo os efeitos do bloqueio.`
+                            : null
+                      }
                     />
                   ))}
               </Queued>

@@ -264,6 +264,11 @@ export function attackEvents(a: { uid: string; id: string }, t: { uid: string; i
 export function battleEvents(a: { uid: string; id: string }, t: { uid: string; id: string }): { atk: RxEvent[]; def: RxEvent[] } {
   return { atk: [{ kind: 'battle', uid: a.uid, foeId: t.id }], def: [{ kind: 'battle', uid: t.uid, foeId: a.id }] }
 }
+/** Bloqueio declarado: "When this Character battles …" dos dois e "When your opponent activates [Blocker]" do atacante. */
+export function blockEvents(a: { uid: string; id: string }, blocker: { uid: string; id: string }): { atk: RxEvent[]; def: RxEvent[] } {
+  const b = battleEvents(a, blocker)
+  return { atk: [{ kind: 'blocker', side: 'opp' }, ...b.atk], def: b.def }
+}
 /** A batalha acabou. a: atacante; t: Personagem que defendeu (alvo ou bloqueador); gone: ele saiu do campo. aLeader: o Líder atacou. */
 export function battleEndEvents(a: VCard | null | undefined, t: VCard | null | undefined, gone: boolean, aLeader: boolean): { atk: RxEvent[]; def: RxEvent[] } {
   if (!a || !t) return { atk: [], def: [] }

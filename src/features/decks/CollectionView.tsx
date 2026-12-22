@@ -221,7 +221,7 @@ export function CollectionView({ decks, session, onClose }: Props) {
         <div className="col-decks">
           <p className="muted small">Cada deck é comparado sozinho com a coleção: a mesma carta pode contar para mais de um deck. Toque num deck para ver o que falta.</p>
           <h3>Meus decks</h3>
-          {mine.length ? mine.map(deckRow) : <p className="muted small">Você ainda não montou nenhum deck. Monte em “🃏 Meus decks”.</p>}
+          {mine.length ? mine.map(deckRow) : <p className="muted small">Você ainda não montou nenhum deck. Monte em “Meus decks”.</p>}
           <h3>Decks prontos, do mais perto de completar ao mais longe</h3>
           {ready.map(deckRow)}
         </div>
