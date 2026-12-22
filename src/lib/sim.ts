@@ -8,7 +8,7 @@
 import type { Card } from './cards'
 import { botChoosesTrash, botDefense, botMove, type BotLevel, type BotMove } from './bot'
 import { checkCond, discountText, type OppView } from './contFx'
-import { applyVact, detectEffects, promptFor, withCont, type Prompt, type VAct } from './effectRun'
+import { applyVact, detectEffects, endOfTurnPrompts, promptFor, withCont, type Prompt, type VAct } from './effectRun'
 import { IMMUNE_KO, isOptional, matchesFilter, NEGATED, parseEffect, type Action, type Segment } from './effects'
 import { handCounter } from './handCounter'
 import { diffMine, diffOpp, reactionPrompts, type RxEvent } from './reactions'
@@ -105,7 +105,8 @@ export class Sim {
     if (p) this.queue.push({ ...p, side: sd })
   }
   /** Troca o estado de um lado e percebe os efeitos que isso dispara. */
-  private set(sd: Side, next: VState, log?: string) {
+  private set(sd: Side, next: VState, log = '') {
+    // log: 'KO' = quem saiu do campo foi nocauteado; 'usou o evento' = evento da mão (as mesmas marcas do registro da tela).
     const prev = this.p[sd]
     if (prev === next) return
     const { byId, effects } = this.x
@@ -136,7 +137,7 @@ export class Sim {
       }
       if (!rest.uids?.length) return this.set(os, st)
     }
-    this.set(os, applyVact(st, rest, byId).next)
+    this.set(os, applyVact(st, rest, byId).next, a.op === 'ko' ? 'KO' : '')
   }
 
   /** Resolve todos os efeitos na fila (com limite, para combinações sem fim). */
@@ -149,8 +150,8 @@ export class Sim {
   }
 
   /** @internal usado pelo resolvedor de efeitos. */
-  _set(sd: Side, next: VState) {
-    this.set(sd, next)
+  _set(sd: Side, next: VState, log?: string) {
+    this.set(sd, next, log)
   }
   /** @internal */
   _onOpp(sd: Side, a: VAct) {
@@ -166,7 +167,7 @@ export class Sim {
       this.tried.add(`play:${mv.c.uid}`)
       let next = moveTo({ ...raw, donActive: raw.donActive - mv.cost, donRested: raw.donRested + mv.cost }, mv.c.uid, mv.zone)
       if (mv.zone !== 'trash') next = mapCard(next, mv.c.uid, (c) => ({ ...c, playedTurn: this.turn }))
-      this.set(B, next, mv.zone === 'trash' ? 'usou o evento' : undefined)
+      this.set(B, next, mv.zone === 'trash' ? 'usou o evento' : '')
     } else if (mv.kind === 'activate') {
       this.tried.add(`act:${mv.c.uid}`)
       if (!mv.c.rested) this.tried.add(`act2:${mv.c.uid}`)
@@ -333,6 +334,7 @@ export class Sim {
       else {
         n = moveTo(n, target.uid, 'trash')
         battleKo = true
+        texts.push('KO')
       }
     }
     if (defeated) {
@@ -344,7 +346,7 @@ export class Sim {
     const prev = this.p[D]
     // Como na tela, o dano conta pelo alvo original do ataque.
     const leaderHit = hit && b.target.kind === 'leader'
-    for (const f of detectEffects(prev, n, undefined, byId, effects, this.active === D)) this.queue.push({ ...f, side: D })
+    for (const f of detectEffects(prev, n, texts.join(' '), byId, effects, this.active === D)) this.queue.push({ ...f, side: D })
     this.fireRx(D, [...diffMine(prev, n, byId, texts.join(' ')), ...(leaderHit ? [{ kind: 'damage', side: 'mine' } as RxEvent] : [])], n)
     const ev = diffOpp(toPublic(prev), toPublic(n), byId)
     if (leaderHit) ev.push({ kind: 'damage', side: 'opp', attackerUid: b.atk })
@@ -364,6 +366,10 @@ export class Sim {
   }
 
   passTurn() {
+    // [End of Your Turn] do Líder, Estágio e Personagens, antes de o turno passar.
+    for (const f of endOfTurnPrompts(this.p[this.active], this.x.effects, this.turn)) this.queue.push({ ...f, side: this.active })
+    this.drain()
+    if (this.winner != null) return
     const extra = !!this.p[this.active].extraTurn
     const next: Side = extra ? this.active : other(this.active)
     const turn = this.turn + 1
@@ -418,8 +424,8 @@ class EffectRunner {
   private get s() {
     return this.sim.cont(this.sd)
   }
-  private set(n: VState) {
-    this.sim._set(this.sd, n)
+  private set(n: VState, log?: string) {
+    this.sim._set(this.sd, n, log)
   }
   private card(id: string) {
     return this.sim.x.byId.get(id)
@@ -838,6 +844,6 @@ class EffectRunner {
       else if (a.op === 'active' || a.op === 'rest') n = mapCard(n, u, (v) => ({ ...v, rested: a.op === 'rest' }))
       else n = moveTo(n, u, a.op === 'bounce' ? 'hand' : a.op === 'bottom' ? 'deckBottom' : 'trash')
     }
-    this.set(n)
+    this.set(n, a.op === 'ko' ? 'KO' : undefined)
   }
 }

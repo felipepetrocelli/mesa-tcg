@@ -88,3 +88,14 @@ test('robô difícil só escolhe jogadas da lista e defende com cartas que tem',
     }
   }
 })
+
+test('fim de turno: o motor resolve [End of Your Turn] antes de passar', () => {
+  const fake: Cards = { byId, effects: new Map(effects) }
+  const s = start(decks[0], 5)
+  fake.effects.set(s.p[0].leader!.id, '[End of Your Turn] Draw 1 card.')
+  const g = new Sim(fake, s, seeded(1))
+  const n = s.p[0].hand.length
+  g.passTurn()
+  assert.equal(g.p[0].hand.length, n + 1)
+  assert.equal(g.active, 1)
+})
