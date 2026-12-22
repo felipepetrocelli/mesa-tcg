@@ -41,9 +41,11 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 - `components/` — telas e janelas; telas pesadas carregadas sob demanda em `components/lazy.tsx`.
 - `lib/` — lógica:
   - jogo: `rules`, `effects`, `effectRun`, `contFx`, `replace`, `reactions`, `virtual`, `zones`, `history`, `bot`, `formats`, `tourney`
+  - robô difícil: `sim` (a partida inteira sem tela, com as mesmas funções de regra), `botSearch` (testa cada jogada ou defesa em partidas simuladas até o fim), `bot.worker` + `botThink` (pensa fora da tela; sem worker, joga pelas regras fixas de `bot`). As escolhas dentro de um efeito ainda existem em dois lugares: `EffectQueue` (modo auto) e `sim`; mudou um, mude o outro
   - câmera: `vision`, `edgeDetect`, `recog.worker`, `useRecognition`, `cardIndex`, `handCounter`, `media`
   - rede e conta: `room`, `matchmaking`, `account`, `pwa`, `bgNotify`, `usage`, `stats`
   - interface: `fx`, `sfx`, `mouseDrag`, `touch`, `brand`
+- `public/privacidade.html` e `public/termos.html` (endereços `/privacidade` e `/termos`) — páginas estáticas, sem o app. **Guardar um dado novo, mudar um prazo ou usar um serviço externo novo ⇒ atualize a política de privacidade e a data no topo.**
 - `data/` — cartas, índice de reconhecimento, decks prontos, banlist.
 
 ## Próximos passos de organização (por etapas, sem parar o jogo)

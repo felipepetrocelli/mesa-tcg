@@ -4,7 +4,7 @@ O código já está pronto. O botão só aparece depois de cadastrar duas creden
 
 ## 1. Criar as credenciais no Google (uma vez)
 1. Abra https://console.cloud.google.com/ e crie um projeto (ex.: "Playmat Live").
-2. Menu **APIs e serviços → Tela de consentimento OAuth**: tipo **Externo**, nome do app "Playmat Live", seu e-mail de suporte. Escopos: `email`, `profile`, `openid`. Publique o app (status "Em produção") para qualquer pessoa conseguir entrar.
+2. Menu **APIs e serviços → Tela de consentimento OAuth**: tipo **Externo**, nome do app "Playmat Live", seu e-mail de suporte. Página inicial: `https://mesa-tcg.favpetrocelli.workers.dev`; política de privacidade: a mesma com `/privacidade`; termos de serviço: a mesma com `/termos`. Escopos: `email`, `profile`, `openid`. Publique o app (status "Em produção") para qualquer pessoa conseguir entrar.
 3. Menu **APIs e serviços → Credenciais → Criar credenciais → ID do cliente OAuth**:
    - Tipo: **Aplicativo da Web**
    - URIs de redirecionamento autorizados: `https://mesa-tcg.favpetrocelli.workers.dev/api/oauth/google/callback`
