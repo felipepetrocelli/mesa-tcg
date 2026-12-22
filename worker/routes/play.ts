@@ -35,6 +35,12 @@ export const publicRoutes: Route<Ctx>[] = [
       return json(d, r.status)
     },
   },
+  // Salas abertas: quem cria pode mostrar a sala na lista; qualquer um entra com um toque. Não vale ranking.
+  {
+    method: '*',
+    path: /^\/api\/rooms(\/list|\/join)?$/,
+    handler: async ({ req, env }) => queueFetch(env, req, req.method === 'POST' ? await sessionUser(env, req) : null),
+  },
   {
     method: 'POST',
     path: '/api/tourney',
