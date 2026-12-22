@@ -32,7 +32,8 @@ function ac() {
     master.gain.value = 0.5
     master.connect(ctx.destination)
   }
-  if (ctx.state === 'suspended') void ctx.resume()
+  // No iPhone uma ligação ou a troca de app deixa o som em "interrupted".
+  if (ctx.state !== 'running' && ctx.state !== 'closed') void ctx.resume().catch(() => {})
   return ctx
 }
 

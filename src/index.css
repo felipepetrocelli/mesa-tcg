@@ -1279,6 +1279,13 @@ body:has(.lobby) {
 }
 /* Segurar a carta não abre o menu do navegador (copiar/baixar imagem). */
 img { -webkit-touch-callout: none; }
+/* iPhone/iPad: segurar uma carta não seleciona texto nem começa o arrastar do sistema (o app tem o seu, em mouseDrag.ts);
+   campo com letra menor que 16px faz a tela dar zoom sozinha. */
+@supports (-webkit-touch-callout: none) {
+  [data-card-id], [draggable="true"], .tok { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  @media (hover: none) { [draggable="true"], [draggable="true"] img { -webkit-user-drag: none; } }
+  input, select, textarea { font-size: 16px !important; }
+}
 .card img, .vcard img, .hand img, .eq-cand img, img.card-img { -webkit-user-select: none; user-select: none; }
 .hover-preview.touch { pointer-events: auto; transform: none !important; }
 .hover-preview.touch .hp-text { overflow-y: auto; }

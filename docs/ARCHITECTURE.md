@@ -59,7 +59,7 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 | `features/decks/` | cartas e decks (`cards`, `decks`, `deckCode`, `qr`, `DeckBuilder`, `DeckOptions`, `DeckFriends`) e coleção (`collection`, `useCollection`, `CollectionView`, `MissingCards`) |
 | `features/tourney/` | `tourney`, `TourneyView` |
 | `features/goals/` | conquistas e missões semanais na tela (`goals`, `Goals`, `GoalsView`); as regras ficam em `/shared/goals.ts` |
-| `shared/` | peças usadas em todo lugar (`types`, `brand`, `fx`, `sfx`, `mouseDrag`, `touch`, `Movable`, `CardImg`, `Logo`...) |
+| `shared/` | peças usadas em todo lugar (`types`, `brand`, `fx`, `sfx`, `mouseDrag`, `longPress` (segurar o dedo no iPhone), `Movable`, `CardImg`, `Logo`...) |
 | `data/` | cartas, índice de reconhecimento, decks prontos, banlist |
 
 Regras: arquivo novo vai na pasta da sua área; uma área pode usar `shared/` e outras áreas, mas `shared/` não importa de `features/`.

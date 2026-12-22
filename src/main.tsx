@@ -5,9 +5,11 @@ import './index.css'
 import App from './App.tsx'
 import { GoalsToast } from './features/goals/Goals'
 import { enableMouseDrag } from './shared/mouseDrag'
-import { registerPwa } from './features/account/pwa'
+import { enableLongPress } from './shared/longPress'
+import { isIOS, registerPwa } from './features/account/pwa'
 
 enableMouseDrag()
+if (isIOS()) enableLongPress()
 registerPwa()
 
 createRoot(document.getElementById('root')!).render(

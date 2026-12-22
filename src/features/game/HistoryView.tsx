@@ -101,6 +101,7 @@ export function SharedReplay({ id, byId, onClose }: { id: string; byId: Map<stri
 
 function ShareButton({ m }: { m: Match }) {
   const [msg, setMsg] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
   const share = async () => {
     if (BASE === null) return setMsg('Compartilhar só funciona no site publicado.')
     setMsg('Enviando…')
@@ -109,7 +110,8 @@ function ShareButton({ m }: { m: Match }) {
       const d = (await r.json()) as { id?: string; error?: string }
       if (!r.ok || !d.id) throw new Error(d.error ?? `Erro ${r.status}`)
       const url = `${location.origin}${location.pathname}?replay=${d.id}`
-      await navigator.clipboard?.writeText(url).catch(() => {})
+      // O iPhone não deixa copiar depois de esperar o servidor: aí o jogador copia do campo.
+      setCopied(await navigator.clipboard.writeText(url).then(() => true, () => false))
       setMsg(url)
     } catch (e) {
       setMsg((e as Error).message)
@@ -120,8 +122,8 @@ function ShareButton({ m }: { m: Match }) {
       <button onClick={() => void share()} title="Cria um link para qualquer pessoa assistir esta partida, sem conta">
         🔗 Compartilhar
       </button>
-      {msg && (msg.startsWith('http') ? <input readOnly value={msg} onFocus={(e) => e.target.select()} title="Link copiado" /> : <span className="small muted">{msg}</span>)}
-      {msg?.startsWith('http') && <span className="small muted">Link copiado!</span>}
+      {msg && (msg.startsWith('http') ? <input readOnly value={msg} onFocus={(e) => e.target.select()} title="Link da partida" /> : <span className="small muted">{msg}</span>)}
+      {msg?.startsWith('http') && <span className="small muted">{copied ? 'Link copiado!' : 'Toque no link e copie.'}</span>}
     </span>
   )
 }

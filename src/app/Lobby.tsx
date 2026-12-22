@@ -172,7 +172,7 @@ export function Lobby(p: Props) {
         </div>
       </header>
       {p.account && <section className="panel lp-account">{p.account}</section>}
-      {iosTip && <div className="resume-bar small">No iPhone/iPad: toque em Compartilhar (□↑) no Safari e depois em “Adicionar à Tela de Início”.</div>}
+      {iosTip && <div className="resume-bar small">No iPhone/iPad: no Safari, toque em Compartilhar (□↑, ou dentro do botão ⋯) e depois em “Adicionar à Tela de Início”. Abra o app pelo ícone novo, entre na sua conta de novo e toque em “Ligar avisos”.</div>}
       {tut && <Tutorial id="lobby" steps={LOBBY_STEPS} onClose={() => setTut(false)} />}
       {rules && <RulesView onClose={() => setRules(false)} />}
 
@@ -247,7 +247,7 @@ export function Lobby(p: Props) {
           <section className="panel lp-online">
             <h2>🌐 Jogar online</h2>
             <div className="lp-social">
-              <NotifToggle />
+              <NotifToggle onInstall={showIos ? () => setIosTip(true) : undefined} />
               <FriendsPanel byId={p.byId} session={p.session ?? null} mode={p.mode} disabled={!ready} onInvite={p.onCreateCode} open={new URLSearchParams(location.search).has('amigos')} />
             </div>
             <button className="primary" disabled={!ready} onClick={() => { hit('room', ux()); void askNotif(); p.onCreate() }}>
@@ -414,9 +414,15 @@ export function Lobby(p: Props) {
 }
 
 /** Liga/desliga os avisos do sistema (sua vez, ataque, oponente entrou…) quando o app está em segundo plano. */
-function NotifToggle() {
+function NotifToggle({ onInstall }: { onInstall?: () => void }) {
   const [on, setOn] = useState(notifOn())
-  if (!notifSupported()) return null
+  // iPhone: o Safari só libera avisos no app instalado na Tela de Início.
+  if (!notifSupported())
+    return onInstall ? (
+      <button className="mini notif-toggle" onClick={() => (onInstall(), window.scrollTo({ top: 0, behavior: 'smooth' }))}>
+        🔕 Avisos: instale o app
+      </button>
+    ) : null
   const denied = Notification.permission === 'denied'
   return (
     <button
