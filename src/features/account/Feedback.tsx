@@ -31,7 +31,7 @@ function ReportInfo({ r, total }: { r: Row; total: number }) {
         {total > 1 && <b className="fb-many"> · {total} denúncias contra essa conta</b>}
       </span>
       <span className="muted">
-        {r.report.verified ? '✓ Partida rápida confirmada pelo servidor' : '⚠ Não confirmado: sala por código, o nome veio do app dos jogadores'}
+        {r.report.verified ? '✓ Partida confirmada pelo servidor' : '⚠ Não confirmado: sala por código, o nome veio do app dos jogadores'}
         {r.report.code && ` · sala ${r.report.code}`}
       </span>
     </div>
