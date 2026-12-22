@@ -23,9 +23,9 @@ Navegador (React + Vite)                       Cloudflare
 |---|---|---|
 | `index.ts` | junta as rotas e exporta os Durable Objects | sem regra de negócio |
 | `core/` | `env.ts` bindings, `http.ts` respostas, `router.ts`, `validate.ts`, `crypto.ts` | genérico, sem assunto do jogo |
-| `routes/` | `auth`, `oauth`, `profile`, `goals` (conquistas e missões), `friends`, `decks`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
+| `routes/` | `auth`, `oauth`, `profile`, `goals` (conquistas e missões), `friends`, `decks`, `collection`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
 | `../shared/` | `goals.ts`: conquistas e missões semanais (listas e contas), usado pelo site e pelo servidor | sem tela e sem banco; ids de missão e conquista ficam salvos, não mudam |
-| `db/` | `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `social`, `feedback` | rotas não montam chave na mão |
+| `db/` | `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `feedback` | rotas não montam chave na mão |
 | `durable/` | `Matchmaker`, `Tournament`, `Stats` | classe nova ⇒ nova `migration` no `wrangler.jsonc` |
 | `services/` | `push.ts` (Web Push VAPID), `deckImport.ts` + `deckText.ts`, `oauth.ts` (Google) | integrações externas |
 | `test/` | `fakes.ts` (KV e DO em memória) + testes | rodam com `npm run test:worker` |
@@ -38,6 +38,10 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 - Apagar a conta: `POST /api/me/delete` (nome digitado + senha; conta de rede social só o nome) chama `db/erase.ts`, que limpa tudo o que é da conta. **Dado novo guardado por conta ⇒ apague-o lá também** (o teste `worker/test/erase.test.ts` procura sobras).
 - Rede social (Google): `/api/oauth/google/start` → Google → `/api/oauth/google/callback` cria ou reaproveita a conta ligada (`social:google:<id>`) e volta para o app com `#login=<token>`. Configuração: `docs/login-social.md`. Para outro provedor (Discord, Facebook, Apple), adicione um `Provider` em `services/oauth.ts`.
 
+### Coleção
+- Quantas cópias o jogador tem de cada carta, pelo código base (arte alternativa conta igual). Navegador: `mesa.collection.v1`; conta: `coll:<conta>`.
+- `src/lib/collection.ts` tem as regras (sem tela) e `useCollection.ts` guarda e sincroniza. O envio diz em qual versão se baseia; se outro aparelho salvou antes, o servidor devolve a versão atual e o app junta as duas.
+
 ## Site (`src/`)
 - `App.tsx` — tela e estado da partida online (grande; ver próximos passos).
 - `components/` — telas e janelas; telas pesadas carregadas sob demanda em `components/lazy.tsx`.
@@ -45,7 +49,7 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
   - jogo: `rules`, `effects`, `effectRun`, `contFx`, `replace`, `reactions`, `virtual`, `zones`, `history`, `bot`, `formats`, `tourney`
   - robô difícil: `sim` (a partida inteira sem tela, com as mesmas funções de regra), `botSearch` (testa cada jogada ou defesa em partidas simuladas até o fim), `bot.worker` + `botThink` (pensa fora da tela; sem worker, joga pelas regras fixas de `bot`). As escolhas dentro de um efeito ainda existem em dois lugares: `EffectQueue` (modo auto) e `sim`; mudou um, mude o outro
   - câmera: `vision`, `edgeDetect`, `recog.worker`, `useRecognition`, `cardIndex`, `handCounter`, `media`
-  - rede e conta: `room`, `matchmaking`, `account`, `pwa`, `bgNotify`, `usage`, `stats`
+  - rede e conta: `room`, `matchmaking`, `account`, `collection`, `useCollection`, `pwa`, `bgNotify`, `usage`, `stats`
   - interface: `fx`, `sfx`, `mouseDrag`, `touch`, `brand`
 - `public/privacidade.html` e `public/termos.html` (endereços `/privacidade` e `/termos`) — páginas estáticas, sem o app. **Guardar um dado novo, mudar um prazo ou usar um serviço externo novo ⇒ atualize a política de privacidade e a data no topo.**
 - `data/` — cartas, índice de reconhecimento, decks prontos, banlist.
