@@ -14,7 +14,8 @@ export type RxEvent =
   | { kind: 'donReturned'; n: number }
   | { kind: 'donGiven' }
   | { kind: 'rested'; uid: string }
-  | { kind: 'ko'; side: 'mine' | 'opp'; uid: string; id: string }
+  /** byKo false = saiu do campo para o lixo sem ser K.O. (descartado por efeito, trocado com o campo cheio…). */
+  | { kind: 'ko'; side: 'mine' | 'opp'; uid: string; id: string; byKo?: boolean }
   | { kind: 'event'; side: 'mine' | 'opp' }
   | { kind: 'blocker'; side: 'opp' }
   | { kind: 'handTrash' }
@@ -31,20 +32,46 @@ export type RxEvent =
 type Rx = { text: string; when: string; match: (e: RxEvent, self: VCard, x: Ctx) => boolean; segs: Segment[] }
 type Ctx = { byId: Map<string, Card>; effects: Map<string, string | null>; leader: VCard | null }
 
-const typeOk = (id: string, filter: string, x: Ctx) => {
+/**
+ * A carta combina com o filtro da condição ("{Alabasta} type", "with the <Wisdom> attribute and without [Blocker]",
+ * "5000 base power or more"…)? Parte do filtro que o app não entende = NÃO combina (melhor não disparar do que disparar errado).
+ */
+export const typeOk = (id: string, filter: string, x: Pick<Ctx, 'byId' | 'effects'>) => {
   const cd = x.byId.get(id)
   if (!cd) return false
-  if (!filter.trim()) return true
-  const base = /(\d+) base power or more/.exec(filter)
-  if (base && (cd.power ?? 0) < Number(base[1])) return false
+  let rest = filter
+  const eat = (re: RegExp) => {
+    rest = rest.replace(re, ' ')
+  }
+  const base = /(\d+) base power or (more|less)/.exec(filter)
+  if (base && (base[2] === 'more' ? (cd.power ?? 0) < Number(base[1]) : (cd.power ?? 0) > Number(base[1]))) return false
+  eat(/(?:a |with )?\d+ base power or (?:more|less)/g)
+  const cost = /a cost of (\d+) or (more|less)/.exec(filter)
+  if (cost && (cost[2] === 'more' ? (cd.cost ?? 0) < Number(cost[1]) : (cd.cost ?? 0) > Number(cost[1]))) return false
+  eat(/(?:with )?a cost of \d+ or (?:more|less)/g)
   const inc = /type including "([^"]+)"/.exec(filter)
   if (inc && !cd.types.some((t) => t.includes(inc[1]))) return false
+  eat(/(?:with )?a type including "[^"]+"/g)
   if (/\{[^}]+\}/.test(filter)) {
     const ts = [...filter.matchAll(/\{([^}]+)\}/g)].map((m) => m[1])
     if (!cd.types.some((t) => ts.includes(t))) return false
+    eat(/\{[^}]+\}(?:\s+or\s+\{[^}]+\})*\s*type/g)
   }
-  return true
+  const attr = /<([^>]+)> attribute/.exec(filter)
+  if (attr && !(cd.attributes ?? []).includes(attr[1])) return false
+  eat(/(?:with )?the <[^>]+> attribute/g)
+  const kw = /(with|without) \[(Blocker|Rush|Double Attack|Banish)\]/.exec(filter)
+  if (kw) {
+    const has = new RegExp(`\\[${kw[2]}\\]`).test(x.effects.get(id) ?? '')
+    if ((kw[1] === 'with') !== has) return false
+  }
+  eat(/(?:with|without) \[[^\]]+\]/g)
+  rest = rest.replace(/\b(and|with|the)\b/g, ' ').trim()
+  return rest === ''
 }
+
+/** O texto do registro diz que foi K.O.? (sem texto = não dá para saber: conta como K.O., como antes) */
+export const isKoText = (t?: string) => t == null || /\bKO\b|nocautead|K\.O\./.test(t)
 
 /** Lê a condição "When …" e devolve quem ela escuta. null = ainda não entendo. */
 function matcher(w: string): Rx['match'] | null {
@@ -55,22 +82,23 @@ function matcher(w: string): Rx['match'] | null {
   }
   if (/^this Leader or any of your Characters is given a DON!! card$/.test(w)) return (e) => e.kind === 'donGiven'
   if (/^this Character becomes rested(?: by your opponent's (?:Character's )?effect)?$/.test(w)) return (e, s) => e.kind === 'rested' && e.uid === s.uid
-  if (/^this Character is K\.O\.'d(?: by (?:your opponent's |an )effect)?$/.test(w)) return (e, s) => e.kind === 'ko' && e.side === 'mine' && e.uid === s.uid
-  if (/^a Character is K\.O\.'d$|^a Character is removed from the field by your effect$/.test(w)) return (e) => e.kind === 'ko' || e.kind === 'bounce'
+  if (/^this Character is K\.O\.'d(?: by (?:your opponent's |an )effect)?$/.test(w)) return (e, s) => e.kind === 'ko' && e.byKo !== false && e.side === 'mine' && e.uid === s.uid
+  if (/^a Character is K\.O\.'d$/.test(w)) return (e) => e.kind === 'ko' && e.byKo !== false
+  if (/^a Character is removed from the field by your effect$/.test(w)) return (e) => e.kind === 'ko' || e.kind === 'bounce'
   if ((m = /^your Character with a type including "([^"]+)" is removed from the field by (?:an|your opponent's) effect$/.exec(w))) {
     const f = `type including "${m[1]}"`
     return (e, _s, x) => e.kind === 'ko' && e.side === 'mine' && typeOk(e.id, f, x)
   }
   if (/^your opponent's Character is returned to the owner's hand by your effect$/.test(w)) return (e) => e.kind === 'bounce' && e.side === 'opp'
   if (/^this Character battles and K\.O\.'s your opponent's Character$/.test(w)) return (e, s) => e.kind === 'battleKo' && e.attackerUid === s.uid
-  if (/^your opponent's Character is K\.O\.'d$/.test(w)) return (e) => e.kind === 'ko' && e.side === 'opp'
+  if (/^your opponent's Character is K\.O\.'d$/.test(w)) return (e) => e.kind === 'ko' && e.byKo !== false && e.side === 'opp'
   if ((m = /^(?:your|one of your) (.*?)Characters?(?: with (.*?))? is K\.O\.'d$/.exec(w))) {
     const f = `${m[1]} ${m[2] ?? ''}`
-    return (e, _s, x) => e.kind === 'ko' && e.side === 'mine' && typeOk(e.id, f, x)
+    return (e, _s, x) => e.kind === 'ko' && e.byKo !== false && e.side === 'mine' && typeOk(e.id, f, x)
   }
   if ((m = /^you take damage or your Character with (\d+) base power or more is K\.O\.'d$/.exec(w))) {
     const f = `${m[1]} base power or more`
-    return (e, _s, x) => (e.kind === 'damage' && e.side === 'mine') || (e.kind === 'ko' && e.side === 'mine' && typeOk(e.id, f, x))
+    return (e, _s, x) => (e.kind === 'damage' && e.side === 'mine') || (e.kind === 'ko' && e.byKo !== false && e.side === 'mine' && typeOk(e.id, f, x))
   }
   if (/^you activate an Event$/.test(w)) return (e) => e.kind === 'event' && e.side === 'mine'
   if (/^your opponent activates an Event$/.test(w)) return (e) => e.kind === 'event' && e.side === 'opp'
@@ -170,7 +198,7 @@ export function diffMine(prev: VState | null, next: VState, byId: Map<string, Ca
   for (const c of next.trash) {
     if (inTrash.has(c.uid)) continue
     const cat = byId.get(c.id)?.category
-    if (onField.has(c.uid)) out.push({ kind: 'ko', side: 'mine', uid: c.uid, id: c.id })
+    if (onField.has(c.uid)) out.push({ kind: 'ko', side: 'mine', uid: c.uid, id: c.id, byKo: isKoText(logText) })
     else if (inHand.has(c.uid) && cat === 'Event' && /usou o evento|evento .*\(pagou/.test(logText ?? '')) out.push({ kind: 'event', side: 'mine' })
     else if (inHand.has(c.uid)) handTrash++
   }

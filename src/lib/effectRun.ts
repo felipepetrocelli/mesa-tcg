@@ -2,6 +2,7 @@
  * Ligação entre o leitor de efeitos (effects.ts) e a partida virtual:
  * detecta quando um efeito acontece, aplica efeitos no tabuleiro do oponente e calcula bônus contínuos.
  */
+import { isKoText } from './reactions'
 import type { Card } from './cards'
 import { NEGATED, parseEffect, type Segment, type Timing } from './effects'
 import { computeCont, type OppView } from './contFx'
@@ -41,6 +42,17 @@ export function promptFor(c: VCard, timing: Timing | Timing[], effects: Map<stri
   return { key: `p${++pk}`, uid: c.uid, id: c.id, timing: ts[0], segs }
 }
 
+/** [End of Your Turn] das minhas cartas em campo (Líder, Estágio, Personagens), na hora de passar o turno. */
+export function endOfTurnPrompts(st: VState | null, effects: Map<string, string | null>, turn?: number): Prompt[] {
+  if (!st) return []
+  const out: Prompt[] = []
+  for (const c of [st.leader, st.stage, ...st.chars]) {
+    const p = c && promptFor(c, 'endOfTurn', effects, turn, true)
+    if (p) out.push(p)
+  }
+  return out
+}
+
 /** Compara o estado antes/depois de uma ação e devolve os efeitos que dispararam (Ao jogar, Ao ser KO, evento usado). */
 /** myTurn: é o turno do dono destas cartas? ([Your Turn] / [Opponent's Turn] só disparam no turno certo.) */
 export function detectEffects(prev: VState | null, next: VState, logText: string | undefined, byId: Map<string, Card>, effects: Map<string, string | null>, myTurn?: boolean): Prompt[] {
@@ -56,7 +68,8 @@ export function detectEffects(prev: VState | null, next: VState, logText: string
   for (const c of next.trash) {
     if (wasTrash.has(c.uid)) continue
     // Personagem que saiu do campo para o lixo: [On K.O.].
-    if (onField.has(c.uid) && byId.get(c.id)?.category === 'Character') push(promptFor(c, 'onKO', effects, undefined, myTurn))
+    // Só se foi K.O. de verdade (descartar por efeito ou trocar com o campo cheio não é K.O.).
+    if (onField.has(c.uid) && byId.get(c.id)?.category === 'Character' && isKoText(logText)) push(promptFor(c, 'onKO', effects, undefined, myTurn))
     // Evento usado da mão: [Main] (ou [Counter] no turno do oponente).
     if (inHand.has(c.uid) && byId.get(c.id)?.category === 'Event' && logText?.startsWith('usou o evento')) push(promptFor(c, ['main', 'counter'], effects, undefined, myTurn))
   }
