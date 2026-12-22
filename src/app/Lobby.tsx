@@ -59,6 +59,8 @@ type Props = {
   setDeckIdx: (i: number) => void
   onOpenDecks: () => void
   account?: React.ReactNode
+  /** Abre a janela de personalizar (tapete, verso e figura). */
+  onLook?: () => void
   /** Partida salva neste navegador para a sala do link. */
   resume?: { text: string; onResume: () => void; onDismiss?: () => void }
   /** Abre a prática solo (você joga pelos dois lados). */
@@ -280,6 +282,11 @@ export function Lobby(p: Props) {
                 <button onClick={() => setCollection(true)} title="Marque as cartas que você tem e veja o que falta para montar um deck">
                   <Icon name="library" size={17} /> Minha coleção
                 </button>
+                {p.onLook && (
+                  <button onClick={p.onLook} title="Escolha o tapete, o verso das cartas e a figura do perfil">
+                    <Icon name="palette" size={17} /> Personalizar
+                  </button>
+                )}
               </div>
             </div>
           </div>

@@ -1,8 +1,13 @@
 import { LOCALE, pick } from '../../i18n'
 import { useEffect, useState } from 'react'
+import { Icon } from '../../shared/Icon'
 import { ACHIEVEMENTS } from '../../../shared/goals'
 import type { Card } from '../decks/cards'
 import { DailyRank } from '../game/DailyRank'
+import { SafetyDialog } from '../online/PlayerSafety'
+import type { Target } from '../online/safety'
+import { Avatar, UserAvatar } from './Avatar'
+import { myAvatar, useMyLook } from './look'
 import { accountAvailable, fetchPending, fetchProfile, fetchRanking, loadSession, type Champ, type PendingResults, type Profile, type RankRow } from '../account/account'
 
 const fmt = (t: number) => new Date(t).toLocaleString(LOCALE, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
@@ -14,6 +19,9 @@ const seasonName = (s: string) => (/^\d{4}-\d{2}$/.test(s) ? `${MESES[Number(s.s
 /** Ranking da partida rápida e perfil (com login) com o histórico de partidas online. */
 export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClose: () => void }) {
   const session = loadSession()
+  const look = useMyLook()
+  const [target, setTarget] = useState<Target | null>(null)
+  const [told, setTold] = useState('')
   const [tab, setTab] = useState<'rank' | 'daily' | 'me'>('rank')
   const [list, setList] = useState<RankRow[] | null>(null)
   const [mode, setMode] = useState<'season' | 'all'>('season')
@@ -35,6 +43,7 @@ export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClos
       (e: Error) => setErr(e.message),
     )
   }, [mode])
+  useEffect(() => setTold(''), [who, tab])
   const shown = tab === 'me' ? session?.user : who
   useEffect(() => {
     setProf(null)
@@ -99,7 +108,9 @@ export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClos
                   {list.map((r, i) => (
                     <tr key={r.user} className={r.user === session?.user ? 'me' : ''} onClick={() => setWho(r.user)}>
                       <td>{i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</td>
-                      <td>{r.user}</td>
+                      <td>
+                        <span className="rk-user"><UserAvatar user={r.user} size={26} /> {r.user}</span>
+                      </td>
                       <td>
                         <b>{r.points}</b>
                       </td>
@@ -133,6 +144,7 @@ export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClos
         )}
         {shown && (tab === 'me' || who) && (
           <div className="profile">
+            {told && <p className="small" role="status">{told}</p>}
             {who && tab === 'rank' && (
               <button className="small-btn" onClick={() => setWho(null)}>
                 ← Ranking
@@ -142,13 +154,18 @@ export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClos
             {prof && (
               <>
                 <div className="prof-head">
-                  <span className="prof-avatar">{prof.user.slice(0, 1).toUpperCase()}</span>
+                  {tab === 'me' ? <Avatar name={prof.user} avatar={myAvatar(look)} size={56} /> : <UserAvatar user={prof.user} size={56} />}
                   <div>
                     <strong>{prof.user}</strong>
                     <div className="muted small">
                       {prof.wins + prof.losses} partidas online · {pct(prof.wins, prof.losses)}% de vitórias
                     </div>
                   </div>
+                  {prof.user !== session?.user && (
+                    <button className="small-btn prof-report" onClick={() => setTarget({ acc: prof.user, name: prof.user })} title={`Denunciar ou bloquear ${prof.user}`}>
+                      <Icon name="report" size={16} /> Denunciar
+                    </button>
+                  )}
                 </div>
                 <div className="prof-stats">
                   <span>
@@ -252,6 +269,16 @@ export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClos
               </>
             )}
           </div>
+        )}
+        {target && (
+          <SafetyDialog
+            target={target}
+            onClose={() => setTarget(null)}
+            onDone={(t) => {
+              setTarget(null)
+              setTold(t)
+            }}
+          />
         )}
       </div>
     </div>

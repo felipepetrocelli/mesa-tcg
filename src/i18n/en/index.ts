@@ -8,10 +8,11 @@ import decks from './decks.ts'
 import game from './game.ts'
 import goals from './goals.ts'
 import league from './league.ts'
+import look from './look.ts'
 import online from './online.ts'
 import rules from './rules.ts'
 import safety from './safety.ts'
 import server from './server.ts'
 import tourney from './tourney.ts'
 
-export default { ...account, ...app, ...camera, ...common, ...daily, ...decks, ...game, ...goals, ...league, ...online, ...rules, ...safety, ...server, ...tourney } as Record<string, string>
+export default { ...account, ...app, ...camera, ...common, ...daily, ...decks, ...game, ...goals, ...league, ...look, ...online, ...rules, ...safety, ...server, ...tourney } as Record<string, string>

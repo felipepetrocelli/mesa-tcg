@@ -5,6 +5,7 @@ import { forgetSeen } from '../durable/stats.ts'
 import { KEEP_DAYS } from '../services/backup.ts'
 import { listFeedback, saveFeedback } from './feedback.ts'
 import { K } from './keys.ts'
+import { dropPhoto } from './looks.ts'
 import { kvOnly } from './open.ts'
 import type { Champ, RankRow } from './profiles.ts'
 import { getJson, putJson } from './store.ts'
@@ -15,7 +16,7 @@ import { forgetVersus } from './versus.ts'
 const MAX_FRIEND_LISTS = 400
 
 /** Tudo o que é guardado só para a conta, uma chave por conta. Dado novo da conta ⇒ acrescente aqui (no Supabase, `on delete cascade` já resolve). */
-const accountKeys = (u: string) => [K.decks(u), K.collection(u), K.deckInbox(u), K.friends(u), K.blocks(u), K.profile(u), K.goals(u), K.feedbackSeen(u), K.loginFails(u), K.resetCode(u), K.pushUser(u), K.rate('invrate', u), K.rate('dsrate', u), K.rate('lgrate', u)]
+const accountKeys = (u: string) => [K.decks(u), K.collection(u), K.deckInbox(u), K.friends(u), K.blocks(u), K.profile(u), K.goals(u), K.feedbackSeen(u), K.loginFails(u), K.resetCode(u), K.pushUser(u), K.rate('invrate', u), K.rate('dsrate', u), K.rate('lgrate', u), K.rate('phrate', u)]
 
 async function keysWith(db: KV, prefix: string, max: number) {
   const out: string[] = []
@@ -74,5 +75,7 @@ export async function eraseAccount(env: Env, u: User) {
   await db.delete(K.user(u.name))
   // Antes de apagar: se um backup for restaurado depois, a conta não volta.
   await db.put(K.erased(u.name), String(Date.now()), { expirationTtl: KEEP_DAYS * 86400 })
+  // A imagem fica no KV: sai antes da linha que diz qual é.
+  if (env.DB.sql) await dropPhoto(env.DB, u.name)
   await env.DB.sql?.('account_delete', { p_name: u.name })
 }

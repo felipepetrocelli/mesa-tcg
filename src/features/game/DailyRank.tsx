@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { dailyNumber, type DailyRanking, type DailyRankRow } from '../../../shared/daily'
 import { accountAvailable, loadSession } from '../account/account'
+import { UserAvatar } from '../profile/Avatar'
 import type { DailyLog } from './daily'
 import { fetchDailyRank } from './dailySync'
 import './daily.css'
@@ -30,7 +31,11 @@ export function DailyRank() {
   const row = (x: DailyRankRow) => (
     <tr key={x.user} className={x.user === user ? 'me' : ''}>
       <td>{MEDAL[x.pos - 1] ?? x.pos}</td>
-      <td translate="no">{x.user}</td>
+      <td>
+        <span className="rk-user" translate="no">
+          <UserAvatar user={x.user} size={26} /> {x.user}
+        </span>
+      </td>
       <td>
         <b>{x.tries}</b>
       </td>

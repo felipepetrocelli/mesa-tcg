@@ -26,6 +26,7 @@ import { CardImg } from '../../shared/CardImg'
 import './match.css'
 import { sfx } from '../../shared/sfx'
 import { LogText } from '../../shared/LogText'
+import { useMyLook } from '../profile/look'
 import { OppBoardView, VirtualPlay } from './VirtualPlay'
 import { ReplacePrompt } from './ReplacePrompt'
 import { HandTrashPrompt } from './HandTrashPrompt'
@@ -86,6 +87,8 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
   // Histórico completo: cada ação vira um passo. "at" é o passo que está na tela.
   const [hist, setHist] = useState<{ steps: Snap[]; at: number }>({ steps: [START], at: 0 })
   // Contra o robô: você fica sempre embaixo (Jogador 1) e o robô joga o lado de cima.
+  /** Tapete e verso escolhidos: valem para o meu lado (0). */
+  const { look } = useMyLook()
   const [bot, setBot] = useState(() => !!match || staged || !!train || ['1', '2'].includes(localStorage.getItem('mesa.soloBot') ?? ''))
   /** Robô contra robô: os dois lados jogam sozinhos (para assistir ou testar). */
   const [both, setBoth] = useState(() => !match && !staged && !train && localStorage.getItem('mesa.soloBot') === '2')
@@ -978,7 +981,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
         <section className={`play ${g.turn > 0 && g.winner == null ? (g.active === side ? 'turn-mine' : 'turn-theirs') : ''}`}>
           <div className="half opp-half is-virtual">
             {o ? (
-              <OppBoardView b={toPublic(contOf(other) ?? o)} byId={byId} onFocus={() => {}} who={NAMES[other]} fxKey={other} onTarget={picking ? chooseTarget : undefined} attackActive={!!picking && hasKw(picking, null, 'Ataca ativos')} />
+              <OppBoardView b={toPublic(contOf(other) ?? o)} byId={byId} onFocus={() => {}} who={NAMES[other]} look={other === 0 ? look : undefined} fxKey={other} onTarget={picking ? chooseTarget : undefined} attackActive={!!picking && hasKw(picking, null, 'Ataca ativos')} />
             ) : (
               <div className="panel solo-setup">
                 <DeckLeader decks={decks} idx={deckIdx[other]} byId={byId} />
@@ -1148,6 +1151,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
             {s ? (
               <VirtualPlay
                 strict
+                look={side === 0 ? look : undefined}
                 key={side}
                 handExtra={
           <div className="solo-turn hand-turn">

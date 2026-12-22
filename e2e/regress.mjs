@@ -214,7 +214,7 @@ test('desafio e treino na conta, em dois aparelhos, e ranking (22/12)', async (e
     assert.match(await M.textContent('.dy-end.won'), /em 2 tentativas, com dica/)
     await M.click('.dy-end >> text=Ver o ranking')
     await M.waitForSelector('.dy-rank tbody tr')
-    const table = (P) => P.locator('.dy-rank tbody tr').evaluateAll((l) => l.map((r) => [...r.cells].map((c) => c.textContent).join('|')))
+    const table = (P) => P.locator('.dy-rank tbody tr').evaluateAll((l) => l.map((r) => [...r.cells].map((c) => (c.querySelector('.rk-user')?.lastChild ?? c).textContent.trim()).join('|')))
     assert.deepEqual(await table(M), ['🥇|beto|1|Não', '🥈|ana|2|💡 Sim'])
     assert.equal(await M.locator('.dy-end >> text=não entrou no ranking').count(), 0)
     if (process.env.SHOTS) await M.screenshot({ path: `${process.env.SHOTS}/celular.png` })
@@ -467,6 +467,31 @@ test('mesa cabe na tela sem rolar: PC, notebook e celular deitado (22/12)', asyn
     assert.ok(r.opp.top >= 0 && r.mine.top >= r.opp.bottom, `${at}: tabuleiros se cobrem`)
     assert.ok(r.mine.bottom <= h && r.hand.bottom <= h && r.doc <= h + 1, `${at}: a mesa passa da tela`)
     assert.ok(r.hand.top >= r.mine.bottom - 1 || r.hand.left >= r.mine.right - 1, `${at}: a mão cobre o tabuleiro`)
+  }
+})
+
+test('personalizar: tapete, verso e figura aparecem para o oponente e ficam salvos (22/12)', async (errs) => {
+  const A = await page(browser, { errs }), B = await page(browser, { errs })
+  const web = await serveDist()
+  try {
+    await A.goto(web.url)
+    await A.click('button:has-text("Personalizar")')
+    await A.click('.lk-opt:has-text("Mar à noite")')
+    await A.click('.lk-opt:has-text("Ondas")')
+    await A.click('.lk-opt[title="Polvo"]')
+    assert.equal(await A.locator('.lk-opt[aria-checked="true"]').count(), 3)
+    await digitalRoom(A, B, web.url)
+    const bg = (P, q) => P.locator(q).first().evaluate((e) => getComputedStyle(e).backgroundImage)
+    const mine = await bg(A, '.my-half .mat'), back = await bg(A, '.my-half .vback')
+    assert.match(mine, /svg/)
+    assert.equal(await bg(B, '.opp-half .mat'), mine, 'o oponente não vê o tapete')
+    assert.equal(await bg(B, '.opp-half .vback'), back, 'o oponente não vê o verso')
+    assert.equal(await B.locator('.opp-half .half-head .ava img').count(), 1, 'o oponente não vê a figura')
+    // Quem não escolheu nada fica com a mesa de sempre.
+    assert.doesNotMatch(await bg(A, '.opp-half .mat'), /svg/)
+    assert.equal(await A.locator('.opp-half .half-head .ava').textContent(), 'R')
+  } finally {
+    web.close()
   }
 })
 
