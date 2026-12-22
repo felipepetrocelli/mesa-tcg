@@ -12,6 +12,7 @@ import { readQrFromImage } from './qr'
 import { deckProgress, baseOf } from './collection'
 import { useCollection } from './useCollection'
 import { MissingCards } from './MissingCards'
+import { HandTest } from './HandTest'
 import { CardImg } from '../../shared/CardImg'
 import { cardIssue, formatIssues, getFormat, setFormat, FORMAT_NAME, RULES_DATE, type Format } from '../game/formats'
 
@@ -98,7 +99,7 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account, ses
   const [f, setF] = useState<Filters>(() => ({ ...NO_FILTERS, cat: decks[0]?.leader ? '' : 'Leader' }))
   const [more, setMore] = useState(false)
   const [shown, setShown] = useState(80)
-  const [panel, setPanel] = useState<'io' | 'account' | 'friends' | 'missing' | null>(null)
+  const [panel, setPanel] = useState<'io' | 'account' | 'friends' | 'missing' | 'hand' | null>(null)
   const { owned, change: setOwned } = useCollection(session ?? null)
   const hasCollection = Object.keys(owned).length > 0
   const [format, setFormat_] = useState<Format>(getFormat)
@@ -402,6 +403,11 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account, ses
             📚 {!hasCollection ? 'O que falta?' : progress.missing.length ? `Você tem ${progress.have}/${progress.total}` : 'Você tem todas'}
           </button>
         )}
+        {size > 0 && (
+          <button className={panel === 'hand' ? 'on' : ''} title="Compra mãos deste deck e mostra a chance de abrir com as cartas que importam" onClick={() => setPanel(panel === 'hand' ? null : 'hand')}>
+            🖐️ Testar mão
+          </button>
+        )}
         <button className={panel === 'io' ? 'on' : ''} onClick={() => setPanel(panel === 'io' ? null : 'io')}>
           ⇅ Importar / Exportar
         </button>
@@ -427,11 +433,13 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account, ses
       {flash && <div className="db-flash">{flash}</div>}
 
       {panel && (
-        <div className="db-pop">
+        <div className={`db-pop${panel === 'hand' ? ' hand' : ''}`}>
           {panel === 'account' ? (
             account
           ) : panel === 'missing' ? (
             <MissingCards deck={draft} owned={owned} byId={byId} onChange={setOwned} />
+          ) : panel === 'hand' ? (
+            <HandTest key={JSON.stringify([draft.leader, draft.cards])} deck={draft} byId={byId} onClose={() => setPanel(null)} />
           ) : panel === 'friends' ? (
             <DeckFriends
               session={session ?? null}
