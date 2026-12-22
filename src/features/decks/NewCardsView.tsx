@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { metaOf } from '../../data/metaLists'
 import { CardImg } from '../../shared/CardImg'
+import { Icon } from '../../shared/Icon'
+import { Tabs } from '../../shared/Tabs'
+import { useWindow } from '../../shared/windows'
 import { cardIssue, getFormat } from '../game/formats'
 import { loadCatalog, loadDetail, loadPackNames, loadPackTexts, type Card } from './cards'
 import { deckSize, type Deck } from './decks'
@@ -53,11 +56,7 @@ export function NewCardsView({ initialSet, decks, deckIdx, onSave, onClose }: Pr
       .catch((e: Error) => setErr(`Não consegui baixar a lista de cartas (${e.message}).`))
     void loadPackNames().then(setNames)
   }, [])
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', esc)
-    return () => window.removeEventListener('keydown', esc)
-  }, [onClose])
+  useWindow(onClose)
 
   const sets = useMemo(() => cardSets(all ?? []), [all])
   const byId = useMemo(() => new Map((all ?? []).map((c) => [c.id, c])), [all])
@@ -129,22 +128,19 @@ export function NewCardsView({ initialSet, decks, deckIdx, onSave, onClose }: Pr
   return (
     <div className="db col new">
       <header className="db-head">
-        <h2>✨ Cartas novas</h2>
-        <button className={`col-tab ${tab === 'cards' ? 'on' : ''}`} onClick={() => setTab('cards')}>
-          Cartas da coleção
-        </button>
-        <button className={`col-tab ${tab === 'swaps' ? 'on' : ''}`} onClick={() => setTab('swaps')}>
-          Trocas nos meus decks
-        </button>
+        <h2>
+          <Icon name="spark" /> Cartas novas
+        </h2>
+        <Tabs value={tab} onChange={setTab} items={[{ id: 'cards', label: 'Cartas da coleção' }, { id: 'swaps', label: 'Trocas nos meus decks' }]} />
         <span className="spacer" />
-        <button className="col-close" onClick={onClose}>
-          Fechar
+        <button className="dialog-x" onClick={onClose} title="Fechar" aria-label="Fechar">
+          <Icon name="close" />
         </button>
       </header>
       {err && <div className="error">{err}</div>}
       {done && (
         <div className="resume-bar small">
-          <span>✅ {done.text}</span>
+          <span>{done.text}</span>
           <button className="mini" onClick={undo}>
             Desfazer
           </button>

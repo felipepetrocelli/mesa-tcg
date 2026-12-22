@@ -11,7 +11,7 @@ export function MissingCards({ deck, owned, byId, onChange }: Props) {
   const [copied, setCopied] = useState(false)
   const { total, have, missing } = deckProgress(deck, owned)
   if (!total) return <p className="muted small">Este deck ainda está vazio.</p>
-  if (!missing.length) return <p className="col-done">✅ Você tem todas as {total} cartas deste deck.</p>
+  if (!missing.length) return <p className="col-done">Você tem todas as {total} cartas deste deck.</p>
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(missing.map((m) => `${m.n}x ${m.id} ${byId.get(m.id)?.name ?? ''}`.trim()).join('\n'))

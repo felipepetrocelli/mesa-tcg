@@ -1,6 +1,9 @@
 /* ===== Tela inicial ===== */
 .lobby { max-width: 1160px; padding-top: 20px; display: flex; flex-direction: column; gap: 16px; }
 .lobby .icon { flex: none; }
+/* Só o que está solto na página: janelas e formulários têm o próprio espaçamento. */
+.lp-cam-body label { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+.lobby .lp-prep > input, .join input, .account-form input { width: 100%; }
 .lobby .panel { border-radius: 16px; padding: 18px 20px; border-color: #2b3a5c; background: linear-gradient(180deg, #1b2540, #151d30); box-shadow: 0 8px 22px rgba(0, 0, 0, .28); }
 .lobby .panel h2 { display: flex; align-items: center; gap: 10px; font-size: 1.05rem; margin: 0 0 10px; }
 /* Títulos de seção com a letra da marca. */
@@ -23,6 +26,18 @@
 .lp-account .account { background: none; padding: 0; margin: 0; }
 .lp-account .account-form { margin: 0; max-width: 460px; }
 .lobby .lp-account .account-form input { margin-bottom: 4px; }
+
+.account-open { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 2px 0; text-align: left; background: none; border: 0; }
+.account-open > span:nth-child(2) { flex: 1; min-width: 0; }
+.account-open strong, .account-open small { display: block; overflow: hidden; text-overflow: ellipsis; }
+.account-open small { color: #ccd7ec; }
+.account-open small.warn { color: #f7c65e; }
+
+/* Primeira visita */
+.lobby .lp-start { border-color: #b98a2e; background: linear-gradient(160deg, #3a3020, #1a2239 60%); }
+.lobby .lp-start h2, .lobby .lp-decks h2 { font-family: 'Bangers', system-ui, sans-serif; font-weight: 400; font-size: var(--fs-xl); line-height: 1.1; letter-spacing: 1px; }
+.lp-start .lp-tiles { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
+.lp-start > p { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; }
 
 /* Preparar + jogar */
 .lobby-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
@@ -64,8 +79,8 @@
 .lp-cta strong, .lp-cta small { display: block; }
 .lp-cta strong { font-size: 1.2rem; font-weight: 700; }
 .lp-cta small { font-weight: 400; font-size: .85rem; }
-.lobby button.primary.lp-cta { background: #cf3b32; border-color: #e8655c; box-shadow: 0 6px 18px rgba(224, 72, 62, .3); }
-.lobby button.primary.lp-cta:hover:not(:disabled) { background: #dc443a; border-color: #ff9d95; }
+.lobby button.primary.lp-cta { border-color: #e8655c; box-shadow: 0 6px 18px rgba(224, 72, 62, .3); }
+.lobby button.primary.lp-cta:hover:not(:disabled) { background: #d4433a; border-color: #ff9d95; }
 .quick-btn { margin-top: 10px; background: #3344b8; border-color: #6675f0; }
 .quick-btn:hover:not(:disabled) { background: #3d50cf; border-color: #a3adff; }
 .lp-hint { margin: 10px 0 0; color: #f7c65e; }
@@ -143,3 +158,10 @@
   .join button { flex: 1; }
   .lp-cam-body { grid-template-columns: 1fr; }
 }
+
+/* Celular: barra de baixo com as partes da tela inicial. */
+.home-nav { position: fixed; z-index: 40; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, 1fr); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); background: #121a2c; border-top: 1px solid #34507f; }
+.home-nav button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 52px; padding: 4px 2px; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); background: none; border: 0; border-radius: 10px; }
+.home-nav button.on { color: #1a1205; background: var(--accent-2); }
+.home-nav-dot { position: absolute; top: 6px; left: calc(50% + 12px); width: 9px; height: 9px; border-radius: 50%; background: #39d98a; }
+.lobby.has-nav { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
