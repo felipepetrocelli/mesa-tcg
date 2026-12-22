@@ -47,6 +47,8 @@ const authRoutes: Route<AuthCtx>[] = [
 
 async function api(req: Request, env: Env, path: string): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors })
+  // Prévia de PR: publicada sem banco de dados, para nunca mexer nos dados dos jogadores (veja "previews" no wrangler.jsonc).
+  if (!env.DB) return fail('Contas e partidas pela internet não funcionam nesta prévia. Use o site oficial.', 503)
   const base = { req, env, path, origin: new URL(req.url).origin }
   const pub = match(publicRoutes, base)
   if (pub) return pub

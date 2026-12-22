@@ -47,6 +47,17 @@ export function promptFor(c: VCard, timing: Timing | Timing[], effects: Map<stri
   return { key: `p${++pk}`, uid: c.uid, id: c.id, timing: ts[0], segs }
 }
 
+/** [End of Your Turn] das minhas cartas em campo (Líder, Estágio, Personagens), na hora de passar o turno. */
+export function endOfTurnPrompts(st: VState | null, effects: Map<string, string | null>, turn?: number): Prompt[] {
+  if (!st) return []
+  const out: Prompt[] = []
+  for (const c of [st.leader, st.stage, ...st.chars]) {
+    const p = c && promptFor(c, 'endOfTurn', effects, turn, true)
+    if (p) out.push(p)
+  }
+  return out
+}
+
 /** Compara o estado antes/depois de uma ação e devolve os efeitos que dispararam (Ao jogar, Ao ser KO, evento usado). */
 /** myTurn: é o turno do dono destas cartas? ([Your Turn] / [Opponent's Turn] só disparam no turno certo.) */
 export function detectEffects(prev: VState | null, next: VState, logText: string | undefined, byId: Map<string, Card>, effects: Map<string, string | null>, myTurn?: boolean): Prompt[] {

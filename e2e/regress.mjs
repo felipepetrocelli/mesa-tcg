@@ -167,31 +167,43 @@ test('celular: segurar e arrastar carta da mão para o campo; mexer cedo só rol
   const A = await page(browser, { errs, mobile: true }), B = await page(browser, { errs, mobile: true })
   await digitalRoom(A, B)
   for (let i = 0; i < 2; i++) { const [P, Q] = await active(A, B); await pass(P); await Q.waitForTimeout(2500) }
-  const [P] = await active(A, B)
-  const cdp = await P.context().newCDPSession(P)
-  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
-  const chars = () => P.locator('.vplay:not(.opp) .a-chars .vp-card').count()
-  const before = await chars()
-  const swipe = async (s, t, holdMs) => {
-    await touch('touchStart', s.x, s.y)
-    await P.waitForTimeout(holdMs)
-    for (let k = 1; k <= 12; k++) { await touch('touchMove', s.x + ((t.x - s.x) * k) / 12, s.y + ((t.y - s.y) * k) / 12); await P.waitForTimeout(30) }
-    await touch('touchEnd', t.x, t.y)
-    await P.waitForTimeout(1500)
+  // A mão é sorteada: sem carta jogável, ou se nenhuma for Personagem, passa a vez e tenta no próximo turno (até 4 vezes).
+  let ok = false
+  for (let tries = 0; tries < 4 && !ok; tries++) {
+    const [P, Q] = await active(A, B)
+    const playable = P.locator('.vhand .vp-card.can-act')
+    if (await playable.count()) {
+      const cdp = await P.context().newCDPSession(P)
+      const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+      const chars = () => P.locator('.vplay:not(.opp) .a-chars .vp-card').count()
+      const before = await chars()
+      const swipe = async (s, t, holdMs) => {
+        await touch('touchStart', s.x, s.y)
+        await P.waitForTimeout(holdMs)
+        for (let k = 1; k <= 12; k++) { await touch('touchMove', s.x + ((t.x - s.x) * k) / 12, s.y + ((t.y - s.y) * k) / 12); await P.waitForTimeout(30) }
+        await touch('touchEnd', t.x, t.y)
+        await P.waitForTimeout(1500)
+      }
+      const zone = await center(P.locator('.vplay:not(.opp) .a-chars').first())
+      // O botão de reações não pode cobrir as cartas da mão.
+      const eb = await P.locator('.emote-toggle').boundingBox(), hb = await P.locator('.vhand').boundingBox()
+      if (eb && hb) assert.ok(eb.y + eb.height <= hb.y + 2, `botão de reações em cima da mão (${eb.y + eb.height} > ${hb.y})`)
+      // Mexer o dedo logo de cara: não arrasta.
+      await swipe(await center(playable.first()), zone, 20)
+      assert.equal(await chars(), before, 'arrastou sem segurar')
+      const n = await playable.count()
+      for (let i = 0; i < n && (await chars()) === before; i++) {
+        await swipe(await center(playable.nth(i)), zone, 400)
+        for (const b of ['.effect-queue button:has-text("Não usar")', '.effect-queue button:has-text("Concluir")']) if (await P.locator(b).count()) await P.locator(b).first().click().catch(() => {})
+      }
+      ok = (await chars()) === before + 1
+    }
+    if (!ok) {
+      await pass(P)
+      await Q.waitForTimeout(2500)
+    }
   }
-  const zone = await center(P.locator('.vplay:not(.opp) .a-chars').first())
-  // O botão de reações não pode cobrir as cartas da mão.
-  const eb = await P.locator('.emote-toggle').boundingBox(), hb = await P.locator('.vhand').boundingBox()
-  if (eb && hb) assert.ok(eb.y + eb.height <= hb.y + 2, `botão de reações em cima da mão (${eb.y + eb.height} > ${hb.y})`)
-  // Mexer o dedo logo de cara: não arrasta.
-  await swipe(await center(P.locator('.vhand .vp-card.can-act').first()), zone, 20)
-  assert.equal(await chars(), before, 'arrastou sem segurar')
-  const n = await P.locator('.vhand .vp-card.can-act').count()
-  for (let i = 0; i < n && (await chars()) === before; i++) {
-    await swipe(await center(P.locator('.vhand .vp-card.can-act').nth(i)), zone, 400)
-    for (const b of ['.effect-queue button:has-text("Não usar")', '.effect-queue button:has-text("Concluir")']) if (await P.locator(b).count()) await P.locator(b).first().click().catch(() => {})
-  }
-  assert.equal(await chars(), before + 1, 'a carta não entrou com o dedo')
+  assert.ok(ok, 'nenhuma carta da mão entrou como Personagem com o dedo')
 })
 
 test('ordem do começo: dados antes da mão inicial (21/12)', async (errs) => {
@@ -360,6 +372,81 @@ test('[Trigger] abre janela flutuante com a imagem da carta (21/12)', async (err
     await P.waitForTimeout(600)
   }
   assert.ok(seen, 'nenhum [Trigger] apareceu em 24 turnos')
+})
+
+/** Prática solo (os dois lados humanos) já começada; devolve a partida salva para montar situações. */
+async function soloSave(R, url) {
+  await R.goto(url)
+  await R.evaluate(() => { localStorage.setItem('mesa.soloBot', '0'); localStorage.removeItem('mesa.solo.save') })
+  await R.click('.mode-pick >> text=Deck virtual')
+  await R.click('text=Prática solo')
+  await R.locator('.solo-first button').first().click()
+  for (const h of ['.opp-half', '.my-half']) {
+    await R.locator(h + ' select').first().selectOption({ index: 1 }).catch(() => {})
+    await R.click(h + ' >> text=Embaralhar e comprar 5')
+  }
+  await R.click('text=/Manter mão e colocar \\d+ vidas/')
+  await R.click('text=⇄ Jogar como Jogador 2')
+  await R.click('text=/Manter mão e colocar \\d+ vidas/')
+  await R.click('text=Começar partida')
+  await R.waitForTimeout(1200)
+  return JSON.parse(await R.evaluate(() => localStorage.getItem('mesa.solo.save')))
+}
+async function soloPass(R) {
+  await R.click('.solo-turn button.primary:has-text("Passar")')
+  await R.waitForTimeout(250)
+  if (await R.locator('.end-confirm').count()) await R.click('.end-confirm >> text=Sim')
+}
+async function soloLoad(R, url, s) {
+  s.at = Date.now()
+  await R.goto(url)
+  await R.evaluate((v) => localStorage.setItem('mesa.solo.save', v), JSON.stringify(s))
+  await R.reload()
+  await R.click('.mode-pick >> text=Deck virtual')
+  await R.click('text=Prática solo')
+  await R.click('.resume-bar button:has-text("Continuar")')
+  await R.waitForTimeout(800)
+}
+
+test('[End of Your Turn] abre ao passar o turno; Nico Robin descansada fica em campo (22/12)', async (errs) => {
+  const web = await serveDist()
+  try {
+    const R = await page(browser, { errs })
+    const s = await soloSave(R, web.url)
+    const g = s.g
+    g.turn = 3; g.active = 1; g.side = 1
+    g.p[0].chars = [{ uid: 'robin1', id: 'OP18-031', rested: false }]
+    g.p[1].hand = [{ uid: 'ko1', id: 'OP18-115' }, ...g.p[1].hand]
+    g.p[1].donActive = 6; g.p[1].donDeck = 4
+    await soloLoad(R, web.url, s)
+    // Jogador 2 usa "K.O. 1 Personagem custo ≤5" na Robin; Jogador 1 descansa a Robin para ela ficar.
+    await R.locator('.vhand .vp-card').first().dblclick()
+    await R.waitForTimeout(800)
+    await R.click('.effect-queue button:has-text("KO do oponente")')
+    await R.locator('.effect-queue .eq-cand').first().click()
+    await R.click('.effect-queue button:has-text("Confirmar")')
+    await R.waitForTimeout(600)
+    await R.click('.card-choice button:has-text("Ficar em campo")')
+    await R.waitForTimeout(600)
+    const chars = await R.evaluate(() => window.__solo.p[0].chars)
+    assert.equal(chars.length, 1, 'a Robin saiu do campo')
+    assert.equal(chars[0].rested, true)
+    if (await R.locator('.effect-queue .eq-foot button').count()) await R.click('.effect-queue .eq-foot button')
+    // Passa para o Jogador 1; no fim do turno dele o [End of Your Turn] da Robin abre antes de passar.
+    await soloPass(R)
+    await R.waitForTimeout(800)
+    assert.equal(await R.evaluate(() => window.__solo.active), 0)
+    const t = await R.evaluate(() => window.__solo.turn)
+    await soloPass(R)
+    await R.waitForTimeout(800)
+    assert.match(await R.locator('.effect-queue').innerText(), /Fim do seu turno/, 'o efeito de fim de turno não abriu')
+    assert.equal(await R.evaluate(() => window.__solo.turn), t, 'passou o turno antes de resolver o efeito')
+    await R.click('.effect-queue .eq-foot button')
+    await R.waitForTimeout(800)
+    assert.equal(await R.evaluate(() => window.__solo.turn), t + 1, 'o turno não passou depois do efeito')
+  } finally {
+    web.close()
+  }
 })
 
 test('aba aberta avisa quando sai versão nova (21/12)', async (errs) => {
