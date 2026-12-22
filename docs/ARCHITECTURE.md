@@ -23,9 +23,9 @@ Navegador (React + Vite)                       Cloudflare
 |---|---|---|
 | `index.ts` | junta as rotas e exporta os Durable Objects | sem regra de negócio |
 | `core/` | `env.ts` bindings, `http.ts` respostas, `router.ts`, `validate.ts`, `crypto.ts` | genérico, sem assunto do jogo |
-| `routes/` | `auth`, `oauth`, `profile`, `goals` (conquistas e missões), `friends`, `leagues`, `decks`, `collection`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `safety` (denunciar e bloquear), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
-| `../shared/` | `goals.ts`: conquistas e missões semanais (listas e contas), usado pelo site e pelo servidor; `league.ts`: pontos e classificação da liga | sem tela e sem banco; ids de missão e conquista ficam salvos, não mudam. `reports.ts`: motivos de denúncia e formato do bloqueio |
-| `db/` | `sql.ts` (Supabase), `open.ts` (qual banco vale), `migrate.ts` (cópia do KV), `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `versus` (placar entre amigos), `leagues` (ligas; só Supabase), `blocks` (bloqueados), `goals`, `learned` (correções do reconhecimento), `feedback` | rotas não montam chave na mão |
+| `routes/` | `auth`, `oauth`, `profile`, `goals` (conquistas e missões), `friends`, `leagues`, `decks`, `collection`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `safety` (denunciar, bloquear e suspender), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
+| `../shared/` | `goals.ts`: conquistas e missões semanais (listas e contas), usado pelo site e pelo servidor; `league.ts`: pontos e classificação da liga | sem tela e sem banco; ids de missão e conquista ficam salvos, não mudam. `reports.ts`: motivos de denúncia, formato do bloqueio e da suspensão |
+| `db/` | `sql.ts` (Supabase), `open.ts` (qual banco vale), `migrate.ts` (cópia do KV), `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `versus` (placar entre amigos), `leagues` (ligas; só Supabase), `blocks` (bloqueados), `suspensions` (suspensos; só Supabase), `goals`, `learned` (correções do reconhecimento), `feedback` | rotas não montam chave na mão |
 | `durable/` | `Matchmaker`, `Ranked`, `Tournament`, `Stats` | classe nova ⇒ nova `migration` no `wrangler.jsonc` |
 | `services/` | `push.ts` (Web Push VAPID), `deckImport.ts` + `deckText.ts`, `oauth.ts` (Google) | integrações externas |
 | `test/` | `fakes.ts` (KV e DO em memória), `supabase.ts` (Postgres em memória com as migrações) + testes | rodam com `npm run test:worker` |
@@ -43,6 +43,8 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 - Bloqueio por conta e, vindo da partida rápida, também por navegador (resumo do `mesa.cid`), para valer com quem joga sem conta. Lista em `blocks` (Supabase) ou, sem conta, em `mesa.blocks` no navegador.
 - O app manda para a fila quem ela deve evitar (`avoid`); a fila confere os dois lados. Bloquear também desfaz a amizade, que é o que libera convite e envio de deck.
 - Denúncia é uma mensagem do tipo `denuncia` na caixa "Bugs e sugestões" do admin.
+- Suspender (`suspensions`, só Supabase; `POST/GET/DELETE /api/admin/suspensions`): o admin escolhe o prazo e o motivo, que a pessoa lê na tela inicial. Vale para a conta e para os navegadores dela: o da denúncia confirmada e os que ela usar para tentar a partida rápida suspensa.
+- Suspenso não entra na fila (o `Matchmaker` confere na entrada e a cada minuto) nem usa as rotas com `notSuspended` (amizade, convite, enviar deck, criar, entrar ou convidar para liga). **Rota nova que alcança outros jogadores ⇒ use `notSuspended`.** Login, decks e apagar a conta continuam. Sala por código não passa pelo servidor, então não dá para barrar.
 
 ### Ranking confiável
 A partida em si o servidor não vê (vai direto entre os navegadores), então o resultado vem dos jogadores:

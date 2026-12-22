@@ -51,4 +51,10 @@ export default {
   'Muitos bloqueios seguidos. Tente de novo daqui a uma hora': 'Too many blocks in a row. Try again in an hour',
   'Não dá para bloquear esse jogador': 'This player can\'t be blocked',
   'Lista de bloqueados cheia ({}). Desbloqueie alguém antes': 'Your block list is full ({}). Unblock someone first',
+  'Sua conta está suspensa até {}. Motivo: {}': 'Your account is suspended until {}. Reason: {}',
+  'Sua conta está suspensa sem prazo para acabar. Motivo: {}': 'Your account is suspended with no end date. Reason: {}',
+  'Este navegador está suspenso até {}. Motivo: {}': 'This browser is suspended until {}. Reason: {}',
+  'Este navegador está suspenso sem prazo para acabar. Motivo: {}': 'This browser is suspended with no end date. Reason: {}',
+  'Enquanto isso, você não entra na Partida rápida, não manda convites nem decks e não entra em ligas. Seus decks e os treinos contra o robô continuam funcionando': 'Until then, you can\'t use Quick match, send invites or decks, or join leagues. Your decks and practice against the bot still work',
+  'Acha que foi engano? Escreva em “Bugs e sugestões” e explique o que aconteceu': 'Think this is a mistake? Write to us in “Bugs and suggestions” and explain what happened',
 } satisfies Record<string, string>

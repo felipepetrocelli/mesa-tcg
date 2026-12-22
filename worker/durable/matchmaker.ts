@@ -2,11 +2,13 @@ import type { DOState, Env } from '../core/env.ts'
 import { hashCode } from '../core/crypto.ts'
 import { body, fail, json } from '../core/http.ts'
 import { cleanCode } from '../core/validate.ts'
-import { playerKeys } from '../../shared/reports.ts'
+import { openDb } from '../db/open.ts'
+import { getSuspension } from '../db/suspensions.ts'
+import { playerKeys, suspendedText } from '../../shared/reports.ts'
 
 /** Quem entrou na fila. `user` só vem do servidor (sessão conferida); `browser` é o resumo do número do navegador. */
 export type Player = { id: string; name: string; user: string | null; browser: string | null }
-type Waiting = Player & { mode: string; code: string; ts: number; avoid: string[]; matched?: { name: string; ranked: boolean } }
+type Waiting = Player & { mode: string; code: string; ts: number; /** Última vez que conferi se está suspenso. */ checked: number; avoid: string[]; matched?: { name: string; ranked: boolean } }
 /** Só para a rota (não vai para o navegador): as duas contas de uma partida que vale ranking. */
 export type Pair = { users: [string, string]; names: [string, string] }
 type Match = { at: number; players: Player[] }
@@ -15,6 +17,8 @@ const stub = (env: Env) => env.MATCH.get(env.MATCH.idFromName('fila'))
 /** Por quanto tempo dá para denunciar ou bloquear quem apareceu na partida rápida. */
 const MATCH_MS = 24 * 3600_000
 const MAX_AVOID = 500
+/** De quanto em quanto tempo quem está esperando é conferido de novo na lista de suspensos. */
+const CHECK_MS = 60_000
 
 /** Pedido do jogador para a fila. A conta vai num cabeçalho que só o servidor escreve. */
 export const queueFetch = async (env: Env, req: Request, user: string | null) =>
@@ -28,8 +32,10 @@ export const cleanMatches = (env: Env) => stub(env).fetch(new Request('https://m
 export class Matchmaker {
   list = new Map<string, Waiting>()
   state: DOState
-  constructor(state: DOState) {
+  env: Env
+  constructor(state: DOState, env: Env) {
     this.state = state
+    this.env = env
   }
   async fetch(req: Request): Promise<Response> {
     const now = Date.now()
@@ -54,16 +60,26 @@ export class Matchmaker {
     const code = cleanCode(b.code, 8)
     if (!id || code.length < 4) return fail('Pedido inválido.')
     const browser = b.cid ? (await hashCode(String(b.cid).slice(0, 60))).slice(0, 24) : null
+    // O app manda a sessão só de vez em quando; nas outras voltas vale a conta já conferida.
+    const user = req.headers.get('x-user') ?? this.list.get(id)?.user ?? null
+    const last = this.list.get(id)
+    let checked = last?.checked ?? 0
+    if (now - checked > CHECK_MS || user !== last?.user) {
+      const s = await getSuspension(await openDb(this.env), user, browser)
+      if (s) {
+        this.list.delete(id)
+        return fail(suspendedText(s), 403)
+      }
+      checked = now
+    }
     const me = this.list.get(id)
     // Alguém me escolheu: eu crio a sala com o meu código.
     if (me?.matched) {
       this.list.delete(id)
       return json({ status: 'matched', role: 'host', code: me.code, opp: me.matched.name, ranked: me.matched.ranked })
     }
-    // O app manda a sessão só de vez em quando; nas outras voltas vale a conta já conferida.
-    const user = req.headers.get('x-user') ?? me?.user ?? null
     const avoid = (Array.isArray(b.avoid) ? b.avoid : []).slice(0, MAX_AVOID).map((k) => String(k).slice(0, 40))
-    const mine: Waiting = { id, name, user, browser, mode, code: me?.code ?? code, ts: now, avoid }
+    const mine: Waiting = { id, name, user, browser, mode, code: me?.code ?? code, ts: now, checked, avoid }
     // Tem alguém esperando no mesmo modo, sem bloqueio de nenhum dos lados: entro na sala dele.
     const other = [...this.list.values()].find((w) => w.id !== id && !w.matched && w.mode === mode && !blocked(w, mine) && !blocked(mine, w))
     if (other) {
