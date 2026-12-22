@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom'
 import { RulesButton } from './features/game/RulesView'
 import { bgNotify, syncPush } from './features/account/bgNotify'
 import { ReplacePrompt } from './features/game/ReplacePrompt'
-import { shareInvite } from './features/online/matchmaking'
+import { quickAvailable, shareInvite } from './features/online/matchmaking'
+import { showInList } from './features/online/openRooms'
 import { HandTrashPrompt } from './features/game/HandTrashPrompt'
 import { applyReplace, nextReplace, replaceVact, type RepAsk, type RepOpt } from './features/game/replace'
 import { boardView } from './features/game/contFx'
@@ -96,6 +97,9 @@ export default function App() {
   const [micOn, setMicOn] = useState(false)
 
   const [room, setRoom] = useState<Room | null>(null)
+  /** A minha sala aparece na lista de salas abertas? `null`: não se aplica (partida rápida, torneio, sala de outro). */
+  const [openRoom, setOpenRoom] = useState<boolean | null>(null)
+  const [listed, setListed] = useState(false)
   const [status, setStatus] = useState<RoomStatus>('conectando')
   const [statusDetail, setStatusDetail] = useState<string>()
   const [remote, setRemote] = useState<MediaStream | null>(null)
@@ -424,6 +428,13 @@ export default function App() {
     ;(window as unknown as { __mesaRoom?: Room }).__mesaRoom = r
     setRoom(r)
   }
+
+  // Sala aberta: fica na lista só enquanto espera alguém entrar.
+  useEffect(() => {
+    if (!room || !openRoom || status !== 'aguardando') return
+    setListed(false)
+    return showInList(room.code, room.myName, mode, setListed)
+  }, [room, openRoom, status, mode])
 
   // Ao conectar, manda apresentação e estado atual.
   const meRef = useRef(me)
@@ -1400,6 +1411,7 @@ export default function App() {
     if (room) localStorage.removeItem(gameKey(room.code))
     room?.close()
     setRoom(null)
+    setOpenRoom(null)
     setRemote(null)
     setOpp(null)
     setTurn(null)
@@ -1550,11 +1562,19 @@ export default function App() {
             },
           }
         })()}
-        onCreate={() => void startRoom(true, newRoomCode())}
+        onCreate={() => {
+          setOpenRoom(false)
+          void startRoom(true, newRoomCode())
+        }}
+        onCreateOpen={() => {
+          setOpenRoom(true)
+          void startRoom(true, newRoomCode())
+        }}
         session={session}
         onCreateCode={async () => {
           if (!local && mode !== 'virtual') return null
           const c = newRoomCode()
+          setOpenRoom(false)
           await startRoom(true, c)
           return c
         }}
@@ -1866,13 +1886,22 @@ export default function App() {
               <div ref={oppCamRef} className={`opp-cam view-${waiting ? 'cam' : oppView}`}>
                 {waiting && (
                   <div className="wait-card">
-                    <h2>Chame seu oponente</h2>
-                    <p className="muted">{isFile ? 'Mande este código. A partida começa quando ele entrar.' : 'Mande o link ou este código. A partida começa quando ele entrar.'}</p>
+                    <h2>{openRoom ? 'Sua sala está aberta' : 'Chame seu oponente'}</h2>
+                    <p className="muted">{openRoom ? 'Quem estiver no app pode entrar com um toque. Se preferir, mande o link ou este código.' : isFile ? 'Mande este código. A partida começa quando ele entrar.' : 'Mande o link ou este código. A partida começa quando ele entrar.'}</p>
                     <code className="wait-code">{room.code}</code>
                     <div className="wait-btns">
                       {copyRoom}
                       {inviteBtn}
                     </div>
+                    {quickAvailable && openRoom !== null && (
+                      <label className="wait-open">
+                        <input type="checkbox" checked={openRoom} onChange={(e) => setOpenRoom(e.target.checked)} />
+                        <span>
+                          <b>Mostrar na lista de salas abertas</b>
+                          <small>{!openRoom ? 'Agora só entra quem tem o código.' : listed ? 'Aparece para todos com o seu nome.' : 'Colocando a sala na lista…'}</small>
+                        </span>
+                      </label>
+                    )}
                     {session && <FriendsPanel session={session} roomCode={room.code} mode={mode} byId={byId} />}
                     <span className="wait-dots small" role="status">
                       Aguardando o oponente entrar

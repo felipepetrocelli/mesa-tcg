@@ -71,6 +71,12 @@
 .wait-btns { display: flex; gap: 8px; width: 100%; }
 .wait-btns button { flex: 1; padding: 10px; font-weight: 600; }
 .wait-btns button:first-child { background: var(--accent); border-color: var(--accent); }
+/* Escolha de mostrar a sala para todos. */
+.wait-open { display: flex; flex-direction: row; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; text-align: left; border: 1px solid var(--border); border-radius: 10px; background: rgba(8, 13, 24, .35); cursor: pointer; }
+.wait-open:has(input:checked) { border-color: var(--accent-2); }
+.wait-open input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent-2); }
+.wait-open b, .wait-open small { display: block; }
+.wait-open small { color: var(--muted); }
 .wait-card .friends { width: 100%; text-align: left; }
 .wait-dots { color: var(--muted); animation: wait-dots 1.8s ease-in-out infinite; }
 @keyframes wait-dots { 50% { opacity: .45; } }
