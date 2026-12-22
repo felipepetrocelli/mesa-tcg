@@ -50,9 +50,9 @@ export function addBot(t: Tourney, deck: string | null, level: TBotLevel): Tourn
   }
 }
 
-/** Partidas robô × robô: decididas na hora (o nível mais alto tem mais chance), para o torneio não parar. */
+/** Partidas robô × robô: decididas na hora (o nível mais alto tem mais chance; o difícil ganha ~85% contra o normal, medido em scripts/bot-lab.ts), para o torneio não parar. */
 function autoBots(t: Tourney): Tourney {
-  const w = (b: TBot) => (b.level === 'hard' ? 3 : b.level === 'normal' ? 2 : 1)
+  const w = (b: TBot) => (b.level === 'hard' ? 11 : b.level === 'normal' ? 2 : 1)
   let cur = t
   for (let guard = 0; guard < 2000; guard++) {
     let hit: { r: number; m: number; a: number; b: number } | null = null
