@@ -26,6 +26,7 @@ import * as oauth from './routes/oauth.ts'
 import * as play from './routes/play.ts'
 import * as profile from './routes/profile.ts'
 import * as push from './routes/push.ts'
+import { daily } from './services/backup.ts'
 
 export { Matchmaker } from './durable/matchmaker.ts'
 export { Stats } from './durable/stats.ts'
@@ -78,8 +79,8 @@ export default {
     }
     return env.ASSETS.fetch(req)
   },
-  /** Uma vez por dia (crons no wrangler.jsonc). O acesso também evita que o plano gratuito do Supabase pause o projeto por falta de uso. */
+  /** Uma vez por dia (crons no wrangler.jsonc): limpeza e backup. O acesso também evita que o plano gratuito do Supabase pause o projeto por falta de uso. */
   async scheduled(_: unknown, env: Env): Promise<void> {
-    if (env.DB) await (await openDb(env)).sql?.('daily_cleanup')
+    if (env.DB) await daily(async () => ({ ...env, DB: await openDb(env) }), env, 'https://mesa-tcg.favpetrocelli.workers.dev')
   },
 }

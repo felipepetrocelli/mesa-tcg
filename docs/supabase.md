@@ -21,6 +21,12 @@ Partidas compartilhadas (replays) ficam no KV de propósito: chegam a 900 KB cad
 - Tabela: `enable row level security`, sem política. Função: `revoke execute ... from public, anon, authenticated` e `grant execute ... to service_role`.
 - `npm run test:worker` roda as migrações num Postgres de verdade em memória e confere as permissões.
 
+## Backup
+O plano gratuito do Supabase não faz backup. Todo dia (06:17 em Brasília) o Worker pede `backup_dump()` e guarda o JSON no KV por 14 dias (`worker/services/backup.ts`): privado e fora do Supabase. Nunca no repositório, nem por uma rota: tem resumos de senha.
+- Ver, fazer na hora e voltar uma cópia: **Bugs e sugestões → Banco de dados**. Voltar troca o banco inteiro; antes, o estado atual vira uma cópia, para desfazer. Conta apagada depois da cópia não volta.
+- Se falhar, os admins recebem um aviso no aparelho e o motivo aparece nessa tela.
+- Tabela nova entra sozinha (o teste confere). Limite: 24 MB por cópia; perto disso, divida em partes.
+
 ## Bom saber
 - Plano gratuito: o projeto pausa depois de 7 dias com pouco uso. O Worker acessa uma vez por dia (`crons`), mas quem garante mesmo é ter jogadores ou o plano pago. Se pausar: painel do Supabase → **Resume project**.
 - A cópia antiga continua no KV até ser apagada. "Apagar minha conta" limpa os dois lugares.
