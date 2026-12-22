@@ -38,7 +38,8 @@ export const publicRoutes: Route<Ctx>[] = [
 /** Quem perdeu admitiu a derrota: ponto único do que soma por confronto entre duas contas (placar entre amigos e ligas).
  * Devolve os nomes das ligas em que contou. */
 export async function onLoss(env: Env, loser: string, winner: string, row: LossRow): Promise<string[]> {
-  if (await areFriends(env.DB, loser, winner)) await addLoss(env.DB, loser, winner, row)
+  // Vale a hora em que a derrota foi admitida: o placar ignora uma derrota mais velha que a última da dupla.
+  if (await areFriends(env.DB, loser, winner)) await addLoss(env.DB, loser, winner, { ...row, at: Date.now() })
   return addLeagueLoss(env.DB, loser, winner, row)
 }
 const lossRow = ({ at, leader, oppLeader, turns }: MatchRow): LossRow => ({ at, leader, oppLeader, turns })

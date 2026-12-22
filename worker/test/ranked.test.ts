@@ -137,3 +137,20 @@ test('ranking: banco fora do ar na hora, grava depois sem repetir', async () => 
   assert.deepEqual(await t.rank(), WON)
   assert.deepEqual([(await t.prof('ana')).wins, (await t.prof('beto')).losses], [1, 1])
 })
+
+test('derrota confirmada depois de outra partida da dupla conta no placar entre amigos e na liga', async () => {
+  const t = await setup()
+  await t.call('POST', '/api/friends', { name: 'beto' }, auth(t.ana))
+  const { code } = (await t.call('POST', '/api/leagues', { name: 'Liga', weeks: 4, perPair: 5 }, auth(t.ana))).data.league
+  await t.call('POST', `/api/leagues/${code}/join`, undefined, auth(t.beto))
+  // Beto fecha a página na primeira; perde outra e manda o resultado; só então confirma a primeira.
+  await t.quick(t.ana, t.beto, 'SALA1')
+  await t.send(t.ana, true)
+  assert.deepEqual((await t.send(t.beto, false, '', { vs: 'ana' })).data.leagues, ['Liga'])
+  // A primeira partida foi há uma hora; a segunda, há 40 s.
+  for (const m of t.rankedStorage.m.values()) for (const r of Object.values((m as { reports?: Record<string, { at: number }> }).reports ?? {})) r.at -= 3600_000
+  await db.pg.exec(`update versus set last = jsonb_set(last, '{0,at}', to_jsonb((last -> 0 ->> 'at')::bigint - 40000))`)
+  assert.equal((await t.confirm(t.beto, true)).status, 200)
+  assert.equal((await t.call('GET', '/api/friends/versus', undefined, auth(t.ana))).data.versus.beto.wins, 2)
+  assert.deepEqual((await t.call('GET', `/api/leagues/${code}`, undefined, auth(t.ana))).data.league.pairs, [['beto', 'ana', 2]])
+})
