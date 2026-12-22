@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Card } from '../decks/cards'
 import { actionLabel, effCost, EOT_BOTTOM, EOT_TRASH, isOptional, matchesFilter, revealedFilter, NEGATED, parseEffect, TIMING_NAME, type Action, type Gain, type Segment } from './effects'
-import type { Prompt, VAct } from './effectRun'
+import { trashPowerSeg, type Prompt, type VAct } from './effectRun'
+import { battleFirst, battlePicks, chooseOpt, retargetCands, skipBattle, swapCands, type BotBattle } from './botBattle'
 import { costOf, hasTag, MAX_CHARS, powerOf } from './rules'
-import { applyMod, draw, findField, flipLife, mapCard, moveTo, setLifeUp, shuffle, takeLife, type PublicBoard, type VCard, type VState } from './virtual'
+import { applyMod, draw, findField, flipLife, mapCard, moveTo, placeUnder, setLifeUp, shuffle, takeLife, type PublicBoard, type VCard, type VState } from './virtual'
 import { checkCond, discountText } from './contFx'
 import { fieldMatches } from './conditions'
 import { canTarget, wantsLeader, wantsStage } from './targets'
@@ -46,6 +47,8 @@ type Props = {
   onWin?: (reason: string) => void
   /** Muda o alvo do ataque do oponente para esta carta minha. */
   onRetarget?: (c: VCard) => void
+  /** Batalha aberta, para as regras fixas do robô. */
+  battle?: BotBattle | null
   /** Robô difícil: decide por simulação (null = fica com a regra fixa). */
   think?: (pt: Omit<FxPoint, 'prompt' | 'queue'>, ask: FxAsk) => Promise<FxChoice | null>
 }
@@ -202,9 +205,10 @@ export function EffectQueue(p: Props) {
       case 'selfCost':
         act(applyMod(st, prompt.uid, { kind: 'cost', value: a.value, fx: p.turnNo + (a.long ? 1 : 0) }), { text: `+${a.value} de custo em ${name}${tag}.`, public: true })
         return fin()
-      case 'retarget': {
+      case 'retarget':
+      case 'redirect': {
         if (!p.onRetarget) return alertWarn('Mudar o alvo só vale durante um ataque do oponente.')
-        const cands = (a.sel === 'this Character' ? myField().filter((c) => c.uid === prompt.uid) : myField(/Leader/.test(a.sel)).filter((c) => fieldMatches(c, a.sel, cx(), true, prompt.uid) === true)).map((c) => ({ c, side: 'mine' as const, where: 'field' as const }))
+        const cands = retargetCands(a, cx(), prompt.uid).map((c) => ({ c, side: 'mine' as const, where: 'field' as const }))
         if (!cands.length) return alertWarn('Nenhuma carta sua pode ser o novo alvo.')
         return setChoosing({ idx, a, cands, max: 1, exact: true, picked: cands.length === 1 ? [cands[0].c.uid] : [] })
       }
@@ -466,7 +470,9 @@ export function EffectQueue(p: Props) {
       case 'handToDeck':
         return setChoosing({ idx, a, cands: st.hand.map((c) => ({ c, side: 'mine', where: 'hand' })), max: a.n, exact: true, picked: [] })
       case 'oppAsk':
-        p.askOpp?.(`${a.text}${tag}`)
+        // Prática solo: o outro lado faz na hora (o robô escolhe sozinho; o jogador escolhe na janela dele).
+        if (a.do && !p.askOpp && p.applyOpp) p.applyOpp({ ...a.do, src: name, srcId: prompt.id })
+        else p.askOpp?.(`${a.text}${tag}`)
         act(st, { text: `pediu ao oponente: ${a.text}${tag}.`, public: false })
         return fin()
       case 'donMatch': {
@@ -510,12 +516,11 @@ export function EffectQueue(p: Props) {
       case 'swapBase': {
         if (a.opp) {
           if (!p.oppBoard) return alertWarn('Oponente com cartas físicas: ajuste o poder com os marcadores.')
-          const oc = p.oppBoard.chars.filter((c) => (byId.get(c.id)?.power ?? 0) <= (a.maxBase ?? Infinity)).map((c) => ({ c, side: 'opp' as const, where: 'field' as const }))
+          const oc = swapCands(a, cx()).map((c) => ({ c, side: 'opp' as const, where: 'field' as const }))
           if (oc.length < 2) return alertWarn('O oponente precisa ter 2 Personagens que sirvam.')
           return setChoosing({ idx, a, cands: oc, max: 2, exact: true, picked: [] })
         }
-        const ok = (c: VCard) => !a.filter || (!!byId.get(c.id) && matchesFilter(byId.get(c.id)!, false, a.filter))
-        const cands = st.chars.filter(ok).map((c) => ({ c, side: 'mine' as const, where: 'field' as const }))
+        const cands = swapCands(a, cx()).map((c) => ({ c, side: 'mine' as const, where: 'field' as const }))
         if (cands.length < (a.leader ? 1 : 2)) return alertWarn(a.leader ? 'Você não tem Personagem para trocar com o Líder.' : 'Você precisa de 2 Personagens que sirvam para trocar o poder.')
         return setChoosing({ idx, a, cands, max: a.leader ? 1 : 2, exact: true, picked: [] })
       }
@@ -653,13 +658,11 @@ export function EffectQueue(p: Props) {
       }
       case 'lifeFlip': {
         const [n2, k2] = flipLife(st, a.up, a.all ? 'all' : (a.n ?? 1))
+        if (a.pay && !k2) return alertWarn(`Você não tem carta da vida para virar para ${a.up ? 'cima' : 'baixo'}: não dá para pagar o custo.`)
         const shown = a.up ? n2.life.filter((c) => c.up && !st.life.find((o) => o.uid === c.uid)?.up).map(nm) : []
         act(n2, { text: k2 ? `virou ${k2} carta${k2 > 1 ? 's' : ''} da vida para ${a.up ? 'cima' : 'baixo'}${shown.length ? ` (${shown.join(', ')})` : ''}${tag}.` : `nenhuma carta da vida para virar para ${a.up ? 'cima' : 'baixo'}${tag}.`, public: true })
         return fin()
       }
-      case 'redirect':
-        alertWarn(`Mudar o alvo é feito na janela de defesa, quando o oponente atacar: botão “↪ Mudar o alvo”.`)
-        return fin()
       case 'oppTrashHand':
         if (p.oppBoard && p.applyOpp) {
           // Oponente com deck virtual: ele escolhe as cartas na tela dele (o robô escolhe sozinho).
@@ -835,10 +838,21 @@ export function EffectQueue(p: Props) {
       if (a.from === 'deck') st = { ...st, deck: shuffle(st.deck) }
       commitField(st, `jogou ${names} d${a.from === 'hand' ? 'a mão' : a.from === 'deck' ? 'o deck (e embaralhou)' : 'a lixeira'}${tag}.`, pickedC.map((x) => x.c.uid))
     } else if (a.kind === 'trashForPower') {
-      for (const x of pickedC) st = moveTo(st, x.c.uid, 'trash')
-      const v = a.per * pickedC.length
-      act(st, { text: `descartou ${names} da mão${tag}.`, public: true })
-      if (v) setExtraSegs((l) => [...l, { timing: prompt.timing, text: `+${v} de poder nesta batalha (${pickedC.length} descartada${pickedC.length > 1 ? 's' : ''}).`, actions: [{ kind: 'target', op: 'power', who: 'mine', n: 1, leader: true, value: v, battle: a.battle }], src: { uid: prompt.uid, id: prompt.id } }])
+      for (const x of pickedC) st = discardByFx(st, x.c.uid, 'mine', prompt.id)
+      act(st, { text: pickedC.length ? `descartou ${names} da mão${tag}.` : `não descartou nenhuma carta${tag}.`, public: !!pickedC.length })
+      if (pickedC.length) setExtraSegs((l) => [...l, trashPowerSeg(a, pickedC.length, prompt.timing, srcOf)])
+    } else if (a.kind === 'retarget' || a.kind === 'redirect') {
+      const x = pickedC[0]
+      if (x) {
+        p.onRetarget?.(x.c)
+        act(st, { text: `mudou o alvo do ataque para ${names}${tag}.`, public: true })
+      }
+    } else if (a.kind === 'revealHand') {
+      act(a.top && pickedC[0] ? placeUnder(st, pickedC[0].c) : st, { text: `mostrou ${names} da mão${tag}.`, public: true })
+      for (const x of pickedC) {
+        const cd = byId.get(x.c.id)
+        if (cd) p.onReveal?.(cd)
+      }
     } else if (a.kind === 'moveDon') {
       const to = pickedC[0]?.c
       if (to) {
@@ -864,8 +878,7 @@ export function EffectQueue(p: Props) {
       if (x && y && p.applyOpp) {
         const bx = byId.get(x.id)?.power ?? 0
         const by = byId.get(y.id)?.power ?? 0
-        p.applyOpp({ op: 'power', uids: [x.uid], value: by - bx, turn: p.turnNo, src: name })
-        p.applyOpp({ op: 'power', uids: [y.uid], value: bx - by, turn: p.turnNo, src: name })
+        p.applyOpp({ op: 'power', uids: [x.uid, y.uid], values: [by - bx, bx - by], turn: p.turnNo, src: name, srcId: prompt.id })
         act(st, { text: `trocou o poder base de ${nm(x)} (${bx}) com ${nm(y)} (${by}) do oponente${tag}.`, public: true })
       }
     } else if (a.kind === 'swapBase') {
@@ -929,7 +942,7 @@ export function EffectQueue(p: Props) {
       }
       if (oppP.length && p.applyOpp) {
         const op = a.op === 'active' ? 'rest' : a.op
-        if (a.zero) for (const x of oppP) p.applyOpp({ op: 'power', uids: [x.c.uid], value: -powerOf(x.c, byId.get(x.c.id), !p.myTurn), src: name, turn: p.turnNo })
+        if (a.zero) p.applyOpp({ op: 'power', uids: oppP.map((x) => x.c.uid), values: oppP.map((x) => -powerOf(x.c, byId.get(x.c.id), !p.myTurn)), src: name, turn: p.turnNo })
         else p.applyOpp({ op, uids: oppP.map((x) => x.c.uid), value: a.value, label: a.label, battle: a.battle, src: name, srcId: prompt.id, turn: p.turnNo, until: p.turnNo + (a.long ? 1 : 0), ...(a.op === 'toLife' && a.up ? { up: true } : {}) })
       }
       st = withGain(st, a.gain, pickedC.length, a.battle)
@@ -987,12 +1000,20 @@ export function EffectQueue(p: Props) {
   const autoSeg = useRef(-1)
   const failed = useRef(new Set<number>())
   const [tick, setTick] = useState(0)
+  const canPaySeg = (seg: Segment) => canPay(seg, sRef.current, prompt.uid, (c, f) => !f || (!!byId.get(c.id) && matchesFilter(byId.get(c.id)!, effects.has(`trigger:${c.id}`), f)))
   /** Pula partes que o robô não usa: custos caros, sem carta para descartar, condição "If" falsa. */
   const skipSeg = (seg: Segment) => {
     const st = sRef.current
     // Etiqueta "vai para o lixo / fundo do deck no fim do turno" é obrigatória.
     if (seg.actions.some((a) => a.kind === 'donMatch') || seg.text.startsWith(EOT_TRASH) || seg.text.startsWith(EOT_BOTTOM)) return false
+    // Efeitos que mudam a batalha: conta o que se perde com e sem eles. Partes criadas no caminho (opção escolhida) já foram decididas.
+    const pays = canPaySeg(seg)
+    if (prompt.segs.includes(seg) && condOf(seg)?.ok !== false && pays) {
+      const v = skipBattle(seg, cx(), p.battle ?? null, srcOf)
+      if (v != null) return v
+    }
     if (seg.actions.some((a) => a.kind === 'donMinus' || a.kind === 'trashSelf' || a.kind === 'selfBounce')) return true
+    if (seg.actions.some((a) => a.kind === 'swapBase' || a.kind === 'revealHand' || a.kind === 'lifeFlip') && !pays) return true
     const th = seg.actions.find((a) => a.kind === 'trashHand')
     if (th && th.kind === 'trashHand') {
       const okN = st.hand.filter((c) => !th.filter || (!!byId.get(c.id) && matchesFilter(byId.get(c.id)!, effects.has(`trigger:${c.id}`), th.filter))).length
@@ -1002,13 +1023,13 @@ export function EffectQueue(p: Props) {
     if (condOf(seg)?.ok === false) return true
     // Buster Call: só vale a pena com poucas vidas e o oponente com mais Personagens.
     if (seg.actions.some((a) => a.kind === 'trashAllLife') && (st.life.length > 2 || (p.oppBoard?.chars.length ?? 0) < st.chars.length + 2)) return true
-    // Trocar o poder: o robô não sabe aproveitar.
-    if (seg.actions.some((a) => a.kind === 'swapBase')) return true
     return false
   }
   /** Cartas que o robô escolhe para cada tipo de efeito. */
   const autoPick = (ch: Choosing): string[] => {
     const a = ch.a
+    const fixed = battlePicks(a, ch.cands.map((x) => x.c), cx(), p.battle ?? null, prompt.uid)
+    if (fixed) return fixed
     const cost = (x: Cand) => byId.get(x.c.id)?.cost ?? 0
     const hi = (l: Cand[]) => [...l].sort((x, y) => cost(y) - cost(x) || powerOf(y.c, byId.get(y.c.id), false) - powerOf(x.c, byId.get(x.c.id), false))
     const lo = (l: Cand[]) => [...l].sort((x, y) => cost(x) - cost(y))
@@ -1024,12 +1045,13 @@ export function EffectQueue(p: Props) {
         order = [...mine.filter((x) => x.c.uid === first), ...hi(mine.filter((x) => x.c.uid !== first))]
       } else if (opp.length) order = hi(opp)
       else order = lo(mine)
-    } else if (a.kind === 'trashHand' || a.kind === 'trimHand' || a.kind === 'handToDeck' || a.kind === 'handToLife') order = lo(ch.cands.filter((x) => matchLook(x.c)))
+      order = battleFirst(a, order, p.battle ?? null)
+    } else if (a.kind === 'trashHand' || a.kind === 'trimHand' || a.kind === 'handToDeck' || a.kind === 'handToLife' || a.kind === 'revealHand') order = lo(ch.cands.filter((x) => matchLook(x.c)))
     else if (a.kind === 'look') order = a.to === 'trash' ? lo(ch.cands) : hi(ch.cands.filter((x) => matchLook(x.c)))
     else if (a.kind === 'giveDon') order = [...ch.cands.filter((x) => x.c.uid === s.leader?.uid), ...hi(ch.cands.filter((x) => x.c.uid !== s.leader?.uid))]
     else if (a.kind === 'trashToDeck') order = lo(ch.cands)
-    // Robô: não descarta para ganhar poder e não sabe quais vidas estão para cima.
-    else if (a.kind === 'trashForPower' || a.kind === 'trashLifePick') return []
+    // Robô: não sabe quais vidas estão para cima.
+    else if (a.kind === 'trashLifePick') return []
     else order = hi(ch.cands)
     const total = a.kind === 'target' || a.kind === 'play' ? a.totalCost : undefined
     const out: string[] = []
@@ -1056,9 +1078,7 @@ export function EffectQueue(p: Props) {
   }
   /** Parte opcional que o robô pode usar ou não: dá para pagar e a condição não é falsa. */
   const mayUse = (seg: Segment) =>
-    isOptional(seg) &&
-    condOf(seg)?.ok !== false &&
-    canPay(seg, sRef.current, prompt.uid, (c, f) => !f || (!!byId.get(c.id) && matchesFilter(byId.get(c.id)!, effects.has(`trigger:${c.id}`), f)))
+    (isOptional(seg) || seg.actions.some((a) => a.kind === 'swapBase')) && condOf(seg)?.ok !== false && canPaySeg(seg)
   useEffect(() => {
     if (!p.auto) return
     // Pensar demora: se a janela mudou enquanto isso, a resposta velha não vale.
@@ -1121,10 +1141,11 @@ export function EffectQueue(p: Props) {
           autoIdx.current++
           continue
         }
-        const c = await thinkAt(f.key, f.a.kind === 'choose' ? { kind: 'opt', n: f.a.opts.length } : null)
+        const base = f.a.kind === 'choose' ? chooseOpt(f.a, cx(), p.battle ?? null, srcOf) : 0
+        const c = await thinkAt(f.key, f.a.kind === 'choose' ? { kind: 'opt', n: f.a.opts.length, base } : null)
         if (stale) return
         autoIdx.current = i + 1
-        run(i, f.key, f.a, c?.kind === 'opt' ? c.i : 0)
+        run(i, f.key, f.a, c?.kind === 'opt' ? c.i : base)
         setTick((n) => n + 1)
         return
       }

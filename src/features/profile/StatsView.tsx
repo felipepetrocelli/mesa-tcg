@@ -1,7 +1,8 @@
 import { pick } from '../../i18n'
 import { useMemo, useState } from 'react'
 import type { Card } from '../decks/cards'
-import { aggregate, clearStats, loadStats, type Agg, type StatRow } from './stats'
+import { resetStats } from '../game/trainSync'
+import { aggregate, loadStats, type Agg, type StatRow } from './stats'
 
 const KINDS: [string, string][] = [
   ['all', 'Todas'],
@@ -13,6 +14,7 @@ const KINDS: [string, string][] = [
 /** Estatísticas por deck, por líder e contra cada líder (partidas terminadas neste navegador). */
 export function StatsView({ byId }: { byId: Map<string, Card> }) {
   const [rows, setRows] = useState<StatRow[]>(loadStats)
+  const [err, setErr] = useState<string | null>(null)
   const [kind, setKind] = useState('all')
   const [by, setBy] = useState<'deck' | 'leader' | 'opp'>('leader')
   const sel = useMemo(() => rows.filter((r) => kind === 'all' || r.kind === kind), [rows, kind])
@@ -87,14 +89,17 @@ export function StatsView({ byId }: { byId: Map<string, Card> }) {
         <button
           className="mini"
           onClick={() => {
-            if (!confirm('Apagar todas as estatísticas deste navegador, inclusive as dos confrontos treinados?')) return
-            clearStats()
-            setRows([])
+            if (!confirm('Apagar todas as estatísticas deste navegador, inclusive as dos confrontos treinados (com login, eles também saem da sua conta)?')) return
+            resetStats().then(
+              () => setRows([]),
+              (e: Error) => setErr(e.message),
+            )
           }}
         >
           Zerar estatísticas
         </button>
       )}
+      {err && <p className="error small">Não consegui zerar: {err}</p>}
     </div>
   )
 }

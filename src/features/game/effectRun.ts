@@ -3,17 +3,17 @@
  * detecta quando um efeito acontece, aplica efeitos no tabuleiro do oponente e calcula bônus contínuos.
  */
 import type { Card } from '../decks/cards'
-import { EOT_BOTTOM, EOT_LATER, EOT_TRASH, NEGATED, parseEffect, type Segment, type Timing } from './effects'
+import { EOT_BOTTOM, EOT_LATER, EOT_TRASH, matchesFilter, NEGATED, parseEffect, type Action, type OppDo, type Segment, type Timing } from './effects'
 import { computeCont, KW, type OppView } from './contFx'
 import { fieldMatches } from './conditions'
-import { applyMod, discardByFx, leaveField, mapCard, newEvs, noteEv, restByFx, setLifeUp, takeLife, type Aura, type VCard, type VState } from './virtual'
+import { applyMod, discardByFx, leaveField, mapCard, moveTo, newEvs, noteEv, restByFx, setLifeUp, shuffle, takeLife, type Aura, type VCard, type VState } from './virtual'
 
 /** Um efeito esperando o jogador decidir (fila de efeitos). */
 export type Prompt = { key: string; uid: string; id: string; timing: Timing; segs: Segment[] }
 
 /** Efeito que um jogador aplica no tabuleiro do outro (mensagem 'vact'). */
 export type VAct = {
-  op: 'ko' | 'rest' | 'bounce' | 'bottom' | 'power' | 'label' | 'restAll' | 'lifeTrash' | 'lifeToHand' | 'cost' | 'trash' | 'toLife' | 'restDon' | 'returnDon' | 'handTrash' | 'negOnPlay' | 'choose' | 'draw' | 'giveDon'
+  op: 'ko' | 'rest' | 'bounce' | 'bottom' | 'power' | 'label' | 'restAll' | 'lifeTrash' | 'lifeToHand' | 'cost' | 'trash' | 'toLife' | 'restDon' | 'returnDon' | 'handTrash' | 'negOnPlay' | 'choose' | 'draw' | 'giveDon' | OppDo['op']
   uids?: string[]
   value?: number
   label?: string
@@ -35,6 +35,14 @@ export type VAct = {
   trash?: number
   /** 'giveDon': só DON!! descansados. */
   rested?: boolean
+  /** 'power' com um valor para cada carta de `uids` (trocar poder base, zerar poder). */
+  values?: number[]
+  /** 'trashBottom': só estas cartas; quem usou o efeito escolhe (a mais cara). */
+  filter?: string
+  best?: true
+  /** 'ownAway': para onde vai o Personagem; só os ativos. */
+  to?: 'hand' | 'bottom'
+  active?: true
 }
 
 /** O efeito desta carta está negado agora (por efeito do oponente ou contínuo)? */
@@ -50,6 +58,22 @@ export function promptFor(c: VCard, timing: Timing | Timing[], effects: Map<stri
   const segs = parseEffect(effects.get(c.id), effects.get(`trigger:${c.id}`)).filter((s) => ts.includes(s.timing) && (!s.don || (c.don ?? 0) >= s.don) && !(s.turn && myTurn != null && (s.turn === 'mine') !== myTurn) && !(turn != null && c.opt === turn && /\[Once Per Turn\]/.test(s.text)))
   if (!segs.length) return null
   return { key: `p${++pk}`, uid: c.uid, id: c.id, timing: ts[0], segs }
+}
+
+/** [On Your Opponent's Attack] das minhas cartas em campo, quando o oponente ataca (o robô; na tela o jogador ativa pelo ⚡ da carta). */
+export function oppAttackPrompts(st: VState | null, effects: Map<string, string | null>, turn: number): Prompt[] {
+  return st ? [st.leader, st.stage, ...st.chars].flatMap((c) => (c && promptFor(c, 'oppAttack', effects, turn, false)) || []) : []
+}
+
+/** Depois de "trash any number of cards": a parte que dá o poder (na própria carta, ou no Líder/Personagem escolhido). */
+export function trashPowerSeg(a: Extract<Action, { kind: 'trashForPower' }>, n: number, timing: Timing, src: { uid: string; id: string }): Segment {
+  const value = a.per * n
+  return {
+    timing,
+    text: `+${value} de poder nesta batalha (${n} descartada${n > 1 ? 's' : ''}).`,
+    actions: [a.self ? { kind: 'selfPower', value, battle: a.battle } : { kind: 'target', op: 'power', who: 'mine', n: 1, leader: true, value, battle: a.battle }],
+    src,
+  }
 }
 
 /** [End of Your Turn] das minhas cartas em campo (Líder, Estágio, Personagens), na hora de passar o turno. */
@@ -108,6 +132,9 @@ export function cheapest(hand: VCard[], k: number, byId: Map<string, Card>): str
   return [...hand].sort((a, b) => v(a) - v(b)).slice(0, k).map((c) => c.uid)
 }
 
+/** Personagens meus que posso escolher para sair do campo ('ownAway'). */
+export const awayCands = (s: VState, a: VAct) => s.chars.filter((c) => !a.active || !c.rested)
+
 /** Recebeu um efeito do oponente: aplica no meu estado. Devolve o novo estado e o texto do registro. */
 export function applyVact(s: VState, a: VAct, byId: Map<string, Card>): { next: VState; text: string } {
   const nm = (uid: string) => {
@@ -131,7 +158,8 @@ export function applyVact(s: VState, a: VAct, byId: Map<string, Card>): { next: 
       for (const u of a.uids ?? []) n = leaveField(n, u, 'bottom', 'opp', a.srcId)
       return { next: n, text: `mandou ${names} para o fundo do seu deck${src}.` }
     case 'power':
-      for (const u of a.uids ?? []) n = applyMod(n, u, { kind: 'power', value: a.value, battle: a.battle, until: a.until != null && a.turn != null && a.until > a.turn ? a.until : undefined })
+      for (const [i, u] of (a.uids ?? []).entries()) n = applyMod(n, u, { kind: 'power', value: a.values?.[i] ?? a.value, battle: a.battle, until: a.until != null && a.turn != null && a.until > a.turn ? a.until : undefined })
+      if (a.values) return { next: n, text: `mudou o poder de ${names}${src}.` }
       return { next: n, text: `${(a.value ?? 0) > 0 ? '+' : '−'}${Math.abs(a.value ?? 0)} de poder em ${names}${src}.` }
     case 'label':
       for (const u of a.uids ?? []) n = applyMod(n, u, { kind: 'label', text: a.label, battle: a.battle, fx: a.label === NEGATED && a.turn != null ? a.turn - 1 : a.turn })
@@ -170,6 +198,27 @@ export function applyVact(s: VState, a: VAct, byId: Map<string, Card>): { next: 
       const nm2 = pick.map((u) => byId.get(s.hand.find((h) => h.uid === u)?.id ?? '')?.name ?? '?').join(', ')
       return { next: n, text: `descartou ${pick.length} da mão (${nm2})${src}.` }
     }
+    case 'handBottom': {
+      const pick = a.uids?.length ? a.uids : cheapest(n.hand, a.n ?? 1, byId)
+      for (const u of pick) n = moveTo(n, u, 'deckBottom')
+      return { next: n, text: `colocou ${pick.length} carta${pick.length === 1 ? '' : 's'} da mão no fundo do deck${src}.` }
+    }
+    case 'trashBottom': {
+      const cost = (c: VCard) => byId.get(c.id)?.cost ?? 0
+      const l = n.trash.filter((c) => !a.filter || (!!byId.get(c.id) && matchesFilter(byId.get(c.id)!, false, a.filter))).sort((p, q) => (a.best ? cost(q) - cost(p) : cost(p) - cost(q)))
+      const pick = l.slice(0, a.n ?? 1)
+      for (const c of pick) n = moveTo(n, c.uid, 'deckBottom')
+      return { next: n, text: `colocou ${pick.length} carta${pick.length === 1 ? '' : 's'} do lixo no fundo do deck${src}.` }
+    }
+    case 'ownAway': {
+      // O dono escolhe; sem escolha (robô), sai o Personagem mais fraco.
+      const pick = a.uids?.length ? a.uids : awayCands(s, a).sort((p, q) => (byId.get(p.id)?.cost ?? 0) - (byId.get(q.id)?.cost ?? 0) || (byId.get(p.id)?.power ?? 0) - (byId.get(q.id)?.power ?? 0)).slice(0, a.n ?? 1).map((c) => c.uid)
+      for (const u of pick) n = leaveField(n, u, a.to === 'hand' ? 'bounce' : 'bottom', 'opp', a.srcId)
+      const who = pick.map(nm).join(', ') || 'nenhum Personagem'
+      return { next: n, text: a.to === 'hand' ? `devolveu ${who} para a sua mão${src}.` : `mandou ${who} para o fundo do seu deck${src}.` }
+    }
+    case 'handShuffle':
+      return { next: { ...n, hand: [], deck: shuffle([...n.deck, ...n.hand]) }, text: `embaralhou a mão no deck${src}.` }
     case 'negOnPlay':
       return { next: { ...n, noOnPlay: a.until ?? a.turn }, text: `seus [On Play] ficam negados até o fim do seu próximo turno${src}.` }
     case 'draw': {

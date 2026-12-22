@@ -27,7 +27,7 @@
           <li>Match video and voice are not recorded by Playmat Live and are not kept on our servers.</li>
           <li>You can play without creating an account. An account with username and password doesn't ask for an email.</li>
           <li>We don't sell your data and we don't show ads.</li>
-          <li>Your username, your profile picture or photo, your ranking, your achievements and your latest online matches are public. The photo is optional.</li>
+          <li>Your username, your profile picture or photo, your ranking results, your achievements and your latest online matches are public. The photo is optional.</li>
         </ul>
       </div>
 
@@ -121,6 +121,16 @@
             <td>Until you delete your account.</td>
           </tr>
           <tr>
+            <th scope="row">Daily challenge</th>
+            <td>Which challenges you solved, in how many tries, and whether you used a hint or saw the solution. Your name, tries and hint use appear in the challenge ranking, which is public.</td>
+            <td>Until you delete your account.</td>
+          </tr>
+          <tr>
+            <th scope="row">Matchup practice</th>
+            <td>Your practice matches against the bot: date, deck names, Leaders, level, who went first, turns and result. Only you can see them.</td>
+            <td>The latest 2,000, until you reset the matchup or delete your account.</td>
+          </tr>
+          <tr>
             <th scope="row">Last time online</th>
             <td>Shown to people who added you as a friend.</td>
             <td>Only the most recent access, until you delete your account.</td>
@@ -147,8 +157,8 @@
           </tr>
           <tr>
             <th scope="row">Site usage</th>
-            <td>A random number for your browser, to count visits, match types and most used Leaders.</td>
-            <td>No set period. The number isn't linked to your name in the counters.</td>
+            <td>A random number for your browser, to count visits, match types and most used Leaders. If you log in, also which account last used that browser, so each person is counted only once.</td>
+            <td>The numbers, no set period. The link to your account, until you delete your account.</td>
           </tr>
           <tr>
             <th scope="row">Card corrections</th>
@@ -221,7 +231,7 @@
       <p>These services receive your IP address and technical browser data when they are used. They have their own policies, and some of them are outside Brazil.</p>
       <ul>
         <li><strong>Cloudflare:</strong> hosts the site and stores what is temporary (open logins, notifications and usage limits), tournaments, last time online, usage counts, Quick match encounters, shared matches, profile photos and a daily backup of the database, deleted after 14 days.</li>
-        <li><strong>Supabase:</strong> stores accounts, profiles, rankings, decks, friends, blocks, reports, suspensions, friends scores, leagues, card collections, table looks, the status of profile photos, achievements and missions, card corrections, bugs and suggestions, in a database in São Paulo.</li>
+        <li><strong>Supabase:</strong> stores accounts, profiles, rankings, decks, friends, blocks, reports, suspensions, friends scores, leagues, card collections, table looks, the status of profile photos, achievements and missions, daily challenge, practice matches, card corrections, bugs and suggestions, in a database in São Paulo.</li>
         <li><strong>PeerJS and Google:</strong> help the two devices find each other for the match. PeerJS may also relay the encrypted video and voice.</li>
         <li><strong>GitHub, DotGG, OPTCG API and Limitless TCG:</strong> provide card texts and images.</li>
         <li><strong>Google, Mozilla, Apple or Microsoft:</strong> deliver notifications, depending on your browser.</li>

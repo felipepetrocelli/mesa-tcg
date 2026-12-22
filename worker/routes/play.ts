@@ -13,7 +13,7 @@ type TourneyData = { name?: string; rounds?: unknown[]; status?: string; pids?: 
 /** Partida rápida (fila), torneios entre amigos e contadores de uso. */
 export const publicRoutes: Route<Ctx>[] = [
   {
-    // Uso do app (sem dados pessoais). Com login, marca também a conta como online (lista de amigos).
+    // Uso do app. Com login, marca também a conta como online (lista de amigos) e conta a pessoa uma vez só entre aparelhos.
     method: 'POST',
     path: '/api/stats/hit',
     handler: async ({ req, env }) => {

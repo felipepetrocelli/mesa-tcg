@@ -325,6 +325,9 @@ export function flipLife(s: VState, up: boolean, n: number | 'all'): [VState, nu
   return [{ ...s, life }, k]
 }
 
+/** Carta da mão que fica embaixo do topo do deck: depois de comprar 1, ela é a carta do topo ("Draw 1 card and place the revealed card at the top"). */
+export const placeUnder = (s: VState, c: VCard): VState => ({ ...s, hand: s.hand.filter((h) => h.uid !== c.uid), deck: [...s.deck.slice(0, 1), { uid: c.uid, id: c.id }, ...s.deck.slice(1)] })
+
 /** Marcador da caixa lateral aplicado a uma carta digital: poder muda o valor, texto e fichas viram etiqueta. */
 export type CardMod = { kind: 'power' | 'count' | 'label' | 'chip' | 'cost'; value?: number; text?: string; color?: string; fx?: number; until?: number; battle?: boolean }
 export function applyMod(s: VState, uidv: string, m: CardMod): VState {
