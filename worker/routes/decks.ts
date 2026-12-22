@@ -7,13 +7,14 @@ import { K } from '../db/keys.ts'
 import { areFriends } from '../db/social.ts'
 import { rateLimit } from '../db/store.ts'
 import { sendPush } from '../services/push.ts'
+import { notSuspended } from './safety.ts'
 
 /** Decks da conta e decks entre amigos (mandar para a caixa de recebidos, ver os decks públicos). */
 export const authRoutes: Route<AuthCtx>[] = [
   {
     method: 'POST',
     path: '/api/decks/share',
-    handler: async ({ req, env, user, origin }) => {
+    handler: notSuspended(async ({ req, env, user, origin }) => {
       const b = await body<{ to: string; deck: unknown }>(req)
       const to = normUser(b.to)
       if (!to || to === user) return fail('Amigo inválido.')
@@ -23,7 +24,7 @@ export const authRoutes: Route<AuthCtx>[] = [
       await addToInbox(env.DB, to, { id: randomB64(6), from: user, at: Date.now(), deck })
       await sendPush(env.DB, [`user:${to}`], { title: 'Deck recebido', body: `${user} mandou o deck "${deck.name}" para você. Abra em Meus decks → Amigos.`, url: '/', tag: `deck-${user}` }, origin)
       return json({ ok: true })
-    },
+    }),
   },
   {
     method: 'DELETE',

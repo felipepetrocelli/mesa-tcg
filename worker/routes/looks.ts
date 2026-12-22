@@ -8,6 +8,7 @@ import { decidePhoto, dropPhoto, getAvatars, getLook, isPhotoPublic, listPhotos,
 import { rateLimit } from '../db/store.ts'
 import { isAdmin } from '../db/users.ts'
 import { sendPush } from '../services/push.ts'
+import { notSuspended } from './safety.ts'
 
 const ADMIN_ONLY = 'Só para quem cuida do app.'
 const dataUrl = (b64: string | null) => b64 && `data:image/jpeg;base64,${b64}`
@@ -74,7 +75,7 @@ export const authRoutes: Route<AuthCtx>[] = [
     // A foto fica escondida dos outros até o admin aprovar.
     method: 'POST',
     path: '/api/photo',
-    handler: async ({ req, env, user, origin }) => {
+    handler: notSuspended(async ({ req, env, user, origin }) => {
       const data = String((await body<{ data: string }>(req)).data ?? '').replace(/^data:image\/jpeg;base64,/, '')
       if (!jpegBytes(data)) return fail('Não consegui usar essa imagem. Tente outra foto.')
       if (!(await rateLimit(env.DB, K.rate('phrate', user), 10))) return fail('Muitas trocas de foto seguidas. Tente de novo daqui a uma hora.', 429)
@@ -86,7 +87,7 @@ export const authRoutes: Route<AuthCtx>[] = [
         await sendPush(env.DB, admins, { title: 'Foto de perfil para conferir', body: `${user} mandou uma foto. Veja em Bugs e sugestões, Fotos.`, url: '/', tag: 'fotos' }, origin).catch(() => {})
       }
       return json({ status })
-    },
+    }),
   },
   {
     method: 'DELETE',

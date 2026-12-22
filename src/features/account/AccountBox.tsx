@@ -1,6 +1,7 @@
 import { pick } from '../../i18n'
 import { useEffect, useState } from 'react'
 import { accountAvailable, accountInfo, newRecovery, resetPassword, signIn, socialLoginError, socialLoginUrl, socialProviders, type AccountInfo, type Session, type SignInResult } from './account'
+import { suspendedText } from '../../../shared/reports'
 import { DeleteAccount } from './DeleteAccount'
 import { Avatar } from '../profile/Avatar'
 import { myAvatar, useMyLook } from '../profile/look'
@@ -119,6 +120,13 @@ export function AccountBox({ session, sync, syncError, onSession, onSignOut, onL
             Sair da conta
           </button>
         </span>
+        {info?.suspended && (
+          <div className="error account-note" role="status">
+            <b>{suspendedText(info.suspended)}</b>
+            <p>Enquanto isso, você não entra na Partida rápida nem nas Salas abertas, não manda convites nem decks e não entra em ligas. Seus decks e os treinos contra o robô continuam funcionando.</p>
+            <p>Acha que foi engano? Escreva em “Bugs e sugestões” e explique o que aconteceu.</p>
+          </div>
+        )}
         {needsCode && !recovery && <p className="muted small account-note">Crie seu código de recuperação: sem ele, se esquecer a senha, você pode perder a conta e os decks.</p>}
         {recovery && <RecoveryCode user={session.user} code={recovery} onDone={() => setRecovery(null)} />}
         {err && <div className="error">{err}</div>}

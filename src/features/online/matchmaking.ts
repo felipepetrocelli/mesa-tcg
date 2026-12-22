@@ -44,6 +44,8 @@ export function findOpponent(name: string, mode: Mode, onUpdate: (waiting: numbe
         const r = await fetch(`${BASE}/api/queue`, { method: 'POST', headers, body: JSON.stringify({ id, name, mode, code, cid: clientId(), avoid }) })
         const d = (await r.json()) as QueueResult & { error?: string }
         if (stop) return reject(new Error('cancelado'))
+        // Suspenso: não adianta tentar de novo.
+        if (r.status === 403) return reject(new Error(d.error))
         if (d.status === 'matched') {
           saveLastQuick({ code: normalizeCode(d.code), qid: id, name: d.opp })
           return resolve(d)

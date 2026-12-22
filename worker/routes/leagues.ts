@@ -7,6 +7,7 @@ import { addManualLoss, createLeague, deleteLeague, getLeague, joinLeague, leave
 import { areFriends } from '../db/social.ts'
 import { rateLimit } from '../db/store.ts'
 import { sendPush } from '../services/push.ts'
+import { notSuspended } from './safety.ts'
 
 const CODE = '([A-Z0-9]{6})'
 // Sem letras e números que se confundem (0/O, 1/I).
@@ -26,7 +27,7 @@ export const authRoutes: Route<AuthCtx>[] = [
   {
     method: 'POST',
     path: '/api/leagues',
-    handler: async (c) => {
+    handler: notSuspended(async (c) => {
       const b = await body<{ name: string; weeks: number; perPair: number }>(c.req)
       const name = String(b.name ?? '').trim().slice(0, 40)
       if (!name) return fail('Dê um nome para a liga.')
@@ -39,7 +40,7 @@ export const authRoutes: Route<AuthCtx>[] = [
         if (problem) return fail(problem)
       }
       return fail('Não consegui criar a liga. Tente de novo.', 500)
-    },
+    }),
   },
   { method: 'GET', path: new RegExp(`^/api/leagues/${CODE}$`), handler: (c) => show(c, c.params[0]) },
   {
@@ -50,15 +51,15 @@ export const authRoutes: Route<AuthCtx>[] = [
   {
     method: 'POST',
     path: new RegExp(`^/api/leagues/${CODE}/join$`),
-    handler: async (c) => {
+    handler: notSuspended(async (c) => {
       const problem = await joinLeague(c.env.DB, c.params[0], c.user)
       return problem ? fail(problem) : show(c, c.params[0])
-    },
+    }),
   },
   {
     method: 'POST',
     path: new RegExp(`^/api/leagues/${CODE}/invite$`),
-    handler: async ({ req, env, user, params, origin }) => {
+    handler: notSuspended(async ({ req, env, user, params, origin }) => {
       const to = normUser((await body<{ to: string }>(req)).to)
       const league = await getLeague(env.DB, params[0], user)
       if (!league) return fail(NOT_FOUND, 404)
@@ -66,7 +67,7 @@ export const authRoutes: Route<AuthCtx>[] = [
       if (!(await rateLimit(env.DB, K.rate('invrate', user), 30))) return fail('Muitos convites seguidos. Espere um pouco.', 429)
       const sent = await sendPush(env.DB, [`user:${to}`], { title: 'Convite para uma liga', body: `${user} chamou você para a liga "${league.name}".`, url: `/?liga=${league.code}`, tag: `liga-${league.code}` }, origin)
       return json({ sent })
-    },
+    }),
   },
   {
     // Só quem perdeu registra: ninguém inventa a própria vitória.

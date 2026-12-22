@@ -13,7 +13,7 @@ export type Feedback = {
   done: boolean
   /** Denúncia: conta denunciada (se tiver) e o resto. `verified` = o servidor juntou os dois na partida rápida. */
   reported?: string | null
-  report?: { reason: Reason; name: string; code: string; verified: boolean } | null
+  report?: { reason: Reason; name: string; code: string; verified: boolean; /** Resumo do navegador do denunciado, para suspender também quem joga sem conta. */ browser?: string | null } | null
 }
 
 export async function saveFeedback(db: Db, row: Feedback) {

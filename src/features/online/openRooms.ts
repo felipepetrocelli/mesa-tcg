@@ -24,8 +24,8 @@ export async function joinOpenRoom(room: OpenRoom, name: string): Promise<string
   return code
 }
 
-/** Mantém a minha sala na lista até chamar a função devolvida. `onState` diz se ela está mesmo aparecendo. */
-export function showInList(code: string, name: string, mode: Mode, onState: (listed: boolean) => void): () => void {
+/** Mantém a minha sala na lista até chamar a função devolvida. `onState` diz se ela está mesmo aparecendo ou o erro do servidor. */
+export function showInList(code: string, name: string, mode: Mode, onState: (listed: boolean, error?: string) => void): () => void {
   let stop = false
   let timer: ReturnType<typeof setTimeout> | undefined
   const url = `${BASE}/api/rooms?id=${encodeURIComponent(queueId())}`
@@ -37,7 +37,7 @@ export function showInList(code: string, name: string, mode: Mode, onState: (lis
     if (stop) return
     last = post('/api/rooms', avoid, { code, name, mode }).then(
       () => !stop && onState(true),
-      () => !stop && onState(false),
+      (e: Error) => !stop && onState(false, e.message),
     )
     await last
     if (!stop) timer = setTimeout(() => void renew(avoid), RENEW_MS)
