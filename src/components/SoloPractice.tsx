@@ -3,7 +3,7 @@ import { DeckOptions } from './DeckOptions'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { loadDetail, type Card } from '../lib/cards'
 import type { Deck } from '../lib/decks'
-import { hasKw, powerOf, type AttackMsg, type BattleResult } from '../lib/rules'
+import { attackBan, hasKw, powerOf, type AttackMsg, type BattleResult } from '../lib/rules'
 import { pushFrame, saveMatch, type Frame, type Match } from '../lib/history'
 import { BOT_LEVEL_NAME, botMove, botMs, botWantsMulligan, type BotLevel } from '../lib/bot'
 import { diffMine, diffOpp, reactionPrompts, type RxEvent } from '../lib/reactions'
@@ -385,12 +385,18 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
 
   // Batalha: o lado do turno ataca; a defesa usa a mão do outro lado.
   const [picking, setPicking] = useState<VCard | null>(null)
+  /** Motivo de um ataque proibido por efeito ("You cannot attack a Leader during this turn"). */
+  const [atkWarn, setAtkWarn] = useState<string | null>(null)
   const [battle, setBattle] = useState<{ attack: AttackMsg; defender: Side; n: number } | null>(null)
   const battleN = useRef(0)
   const [triggers, setTriggers] = useState<{ side: Side; cards: VCard[] } | null>(null)
   const onAttack = (a: VCard) => setPicking(a)
   const chooseTarget = (t: VCard, kind: 'leader' | 'char') => {
     if (!picking) return
+    const st = gRef.current.p[gRef.current.side]
+    const ban = st && attackBan(st, picking, kind, byId.get(t.id))
+    if (ban) return setAtkWarn(ban)
+    setAtkWarn(null)
     setPicking(null)
     doAttack(gRef.current.side, picking, t, kind)
   }
@@ -817,6 +823,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
             {picking && (
               <div className="battle-bar solo-trigger">
                 ⚔️ Escolha o alvo de <strong>{byId.get(picking.id)?.name}</strong>: Líder ou Personagem descansado.
+                {atkWarn && <span className="warn"> {atkWarn}</span>}
                 <button onClick={() => setPicking(null)}>Cancelar</button>
               </div>
             )}

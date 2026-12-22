@@ -84,3 +84,28 @@ export type BattleResult = {
   defPower?: number
   atkPower?: number
 }
+
+/** Etiquetas de proibição que um efeito pôs no Líder ("You cannot play …", "This Leader cannot attack …"). */
+const leaderTags = (s: { leader: VCard | null }) => (s.leader?.tags ?? []).map((x) => x.t ?? '').filter(Boolean)
+
+/** Um efeito proíbe jogar esta carta da mão agora? Devolve o motivo para o jogador. */
+export function playBan(s: { leader: VCard | null }, card: Card | undefined): string | null {
+  if (!card) return null
+  for (const t of leaderTags(s)) {
+    if (t === 'Não joga cartas da mão neste turno') return 'Um efeito impede jogar cartas da mão neste turno.'
+    const m = /^Não joga Personagens(?: de custo ≥ (\d+))? neste turno$/.exec(t)
+    if (m && card.category === 'Character' && (!m[1] || (card.cost ?? 0) >= Number(m[1]))) return `Um efeito impede jogar Personagens${m[1] ? ` de custo ${m[1]} ou mais` : ''} neste turno.`
+  }
+  return null
+}
+
+/** Um efeito proíbe este ataque? ("You cannot attack a Leader during this turn", "This Leader cannot attack … base cost N or less".) */
+export function attackBan(s: { leader: VCard | null }, attacker: VCard, kind: 'leader' | 'char', target: Card | undefined): string | null {
+  if (hasTag(attacker, 'Não ataca')) return 'Um efeito impede esta carta de atacar.'
+  for (const t of leaderTags(s)) {
+    if (t === 'Não ataca o Líder neste turno' && kind === 'leader') return 'Um efeito impede atacar o Líder neste turno.'
+    const m = /^Não ataca Personagens de custo base ≤ (\d+)$/.exec(t)
+    if (m && kind === 'char' && attacker.uid === s.leader?.uid && (target?.cost ?? 0) <= Number(m[1])) return `Seu Líder não pode atacar Personagens de custo base ${m[1]} ou menos neste turno.`
+  }
+  return null
+}

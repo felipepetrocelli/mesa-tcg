@@ -3,7 +3,7 @@
  * detecta quando um efeito acontece, aplica efeitos no tabuleiro do oponente e calcula bônus contínuos.
  */
 import type { Card } from './cards'
-import { NEGATED, parseEffect, type Segment, type Timing } from './effects'
+import { EOT_BOTTOM, EOT_TRASH, NEGATED, parseEffect, type Segment, type Timing } from './effects'
 import { computeCont, KW, type OppView } from './contFx'
 import { applyMod, discardByFx, leaveField, mapCard, newEvs, restByFx, setLifeUp, takeLife, type Aura, type VCard, type VState } from './virtual'
 
@@ -54,6 +54,14 @@ export function endOfTurnPrompts(st: VState | null, effects: Map<string, string 
   for (const c of [st.leader, st.stage, ...st.chars]) {
     const p = c && promptFor(c, 'endOfTurn', effects, turn, true)
     if (p) out.push(p)
+  }
+  // "Trash this Character at the end of this turn" / "… at the bottom of the owner's deck at the end of this turn":
+  // a etiqueta posta pelo efeito vira uma parte do fim do turno.
+  for (const c of st.chars) {
+    const t = c.tags?.find((x) => x.t === EOT_TRASH || x.t === EOT_BOTTOM)?.t
+    if (!t) continue
+    const action = t === EOT_TRASH ? ({ kind: 'trashSelf' } as const) : ({ kind: 'selfBottom' } as const)
+    out.push({ key: `p${++pk}`, uid: c.uid, id: c.id, timing: 'endOfTurn', segs: [{ timing: 'endOfTurn', text: t + '.', actions: [action], src: { uid: c.uid, id: c.id } }] })
   }
   return out
 }

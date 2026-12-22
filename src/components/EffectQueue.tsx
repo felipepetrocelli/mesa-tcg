@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Card } from '../lib/cards'
-import { actionLabel, effCost, matchesFilter, NEGATED, parseEffect, TIMING_NAME, type Action, type Gain, type Segment } from '../lib/effects'
+import { actionLabel, effCost, EOT_BOTTOM, EOT_TRASH, matchesFilter, NEGATED, parseEffect, TIMING_NAME, type Action, type Gain, type Segment } from '../lib/effects'
 import type { Prompt, VAct } from '../lib/effectRun'
-import { costOf, MAX_CHARS, powerOf } from '../lib/rules'
+import { costOf, hasTag, MAX_CHARS, powerOf } from '../lib/rules'
 import { applyMod, draw, findField, flipLife, mapCard, moveTo, setLifeUp, shuffle, takeLife, type PublicBoard, type VCard, type VState } from '../lib/virtual'
 import { checkCond, discountText } from '../lib/contFx'
 import { fieldMatches } from '../lib/conditions'
@@ -352,6 +352,7 @@ export function EffectQueue(p: Props) {
         return setChoosing({ idx, a, cands, max: 1, picked: [] })
       }
       case 'draw': {
+        if (hasTag(st.leader, 'Não compra por efeito neste turno')) return alertWarn('Um efeito impede você de comprar cartas por efeito neste turno.')
         const k = a.to != null ? Math.max(0, a.to - st.hand.length) : a.n
         if (!k) return fin()
         act(noteEv(draw(st, k), { op: 'draw', by: 'mine', uid: prompt.uid, id: prompt.id }), { text: `comprou ${k} carta${k > 1 ? 's' : ''}${tag}.`, public: true })
@@ -363,6 +364,7 @@ export function EffectQueue(p: Props) {
         return fin()
       }
       case 'donActive': {
+        if (byId.get(prompt.id)?.category === 'Character' && hasTag(st.leader, 'Personagens não ativam DON!! neste turno')) return alertWarn('Um efeito impede Personagens de ativar DON!! neste turno.')
         const k2 = Math.min(a.n, st.donRested)
         act({ ...st, donActive: st.donActive + k2, donRested: st.donRested - k2 }, { text: `ativou ${k2} DON!!${tag}.`, public: true })
         return fin()
@@ -412,7 +414,8 @@ export function EffectQueue(p: Props) {
         act(mapCard(st, prompt.uid, (c) => ({ ...c, rested: true })), { text: `descansou ${name} (custo).`, public: true })
         return fin()
       case 'trashSelf':
-        act(moveTo(st, prompt.uid, 'trash'), { text: `mandou ${name} para o lixo (custo).`, public: true })
+        if (prompt.timing === 'endOfTurn') act(leaveField(st, prompt.uid, 'trash', 'mine', prompt.id), { text: `mandou ${name} para o lixo (fim do turno).`, public: true })
+        else act(moveTo(st, prompt.uid, 'trash'), { text: `mandou ${name} para o lixo (custo).`, public: true })
         return fin()
       case 'handToDeck':
         return setChoosing({ idx, a, cands: st.hand.map((c) => ({ c, side: 'mine', where: 'hand' })), max: a.n, exact: true, picked: [] })
@@ -917,6 +920,8 @@ export function EffectQueue(p: Props) {
   /** Pula partes que o robô não usa: custos caros, sem carta para descartar, condição "If" falsa. */
   const skipSeg = (seg: Segment) => {
     const st = sRef.current
+    // Etiqueta "vai para o lixo / fundo do deck no fim do turno" é obrigatória.
+    if (seg.text.startsWith(EOT_TRASH) || seg.text.startsWith(EOT_BOTTOM)) return false
     if (seg.actions.some((a) => a.kind === 'donMinus' || a.kind === 'trashSelf' || a.kind === 'selfBounce')) return true
     const th = seg.actions.find((a) => a.kind === 'trashHand')
     if (th && th.kind === 'trashHand') {

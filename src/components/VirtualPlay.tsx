@@ -26,7 +26,7 @@ import { CardImg } from './CardImg'
 import { Movable } from './Movable'
 import { fxFromPublic, fxFromState, useBoardFx } from '../lib/fx'
 import { formatIssues, getFormat, FORMAT_NAME } from '../lib/formats'
-import { MAX_CHARS, hasKeyword, hasKw, hasTag, powerOf, validateDeck } from '../lib/rules'
+import { MAX_CHARS, hasKeyword, hasKw, hasTag, playBan, powerOf, validateDeck } from '../lib/rules'
 
 type Where = 'hand' | 'chars' | 'stage' | 'leader' | 'trash' | 'deck' | 'life'
 
@@ -474,6 +474,8 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
       if (zone === 'stage' && cat !== 'Stage') return setWarn(`${n} não é um Estágio.`)
       const counterEvent = cat === 'Event' && hasKeyword(effects.get(selCard.id), 'Counter')
       if (!myTurn && !counterEvent) return setWarn('Você só pode jogar cartas no seu turno (no turno do oponente, só eventos [Counter]).')
+      const ban = zone === 'trash' && counterEvent ? null : playBan(st, card)
+      if (ban) return setWarn(ban)
       if (cost > st.donActive) return setWarn(`${n} custa ${cost} DON!! e você tem ${st.donActive} ativos.`)
       let next = moveTo({ ...st, donActive: st.donActive - cost, donRested: st.donRested + cost }, selCard.uid, zone)
       if (zone === 'chars') next = mapCard(next, selCard.uid, (c) => ({ ...c, playedTurn: turnNo }))
@@ -575,7 +577,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
   const canActHand = (c: VCard) => {
     if (!s.started || !myTurn) return false
     const card = byId.get(c.id)
-    if (!card || playCost(card, s, byId, effects) > s.donActive) return false
+    if (!card || playCost(card, s, byId, effects) > s.donActive || playBan(s, card)) return false
     if (card.category === 'Character' || card.category === 'Stage') return true
     return card.category === 'Event' && parseEffect(effects.get(c.id)).some((g) => g.timing === 'main')
   }

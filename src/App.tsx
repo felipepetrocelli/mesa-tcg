@@ -48,7 +48,7 @@ import { ChoicePrompt } from './components/ChoicePrompt'
 import { CardChoice, frontOf, Queued } from './components/CardChoice'
 import { reportFromRoom, setResult, updateRemote } from './lib/tourney'
 import type { BotMatch } from './components/TourneyView'
-import { hasKw, powerOf, type AttackMsg } from './lib/rules'
+import { attackBan, hasKw, powerOf, type AttackMsg } from './lib/rules'
 import { listCameras, openCamera, stopStream, voiceOnlyStream, type CamDevice } from './lib/media'
 import { Room, newRoomCode, normalizeCode, type RoomStatus } from './lib/room'
 import { DiceRoll, rollDice } from './components/DiceRoll'
@@ -940,6 +940,8 @@ export default function App() {
     const a = picking
     const s = vsRef.current
     if (!a || !s) return
+    const ban = attackBan(s, a, kind, byId.get(t.id))
+    if (ban) return notify(ban)
     const card = byId.get(a.id)
     const eff = effects.get(a.id)
     const attack: AttackMsg = {
