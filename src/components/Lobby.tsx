@@ -1,4 +1,5 @@
 import { FriendsPanel } from './FriendsPanel'
+import { GoalsPanel } from './Goals'
 import { RulesView } from './RulesView'
 import type { Session } from '../lib/account'
 import { askNotif, bgNotify, notifOn, notifSupported, setNotif } from '../lib/bgNotify'
@@ -184,6 +185,7 @@ export function Lobby(p: Props) {
           )}
         </div>
       )}
+      <GoalsPanel session={p.session ?? null} />
       <div className="lobby-grid">
         <section className="panel lp-prep">
           <h2>
