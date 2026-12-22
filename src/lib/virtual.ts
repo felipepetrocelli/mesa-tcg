@@ -140,13 +140,17 @@ export function startTurn(s: VState, opts: { first: boolean; turn: number }): VS
     const hold = !!c.rested && !!c.tags?.some((t) => t.t === 'Não desvira')
     return { ...c, rested: hold, don: 0, tags: hold ? c.tags!.filter((t) => t.t !== 'Não desvira') : c.tags }
   }
+  // "Up to N of your opponent's rested DON!! cards will not become active" (OP10-033): etiqueta no Líder.
+  const holdTag = s.leader?.tags?.find((t) => t.t?.startsWith('DON!! não desviram: '))
+  const donHold = Math.min(s.donRested, holdTag ? Number(holdTag.t!.slice('DON!! não desviram: '.length)) || 0 : 0)
+  const leader0 = holdTag && s.leader ? { ...s.leader, tags: s.leader.tags!.filter((t) => t !== holdTag) } : s.leader
   let n: VState = {
     ...s,
-    leader: untap(s.leader),
+    leader: untap(leader0),
     stage: untap(s.stage),
     chars: s.chars.map((c) => untap(c)!),
-    donActive: s.donActive + s.donRested,
-    donRested: 0,
+    donActive: s.donActive + s.donRested - donHold,
+    donRested: donHold,
     lastTurnDone: opts.turn,
   }
   n.donActive += attached

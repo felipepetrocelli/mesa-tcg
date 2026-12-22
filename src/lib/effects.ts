@@ -32,6 +32,8 @@ export const IMMUNE_KO = 'Não sai por K.O. de efeito'
 export const NEGATED = 'Efeito negado'
 export const NO_BLOCK = 'Não bloqueia'
 /** A carta sai sozinha quando o turno acaba (vira um efeito na fila de fim de turno). */
+/** Etiqueta no Líder: "N DON!! descansados não desviram no próximo Refresh". */
+export const DON_HOLD = 'DON!! não desviram: '
 export const EOT_TRASH = 'Vai para o lixo no fim do turno'
 export const EOT_BOTTOM = 'Vai para o fundo do deck no fim do turno'
 
@@ -55,7 +57,7 @@ type BaseAction =
   | { kind: 'trashHand'; n: number; filter?: string; upTo?: boolean; /** Manda o mesmo número do topo do deck para o lixo. */ mill?: boolean }
   /** Revela o topo do deck; se combinar com o filtro, compra N ("If the revealed card's type includes X, draw 2"). */
   | { kind: 'revealIf'; filter: string; draw: number }
-  | { kind: 'look'; n: number; take: number; filter: string; rest: 'bottom' | 'trash' | 'manual'; to?: 'hand' | 'play' }
+  | { kind: 'look'; n: number; take: number; filter: string; rest: 'bottom' | 'trash' | 'manual'; to?: 'hand' | 'play' | 'trash' }
   | { kind: 'lifeFromDeck'; n: number }
   | { kind: 'oppLifeTrash' }
   | { kind: 'oppLifeToHand' }
@@ -192,6 +194,10 @@ type BaseAction =
   | { kind: 'choose'; opts: { label: string; actions: Action[]; manual?: string[] }[]; /** Quem escolhe é o oponente. */ opp?: boolean }
   /** Só registra no log (algo que o jogo não acompanha, ex.: vidas viradas para baixo). */
   | { kind: 'note'; text: string }
+  /** Revela a carta do topo do próprio deck; as ações com "If the revealed card / that card …" olham para ela. */
+  | { kind: 'revealTop'; place?: 'bottom' | 'choose' }
+  /** Manda a carta do topo do deck para o fundo. */
+  | { kind: 'topToBottom' }
   /** A próxima carta desse tipo jogada da mão neste turno custa menos (etiqueta no Líder). */
   | { kind: 'discountNext'; filter: string; minCost: number; n: number }
   /** Descarta quantas quiser (filtro) da mão: +1000 por carta no Líder ou num Personagem nesta batalha. */
@@ -460,6 +466,12 @@ export function readActions(t: string, timing: Timing): { text: string; found: F
   // Limpezas de campo.
   claim(/K\.O\. all rested Characters with a cost of (\d+) or less\.?/, (m) => ({ kind: 'target', op: 'ko', who: 'any', n: 10, all: true, rested: true, maxCost: Number(m[1]) }))
   claim(/Then, trash this Stage\.?/, () => ({ kind: 'trashSelf' }))
+  // "Reveal 1 card from the top of your deck. If the revealed card / that card …": revela de verdade e a condição olha a carta.
+  claim(/[Rr]eveal 1 card from the top of your deck(?: and place it at the top or bottom of your deck)?\.(?= If (?:that|the revealed) card(?![^.]*play that card))/, (m) => ({
+    kind: 'revealTop',
+    ...(/top or bottom/.test(m[0]) ? { place: 'choose' as const } : /Then, place the revealed card at the bottom of your deck/.test(text) ? { place: 'bottom' as const } : {}),
+  }))
+  claim(/Then, place the revealed card at the bottom of your deck\.?/, () => [])
   claim(/Place all Characters with a cost of (\d+) or less at the bottom of the owner's deck\.?/, (m) => ({ kind: 'target', op: 'bottom', who: 'any', n: 10, all: true, maxCost: Number(m[1]) }))
   claim(/Then, you and your opponent trash cards from your hands until you each have (\d+) cards in your hands\.?/, (m) => ({ kind: 'trimHand', to: Number(m[1]), both: true }))
   // Avisos que só valem como lembrete na tela.
@@ -584,6 +596,10 @@ export function readActions(t: string, timing: Timing): { text: string; found: F
   })
   // Revelar o topo e comprar se combinar (Rocks.D.Xebec).
   scan(/Reveal 1 card from the top of your deck\. If the revealed card(?:'s type includes "([^"]+)"| is an? ([^,]+)), draw (\d+) cards?/, (m) => ({ kind: 'revealIf', filter: m[1] ? `type including "${m[1]}"` : m[2], draw: Number(m[3]) }))
+  // DON!! do oponente que não desviram (OP10-033): etiqueta no Líder dele, lida no início do turno (virtual.ts startTurn).
+  claim(/up to (\d+) of your opponent's rested DON!! cards? will not become active in your opponent's next Refresh Phase/, (m) => ({ kind: 'target', op: 'label', who: 'opp', n: 1, leader: true, sel: 'Leader', label: `${DON_HOLD}${m[1]}` }))
+  // Olhar o topo e mandar algumas para o lixo (OP03-083).
+  claim(/Look at (\d+) cards from the top of your deck and trash up to (\d+) cards\. Then, place the rest at the bottom of your deck in any order\.?/, (m) => ({ kind: 'look', n: Number(m[1]), take: Number(m[2]), filter: '', rest: 'bottom', to: 'trash' }))
   // Olhar o topo
   scan(/Look at (?:up to )?(\d+) cards? from the top of your deck;? ?((?:\[[^\]]*\]|[^.[])*)\.(?: Then, ((?:\[[^\]]*\]|[^.[])*)\.)?/i, (m) => {
     const body = m[2] ?? ''
@@ -592,7 +608,8 @@ export function readActions(t: string, timing: Timing): { text: string; found: F
     const takes = /add|reveal|play/i.test(body) && !/top of your Life/i.test(body)
     const take = takes ? (/up to a total of (\d+)/i.exec(body)?.[1] ?? /up to (\d+)/i.exec(body)?.[1] ?? '1') : '0'
     const rest = then.includes('trash the rest') || /trash the rest/i.test(body) ? 'trash' : then.includes('bottom') || /rest at the bottom/i.test(body) ? 'bottom' : 'manual'
-    return { kind: 'look', n: Number(m[1]), take: Number(take), filter: body, rest, to: /\bplay up to\b/i.test(body) && !/\badd\b/i.test(body) ? 'play' : 'hand' }
+    // Só reorganizar: o resto do texto não é filtro de carta.
+    return { kind: 'look', n: Number(m[1]), take: Number(take), filter: takes ? body : '', rest, to: /\bplay up to\b/i.test(body) && !/\badd\b/i.test(body) ? 'play' : 'hand' }
   })
   // Revelar o topo e pegar/jogar ("Reveal 1 card from the top of your deck and play up to 1 …").
   scan(/Reveal (\d+) cards? from the top of your deck(?:;| and) (play|add) up to (\d+) ((?:\[[^\]]*\]|[^.[])*)\.(?: Then, ((?:\[[^\]]*\]|[^.[])*)\.)?/i, (m) => {
@@ -899,6 +916,13 @@ function splitPlays(list: Found[]): Found[] {
   return out
 }
 
+/** "the revealed card has a cost of 4 or more" → filtro de carta ("card with a cost of 4 or more"); null = não dá para conferir sozinho. */
+export function revealedFilter(cond: string): string | null {
+  const m = /^(?:the revealed card|that card)(?:'s type includes "([^"]+)"| is an? (.+)| has (a cost of .+|\d+ power or .+))$/.exec(cond.trim())
+  if (!m) return null
+  return m[1] ? `type including "${m[1]}"` : m[2] ? m[2] : `card with ${m[3]}`
+}
+
 /** Filtro de carta em português curto ("{Alabasta} type card" → "Alabasta"). */
 function filterName(f: string): string {
   return f
@@ -969,7 +993,7 @@ export function actionLabel(a: Action): string {
     case 'revealIf':
       return `Revelar o topo: se for ${filterName(a.filter)}, comprar ${a.draw}`
     case 'look':
-      return `${a.to === 'play' ? 'Revelar' : 'Olhar'} ${a.n} do topo${a.to === 'play' ? ' e jogar' : ''}`
+      return `${a.to === 'play' ? 'Revelar' : 'Olhar'} ${a.n} do topo${a.to === 'play' ? ' e jogar' : a.to === 'trash' ? ` e mandar até ${a.take} para o lixo` : ''}`
     case 'lifeFromDeck':
       return `+${a.n} vida (topo do deck)`
     case 'oppLifeTrash':
@@ -1028,6 +1052,10 @@ export function actionLabel(a: Action): string {
       return `Tirar ${a.n} DON!! dados das suas cartas (custo)`
     case 'note':
       return a.text.charAt(0).toUpperCase() + a.text.slice(1)
+    case 'revealTop':
+      return `Revelar o topo do deck${a.place === 'bottom' ? ' (depois vai para o fundo)' : a.place === 'choose' ? ' (topo ou fundo)' : ''}`
+    case 'topToBottom':
+      return 'Carta do topo do deck → fundo'
     case 'discountNext':
       return `Próximo ${filterName(a.filter)} de custo ${a.minCost}+ da mão: −${a.n}`
     case 'trashForPower':

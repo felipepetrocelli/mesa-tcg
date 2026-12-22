@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Card } from '../lib/cards'
-import { actionLabel, effCost, EOT_BOTTOM, EOT_TRASH, matchesFilter, NEGATED, parseEffect, TIMING_NAME, type Action, type Gain, type Segment } from '../lib/effects'
+import { actionLabel, effCost, EOT_BOTTOM, EOT_TRASH, matchesFilter, revealedFilter, NEGATED, parseEffect, TIMING_NAME, type Action, type Gain, type Segment } from '../lib/effects'
 import type { Prompt, VAct } from '../lib/effectRun'
 import { costOf, hasTag, MAX_CHARS, powerOf } from '../lib/rules'
 import { applyMod, draw, findField, flipLife, mapCard, moveTo, setLifeUp, shuffle, takeLife, type PublicBoard, type VCard, type VState } from '../lib/virtual'
@@ -132,7 +132,18 @@ export function EffectQueue(p: Props) {
   /** Cartas escolhidas na última ação com alvo ("that card", "the selected Character", "It"). */
   const lastPicked = useRef<{ uids: string[]; side: 'mine' | 'opp' }>({ uids: [], side: 'mine' })
   /** Condição de uma ação ("Then, if you have 2 or less Life cards, …"): false = não pode usar agora. */
-  const actCond = (a: Action): boolean | null => (a.cond ? checkCond(a.cond, findField(sRef.current, prompt.uid) ?? { uid: prompt.uid, id: prompt.id }, card, cx()) : null)
+  const actCond = (a: Action): boolean | null => {
+    if (!a.cond) return null
+    if (aboutRevealed(a)) {
+      const r = revealed.current
+      const cd = r && byId.get(r.id)
+      return !!cd && matchesFilter(cd, effects.has(`trigger:${r.id}`), revealedFilter(a.cond)!)
+    }
+    return checkCond(a.cond, findField(sRef.current, prompt.uid) ?? { uid: prompt.uid, id: prompt.id }, card, cx())
+  }
+  /** Carta revelada do topo do deck ("If the revealed card …"). */
+  const revealed = useRef<VCard | null>(null)
+  const aboutRevealed = (a: Action) => !!a.cond && /^(?:the revealed card|that card)\b/.test(a.cond) && revealedFilter(a.cond) != null
   /** "+N de poder para cada carta" depois de uma escolha. */
   const withGain = (st: VState, g: Gain | undefined, n: number): VState => {
     if (!g || !n) return st
@@ -148,6 +159,7 @@ export function EffectQueue(p: Props) {
   /** Ação bloqueada: falta pagar o custo antes, ou a condição não vale. */
   const blockedWhy = (f: { si: number; a: Action }): string | null => {
     if (f.a.need?.some((n) => !done.includes(`${f.si}:${n}`))) return 'Pague o custo (ou faça a parte anterior) primeiro'
+    if (aboutRevealed(f.a) && !revealed.current) return 'Revele a carta do topo primeiro'
     if (actCond(f.a) === false) return 'Condição não cumprida agora'
     return null
   }
@@ -240,6 +252,25 @@ export function EffectQueue(p: Props) {
           return fin()
         }
         commitField(mapCard(moveTo(st, top.uid, 'chars'), top.uid, (c) => ({ ...c, playedTurn: p.turnNo })), `revelou e jogou ${nm(top)} da vida${tag}.`, [top.uid])
+        return fin()
+      }
+      case 'revealTop': {
+        const top = st.deck[0]
+        if (!top) return alertWarn('Seu deck está vazio.')
+        revealed.current = top
+        const cd = byId.get(top.id)
+        if (cd) p.onReveal?.(cd)
+        if (a.place === 'bottom') act({ ...st, deck: [...st.deck.slice(1), top] }, { text: `revelou ${nm(top)} do topo do deck e colocou no fundo${tag}.`, public: true })
+        else {
+          act(st, { text: `revelou ${nm(top)} do topo do deck${tag}.`, public: true })
+          if (a.place === 'choose' && !p.auto)
+            setExtraSegs((l) => [...l, { timing: prompt.timing, text: `${nm(top)}: deixar no topo ou mandar para o fundo do deck.`, actions: [{ kind: 'choose', opts: [{ label: 'Deixar no topo', actions: [{ kind: 'note', text: 'deixou no topo do deck' }] }, { label: 'Mandar para o fundo', actions: [{ kind: 'topToBottom' }] }] }], src: srcOf }])
+        }
+        return fin()
+      }
+      case 'topToBottom': {
+        const top = st.deck[0]
+        if (top) act({ ...st, deck: [...st.deck.slice(1), top] }, { text: `colocou a carta do topo no fundo do deck${tag}.`, public: true })
         return fin()
       }
       case 'winGame':
@@ -712,8 +743,10 @@ export function EffectQueue(p: Props) {
     } else if (a.kind === 'look') {
       const rest = cands.filter((x) => !picked.includes(x.c.uid)).map((x) => x.c)
       const toPlay = a.to === 'play'
+      const toTrash = a.to === 'trash'
       for (const x of pickedC) {
-        if (!toPlay) st = moveTo(st, x.c.uid, 'hand')
+        if (toTrash) st = moveTo(st, x.c.uid, 'trash')
+        else if (!toPlay) st = moveTo(st, x.c.uid, 'hand')
         else {
           const zone = byId.get(x.c.id)?.category === 'Stage' ? 'stage' : 'chars'
           st = mapCard(moveTo(st, x.c.uid, zone), x.c.uid, (c) => ({ ...c, playedTurn: p.turnNo, rested: /rested/.test(a.filter) || undefined }))
@@ -724,8 +757,8 @@ export function EffectQueue(p: Props) {
       const keep = st.deck.filter((c) => !restIds.has(c.uid))
       const restC = rest.map((c) => ({ uid: c.uid, id: c.id }))
       st = dest === 'trash' ? { ...st, deck: keep, trash: [...st.trash, ...restC] } : dest === 'top' ? { ...st, deck: [...restC, ...keep] } : { ...st, deck: [...keep, ...restC] }
-      commitField(st, `olhou ${cands.length} do topo${tag}: ${pickedC.length ? (toPlay ? `jogou ${names}` : `pegou ${names} para a mão (revelada)`) : 'não pegou nenhuma'}; ${rest.length} no ${dest === 'trash' ? 'lixo' : dest === 'top' ? 'topo do deck' : 'fundo do deck'}.`, toPlay ? pickedC.map((x) => x.c.uid) : [])
-      if (!toPlay) for (const x of pickedC) {
+      commitField(st, `olhou ${cands.length} do topo${tag}: ${pickedC.length ? (toPlay ? `jogou ${names}` : toTrash ? `mandou ${names} para o lixo` : `pegou ${names} para a mão (revelada)`) : 'não pegou nenhuma'}; ${rest.length} no ${dest === 'trash' ? 'lixo' : dest === 'top' ? 'topo do deck' : 'fundo do deck'}.`, toPlay ? pickedC.map((x) => x.c.uid) : [])
+      if (!toPlay && !toTrash) for (const x of pickedC) {
         const cd = byId.get(x.c.id)
         if (cd) p.onReveal?.(cd)
       }
@@ -955,7 +988,7 @@ export function EffectQueue(p: Props) {
       } else if (opp.length) order = hi(opp)
       else order = lo(mine)
     } else if (a.kind === 'trashHand' || a.kind === 'trimHand' || a.kind === 'handToDeck' || a.kind === 'handToLife') order = lo(ch.cands.filter((x) => matchLook(x.c)))
-    else if (a.kind === 'look') order = hi(ch.cands.filter((x) => matchLook(x.c)))
+    else if (a.kind === 'look') order = a.to === 'trash' ? lo(ch.cands) : hi(ch.cands.filter((x) => matchLook(x.c)))
     else if (a.kind === 'giveDon') order = [...ch.cands.filter((x) => x.c.uid === s.leader?.uid), ...hi(ch.cands.filter((x) => x.c.uid !== s.leader?.uid))]
     else if (a.kind === 'trashToDeck') order = lo(ch.cands)
     // Robô: não descarta para ganhar poder e não sabe quais vidas estão para cima.
@@ -1092,7 +1125,7 @@ export function EffectQueue(p: Props) {
       {choosing && (
         <div className="eq-choose">
           <div className="small">
-            {choosing.a.kind === 'look' ? `Escolha até ${choosing.max} para a mão (destacadas combinam com o efeito)` : choosing.exact ? `Escolha ${choosing.max}` : `Escolha até ${choosing.max}`} · {choosing.picked.length} escolhida{choosing.picked.length === 1 ? '' : 's'}
+            {choosing.a.kind === 'look' ? (choosing.a.to === 'trash' ? `Escolha até ${choosing.max} para o lixo` : `Escolha até ${choosing.max} para a mão (destacadas combinam com o efeito)`) : choosing.exact ? `Escolha ${choosing.max}` : `Escolha até ${choosing.max}`} · {choosing.picked.length} escolhida{choosing.picked.length === 1 ? '' : 's'}
           </div>
           {(choosing.a.kind === 'target' || choosing.a.kind === 'play') && choosing.a.totalCost != null && (
             <div className="small">
