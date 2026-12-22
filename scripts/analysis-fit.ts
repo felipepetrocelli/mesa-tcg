@@ -5,11 +5,11 @@
  * Mostra o acerto em 1 de cada 5 partidas, que ficam fora do ajuste, e depois os pesos ajustados com todas.
  */
 import fs from 'node:fs'
-import type { Card } from '../src/lib/cards'
-import { winFeatures } from '../src/lib/analysis'
-import { botWantsMulligan } from '../src/lib/bot'
-import { seeded, shuffleWith, Sim } from '../src/lib/sim'
-import { newGame, startGame, startTurn, toPublic, type VState } from '../src/lib/virtual'
+import type { Card } from '../src/features/decks/cards'
+import { winFeatures } from '../src/features/game/analysis'
+import { botWantsMulligan } from '../src/features/game/bot'
+import { seeded, shuffleWith, Sim } from '../src/features/game/sim'
+import { newGame, startGame, startTurn, toPublic, type VState } from '../src/features/game/virtual'
 
 const [file, N = '8000'] = process.argv.slice(2)
 const byId = new Map<string, Card>()

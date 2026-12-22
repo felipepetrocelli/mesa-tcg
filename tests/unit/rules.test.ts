@@ -2,8 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { parseEffect } from '../../src/lib/effects'
-import { promptFor } from '../../src/lib/effectRun'
+import { parseEffect } from '../../src/features/game/effects'
+import { promptFor } from '../../src/features/game/effectRun'
 
 const cards: Record<string, [string | null, string | null]> = JSON.parse(fs.readFileSync(new URL('../fixtures/effects.json', import.meta.url), 'utf8'))
 const fx = new Map<string, string | null>(Object.entries(cards).flatMap(([id, [e, t]]) => [[id, e] as [string, string | null], [`trigger:${id}`, t] as [string, string | null]]))

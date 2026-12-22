@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Card } from '../../src/lib/cards'
-import { analyze, winChance } from '../../src/lib/analysis'
-import type { Frame, Match } from '../../src/lib/history'
-import type { PublicBoard } from '../../src/lib/virtual'
+import type { Card } from '../../src/features/decks/cards'
+import { analyze, winChance } from '../../src/features/game/analysis'
+import type { Frame, Match } from '../../src/features/game/history'
+import type { PublicBoard } from '../../src/features/game/virtual'
 
 const byId = new Map<string, Card>([
   ['Z', { id: 'Z', name: 'Zoro', category: 'Character', power: 6000 } as Card],
