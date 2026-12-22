@@ -1,4 +1,8 @@
 import '../features/game/guided.css'
+import './lobby.css'
+import cardBack from '../assets/card-back.webp'
+import { CardImg } from '../shared/CardImg'
+import { Icon, type IconName } from '../shared/Icon'
 import { FriendsPanel } from '../features/online/FriendsPanel'
 import { GoalsPanel } from '../features/goals/Goals'
 import { RulesView } from '../features/game/RulesView'
@@ -16,7 +20,7 @@ import { useEffect, useRef, useState } from 'react'
 import { findOpponent, quickAvailable } from '../features/online/matchmaking'
 import { canInstall, isIOS, isStandalone, onInstallChange, promptInstall } from '../features/account/pwa'
 import type React from 'react'
-import type { Deck } from '../features/decks/decks'
+import { deckSize, type Deck } from '../features/decks/decks'
 import type { CamDevice } from '../features/camera/media'
 import { normalizeCode } from '../features/online/room'
 import { VideoView } from '../features/camera/VideoView'
@@ -134,44 +138,61 @@ export function Lobby(p: Props) {
         vê.
       </p>
       <button className="small-btn camwiz-open" onClick={() => setCamWiz(true)} disabled={!p.preview}>
-        🧭 Assistente de câmera
+        Assistente de câmera
       </button>
       </div>
       <VideoView stream={p.preview} muted label="Prévia" placeholder="Permita o acesso à câmera" zones />
     </div>
   )
 
+  const virtual = p.mode === 'virtual'
+  const deck = p.decks[p.deckIdx] as Deck | undefined
+  const leader = deck?.leader ? p.byId?.get(deck.leader) : undefined
+  // Com cartas físicas a câmera é obrigatória e fica logo depois de "Jogar"; com deck virtual é opcional e vai para o fim.
+  const cameraPanel = (
+    <details className="panel lp-cam" open={!virtual} key={p.mode}>
+      <summary>
+        <h2>
+          <Icon name="camera" /> Sua câmera{virtual ? ' (opcional)' : ''}
+        </h2>
+      </summary>
+      {camera}
+    </details>
+  )
+
   return (
     <div className="lobby">
       <header className="hero">
-        <Logo size={72} />
-        <div className="hero-text">
-          <h1 className="brand">
-            Playmat <span>Live</span>
-          </h1>
-          <p>{TAGLINE}</p>
-        </div>
-        <div className="hero-btns">
-          {installable && (
-            <button className="install-btn" onClick={() => void promptInstall()} title="Instale o Playmat Live como app no celular ou no computador">
-              📲 Instalar app
+        <div className="hero-top">
+          <Logo size={60} />
+          <div className="hero-text">
+            <h1 className="brand">
+              Playmat <span>Live</span>
+            </h1>
+            <p>{TAGLINE}</p>
+          </div>
+          <div className="hero-btns">
+            {installable && (
+              <button className="install-btn" onClick={() => void promptInstall()} title="Instale o Playmat Live como app no celular ou no computador">
+                <Icon name="install" size={17} /> Instalar app
+              </button>
+            )}
+            {showIos && (
+              <button className="install-btn" onClick={() => setIosTip((v) => !v)}>
+                <Icon name="install" size={17} /> Instalar app
+              </button>
+            )}
+            <button className="tut-open" onClick={() => setTut(true)}>
+              <Icon name="help" size={17} /> Como jogar
             </button>
-          )}
-          {showIos && (
-            <button className="install-btn" onClick={() => setIosTip((v) => !v)}>
-              📲 Instalar app
+            <button className="tut-open" onClick={() => setRules(true)}>
+              <Icon name="book" size={17} /> Regras
             </button>
-          )}
-          <button className="tut-open" onClick={() => setTut(true)}>
-            ❓ Como jogar
-          </button>
-          <button className="tut-open" onClick={() => setRules(true)}>
-            📖 Regras
-          </button>
-          <FeedbackButton where="lobby" />
+            <FeedbackButton where="lobby" />
+          </div>
         </div>
+        {p.account && <section className="lp-account">{p.account}</section>}
       </header>
-      {p.account && <section className="panel lp-account">{p.account}</section>}
       {iosTip && <div className="resume-bar small">No iPhone/iPad: toque em Compartilhar (□↑) no Safari e depois em “Adicionar à Tela de Início”.</div>}
       {tut && <Tutorial id="lobby" steps={LOBBY_STEPS} onClose={() => setTut(false)} />}
       {rules && <RulesView onClose={() => setRules(false)} />}
@@ -189,180 +210,176 @@ export function Lobby(p: Props) {
           )}
         </div>
       )}
-      <GoalsPanel session={p.session ?? null} />
       <div className="lobby-grid">
         <section className="panel lp-prep">
           <h2>
-            <b className="lp-n">1</b> Seu nome
+            <b className="lp-n">1</b> <label htmlFor="lp-name">Seu nome</label>
           </h2>
-          <input value={p.name} maxLength={24} placeholder="Ex.: Felipe" onChange={(e) => p.setName(e.target.value)} />
+          <input id="lp-name" value={p.name} maxLength={24} placeholder="Ex.: Felipe" onChange={(e) => p.setName(e.target.value)} />
 
           <h2>
             <b className="lp-n">2</b> Como você vai jogar?
           </h2>
           <div className="mode-pick">
-            <label className={p.mode === 'fisico' ? 'on' : ''}>
-              <input type="radio" checked={p.mode === 'fisico'} onChange={() => p.setMode('fisico')} />
-              <span className="mp-ico">📷</span>
-              <strong>Cartas físicas</strong>
-              <span className="muted small">Câmera apontada para o seu playmat.</span>
+            <label className={virtual ? '' : 'on'}>
+              <input type="radio" name="lp-mode" checked={!virtual} onChange={() => p.setMode('fisico')} />
+              <span className="lp-ico gold">
+                <Icon name="camera" size={22} />
+              </span>
+              <span className="mp-text">
+                <strong>Cartas físicas</strong>
+                <span className="muted small">Câmera apontada para o seu playmat.</span>
+              </span>
             </label>
-            <label className={p.mode === 'virtual' ? 'on' : ''}>
-              <input type="radio" checked={p.mode === 'virtual'} onChange={() => p.setMode('virtual')} />
-              <span className="mp-ico">🃏</span>
-              <strong>Deck virtual</strong>
-              <span className="muted small">Jogue na tela. Câmera opcional; conversem por voz.</span>
+            <label className={virtual ? 'on' : ''}>
+              <input type="radio" name="lp-mode" checked={virtual} onChange={() => p.setMode('virtual')} />
+              <span className="lp-ico gold">
+                <Icon name="cards" size={22} />
+              </span>
+              <span className="mp-text">
+                <strong>Deck virtual</strong>
+                <span className="muted small">Jogue na tela. Câmera opcional; conversem por voz.</span>
+              </span>
             </label>
           </div>
 
           <h2>
             <b className="lp-n">3</b> Seu deck
           </h2>
-          <div className="row lp-deck">
-            <select value={p.decks[p.deckIdx] ? p.deckIdx : -1} onChange={(e) => p.setDeckIdx(Number(e.target.value))}>
-              <option value={-1}>Nenhum</option>
-              <DeckOptions decks={p.decks} />
-            </select>
-            <button onClick={p.onOpenDecks}>🃏 Meus decks ({p.decks.filter((d) => !d.preset).length})</button>
-            <button onClick={() => setCollection(true)} title="Marque as cartas que você tem e veja o que falta para montar um deck">
-              📚 Minha coleção
-            </button>
+          <div className="lp-deck">
+            <div className="lp-leader" data-card-id={deck?.leader ?? undefined}>
+              {deck?.leader ? <CardImg key={deck.leader} id={deck.leader} alt={leader?.name ?? deck.name} card={leader} /> : <img src={cardBack} alt="" />}
+            </div>
+            <div className="lp-deck-main">
+              <select aria-label="Deck" value={deck ? p.deckIdx : -1} onChange={(e) => p.setDeckIdx(Number(e.target.value))}>
+                <option value={-1}>Nenhum</option>
+                <DeckOptions decks={p.decks} />
+              </select>
+              <p className="muted small lp-deck-sub">
+                {!deck ? 'Escolha um deck na lista ou monte o seu.' : [leader && `Líder: ${leader.name}`, `${deckSize(deck)} cartas`, virtual && 'você joga com ele na tela'].filter(Boolean).join(' · ')}
+              </p>
+              <div className="lp-deck-btns">
+                <button onClick={p.onOpenDecks}>
+                  <Icon name="cards" size={17} /> Meus decks ({p.decks.filter((d) => !d.preset).length})
+                </button>
+                <button onClick={() => setCollection(true)} title="Marque as cartas que você tem e veja o que falta para montar um deck">
+                  <Icon name="library" size={17} /> Minha coleção
+                </button>
+              </div>
+            </div>
           </div>
-          {p.mode === 'virtual' ? (
-            <p className="muted small">Você joga com esse deck na tela.</p>
-          ) : (
+          {!virtual && (
             <p className={`small lp-deckinfo${needDeck ? ' need' : ''}`}>
-              {needDeck && (
+              {needDeck ? (
                 <>
-                  <b>⚠ Obrigatório:</b> monte em “🃏 Meus decks” o deck físico que você vai usar e selecione aqui. Decks prontos não valem para cartas físicas (dá para abrir um pronto no “Meus decks”, ajustar e salvar como seu).
-                  <br />
+                  <b>Obrigatório:</b> monte em “Meus decks” o deck físico que você vai usar e selecione aqui. Decks prontos não valem para cartas físicas (dá para abrir um pronto no “Meus decks”, ajustar e salvar como seu).
                 </>
+              ) : (
+                <>Confira se este é o deck que está na mesa: a câmera do oponente procura primeiro as cartas desta lista. Com o deck errado, ela pode errar ou não reconhecer.</>
               )}
-              📷 O reconhecimento das cartas pela câmera funciona muito melhor com o deck certo: o oponente recebe a sua lista e a câmera dele procura primeiro essas cartas. Com o deck errado, ela pode errar ou não reconhecer.
             </p>
           )}
         </section>
 
-        <div className="lp-col">
-          <section className="panel lp-online">
-            <h2>🌐 Jogar online</h2>
-            <div className="lp-social">
-              <NotifToggle />
-              <FriendsPanel byId={p.byId} session={p.session ?? null} mode={p.mode} disabled={!ready} onInvite={p.onCreateCode} open={new URLSearchParams(location.search).has('amigos')} />
-            </div>
-            <button className="primary" disabled={!ready} onClick={() => { hit('room', ux()); void askNotif(); p.onCreate() }}>
-              Criar sala
+        <section className="panel lp-online">
+          <div className="lp-head">
+            <h2>Jogar online</h2>
+            <NotifToggle />
+          </div>
+          <button className="primary lp-cta" disabled={!ready} onClick={() => { hit('room', ux()); void askNotif(); p.onCreate() }}>
+            <Icon name="plus" size={26} />
+            <span>
+              <strong>Criar sala</strong>
+              <small>Mande o código ou o link para um amigo</small>
+            </span>
+          </button>
+          {quickAvailable && p.onHost && !quick && (
+            <button className="quick-btn lp-cta" disabled={!ready} onClick={startQuick} title="Achar alguém para jogar agora, no mesmo modo (cartas físicas ou deck virtual)">
+              <Icon name="bolt" size={26} />
+              <span>
+                <strong>Partida rápida</strong>
+                <small>Ache alguém para jogar agora e some pontos no ranking</small>
+              </span>
             </button>
-            {quickAvailable && p.onHost && !quick && (
-              <button className="quick-btn" disabled={!ready} onClick={startQuick} title="Achar alguém para jogar agora, no mesmo modo (cartas físicas ou deck virtual)">
-                ⚡ Partida rápida
-              </button>
-            )}
-            {quick && (
-              <div className="quick-box">
-                {quick.found ? (
-                  <span>✅ Oponente encontrado: <b>{quick.found}</b>. Abrindo a sala…</span>
-                ) : (
-                  <>
-                    <span className="quick-spin">🔎</span>
-                    <span>
-                      Procurando oponente ({p.mode === 'virtual' ? 'deck virtual' : 'cartas físicas'})…
-                      {quick.waiting > 1 ? ` ${quick.waiting - 1} outra(s) pessoa(s) na fila.` : quick.waiting < 0 ? ' Sem conexão, tentando de novo.' : ''}
-                    </span>
-                    <button
-                      onClick={() => {
-                        quick.cancel()
-                        setQuick(null)
-                      }}
-                    >
-                      Cancelar
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
-            <div className="or">ou use o código que seu amigo mandou</div>
-            <div className="join">
-              <input value={code} placeholder="Código da sala" maxLength={8} onChange={(e) => setCode(normalizeCode(e.target.value))} />
-              <button disabled={!ready || code.length < 4} onClick={() => { hit('join', ux()); p.onJoin(code) }}>
-                Entrar
-              </button>
-              {p.onWatch && (
-                <button disabled={code.length < 4} onClick={() => p.onWatch?.(code)} title="Só assistir a partida dessa sala, sem jogar">
-                  👁 Assistir
-                </button>
+          )}
+          {quick && (
+            <div className="quick-box">
+              {quick.found ? (
+                <span>✅ Oponente encontrado: <b>{quick.found}</b>. Abrindo a sala…</span>
+              ) : (
+                <>
+                  <span className="quick-spin">🔎</span>
+                  <span>
+                    Procurando oponente ({p.mode === 'virtual' ? 'deck virtual' : 'cartas físicas'})…
+                    {quick.waiting > 1 ? ` ${quick.waiting - 1} outra(s) pessoa(s) na fila.` : quick.waiting < 0 ? ' Sem conexão, tentando de novo.' : ''}
+                  </span>
+                  <button
+                    onClick={() => {
+                      quick.cancel()
+                      setQuick(null)
+                    }}
+                  >
+                    Cancelar
+                  </button>
+                </>
               )}
             </div>
-            {!ready && (
-              <p className="muted small lp-hint">
-                {notReady}
-              </p>
-            )}
-          </section>
-
-          {(p.onSolo || p.onHistory) && (
-            <section className="panel lp-train">
-              <h2>🎯 Treinar</h2>
-              <div className="lp-tiles">
-                {p.onGuided && (
-                  <button className={`lp-guided ${localStorage.getItem('mesa.guided') === '1' ? '' : 'new'}`} onClick={p.onGuided} title="Uma partida curta contra o robô, com dicas a cada jogada">
-                    <span>
-                      <strong>🎓 Primeira partida guiada</strong>
-                      <small>Nunca jogou One Piece TCG? Aprenda jogando, com dicas em cada passo</small>
-                    </span>
-                  </button>
-                )}
-                {p.onSolo && (
-                  <button onClick={() => { hit('bot', ux()); solo('1') }} title="Jogue contra um robô que joga cartas, usa efeitos, ataca e defende sozinho">
-                    <span>
-                      <strong>🤖 Contra o robô</strong>
-                      <small>Partida completa contra o computador</small>
-                    </span>
-                  </button>
-                )}
-                {p.onSolo && (
-                  <button onClick={() => { hit('solo', ux()); solo('0') }} title="Jogue pelos dois lados para testar decks e linhas de jogo, com voltar jogadas">
-                    <span>
-                      <strong>🧪 Prática solo</strong>
-                      <small>Você joga pelos dois lados</small>
-                    </span>
-                  </button>
-                )}
-                <button onClick={() => setTourney('')} title="Monte um torneio com seus amigos: rodadas, resultados e classificação">
-                  <span>
-                    <strong>🏆 Torneio entre amigos</strong>
-                    <small>Suíço, todos contra todos ou mata-mata</small>
-                  </span>
-                </button>
-                {p.byId && (
-                  <button onClick={() => setRank(true)} title="Ranking da partida rápida e o seu perfil">
-                    <span>
-                      <strong>🏅 Ranking e perfil</strong>
-                      <small>Pontos da partida rápida e suas partidas online</small>
-                    </span>
-                  </button>
-                )}
-                {p.onHistory && (
-                  <button onClick={p.onHistory} title="Reveja suas partidas jogada a jogada">
-                    <span>
-                      <strong>📜 Histórico</strong>
-                      <small>Reveja partidas e veja estatísticas por deck e líder</small>
-                    </span>
-                  </button>
-                )}
-              </div>
-            </section>
           )}
-        </div>
+          {!ready && <p className="small lp-hint">{notReady}</p>}
+          <div className="or">ou use o código que seu amigo mandou</div>
+          <div className="join">
+            <input value={code} placeholder="Código da sala" maxLength={8} onChange={(e) => setCode(normalizeCode(e.target.value))} />
+            <button disabled={!ready || code.length < 4} onClick={() => { hit('join', ux()); p.onJoin(code) }}>
+              Entrar
+            </button>
+            {p.onWatch && (
+              <button disabled={code.length < 4} onClick={() => p.onWatch?.(code)} title="Só assistir a partida dessa sala, sem jogar">
+                <Icon name="eye" size={17} /> Assistir
+              </button>
+            )}
+          </div>
+          <div className="lp-social">
+            <FriendsPanel byId={p.byId} session={p.session ?? null} mode={p.mode} disabled={!ready} onInvite={p.onCreateCode} open={new URLSearchParams(location.search).has('amigos')} />
+          </div>
+        </section>
       </div>
 
-      <details className="panel lp-cam" open={p.mode === 'fisico'} key={p.mode}>
-        <summary>
-          <h2>📷 Sua câmera{p.mode === 'virtual' ? ' (opcional)' : ''}</h2>
-        </summary>
-        {camera}
-      </details>
+      {!virtual && cameraPanel}
 
+      <GoalsPanel session={p.session ?? null} />
+
+      <div className="lobby-grid">
+        {p.onSolo && (
+          <section className="panel lp-train">
+            <h2>Treinar</h2>
+            <div className="lp-tiles">
+              {p.onGuided && (
+                <Tile
+                  icon="learn"
+                  tone="gold"
+                  className={`lp-guided ${localStorage.getItem('mesa.guided') === '1' ? '' : 'new'}`}
+                  title="Primeira partida guiada"
+                  text="Nunca jogou? Aprenda jogando, com dicas em cada passo"
+                  hint="Uma partida curta contra o robô, com dicas a cada jogada"
+                  onClick={p.onGuided}
+                />
+              )}
+              <Tile icon="robot" tone="gold" title="Contra o robô" text="Partida completa contra o computador" hint="Jogue contra um robô que joga cartas, usa efeitos, ataca e defende sozinho" onClick={() => { hit('bot', ux()); solo('1') }} />
+              <Tile icon="swap" tone="gold" title="Prática solo" text="Você joga pelos dois lados e pode voltar jogadas" hint="Jogue pelos dois lados para testar decks e linhas de jogo, com voltar jogadas" onClick={() => { hit('solo', ux()); solo('0') }} />
+            </div>
+          </section>
+        )}
+        <section className="panel lp-more">
+          <h2>Competir e acompanhar</h2>
+          <div className="lp-tiles">
+            <Tile icon="trophy" tone="blue" title="Torneio entre amigos" text="Suíço, todos contra todos ou mata-mata" hint="Monte um torneio com seus amigos: rodadas, resultados e classificação" onClick={() => setTourney('')} />
+            {p.byId && <Tile icon="medal" tone="blue" title="Ranking e perfil" text="Pontos da partida rápida e suas partidas online" hint="Ranking da partida rápida e o seu perfil" onClick={() => setRank(true)} />}
+            {p.onHistory && <Tile icon="history" tone="blue" title="Histórico" text="Reveja partidas e veja estatísticas por deck e líder" hint="Reveja suas partidas jogada a jogada" onClick={p.onHistory} />}
+          </div>
+        </section>
+      </div>
+
+      {virtual && cameraPanel}
 
       {camWiz && <CameraWizard stream={p.preview} onClose={() => setCamWiz(false)} />}
       {collection && <CollectionView decks={p.decks} session={p.session ?? null} onClose={() => setCollection(false)} />}
@@ -413,6 +430,21 @@ export function Lobby(p: Props) {
   )
 }
 
+/** Atalho grande com ícone, título e uma linha de explicação. */
+function Tile({ icon, tone, title, text, hint, className = '', onClick }: { icon: IconName; tone: 'gold' | 'blue'; title: string; text: string; hint: string; className?: string; onClick: () => void }) {
+  return (
+    <button className={className} title={hint} onClick={onClick}>
+      <span className={`lp-ico ${tone}`}>
+        <Icon name={icon} size={22} />
+      </span>
+      <span>
+        <strong>{title}</strong>
+        <small>{text}</small>
+      </span>
+    </button>
+  )
+}
+
 /** Liga/desliga os avisos do sistema (sua vez, ataque, oponente entrou…) quando o app está em segundo plano. */
 function NotifToggle() {
   const [on, setOn] = useState(notifOn())
@@ -420,7 +452,8 @@ function NotifToggle() {
   const denied = Notification.permission === 'denied'
   return (
     <button
-      className={`mini notif-toggle ${on ? 'on' : ''}`}
+      className={`notif-toggle ${on && !denied ? 'active' : ''}`}
+      aria-pressed={on && !denied}
       title={denied ? 'Os avisos estão bloqueados no navegador: libere nas configurações do site.' : 'Aviso no celular/PC quando for sua vez, quando atacarem você ou quando o oponente entrar (com o app aberto em segundo plano).'}
       disabled={denied}
       onClick={async () => {
@@ -430,7 +463,7 @@ function NotifToggle() {
         } else setOn(await askNotif(true))
       }}
     >
-      {denied ? '🔕 Avisos bloqueados' : on ? '🔔 Avisos ligados' : '🔕 Ligar avisos'}
+      <Icon name={on && !denied ? 'bell' : 'bellOff'} size={16} /> {denied ? 'Avisos bloqueados' : on ? 'Avisos ligados' : 'Ligar avisos'}
     </button>
   )
 }

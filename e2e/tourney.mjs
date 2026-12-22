@@ -20,7 +20,7 @@ for (const [d1, d2] of mine) {
   const issues = new Set(); const t0 = Date.now()
   try {
     await P.goto(APP)
-    await P.click('.mode-pick >> text=Deck virtual'); await P.click('text=🤖 Contra o robô'); await P.check('.solo-bot-both input')
+    await P.click('.mode-pick >> text=Deck virtual'); await P.click('.lp-train >> text=Contra o robô'); await P.check('.solo-bot-both input')
     await P.locator('.opp-half select').selectOption({ label: d2 + ' (50 cartas)' }); await P.click('.opp-half >> text=Embaralhar e comprar 5')
     await P.locator('.my-half select').first().selectOption({ label: d1 + ' (50 cartas)' }); await P.click('.my-half >> text=Embaralhar e comprar 5')
     let last = -1; let stuckSince = Date.now(); let lastLen = 0

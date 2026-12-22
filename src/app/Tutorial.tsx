@@ -55,12 +55,12 @@ export const LOBBY_STEPS: TutStep[] = [
   { title: 'Bem-vindo ao Playmat Live', text: 'Aqui você joga One Piece Card Game pela internet: com as suas cartas físicas na câmera ou com um deck virtual na tela. Também dá para treinar contra o robô e montar torneios com os amigos.' },
   { title: '1 · Seu nome', sel: '.lp-prep', text: 'Digite o nome que os outros vão ver. Se você entrar na sua conta (no alto da tela), o nome da conta já vem preenchido.' },
   { title: '2 · Como você vai jogar', sel: '.mode-pick', text: '"Cartas físicas": aponte a câmera para o seu playmat e o app reconhece as cartas. "Deck virtual": as cartas ficam na tela e as regras e efeitos correm sozinhos.' },
-  { title: '3 · Seu deck', sel: '.lobby .deck-row, .lobby select', text: 'Escolha o deck aqui. Em "Meus decks" você monta o seu ou importa um deck de outro site. Os "Decks prontos" do meta já estão na lista.' },
-  { title: '🌐 Jogar online', sel: '.lp-online', text: '"Criar sala" gera um código para mandar ao seu amigo; ele digita o código e clica em "Entrar". "⚡ Partida rápida" acha alguém para jogar agora e vale pontos no ranking.' },
-  { title: '🎯 Treinar', sel: '.lp-train', text: '"🤖 Contra o robô": partida completa contra o computador, com nível Fácil, Normal ou Difícil. "🧪 Prática solo": você joga pelos dois lados e pode voltar jogadas. A partida fica guardada: se fechar a aba, clique em "Continuar" na próxima vez.' },
-  { title: '🎓 Nunca jogou One Piece TCG?', sel: '.lp-guided', text: 'Comece pela "Primeira partida guiada": uma partida curta contra o robô, com o deck já escolhido e uma dica em cada jogada.' },
-  { title: '🏆 Torneio, ranking e histórico', sel: '.lp-tiles', text: '"Torneio entre amigos": crie a sala, mande o link e complete as vagas com robôs se quiser. "Ranking e perfil": pontos da partida rápida. "Histórico": reveja partidas e veja estatísticas por deck.' },
-  { title: '👤 Sua conta', sel: '.lp-account', text: 'Entre na conta para guardar seus decks na nuvem, usar em qualquer aparelho e aparecer no ranking.' },
+  { title: '3 · Seu deck', sel: '.lp-deck', text: 'Escolha o deck aqui. Em "Meus decks" você monta o seu ou importa um deck de outro site. Os "Decks prontos" do meta já estão na lista.' },
+  { title: 'Jogar online', sel: '.lp-online', text: '"Criar sala" gera um código para mandar ao seu amigo; ele digita o código e clica em "Entrar". "Partida rápida" acha alguém para jogar agora e vale pontos no ranking.' },
+  { title: 'Treinar', sel: '.lp-train', text: '"Contra o robô": partida completa contra o computador, com nível Fácil, Normal ou Difícil. "Prática solo": você joga pelos dois lados e pode voltar jogadas. A partida fica guardada: se fechar a aba, clique em "Continuar" na próxima vez.' },
+  { title: 'Nunca jogou One Piece TCG?', sel: '.lp-guided', text: 'Comece pela "Primeira partida guiada": uma partida curta contra o robô, com o deck já escolhido e uma dica em cada jogada.' },
+  { title: 'Torneio, ranking e histórico', sel: '.lp-more', text: '"Torneio entre amigos": crie a sala, mande o link e complete as vagas com robôs se quiser. "Ranking e perfil": pontos da partida rápida. "Histórico": reveja partidas e veja estatísticas por deck.' },
+  { title: 'Sua conta', sel: '.lp-account', text: 'Entre na conta para guardar seus decks na nuvem, usar em qualquer aparelho e aparecer no ranking.' },
 ]
 
 export const GAME_STEPS: TutStep[] = [
