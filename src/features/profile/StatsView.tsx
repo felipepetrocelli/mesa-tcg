@@ -86,7 +86,7 @@ export function StatsView({ byId }: { byId: Map<string, Card> }) {
         <button
           className="mini"
           onClick={() => {
-            if (!confirm('Apagar todas as estatísticas deste navegador?')) return
+            if (!confirm('Apagar todas as estatísticas deste navegador, inclusive as dos confrontos treinados?')) return
             clearStats()
             setRows([])
           }}

@@ -1,6 +1,7 @@
 // Testes de navegador dos bugs já reportados. Cada caso falha (exit 1) se o problema voltar.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { devices } from 'playwright-core'
 import { APP, ROOT, active, center, digitalRoom, drag, launch, page, pass, serveDist } from './lib.mjs'
 
 const only = process.argv[2]
@@ -218,6 +219,55 @@ test('celular: assistente de câmera cabe deitado e avisa se a imagem está em p
   assert.equal(await P.evaluate(() => window.__locks), 0, 'travou a tela fora da partida')
   await P.click('button:has-text("Contra o robô")')
   await P.waitForFunction(() => window.__locks === 1, null, { timeout: 5000 })
+})
+
+test('iPhone: segurar a carta abre a carta grande; câmera que cai volta sozinha (22/12)', async (errs) => {
+  const c = await browser.newContext({ ...devices['iPhone 13'], defaultBrowserType: undefined, deviceScaleFactor: 1 })
+  const P = await c.newPage()
+  P.on('pageerror', (e) => errs.push(e.message))
+  await P.route(/dotgg|optcgapi|digitaloceanspaces|limitless/, (r) => r.abort())
+  await P.addInitScript(() => {
+    for (const k of ['mesa.tut.lobby', 'mesa.tut.game', 'mesa.camwiz', 'mesa.guided']) localStorage.setItem(k, '1')
+    localStorage.setItem('mesa.sfx', '0')
+    delete window.Notification // como no Safari do iPhone fora do app instalado
+    window.__cams = []
+    navigator.mediaDevices.getUserMedia = async () => {
+      const s = Object.assign(document.createElement('canvas'), { width: 1280, height: 720 }).captureStream(5)
+      window.__cams.push(s)
+      return s
+    }
+  })
+  await P.goto(APP)
+  await P.waitForFunction(() => window.__cams.length > 0)
+  await P.waitForTimeout(500)
+  // O aparelho desligou a câmera: o app abre outra.
+  await P.evaluate(() => {
+    const t = window.__cams.at(-1).getVideoTracks()[0]
+    window.__n = window.__cams.length
+    t.stop()
+    t.dispatchEvent(new Event('ended'))
+  })
+  await P.waitForFunction(() => window.__cams.length > window.__n, null, { timeout: 5000 })
+  await P.click('button:has-text("Contra o robô")')
+  await P.locator('button:text-is("Você")').first().click()
+  await P.locator('button:has-text("Embaralhar e comprar 5"):enabled').last().click()
+  const card = P.locator('.vhand .vp-card').first()
+  await card.waitFor()
+  // Toques feitos na página: aqui o navegador não dispara o "contextmenu" sozinho, igual ao iPhone.
+  const press = (ms) =>
+    card.evaluate(async (el, ms) => {
+      const r = el.getBoundingClientRect()
+      const t = new Touch({ identifier: 1, target: el, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 })
+      const ev = (type, on) => el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: on ? [t] : [], changedTouches: [t] }))
+      ev('touchstart', true)
+      await new Promise((ok) => setTimeout(ok, ms))
+      return !ev('touchend', false)
+    }, ms)
+  assert.equal(await press(150), false, 'toque rápido foi engolido')
+  assert.equal(await P.locator('.hover-preview').count(), 0, 'toque rápido abriu a carta grande')
+  assert.equal(await press(700), true, 'soltar depois de segurar virou toque na carta')
+  assert.equal(await P.locator('.hover-preview.touch').count(), 1, 'segurar não abriu a carta grande')
+  await c.close()
 })
 
 test('celular: segurar e arrastar carta da mão para o campo; mexer cedo só rola (21/12)', async (errs) => {
@@ -787,6 +837,70 @@ test('conquistas e missões: vitória contra o robô conta uma vez, assistir rob
     web.close()
   }
 })
+
+for (const mobile of [false, true])
+  test(`treinar um confronto: vitória, derrota, quem começa alterna e taxa certa (22/12, ${mobile ? 'celular' : 'PC'})`, async (errs) => {
+    const web = await serveDist()
+    try {
+      const R = await page(browser, { errs, mobile })
+      R.on('dialog', (d) => void d.accept())
+      await R.addInitScript(() => localStorage.setItem('mesa.botFast', '1'))
+      const snap = () => R.evaluate(() => window.__solo)
+      const started = () => R.waitForFunction(() => window.__solo?.turn >= 1, null, { timeout: 20000 })
+      const keep = async () => {
+        await R.click('text=/Manter mão e colocar \\d+ vidas/')
+        await started()
+      }
+      // No celular, os botões da partida ficam no painel lateral.
+      const side = async () => { if (mobile) await R.click('.mob-nav') }
+      await R.goto(web.url)
+      await R.click('text=Treinar um confronto')
+      await R.waitForSelector('.train-decks')
+      const opts = await R.locator('.train-decks select').first().locator('option').allInnerTexts()
+      await R.locator('.train-decks select').nth(0).selectOption({ index: 0 })
+      await R.locator('.train-decks select').nth(1).selectOption({ index: 1 })
+      const box = await R.locator('.dialog.train').boundingBox()
+      assert.ok(box.x >= 0 && box.x + box.width <= R.viewportSize().width, 'a janela saiu da tela')
+      await R.click('text=Começar o treino')
+      await keep()
+      let g = await snap()
+      assert.equal(g.first, 0, 'a primeira partida começa com você')
+      assert.ok(opts[0].startsWith(g.p[0].deckName) && opts[1].startsWith(g.p[1].deckName), 'decks trocados')
+      // Fecha a aba no meio, com o robô a uma carta de perder; volta pelo treino e vence.
+      await R.waitForTimeout(500)
+      await R.goto(web.url)
+      await R.evaluate(() => {
+        const v = JSON.parse(localStorage.getItem('mesa.train.save'))
+        Object.assign(v.g, { turn: 9, active: 0, side: 0 })
+        v.g.p[1].deck = v.g.p[1].deck.slice(0, 1)
+        localStorage.setItem('mesa.train.save', JSON.stringify(v))
+      })
+      await R.click('text=Treinar um confronto')
+      await R.click('.dialog.train >> text=Continuar')
+      await soloPass(R)
+      await R.waitForSelector('.gameover.won .train-score', { timeout: 15000 })
+      assert.match(await R.locator('.gameover .train-rate').innerText(), /100%\s+1 vitória e 0 derrotas/)
+      // Clique imediato em "Próxima partida": o robô começa, os decks são os mesmos.
+      await R.click('.gameover >> text=Próxima partida')
+      await keep()
+      g = await snap()
+      assert.equal(g.first, 1, 'quem começa não alternou')
+      assert.ok(opts[0].startsWith(g.p[0].deckName) && opts[1].startsWith(g.p[1].deckName))
+      await side()
+      await R.click('.solo-side >> text=Desistir')
+      await R.waitForSelector('.gameover.lost .train-score')
+      assert.match(await R.locator('.gameover .train-rate').innerText(), /50%\s+1 vitória e 1 derrota/)
+      await R.click('.gameover >> text=Trocar confronto')
+      assert.match(await R.locator('.train-list button').innerText(), /50% de 2/)
+      assert.equal(await R.locator('.dialog.train >> text=Continuar').count(), 0, 'partida terminada ainda aparece para continuar')
+      // Zerar o confronto não apaga as estatísticas gerais.
+      await R.click('text=Zerar este confronto')
+      assert.equal(await R.locator('.train-list').count(), 0)
+      assert.equal(await R.evaluate(() => JSON.parse(localStorage.getItem('mesa.stats.v1')).length), 2)
+    } finally {
+      web.close()
+    }
+  })
 
 let fail = 0
 for (const c of cases) {
