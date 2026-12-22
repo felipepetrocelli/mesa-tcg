@@ -25,13 +25,16 @@
       // Torneio entre amigos (um objeto por torneio).
       { "name": "TOURNEY", "class_name": "Tournament" },
       // Contadores de uso para o painel do admin.
-      { "name": "STATS", "class_name": "Stats" }
+      { "name": "STATS", "class_name": "Stats" },
+      // Partidas rápidas que valem ranking: junta o resultado dos dois jogadores antes de dar pontos.
+      { "name": "RANKED", "class_name": "Ranked" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Matchmaker"] },
     { "tag": "v2", "new_sqlite_classes": ["Tournament"] },
-    { "tag": "v3", "new_sqlite_classes": ["Stats"] }
+    { "tag": "v3", "new_sqlite_classes": ["Stats"] },
+    { "tag": "v4", "new_sqlite_classes": ["Ranked"] }
   ],
   // Prévia de cada PR (a Cloudflare roda `npx wrangler preview` nos branches): só o site, sem contas nem dados dos jogadores.
   // Nada de produção é herdado aqui. Nunca aponte para o KV de produção; sem KV, a API responde 503 na prévia.

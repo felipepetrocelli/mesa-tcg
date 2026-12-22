@@ -3,7 +3,7 @@ import { BASE } from '../account/account'
 import { newRoomCode } from './room'
 
 export const quickAvailable = BASE !== null
-export type QueueResult = { status: 'waiting'; waiting: number } | { status: 'matched'; role: 'host' | 'guest'; code: string; opp: string }
+export type QueueResult = { status: 'waiting'; waiting: number } | { status: 'matched'; role: 'host' | 'guest'; code: string; opp: string; /** Vale ranking: os dois entraram com login. */ ranked?: boolean }
 
 const myId = () => {
   let id = sessionStorage.getItem('mesa.qid')
@@ -15,7 +15,7 @@ const myId = () => {
 }
 
 /** Procura oponente. Chama onUpdate a cada volta; resolve quando achar (ou rejeita ao cancelar). */
-export function findOpponent(name: string, mode: 'fisico' | 'virtual', onUpdate: (waiting: number) => void): { done: Promise<Extract<QueueResult, { status: 'matched' }>>; cancel: () => void } {
+export function findOpponent(name: string, mode: 'fisico' | 'virtual', onUpdate: (waiting: number) => void, token?: string): { done: Promise<Extract<QueueResult, { status: 'matched' }>>; cancel: () => void } {
   const id = myId()
   const code = newRoomCode()
   let stop = false
@@ -29,7 +29,7 @@ export function findOpponent(name: string, mode: 'fisico' | 'virtual', onUpdate:
     const tick = async () => {
       if (stop) return reject(new Error('cancelado'))
       try {
-        const r = await fetch(`${BASE}/api/queue`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, name, mode, code }) })
+        const r = await fetch(`${BASE}/api/queue`, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ id, name, mode, code }) })
         const d = (await r.json()) as QueueResult & { error?: string }
         if (stop) return reject(new Error('cancelado'))
         if (d.status === 'matched') return resolve(d)
