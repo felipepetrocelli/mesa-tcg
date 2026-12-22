@@ -9,6 +9,7 @@ export const K = {
   resetCode: (u: string) => `reset:${u}`, // hash do código temporário que o admin gerou (24 h, uso único)
   loginFails: (u: string) => `fails:${u}`, // tentativas erradas (15 min)
   profile: (u: string) => `profile:${u}`, // Profile (vitórias, pontos, últimas partidas)
+  goals: (u: string) => `goals:${u}`, // GoalState (conquistas e missões da semana), em shared/goals.ts
   ranking: 'ranking', // RankRow[] geral (top 100)
   seasonRanking: (season: string) => `ranking:${season}`, // RankRow[] do mês
   champions: 'champions', // Champ[] (top 3 de cada temporada)

@@ -1,0 +1,39 @@
+/* Conquistas e missões da semana */
+.lp-goals { margin-bottom: 16px; }
+.lp-goals-head { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.lobby .lp-goals-head h2 { margin: 0; }
+.lp-goals-head button { margin-left: auto; }
+.lp-goals > p { margin: 8px 0 0; }
+.missions, .medals { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.missions { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+.missions li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; align-items: center; background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; }
+.missions li.done { border-color: var(--ok); }
+.missions .goal-prog { grid-column: 1 / -1; }
+.goal-ico { font-size: 1.3rem; line-height: 1; }
+.goal-prog { display: flex; align-items: center; gap: 8px; }
+.goal-track { flex: 1; height: 8px; border-radius: 4px; background: #0f1626; overflow: hidden; }
+.goal-track > span { display: block; height: 100%; border-radius: 4px; background: var(--accent-2); }
+.goal-track > .full { background: var(--ok); }
+.goal-num { font-size: 0.78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.dialog.goals { width: min(820px, 100%); }
+.goals-body { overflow: auto; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.goals-body h3 { margin: 4px 0 0; font-size: 1rem; }
+.goals-body p { margin: 0; }
+.medals { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.medals li { display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.medals li > .goal-ico { font-size: 1.7rem; filter: grayscale(1); opacity: 0.45; }
+.medals li.got { background: var(--panel-2); border-color: var(--accent-2); }
+.medals li.got > .goal-ico { filter: none; opacity: 1; }
+.medals .goal-text { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.medals small { color: var(--muted); }
+.medals .medal-at { color: var(--accent-2); }
+.prof-medals { display: flex; flex-wrap: wrap; gap: 6px; }
+.prof-medals span { background: var(--panel-2); border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; font-size: 0.82rem; }
+
+.goals-toast { position: fixed; z-index: 360; top: 14px; left: 50%; transform: translateX(-50%); width: min(400px, 94vw); display: flex; flex-direction: column; gap: 8px; background: #141b2e; border: 2px solid var(--accent-2); border-radius: 12px; padding: 12px 44px 12px 14px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6); }
+.goals-toast-x { position: absolute; top: 8px; right: 8px; }
+.goals-toast-line { display: flex; gap: 10px; align-items: center; }
+.goals-toast-line strong, .goals-toast-line small { display: block; }
+.goals-toast small { color: var(--muted); }
+.goals-week { color: var(--accent-2); }

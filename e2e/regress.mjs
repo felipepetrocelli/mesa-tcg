@@ -468,6 +468,40 @@ test('aba aberta avisa quando sai versão nova (21/12)', async (errs) => {
   }
 })
 
+test('conquistas e missões: vitória contra o robô conta uma vez, assistir robô × robô não conta (22/12)', async (errs) => {
+  const web = await serveDist()
+  try {
+    const R = await page(browser, { errs })
+    const goals = () => R.evaluate(() => JSON.parse(localStorage.getItem('mesa.goals.v1')).queue)
+    const s = await soloSave(R, web.url)
+    // Jogador 1 na vez e robô sem deck: quando o Jogador 1 passa, o robô não tem o que comprar e perde.
+    s.bot = true
+    Object.assign(s.g, { turn: 9, active: 0, side: 0 })
+    s.g.p[1].deck = []
+    await R.evaluate(() => { localStorage.setItem('mesa.soloBot', '1'); localStorage.setItem('mesa.botFast', '1') })
+    await soloLoad(R, web.url, s)
+    await R.locator('label:has-text("Assistir robô contra robô") input').check()
+    await R.waitForSelector('.gameover', { timeout: 30000 })
+    await R.waitForTimeout(2500)
+    assert.equal((await goals()).length, 0, 'robô × robô contou')
+    await R.goto(web.url)
+    await R.evaluate(() => localStorage.setItem('mesa.soloBot', '1'))
+    await soloLoad(R, web.url, s)
+    await soloPass(R)
+    await R.waitForSelector('.goals-toast', { timeout: 5000 })
+    assert.match(await R.locator('.goals-toast').innerText(), /Içar velas/)
+    assert.equal((await goals()).length, 1)
+    await R.goto(web.url)
+    await R.waitForSelector('.missions li')
+    assert.equal(await R.locator('.missions li').count(), 3)
+    await R.click('.lp-goals button')
+    await R.waitForSelector('.medals li.got')
+    assert.equal(await R.locator('.medals li.got').count(), 3, 'primeira partida, primeira vitória e vitória rápida')
+  } finally {
+    web.close()
+  }
+})
+
 let fail = 0
 for (const c of cases) {
   if (only && !c.name.includes(only)) continue

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ACHIEVEMENTS } from '../../shared/goals'
 import type { Card } from '../lib/cards'
 import { accountAvailable, fetchProfile, fetchRanking, loadSession, type Champ, type Profile, type RankRow } from '../lib/account'
 
@@ -170,6 +171,18 @@ export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClos
                     </div>
                   )
                 })()}
+                {!!prof.medals?.length && (
+                  <>
+                    <h3>Conquistas</h3>
+                    <div className="prof-medals">
+                      {ACHIEVEMENTS.filter((a) => prof.medals!.includes(a.id)).map((a) => (
+                        <span key={a.id} title={a.text}>
+                          {a.icon} {a.name}
+                        </span>
+                      ))}
+                    </div>
+                  </>
+                )}
                 {prof.leaders && Object.keys(prof.leaders).length > 0 && (
                   <>
                     <h3>Por líder</h3>
