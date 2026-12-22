@@ -23,7 +23,6 @@
 .lp-account .account { background: none; padding: 0; margin: 0; }
 .lp-account .account-form { margin: 0; max-width: 460px; }
 .lobby .lp-account .account-form input { margin-bottom: 4px; }
-.acc-ava { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-right: 4px; border-radius: 50%; background: var(--accent-2); color: #1a1205; font-size: .9rem; }
 
 /* Preparar + jogar */
 .lobby-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }

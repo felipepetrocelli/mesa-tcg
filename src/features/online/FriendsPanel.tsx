@@ -4,6 +4,7 @@ import { BASE, call, type Session, type Versus } from '../account/account'
 import { askNotif } from '../account/bgNotify'
 import { Icon } from '../../shared/Icon'
 import type { Card } from '../decks/cards'
+import { UserAvatar } from '../profile/Avatar'
 import { BlockedPanel } from './PlayerSafety'
 
 type Friend = { user: string; seen: number }
@@ -144,6 +145,7 @@ export function FriendsPanel({
             <Fragment key={f.user}>
             <li>
               <span className={`fr-dot ${on ? 'on' : ''}`} title={on ? 'Online agora' : f.seen ? `Visto ${new Date(f.seen).toLocaleString(LOCALE)}` : 'Offline'} />
+              <UserAvatar user={f.user} size={26} />
               <span className="fr-name">{f.user}</span>
               {v && (
                 <button className={`mini fr-score ${shown === f.user ? 'on' : ''}`} aria-expanded={shown === f.user} title={`Você ${v.wins} × ${v.losses} ${f.user}. Toque para ver as partidas`} onClick={() => setShown(shown === f.user ? null : f.user)}>

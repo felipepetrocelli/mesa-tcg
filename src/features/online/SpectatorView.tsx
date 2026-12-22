@@ -2,14 +2,17 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Card } from '../decks/cards'
 import { Spectator, type RoomStatus, type SpecMsg } from './room'
 import type { PlayerState } from '../../shared/types'
+import { cleanLook, DEFAULT_LOOK } from '../../../shared/look'
+import { OppAvatar } from '../profile/Avatar'
+import type { OppLook } from './roomMessages'
 import type { PublicBoard } from '../game/virtual'
 import { Icon } from '../../shared/Icon'
 import { LogText } from '../../shared/LogText'
 import { OppBoardView } from '../game/VirtualPlay'
 
 type Who = 'host' | 'guest'
-type Side = { name: string; board: PublicBoard | null; state: PlayerState | null; stream: MediaStream | null }
-const EMPTY: Side = { name: '', board: null, state: null, stream: null }
+type Side = { name: string; board: PublicBoard | null; state: PlayerState | null; stream: MediaStream | null; look: OppLook }
+const EMPTY: Side = { name: '', board: null, state: null, stream: null, look: DEFAULT_LOOK }
 
 function Vid({ stream }: { stream: MediaStream }) {
   const ref = useRef<HTMLVideoElement>(null)
@@ -38,6 +41,9 @@ export function SpectatorView({ code, byId, onExit }: { code: string; byId: Map<
         switch (m.type) {
           case 'hello':
             set(from, (x) => ({ ...x, name: m.name || x.name }))
+            break
+          case 'look':
+            set(from, (x) => ({ ...x, look: { ...cleanLook(m.look), acc: typeof m.acc === 'string' ? m.acc : undefined } }))
             break
           case 'state':
             set(from, (x) => ({ ...x, state: m.state, name: m.state.name || x.name }))
@@ -96,6 +102,7 @@ export function SpectatorView({ code, byId, onExit }: { code: string; byId: Map<
     return (
       <div className={`half spec-half ${w === 'host' ? 'my-half' : 'opp-half'} ${s.board ? 'is-virtual' : ''} ${active === w ? 'active' : ''}`}>
         <div className="spec-head">
+          <OppAvatar name={nm(w)} avatar={s.look.avatar} acc={s.look.acc} size={26} />
           <strong>{nm(w)}</strong>
           {s.state && !s.board && (
             <span className="muted small">
@@ -105,7 +112,7 @@ export function SpectatorView({ code, byId, onExit }: { code: string; byId: Map<
           {active === w && <span className="my-turn">jogando</span>}
         </div>
         <div className="spec-row">
-          {s.board ? <OppBoardView b={s.board} byId={byId} onFocus={() => {}} who={nm(w)} mine={w === 'host'} /> : null}
+          {s.board ? <OppBoardView b={s.board} byId={byId} onFocus={() => {}} who={nm(w)} look={s.look} mine={w === 'host'} /> : null}
           {s.stream && !s.board && <Vid stream={s.stream} />}
           {!s.board && !s.stream && <span className="muted">Esperando o tabuleiro ou a câmera de {nm(w)}…</span>}
         </div>

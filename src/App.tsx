@@ -9,7 +9,7 @@ import { applyReplace, nextReplace, replaceVact, type RepAsk, type RepOpt } from
 import { boardView } from './features/game/contFx'
 import { useMemo, useCallback, useEffect, useRef, useState } from 'react'
 import { Lobby } from './app/Lobby'
-import { DailyChallenge, DeckBuilder, SoloPractice, TrainView, HistoryView, SpectatorView, SharedReplay, ShareStory, Replay } from './app/lazy'
+import { DailyChallenge, DeckBuilder, LookView, SoloPractice, TrainView, HistoryView, SpectatorView, SharedReplay, ShareStory, Replay } from './app/lazy'
 import type { TrainSetup } from './features/game/training'
 import { VideoView, type Teach } from './features/camera/VideoView'
 import { Counters } from './features/game/Counters'
@@ -39,6 +39,10 @@ import { Icon } from './shared/Icon'
 import './features/game/match.css'
 import { Movable } from './shared/Movable'
 import { accountAvailable, AuthError, fetchCloudDecks, fetchPending, fetchProfile, forgetSession, loadSession, mergeDecks, pushCloudDecks, reportResult, signOut, type Session } from './features/account/account'
+import { DEFAULT_LOOK } from '../shared/look'
+import { OppAvatar } from './features/profile/Avatar'
+import { syncLook, useMyLook } from './features/profile/look'
+import type { OppLook } from './features/online/roomMessages'
 import { OppBoardView, VirtualPlay, type Act } from './features/game/VirtualPlay'
 import { loadDecks, saveDecks, type Deck } from './features/decks/decks'
 import { PRESET_DECKS } from './data/presetDecks'
@@ -199,6 +203,10 @@ export default function App() {
       localStorage.setItem('mesa.name', sessionUser)
     }
   }, [sessionUser])
+  // Tapete, verso e figura: os da conta valem em qualquer aparelho.
+  const { look: myLook } = useMyLook()
+  const [oppLook, setOppLook] = useState<OppLook>(DEFAULT_LOOK)
+  useEffect(() => void syncLook(session), [session])
   // Ao entrar (ou abrir o site já logado): junta os decks da nuvem com os deste navegador.
   useEffect(() => {
     cloudReady.current = false
@@ -233,12 +241,14 @@ export default function App() {
     }, 800)
     return () => clearTimeout(t)
   }, [decks, session, onAuthLost])
+  const [showLook, setShowLook] = useState(false)
   const accountBox = (
     <AccountBox
       session={session}
       sync={sync}
       syncError={syncError}
       onSession={setSession}
+      onLook={() => setShowLook(true)}
       onSignOut={() => {
         if (session) void signOut(session)
         setSession(null)
@@ -449,6 +459,10 @@ export default function App() {
     if (modeRef.current === 'virtual') room.send({ type: 'vboard', board: vsRef.current ? toPublic(vsRef.current) : emptyBoard() })
     addLog('sistema', 'Conectado ao oponente.')
   }, [status, room, addLog])
+
+  useEffect(() => {
+    if (status === 'conectado') room?.send({ type: 'look', look: myLook, acc: sessionRef.current?.user })
+  }, [status, room, myLook])
 
   const updateMe = (s: PlayerState) => {
     if (s.life !== me.life) addLog('eu', `Vida ${me.life} → ${s.life}`)
@@ -1402,6 +1416,7 @@ export default function App() {
     setRoom(null)
     setRemote(null)
     setOpp(null)
+    setOppLook(DEFAULT_LOOK)
     setTurn(null)
     setFirst(null)
     setLog([])
@@ -1421,7 +1436,7 @@ export default function App() {
 
   const deckDialog = showDecks && <DeckBuilder decks={decks} presets={PRESET_DECKS} onSave={setDecks} onClose={closeDecks} account={accountBox} session={session} />
 
-  msgCtx.current = { actRef, battleRef, byIdRef, cardsRef, effectsRef, fireRxRef, oppAccRef, oppBlkRef, oppBoardRef, oppNameRef, oppRef, reqMsgRef, revealRef, roomRef, turnRef, vsRef, addLog, notify, setOweBlock, setAsks, setBattle, setBattleHidden, setChooseAsk, setClock, setDice, setEmote, setFirst, setGameOver, setHandAsk, setHandPop, setMyTokens, setOpp, setOppBoard, setOppIds, setOppTokens, setRepAsk, setTurn, setVerWarn }
+  msgCtx.current = { actRef, battleRef, byIdRef, cardsRef, effectsRef, fireRxRef, oppAccRef, oppBlkRef, oppBoardRef, oppNameRef, oppRef, reqMsgRef, revealRef, roomRef, turnRef, vsRef, addLog, notify, setOweBlock, setAsks, setBattle, setBattleHidden, setChooseAsk, setClock, setDice, setEmote, setFirst, setGameOver, setHandAsk, setHandPop, setMyTokens, setOpp, setOppLook, setOppBoard, setOppIds, setOppTokens, setRepAsk, setTurn, setVerWarn }
   const newVerEl = newVersion && <VersionWarning text={`Saiu uma versão nova do app. Seu app está numa versão mais antiga: recarregue para atualizar${room ? ' (a partida volta sozinha)' : ''}.`} onClose={() => setNewVersion(false)} />
   if (!room && watching) {
     return (
@@ -1567,6 +1582,7 @@ export default function App() {
         setDeckIdx={setDeckIdx}
         onOpenDecks={() => setShowDecks(true)}
         account={accountBox}
+        onLook={() => setShowLook(true)}
         onSolo={() => setSolo(true)}
         onGuided={() => setGuided(true)}
         onDaily={() => setDaily(true)}
@@ -1577,6 +1593,7 @@ export default function App() {
         onWatch={(c) => setWatching(normalizeCode(c))}
       />
       {deckDialog}
+      {showLook && <LookView session={session} name={name} onClose={() => setShowLook(false)} />}
       {showTrain && <TrainView decks={playDecks} deckIdx={deckIdx} byId={byId} onStart={startTrain} onClose={() => setShowTrain(false)} />}
       {showHistory && <HistoryView byId={byId} onClose={() => setShowHistory(false)} />}
       {replayId && (
@@ -1829,7 +1846,10 @@ export default function App() {
         <section className={`play ${turn ? (myTurn ? 'turn-mine' : 'turn-theirs') : ''}`}>
           <div className={`half opp-half ${oppBoard ? 'is-virtual' : 'is-cam'}`}>
             <div className={`half-head ${oppBoard ? 'inline' : ''}`}>
-              <h2>{opp?.name ?? (waiting ? '' : 'Oponente')}</h2>
+              <h2>
+                {opp && <OppAvatar name={opp.name} avatar={oppLook.avatar} acc={oppLook.acc} size={24} />}
+                {opp ? <span className="hh-name">{opp.name}</span> : waiting ? '' : 'Oponente'}
+              </h2>
               {opp && !oppBoard && accountAvailable && (
                 <button className="mini safety-open" onClick={openSafety} title={`Denunciar ou bloquear ${opp.name}`} aria-label="Denunciar ou bloquear">
                   <Icon name="report" size={16} />
@@ -1856,6 +1876,7 @@ export default function App() {
             {oppBoard ? (
               <OppBoardView
                 b={oppBoard}
+                look={oppLook}
                 byId={byId}
                 onFocus={focusCard}
                 onTarget={picking ? chooseTarget : undefined}
@@ -2058,6 +2079,7 @@ export default function App() {
               </Queued>
               <VirtualPlay
                 strict={!!oppBoard}
+                look={myLook}
                 onActivate={(c) => pushPrompt(promptFor(c, ['activateMain', 'main', 'oppAttack'], effects, turn?.turn))}
                 onEffect={(c) => pushPrompt(promptFor(c, ['activateMain', 'main', 'oppAttack'], effects, turn?.turn))}
                 state={vsShown}

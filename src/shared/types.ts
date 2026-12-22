@@ -27,6 +27,8 @@ export type Msg =
   /** on: 'sender' = marcadores sobre a câmera de quem manda; 'receiver' = sobre a câmera de quem recebe. */
   | { type: 'tokens'; tokens: Token[]; on?: 'sender' | 'receiver' }
   | { type: 'hello'; name: string; v?: string; /** Conta de quem está logado (para o placar entre amigos). */ acc?: string; /** Este app responde ao aviso de bloqueio ('block'). */ blk?: true }
+  /** Aparência: tapete, verso e figura. `acc` = conta, para buscar a foto aprovada no servidor (a imagem nunca vem do outro jogador). */
+  | { type: 'look'; look: import('../../shared/look').Look; acc?: string }
   | { type: 'state'; state: PlayerState }
   | { type: 'chat'; text: string; at: number }
   | { type: 'coin'; result: 'cara' | 'coroa'; by: string; at: number }
