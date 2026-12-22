@@ -78,7 +78,7 @@ export function AccountBox({ session, sync, syncError, onSession, onSignOut }: P
     return (
       <div className="account">
         <span>
-          👤 <strong>{session.user}</strong>{' '}
+          <b className="acc-ava" aria-hidden="true">{session.user[0].toUpperCase()}</b> <strong>{session.user}</strong>{' '}
           <span className="muted small">
             {sync === 'saving' ? 'salvando…' : sync === 'error' ? `não salvou: ${syncError ?? ''}` : 'decks salvos na nuvem'}
           </span>
