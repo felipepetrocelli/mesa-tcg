@@ -51,7 +51,7 @@ export function DeckFriends({ session, draft, onOpen, onPublic }: { session: Ses
   }
   return (
     <div className="deck-friends">
-      {!friends.length && <p className="muted small">Você ainda não tem amigos na lista. Adicione em "Jogar online" → 👥 Amigos.</p>}
+      {!friends.length && <p className="muted small">Você ainda não tem amigos na lista. Adicione em "Jogar online" → Amigos.</p>}
       <label className="small df-pub">
         <input type="checkbox" checked={!!draft.public} onChange={(e) => onPublic(e.target.checked)} /> Deck público: meus amigos podem ver e copiar (clique em Salvar depois)
       </label>

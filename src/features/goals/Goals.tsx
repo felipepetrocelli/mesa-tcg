@@ -3,6 +3,7 @@ import { ACHIEVEMENTS, liveStreak, missionsOf, weekEnd, weekState, type GoalNews
 import { accountAvailable, type Session } from '../account/account'
 import { goalView, onGoalNews, onGoalView, refreshGoals } from './goals'
 import { GoalsView } from '../../app/lazy'
+import { Icon } from '../../shared/Icon'
 import './goals.css'
 
 const DAY = 86400_000
@@ -61,7 +62,7 @@ export function GoalsPanel({ session }: { session: Session | null }) {
   return (
     <section className="panel lp-goals">
       <div className="lp-goals-head">
-        <h2>🎯 Missões da semana</h2>
+        <h2>Missões da semana</h2>
         {s && (
           <span className="muted small">
             {endsIn(weekState(s, now).id, now)}
@@ -69,7 +70,7 @@ export function GoalsPanel({ session }: { session: Session | null }) {
           </span>
         )}
         <button className="small-btn" onClick={() => setOpen(true)}>
-          🏅 Conquistas{s ? ` (${got}/${ACHIEVEMENTS.length})` : ''}
+          <Icon name="medal" size={16} /> Conquistas{s ? ` (${got}/${ACHIEVEMENTS.length})` : ''}
         </button>
       </div>
       {s ? <MissionList state={s} now={now} /> : <p className="muted small">{g.error ? `Não consegui carregar suas missões: ${g.error}` : 'Carregando…'}</p>}
@@ -119,7 +120,7 @@ export function GoalsToast() {
           </span>
         </div>
       ))}
-      {more > 0 && <small>e mais {more}. Veja todas em “🏅 Conquistas”, na tela inicial.</small>}
+      {more > 0 && <small>e mais {more}. Veja todas em “Conquistas”, na tela inicial.</small>}
       {news.weekDone && <strong className="goals-week">🔥 Você completou as missões da semana!</strong>}
     </div>
   )
