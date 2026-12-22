@@ -3,6 +3,7 @@ export const REASONS = {
   camera: 'Mostrou algo impróprio na câmera',
   ofensa: 'Ofendeu, ameaçou ou discriminou',
   assedio: 'Assédio ou conteúdo sexual',
+  foto: 'Foto de perfil imprópria',
   trapaca: 'Trapaceou',
   outro: 'Outro motivo',
 } as const

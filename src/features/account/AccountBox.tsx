@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react'
 import { accountAvailable, accountInfo, newRecovery, resetPassword, signIn, socialLoginError, socialLoginUrl, socialProviders, type AccountInfo, type Session, type SignInResult } from './account'
 import { suspendedText } from '../../../shared/reports'
 import { DeleteAccount } from './DeleteAccount'
+import { Avatar } from '../profile/Avatar'
+import { myAvatar, useMyLook } from '../profile/look'
 import { RecoveryCode } from './RecoveryCode'
 import { PrivacyLink, TermsLink } from '../../shared/LegalLinks'
 
@@ -12,10 +14,13 @@ type Props = {
   syncError?: string | null
   onSession: (s: Session) => void
   onSignOut: () => void
+  /** Abre a janela de personalizar. */
+  onLook?: () => void
 }
 
 /** Entrar / criar conta para salvar os decks na nuvem. */
-export function AccountBox({ session, sync, syncError, onSession, onSignOut }: Props) {
+export function AccountBox({ session, sync, syncError, onSession, onSignOut, onLook }: Props) {
+  const look = useMyLook()
   const [open, setOpen] = useState(false)
   const [user, setUser] = useState('')
   const [pass, setPass] = useState('')
@@ -80,7 +85,9 @@ export function AccountBox({ session, sync, syncError, onSession, onSignOut }: P
     return (
       <div className="account">
         <span>
-          <b className="acc-ava" aria-hidden="true">{session.user[0].toUpperCase()}</b> <strong>{session.user}</strong>{' '}
+          <button className="lk-open" onClick={onLook} title="Mudar a figura do perfil" aria-label="Mudar a figura do perfil">
+            <Avatar name={session.user} avatar={myAvatar(look)} size={32} />
+          </button> <strong>{session.user}</strong>{' '}
           <span className="muted small">
             {sync === 'saving' ? 'salvando…' : sync === 'error' ? `não salvou: ${syncError ?? ''}` : 'decks salvos na nuvem'}
           </span>

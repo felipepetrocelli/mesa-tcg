@@ -1,0 +1,65 @@
+/* Personalizar: figura do jogador, tapetes, versos e a janela de escolha. */
+.ava { display: inline-grid; place-items: center; flex: none; border-radius: 50%; overflow: hidden; background: linear-gradient(140deg, var(--accent), var(--accent-2)); color: #fff; font-family: Bangers, sans-serif; font-weight: 400; line-height: 1; vertical-align: middle; user-select: none; }
+.ava img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.half-head h2 { display: flex; align-items: center; gap: 6px; }
+.hh-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.opp-half.is-virtual .opp-hand { padding-left: 150px; }
+
+/* Arte de cada id de shared/look.ts */
+[data-mat='noite'] { --mat: url('../../assets/look/mat-noite.svg'); }
+[data-mat='poente'] { --mat: url('../../assets/look/mat-poente.svg'); }
+[data-mat='mapa'] { --mat: url('../../assets/look/mat-mapa.svg'); }
+[data-mat='tempestade'] { --mat: url('../../assets/look/mat-tempestade.svg'); }
+[data-mat='recife'] { --mat: url('../../assets/look/mat-recife.svg'); }
+[data-mat='conves'] { --mat: url('../../assets/look/mat-conves.svg'); }
+[data-mat='cerejeira'] { --mat: url('../../assets/look/mat-cerejeira.svg'); }
+[data-mat='ouro'] { --mat: url('../../assets/look/mat-ouro.svg'); }
+[data-back='bussola'] { --back: url('../../assets/look/back-bussola.svg'); --back-h: url('../../assets/look/back-bussola-h.svg'); }
+[data-back='ondas'] { --back: url('../../assets/look/back-ondas.svg'); --back-h: url('../../assets/look/back-ondas-h.svg'); }
+[data-back='tesouro'] { --back: url('../../assets/look/back-tesouro.svg'); --back-h: url('../../assets/look/back-tesouro-h.svg'); }
+[data-back='leme'] { --back: url('../../assets/look/back-leme.svg'); --back-h: url('../../assets/look/back-leme-h.svg'); }
+[data-back='estrelas'] { --back: url('../../assets/look/back-estrelas.svg'); --back-h: url('../../assets/look/back-estrelas-h.svg'); }
+[data-back='sol'] { --back: url('../../assets/look/back-sol.svg'); --back-h: url('../../assets/look/back-sol-h.svg'); }
+[data-back='flores'] { --back: url('../../assets/look/back-flores.svg'); --back-h: url('../../assets/look/back-flores-h.svg'); }
+
+/* Na mesa: o tapete escurece um pouco para as cartas e os rótulos continuarem legíveis. */
+.vplay[data-mat] .mat { background: linear-gradient(rgba(8, 12, 24, .34), rgba(8, 12, 24, .34)), var(--mat) center / cover no-repeat; border-color: rgba(255, 255, 255, .28); }
+.vplay[data-mat] .area { border-color: rgba(255, 255, 255, .2); background-color: rgba(8, 12, 24, .3); }
+.vplay[data-mat] .area.drop-hot { background-color: rgba(245, 177, 61, .25); }
+.vplay[data-mat] .mat .a-label { color: #eef3ff; text-shadow: 0 1px 2px #000, 0 0 4px rgba(0, 0, 0, .8); }
+.vplay[data-back] .vback, .vplay[data-back] .mini-back { background-image: var(--back); }
+.vplay[data-back] .life-card:not(.up) { background-image: var(--back-h); }
+
+/* Janela */
+.dialog.lk-dialog { width: min(760px, 100%); gap: 14px; overflow-y: auto; }
+.lk-dialog > * { flex-shrink: 0; }
+.lk-dialog h3 { margin: 0 0 8px; font-size: 1rem; }
+.lk-dialog p { margin: 0; line-height: 1.4; }
+.lk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 10px; }
+.lk-grid.backs { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
+.lk-grid.avas { grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); }
+.lk-opt { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 5px; border: 2px solid transparent; border-radius: 12px; background: none; font-size: .8rem; line-height: 1.2; text-align: center; }
+.lk-opt:hover { border-color: var(--border); }
+.lk-opt[aria-checked='true'] { border-color: var(--accent-2); background: rgba(242, 177, 52, .12); font-weight: 700; }
+.lk-opt:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+.lk-mat { width: 100%; aspect-ratio: 2 / 1; border-radius: 8px; background: var(--mat, radial-gradient(ellipse at 30% 20%, #1d2d4f 0%, #121b30 60%)) center / cover no-repeat; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); }
+.lk-back { width: 100%; max-width: 72px; aspect-ratio: 5 / 7; border-radius: 5px; background: var(--back, url('../../assets/card-back.webp')) center / cover no-repeat; }
+@media (min-width: 640px) { .lk-grid:not(.backs, .avas) { grid-template-columns: repeat(3, 1fr); } .lk-mat { aspect-ratio: 2.4; } }
+.lk-photo { display: flex; align-items: center; gap: 14px; margin-top: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
+.lk-photo > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.lk-photo .row { flex-wrap: wrap; gap: 8px; }
+.lk-status.wait { color: #ffd98a; }
+.lk-status.no { color: #ffb3ab; }
+.lk-crop { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.lk-photo.lk-crop > div { flex: none; }
+.lk-crop > .row { flex-direction: row; }
+.lk-crop-box { position: relative; width: 220px; height: 220px; border-radius: 50%; overflow: hidden; cursor: grab; touch-action: none; background: #1b2540; box-shadow: 0 0 0 3px var(--accent-2); }
+.lk-crop-box img { position: absolute; max-width: none; user-select: none; -webkit-user-drag: none; }
+.lk-crop input[type='range'] { width: 220px; }
+.lk-open { display: inline-flex; padding: 0; border: 0; border-radius: 50%; background: none; margin-right: 4px; vertical-align: middle; }
+.lk-open:hover { box-shadow: 0 0 0 2px var(--accent-2); }
+
+/* Fotos para o admin conferir */
+.ph-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.ph-item { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
+.ph-item img { width: 128px; height: 128px; border-radius: 8px; object-fit: cover; }

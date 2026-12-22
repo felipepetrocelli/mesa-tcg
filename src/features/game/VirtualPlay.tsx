@@ -1,3 +1,5 @@
+import type { Look } from '../../../shared/look'
+import '../profile/look.css'
 import { parseEffect } from './effects'
 import { playCost, tagDiscount } from './contFx'
 import { DeckOptions } from '../decks/DeckOptions'
@@ -50,6 +52,8 @@ function findCard(s: VState, uid: string): VCard | null {
 export type Act = (next: VState, log?: { text: string; public?: boolean }) => void
 
 type Props = {
+  /** Meu tapete e verso das cartas. */
+  look?: Look
   /** Efeitos visuais: muda quando o tabuleiro é de outro jogador (prática solo, trocar lado). */
   fxKey?: string | number
   state: VState | null
@@ -256,6 +260,9 @@ export function LifeStack({ n, up, byId, onFlip }: { n: number; up?: (string | n
   )
 }
 
+/** Tapete e verso do jogador: as regras de look.css valem para tudo que está dentro da mesa. */
+const lookAttrs = (l?: Look) => ({ 'data-mat': l?.mat || undefined, 'data-back': l?.back || undefined })
+
 export function CardBack({ n, label }: { n: number; label: string }) {
   return (
     <div className="vback">
@@ -265,7 +272,7 @@ export function CardBack({ n, label }: { n: number; label: string }) {
   )
 }
 
-export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDeckIdx, onOpenDecks, onFocus, onReveal, onUndo, turnNo, myTurn, effects, onAttack, onAttackDrag, attacking, inBattle, startLock, handExtra, onEffect, onActivate, strict, fxKey }: Props) {
+export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDeckIdx, onOpenDecks, onFocus, onReveal, onUndo, turnNo, myTurn, effects, onAttack, onAttackDrag, attacking, inBattle, startLock, handExtra, onEffect, onActivate, strict, fxKey, look }: Props) {
   const [warn, setWarn] = useState<string | null>(null)
   const [manual, setManual] = useState(false)
   const [donNote, setDonNote] = useState<{ name: string; n: number; text: string } | null>(null)
@@ -619,7 +626,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
   }
 
   return (
-    <div className="panel vplay">
+    <div className="panel vplay" {...lookAttrs(look)}>
 
       {!s.started && (
         <Movable id="avisos" className="vplay-setup">
@@ -1005,7 +1012,10 @@ export function OppBoardView({
   who,
   fxOff,
   mine,
+  look,
 }: {
+  /** Tapete e verso escolhidos por quem joga este tabuleiro. */
+  look?: Look
   /** Desenha com o meu lado do tapete (quem está embaixo, ao assistir). */
   mine?: boolean
   /** Efeitos visuais: muda quando o tabuleiro mostrado é de outro jogador (reinicia sem animar). */
@@ -1035,7 +1045,7 @@ export function OppBoardView({
   const taunt = b.chars.find((c) => c.ck?.includes('Provocar'))
   const canHit = (c: VCard) => (taunt ? c.uid === taunt.uid : !!c.rested || !!attackActive)
   return (
-    <div className="panel vplay opp">
+    <div className="panel vplay opp" {...lookAttrs(look)}>
       <div className="opp-hand">
         <span className="muted small">{b.deckName}</span>
         <span className="a-label">Mão · {b.handCount}</span>

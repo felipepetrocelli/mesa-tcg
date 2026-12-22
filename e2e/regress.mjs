@@ -393,6 +393,31 @@ test('mesa cabe na tela sem rolar: PC, notebook e celular deitado (22/12)', asyn
   }
 })
 
+test('personalizar: tapete, verso e figura aparecem para o oponente e ficam salvos (22/12)', async (errs) => {
+  const A = await page(browser, { errs }), B = await page(browser, { errs })
+  const web = await serveDist()
+  try {
+    await A.goto(web.url)
+    await A.click('button:has-text("Personalizar")')
+    await A.click('.lk-opt:has-text("Mar à noite")')
+    await A.click('.lk-opt:has-text("Ondas")')
+    await A.click('.lk-opt[title="Polvo"]')
+    assert.equal(await A.locator('.lk-opt[aria-checked="true"]').count(), 3)
+    await digitalRoom(A, B, web.url)
+    const bg = (P, q) => P.locator(q).first().evaluate((e) => getComputedStyle(e).backgroundImage)
+    const mine = await bg(A, '.my-half .mat'), back = await bg(A, '.my-half .vback')
+    assert.match(mine, /svg/)
+    assert.equal(await bg(B, '.opp-half .mat'), mine, 'o oponente não vê o tapete')
+    assert.equal(await bg(B, '.opp-half .vback'), back, 'o oponente não vê o verso')
+    assert.equal(await B.locator('.opp-half .half-head .ava img').count(), 1, 'o oponente não vê a figura')
+    // Quem não escolheu nada fica com a mesa de sempre.
+    assert.doesNotMatch(await bg(A, '.opp-half .mat'), /svg/)
+    assert.equal(await A.locator('.opp-half .half-head .ava').textContent(), 'R')
+  } finally {
+    web.close()
+  }
+})
+
 test('câmera no celular: os dois vídeos aparecem inteiros, um embaixo do outro (22/12)', async (errs) => {
   const P = await page(browser, { errs, mobile: true, decks: [camDeck()] })
   await P.context().grantPermissions(['camera', 'microphone'])

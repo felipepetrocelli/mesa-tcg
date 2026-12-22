@@ -12,6 +12,7 @@ import { nextReplace, type RepAsk } from '../game/replace'
 import type { Room } from './room'
 import type { AttackMsg } from '../game/rules'
 import type { Turn } from '../game/savedGame'
+import { cleanLook, type Look } from '../../../shared/look'
 import type { Msg, PlayerState, Token, LogEntry } from '../../shared/types'
 import { setPreferredCards } from '../camera/useRecognition'
 import { BUILD, versionNote } from './version'
@@ -20,6 +21,9 @@ import { applyMod, endBattle, findField, mapCard, removeTag, type CardMod, type 
 type Set<T> = Dispatch<SetStateAction<T>>
 type Ref<T> = { current: T }
 type Battle = { role: 'attacker' | 'defender'; attack: AttackMsg } | null
+
+/** Aparência do oponente e a conta dele (para a foto). */
+export type OppLook = Look & { acc?: string }
 
 /** Tudo do App que as mensagens leem ou mudam. */
 export type MsgCtx = {
@@ -56,6 +60,7 @@ export type MsgCtx = {
   setHandAsk: Set<VAct | null>
   setHandPop: Set<{ id: string; name: string; from: 'deck' | 'trash' }[]>
   setMyTokens: Set<Token[]>
+  setOppLook: Set<OppLook>
   setOpp: Set<PlayerState | null>
   setOppBoard: Set<PublicBoard | null>
   setOppIds: Set<string[]>
@@ -84,6 +89,9 @@ export function handleRoomMessage(m: Msg, x: MsgCtx) {
         x.setVerWarn(note)
         if (note) x.addLog('sistema', note)
       }
+      break
+    case 'look':
+      x.setOppLook({ ...cleanLook(m.look), acc: typeof m.acc === 'string' ? m.acc : undefined })
       break
     case 'state': {
       const prev = x.oppRef.current

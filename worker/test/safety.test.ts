@@ -173,7 +173,7 @@ test('suspender: a partir da denúncia, vale para a conta e para o navegador, at
   assert.equal((await queue('C', caio)).status, 'waiting')
 
   // Não alcança ninguém, mas segue com a conta.
-  for (const [p, b] of [['/api/friends', { name: 'caio' }], ['/api/friends/invite', { to: 'ana', code: 'ABCD' }], ['/api/decks/share', { to: 'ana', deck: { name: 'x', cards: {} } }], ['/api/leagues', { name: 'L', weeks: 4, perPair: 1 }]] as const)
+  for (const [p, b] of [['/api/friends', { name: 'caio' }], ['/api/friends/invite', { to: 'ana', code: 'ABCD' }], ['/api/decks/share', { to: 'ana', deck: { name: 'x', cards: {} } }], ['/api/leagues', { name: 'L', weeks: 4, perPair: 1 }], ['/api/photo', { data: 'x' }]] as const)
     assert.equal((await call('POST', p, b, beto)).status, 403, p)
   assert.equal((await call('POST', '/api/friends/invite', { to: 'beto', code: 'ABCD' }, ana)).status, 200)
   assert.equal((await call('PUT', '/api/decks', { decks: [] }, beto)).status, 200)
