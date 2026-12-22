@@ -15,6 +15,7 @@ import { match, type AuthCtx, type Ctx, type Route } from './core/router.ts'
 import { Frozen, openDb } from './db/open.ts'
 import { sessionUser } from './db/users.ts'
 import * as auth from './routes/auth.ts'
+import * as collection from './routes/collection.ts'
 import * as content from './routes/content.ts'
 import * as database from './routes/database.ts'
 import * as decks from './routes/decks.ts'
@@ -48,6 +49,7 @@ const authRoutes: Route<AuthCtx>[] = [
   ...goals.authRoutes,
   ...decks.authRoutes,
   ...database.authRoutes,
+  ...collection.authRoutes,
 ]
 
 async function api(req: Request, bindings: Env, path: string): Promise<Response> {

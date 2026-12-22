@@ -1,0 +1,46 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { adopt, deckProgress, emptyCollection, markSent, mergeCloud, ownDeck, setOwned } from '../../src/lib/collection.ts'
+
+test('o que falta no deck: conta o líder e soma artes da mesma carta', () => {
+  const deck = { leader: 'OP01-001_p1', cards: { 'OP01-016': 2, 'OP01-016_p1': 2, 'OP01-017': 4 } }
+  const p = deckProgress(deck, { 'OP01-001': 1, 'OP01-016': 3, 'OP01-017': 9 })
+  assert.deepEqual(p, { total: 9, have: 8, missing: [{ id: 'OP01-016', need: 4, have: 3, n: 1 }] })
+  const all = ownDeck(deck, { 'OP01-017': 9 })
+  assert.deepEqual(all, { 'OP01-001': 1, 'OP01-016': 4, 'OP01-017': 9 })
+  assert.equal(deckProgress(deck, all).missing.length, 0)
+})
+
+test('marcar cartas: limita a quantidade e guarda o que falta enviar', () => {
+  let s = setOwned(emptyCollection(), { 'OP01-016_p1': 2, 'OP01-017': 500 })
+  assert.deepEqual(s.cards, { 'OP01-016': 2, 'OP01-017': 99 })
+  s = setOwned(s, { 'OP01-016': -1 })
+  assert.deepEqual(s.cards, { 'OP01-017': 99 })
+  assert.deepEqual(s.pending, { 'OP01-016': 0, 'OP01-017': 99 })
+})
+
+test('entrar na conta junta o que foi marcado sem login', () => {
+  const s = mergeCloud(setOwned(emptyCollection(), { A: 1, B: 4 }), 'ana', { updated: 10, cards: { A: 3, C: 1 } })
+  assert.deepEqual(s, { user: 'ana', updated: 10, cards: { A: 3, B: 4, C: 1 }, pending: { B: 4 } })
+})
+
+test('outro aparelho mudou a coleção: a carta tirada aqui não volta', () => {
+  const synced = { user: 'ana', updated: 10, cards: { A: 1, B: 1 }, pending: {} }
+  const s = mergeCloud(setOwned(synced, { A: 0 }), 'ana', { updated: 20, cards: { A: 1, B: 2 } })
+  assert.deepEqual(s, { user: 'ana', updated: 20, cards: { B: 2 }, pending: { A: 0 } })
+  // Leitura atrasada do servidor não desfaz o que já foi salvo.
+  assert.equal(mergeCloud(s, 'ana', { updated: 10, cards: { A: 1 } }), s)
+})
+
+test('contas diferentes no mesmo navegador não se misturam', () => {
+  const ana = { user: 'ana', updated: 10, cards: { A: 1 }, pending: { A: 1 } }
+  assert.deepEqual(adopt(ana, 'beto'), emptyCollection('beto'))
+  assert.deepEqual(mergeCloud(ana, 'beto', { updated: 0, cards: {} }).cards, {})
+})
+
+test('mudança feita durante o envio continua na fila', () => {
+  const sent = { A: 1, B: 2 }
+  const s = markSent({ user: 'ana', updated: 1, cards: { A: 3, B: 2 }, pending: { A: 3, B: 2 } }, sent, 5)
+  assert.deepEqual(s.pending, { A: 3 })
+  assert.equal(s.updated, 5)
+})

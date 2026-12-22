@@ -11,7 +11,7 @@ import { dropAllSessions, type User } from './users.ts'
 const MAX_FRIEND_LISTS = 500
 
 /** Tudo o que é guardado só para a conta, uma chave por conta. Dado novo da conta ⇒ acrescente aqui (no Supabase, `on delete cascade` já resolve). */
-const accountKeys = (u: string) => [K.decks(u), K.deckInbox(u), K.friends(u), K.profile(u), K.goals(u), K.feedbackSeen(u), K.loginFails(u), K.resetCode(u), K.pushUser(u), K.rate('invrate', u), K.rate('dsrate', u)]
+const accountKeys = (u: string) => [K.decks(u), K.collection(u), K.deckInbox(u), K.friends(u), K.profile(u), K.goals(u), K.feedbackSeen(u), K.loginFails(u), K.resetCode(u), K.pushUser(u), K.rate('invrate', u), K.rate('dsrate', u)]
 
 async function keysWith(db: KV, prefix: string, max: number) {
   const out: string[] = []

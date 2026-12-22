@@ -19,7 +19,7 @@ import type { Deck } from '../lib/decks'
 import type { CamDevice } from '../lib/media'
 import { normalizeCode } from '../lib/room'
 import { VideoView } from './VideoView'
-import { TourneyView, RankingView } from './lazy'
+import { CollectionView, TourneyView, RankingView } from './lazy'
 
 type Props = {
   /** Lista de amigos (precisa de login). */
@@ -74,6 +74,7 @@ export function Lobby(p: Props) {
     if (p.mode === 'fisico' && p.preview && !tut && !localStorage.getItem(CAMWIZ_KEY)) setCamWiz(true)
   }, [p.mode, p.preview, tut])
   const [rank, setRank] = useState(false)
+  const [collection, setCollection] = useState(false)
   const [tourney, setTourney] = useState<string | null>(() => new URLSearchParams(location.search).get('torneio'))
   const [installable, setInstallable] = useState(canInstall)
   const [iosTip, setIosTip] = useState(false)
@@ -220,6 +221,9 @@ export function Lobby(p: Props) {
               <DeckOptions decks={p.decks} />
             </select>
             <button onClick={p.onOpenDecks}>🃏 Meus decks ({p.decks.filter((d) => !d.preset).length})</button>
+            <button onClick={() => setCollection(true)} title="Marque as cartas que você tem e veja o que falta para montar um deck">
+              📚 Minha coleção
+            </button>
           </div>
           {p.mode === 'virtual' ? (
             <p className="muted small">Você joga com esse deck na tela.</p>
@@ -350,6 +354,7 @@ export function Lobby(p: Props) {
 
 
       {camWiz && <CameraWizard stream={p.preview} onClose={() => setCamWiz(false)} />}
+      {collection && <CollectionView decks={p.decks} session={p.session ?? null} onClose={() => setCollection(false)} />}
       {rank && p.byId && <RankingView byId={p.byId} onClose={() => setRank(false)} />}
       {tourney !== null && (
         <TourneyView
