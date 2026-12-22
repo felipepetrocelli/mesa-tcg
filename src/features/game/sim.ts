@@ -13,7 +13,7 @@ import { EOT_BOTTOM, EOT_TRASH, isOptional, matchesFilter, NEGATED, parseEffect,
 import { handCounter } from './handCounter'
 import { counterEvent, extraPrompt, type CounterEvent } from './counterEvent'
 import { deckOut, noPlayByFx, settle, isTurnStart, startOfTurnPrompts, turnStart } from './fieldRules'
-import { attackEvents, battleEndEvents, battleEvents, diffMine, diffOpp, isOnce, reactionPrompts, type RxEvent } from './reactions'
+import { attackEvents, battleEndEvents, blockEvents, diffMine, diffOpp, isOnce, reactionPrompts, type RxEvent } from './reactions'
 import { applyReplace, botPicksReplace, REPLACE_OPS, replaceOptions, replaceVact } from './replace'
 import { ATK_COST, costOf, hasKw, hasTag, MAX_CHARS, powerOf } from './rules'
 import { fieldMatches } from './conditions'
@@ -345,11 +345,12 @@ export class Sim {
         this.p[D] = mapCard(this.p[D], c.uid, (x) => ({ ...x, rested: true }))
         this.push(promptFor(c, 'onBlock', effects, this.turn), D)
         // O bloqueador entrou no lugar do alvo: agora é com ele que o atacante batalha.
-        const ev = battleEvents({ uid: b.atk, id: b.atkId }, c)
+        const ev = blockEvents({ uid: b.atk, id: b.atkId }, c)
         this.p[A] = mapCard(this.p[A], b.atk, (x) => ({ ...x, bt: this.turn }))
         this.fireRx(D, [{ kind: 'rested', side: 'mine', uid: c.uid }, ...ev.def])
         this.fireRx(A, ev.atk)
         this.drain()
+        if (this.winner != null) return
       }
     }
     const targetUid = def.blocker ?? b.target.uid
@@ -443,7 +444,6 @@ export class Sim {
     this.fireRx(D, [...diffMine(prev, n), ...ends.def, ...(leaderHit ? [{ kind: 'damage', side: 'mine' } as RxEvent] : [])], n)
     const ev = diffOpp(toPublic(prev), toPublic(n), byId)
     if (leaderHit) ev.push({ kind: 'damage', side: 'opp', attackerUid: b.atk })
-    if (def.blocker) ev.push({ kind: 'blocker', side: 'opp' })
     if (battleKo) ev.push({ kind: 'battleKo', attackerUid: b.atk })
     this.fireRx(A, [...ev, ...ends.atk])
     this.p[D] = n
