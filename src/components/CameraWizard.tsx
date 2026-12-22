@@ -71,7 +71,9 @@ export function CameraWizard({ stream, onClose }: { stream: MediaStream | null; 
         : light.mean > 210
           ? { ok: false, text: 'Claro demais: a imagem está estourada. Diminua a luz ou afaste a lâmpada.' }
           : { ok: true, text: 'Boa luz!' }
-  const resOk = size ? size.w >= 1280 : false
+  // Celular em pé: a imagem sai em pé e as zonas não batem com o playmat.
+  const upright = !!size && size.h > size.w
+  const resOk = size ? Math.max(size.w, size.h) >= 1280 : false
 
   return (
     <div className="overlay camwiz-ov">
@@ -122,6 +124,11 @@ export function CameraWizard({ stream, onClose }: { stream: MediaStream | null; 
                   <li>O playmat deve <b>preencher a imagem</b>, com o seu lado (líder, área de DON!!) na parte de baixo.</li>
                   <li>As linhas tracejadas mostram onde fica cada zona. Elas devem cair mais ou menos em cima das zonas do seu playmat.</li>
                 </ul>
+                {upright && (
+                  <p className="camwiz-warn">
+                    📱 A imagem está em pé. Vire o celular de lado para o playmat caber inteiro. Se ela não girar, desligue o bloqueio de rotação do celular.
+                  </p>
+                )}
                 <p className={resOk ? 'camwiz-ok' : 'camwiz-warn'}>
                   {size ? `Resolução: ${size.w}×${size.h}. ` : 'Resolução: medindo… '}
                   {size && (resOk ? 'Ótima para reconhecer as cartas.' : 'Baixa: se a câmera tiver opção HD (720p ou 1080p), escolha ela acima.')}
