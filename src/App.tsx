@@ -143,6 +143,8 @@ export default function App() {
   }, [])
   const [showDecks, setShowDecks] = useState(false)
   const [solo, setSolo] = useState(false)
+  /** Primeira partida guiada (Prática solo com o treinador). */
+  const [guided, setGuided] = useState(false)
   /** Partida do torneio contra um robô (Prática solo com o resultado indo para o torneio). */
   const [tmatch, setTmatch] = useState<BotMatch | null>(null)
   const [showHistory, setShowHistory] = useState(false)
@@ -235,12 +237,13 @@ export default function App() {
   const [oppBoard, setOppBoard] = useState<PublicBoard | null>(null)
   const [byId, setById] = useState<Map<string, Card>>(new Map())
   useEffect(() => {
-    if (mode !== 'virtual' && !oppBoard) return
+    // Os treinos usam sempre o deck virtual, mesmo com "Cartas físicas" marcado na tela inicial.
+    if (mode !== 'virtual' && !oppBoard && !solo && !guided && !tmatch) return
     if (byId.size) return
     loadCatalog()
       .then((all) => setById(new Map(all.map((c) => [c.id, c]))))
       .catch(() => {})
-  }, [mode, oppBoard, byId.size])
+  }, [mode, oppBoard, byId.size, solo, guided, tmatch])
   const oppRef = useRef<PlayerState | null>(null)
   /** Cartas que o oponente buscou para a mão (janela para eu ver qual foi). */
   const [battleHidden, setBattleHidden] = useState(false)
@@ -1247,7 +1250,7 @@ export default function App() {
     )
   }
 
-  if (!room && (solo || tmatch)) {
+  if (!room && (solo || guided || tmatch)) {
     const exit = () => {
       if (tmatch) {
         // Volta para o torneio.
@@ -1257,15 +1260,28 @@ export default function App() {
       }
       setTmatch(null)
       setSolo(false)
+      setGuided(false)
     }
     return (
       <>
         <SoloPractice
-          key={tmatch ? `t${tmatch.code}${tmatch.r}${tmatch.m}` : 'solo'}
+          key={tmatch ? `t${tmatch.code}${tmatch.r}${tmatch.m}` : guided ? 'guiada' : 'solo'}
           decks={playDecks}
           byId={byId}
           onOpenDecks={() => setShowDecks(true)}
           onExit={exit}
+          guided={
+            guided && !tmatch
+              ? {
+                  onNormal: () => {
+                    localStorage.setItem('mesa.soloBot', '1')
+                    localStorage.setItem('mesa.botLevel', 'easy')
+                    setGuided(false)
+                    setSolo(true)
+                  },
+                }
+              : undefined
+          }
           match={
             tmatch
               ? {
@@ -1345,6 +1361,7 @@ export default function App() {
         onOpenDecks={() => setShowDecks(true)}
         account={accountBox}
         onSolo={() => setSolo(true)}
+        onGuided={() => setGuided(true)}
         onTourneyBot={setTmatch}
         onHistory={() => setShowHistory(true)}
         byId={byId}

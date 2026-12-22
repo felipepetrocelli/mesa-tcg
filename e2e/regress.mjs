@@ -468,6 +468,34 @@ test('aba aberta avisa quando sai versão nova (21/12)', async (errs) => {
   }
 })
 
+// A partida guiada tem que chegar à vitória só seguindo o destaque, ensinando cada assunto pelo caminho.
+for (const mobile of [false, true])
+  test(`primeira partida guiada até a vitória (22/12, ${mobile ? 'celular' : 'PC'})`, async (errs) => {
+    const P = await page(browser, { errs, mobile })
+    await P.addInitScript(() => localStorage.setItem('mesa.botFast', '1'))
+    await P.goto(APP)
+    await P.click('.lp-guided')
+    const titles = new Set()
+    const end = Date.now() + 120000
+    let won = false
+    while (!won && Date.now() < end) {
+      await P.waitForTimeout(220)
+      won = (await P.locator('.gameover').count()) > 0
+      const title = await P.locator('.gd-title').textContent({ timeout: 300 }).catch(() => null)
+      if (title) titles.add(title)
+      const next = P.locator('.gd-ok, [data-guided]').last()
+      if (!won && title && (await next.count())) await ((await P.locator('.gd-ok').count()) ? P.locator('.gd-ok') : next).click({ timeout: 1000 }).catch(() => {})
+    }
+    const seen = [...titles].join(' | ')
+    assert.ok(won, `não terminou; dicas: ${seen}`)
+    assert.match(await P.textContent('.gameover'), /Vitória/)
+    for (const t of ['DON!!', 'Jogue', 'Ataque com', 'Trigger', 'Efeito do Líder', 'Defesa: counter', 'Defesa: bloquear', 'Falta um ataque']) assert.ok(seen.includes(t), `faltou ensinar "${t}": ${seen}`)
+    // Depois da guiada: partida comum contra o robô no Fácil.
+    await P.click('.gameover >> text=Jogar sem dicas')
+    await P.waitForSelector('.solo-first')
+    assert.equal(await P.locator('.gd-coach').count(), 0)
+  })
+
 let fail = 0
 for (const c of cases) {
   if (only && !c.name.includes(only)) continue
