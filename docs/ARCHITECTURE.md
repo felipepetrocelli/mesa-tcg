@@ -23,9 +23,9 @@ Navegador (React + Vite)                       Cloudflare
 |---|---|---|
 | `index.ts` | junta as rotas e exporta os Durable Objects | sem regra de negócio |
 | `core/` | `env.ts` bindings, `http.ts` respostas, `router.ts`, `validate.ts`, `crypto.ts` | genérico, sem assunto do jogo |
-| `routes/` | `auth`, `oauth`, `profile`, `goals` (conquistas e missões), `friends`, `leagues`, `decks`, `collection`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `safety` (denunciar e bloquear), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
-| `../shared/` | `goals.ts`: conquistas e missões semanais (listas e contas), usado pelo site e pelo servidor; `league.ts`: pontos e classificação da liga | sem tela e sem banco; ids de missão e conquista ficam salvos, não mudam. `reports.ts`: motivos de denúncia e formato do bloqueio |
-| `db/` | `sql.ts` (Supabase), `open.ts` (qual banco vale), `migrate.ts` (cópia do KV), `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `versus` (placar entre amigos), `leagues` (ligas; só Supabase), `blocks` (bloqueados), `goals`, `learned` (correções do reconhecimento), `feedback` | rotas não montam chave na mão |
+| `routes/` | `auth`, `oauth`, `profile`, `goals` (conquistas e missões), `friends`, `leagues`, `highlights` (partidas em destaque), `decks`, `collection`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `safety` (denunciar e bloquear), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
+| `../shared/` | `goals.ts`: conquistas e missões semanais (listas e contas), usado pelo site e pelo servidor; `league.ts`: pontos e classificação da liga | sem tela e sem banco; ids de missão e conquista ficam salvos, não mudam. `highlights.ts`: ordem das partidas em destaque. `reports.ts`: motivos de denúncia e formato do bloqueio |
+| `db/` | `sql.ts` (Supabase), `open.ts` (qual banco vale), `migrate.ts` (cópia do KV), `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `versus` (placar entre amigos), `leagues` (ligas; só Supabase), `highlights` (destaques; só Supabase, replay no KV), `blocks` (bloqueados), `goals`, `learned` (correções do reconhecimento), `feedback` | rotas não montam chave na mão |
 | `durable/` | `Matchmaker`, `Ranked`, `Tournament`, `Stats` | classe nova ⇒ nova `migration` no `wrangler.jsonc` |
 | `services/` | `push.ts` (Web Push VAPID), `deckImport.ts` + `deckText.ts`, `oauth.ts` (Google) | integrações externas |
 | `test/` | `fakes.ts` (KV e DO em memória), `supabase.ts` (Postgres em memória com as migrações) + testes | rodam com `npm run test:worker` |
@@ -74,6 +74,7 @@ A partida em si o servidor não vê (vai direto entre os navegadores), então o 
 | `features/decks/` | cartas e decks (`cards`, `decks`, `deckCode`, `qr`, `DeckBuilder`, `DeckOptions`, `DeckFriends`) e coleção (`collection`, `useCollection`, `CollectionView`, `MissingCards`) |
 | `features/tourney/` | `tourney`, `TourneyView` |
 | `features/league/` | liga entre amigos (`LeagueView`); pontos e classificação ficam em `/shared/league.ts` |
+| `features/highlights/` | partidas em destaque: `candidate` (quais podem entrar, o que é enviado), `highlights` (servidor), `HighlightsView`, `HighlightAsks` (pedido de autorização), `NominateDialog` |
 | `features/goals/` | conquistas e missões semanais na tela (`goals`, `Goals`, `GoalsView`); as regras ficam em `/shared/goals.ts` |
 | `i18n/` | app em inglês: `tr` (acha a tradução de uma frase), `jsx-runtime` (o React passa cada texto por ele), `en/` (dicionário por área), `LangButton`. As telas seguem em português no código; guia em `src/i18n/README.md` |
 | `features/share/` | imagem 1080 × 1920 de vitória ou conquista para os stories: `story` (o que vai na imagem e o desenho em canvas, sem servidor) e `ShareStory` (prévia, compartilhar, baixar). O nome do oponente não entra |
@@ -92,6 +93,12 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 ### Liga entre amigos
 - Só quem perdeu registra: no fim da partida no app (`onLoss`, em `worker/routes/profile.ts`, entra em todas as ligas da dupla) ou pelo botão "Perdi" da tela da liga, para partidas sem o app. Contam no máximo `per_pair` partidas por dupla.
 - Quem cuida da liga é o participante mais antigo; se sair, passa para o próximo. Sair apaga as partidas da pessoa da tabela.
+
+### Partidas em destaque
+- Entra na lista só o que os **dois** autorizaram: um indica (fim da partida, Histórico ou a própria tela) e o outro responde na conta dele em 7 dias, ou indica a mesma partida. O servidor não vê a partida, então é a resposta do oponente que confirma que ela aconteceu.
+- O navegador guarda na partida as duas contas (`accs`) e marca o chat (`said`), que sai antes de enviar; os apelidos viram os nomes das contas (`publicMatch`).
+- Ordem (`shared/highlights.ts`): cada voto vale 10; a emoção (menor chance do vencedor e trocas de vantagem, da análise pós-partida) vale até 30 e decide enquanto há poucos votos. "Semana" são os últimos 7 dias; o resto vai para "Semanas anteriores".
+- Qualquer um dos dois, ou o admin, tira a partida: o replay é apagado na hora e a mesma partida não pode ser pedida de novo.
 
 ### Texto da carta em português
 - `features/decks/cardText.ts` traduz o texto oficial (inglês) na hora de mostrar, por padrões de frase. O jogo nunca lê a tradução: `effects.ts` e companhia continuam no inglês.

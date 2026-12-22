@@ -4,6 +4,7 @@ import { forgetRanked } from '../durable/ranked.ts'
 import { forgetSeen } from '../durable/stats.ts'
 import { KEEP_DAYS } from '../services/backup.ts'
 import { listFeedback, saveFeedback } from './feedback.ts'
+import { forgetHighlights } from './highlights.ts'
 import { K } from './keys.ts'
 import { kvOnly } from './open.ts'
 import type { Champ, RankRow } from './profiles.ts'
@@ -15,7 +16,7 @@ import { forgetVersus } from './versus.ts'
 const MAX_FRIEND_LISTS = 400
 
 /** Tudo o que é guardado só para a conta, uma chave por conta. Dado novo da conta ⇒ acrescente aqui (no Supabase, `on delete cascade` já resolve). */
-const accountKeys = (u: string) => [K.decks(u), K.collection(u), K.deckInbox(u), K.friends(u), K.blocks(u), K.profile(u), K.goals(u), K.feedbackSeen(u), K.loginFails(u), K.resetCode(u), K.pushUser(u), K.rate('invrate', u), K.rate('dsrate', u), K.rate('lgrate', u)]
+const accountKeys = (u: string) => [K.decks(u), K.collection(u), K.deckInbox(u), K.friends(u), K.blocks(u), K.profile(u), K.goals(u), K.feedbackSeen(u), K.loginFails(u), K.resetCode(u), K.pushUser(u), K.rate('invrate', u), K.rate('dsrate', u), K.rate('lgrate', u), K.rate('hlrate', u)]
 
 async function keysWith(db: KV, prefix: string, max: number) {
   const out: string[] = []
@@ -67,6 +68,7 @@ export async function eraseAccount(env: Env, u: User) {
       .filter((f) => f.user === u.name || f.reported === u.name)
       .map((f) => saveFeedback(db, f.user === u.name ? { ...f, user: null, contact: '' } : { ...f, reported: null })),
   )
+  await forgetHighlights(env.DB, u.name)
   await forgetSeen(env, u.name)
   await forgetRanked(env, u.name)
   await Promise.all(accountKeys(u.name).map((k) => db.delete(k)))

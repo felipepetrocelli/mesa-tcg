@@ -9,7 +9,7 @@ import { applyReplace, nextReplace, replaceVact, type RepAsk, type RepOpt } from
 import { boardView } from './features/game/contFx'
 import { useMemo, useCallback, useEffect, useRef, useState } from 'react'
 import { Lobby } from './app/Lobby'
-import { DailyChallenge, DeckBuilder, SoloPractice, TrainView, HistoryView, SpectatorView, SharedReplay, ShareStory, Replay } from './app/lazy'
+import { DailyChallenge, DeckBuilder, SoloPractice, TrainView, HistoryView, SpectatorView, SharedReplay, ShareStory, Replay, NominateDialog } from './app/lazy'
 import type { TrainSetup } from './features/game/training'
 import { VideoView, type Teach } from './features/camera/VideoView'
 import { Counters } from './features/game/Counters'
@@ -64,6 +64,7 @@ import { BUILD, watchNewVersion } from './features/online/version'
 import { handleRoomMessage, modText, type MsgCtx } from './features/online/roomMessages'
 import { initialState, type LogEntry, type Msg, type PlayerState, type Token } from './shared/types'
 import { Fold, RemoteAudio } from './shared/Fold'
+import { MIN_TURNS } from '../shared/highlights'
 import { winStory, type Story } from './features/share/story'
 import { GameOverDialog, HandPopWindow, OppCardMenu, REQ_NAME, ReqBar, VersionWarning, type CamAttack, type GameReq, type OppMenuTarget } from './features/online/GameDialogs'
 import { gameKey, latestGame, loadGame, type SavedGame, type Turn } from './features/game/savedGame'
@@ -1199,6 +1200,8 @@ export default function App() {
   const matchRef = useRef<Match | null>(null)
   /** Análise aberta no fim da partida. */
   const [review, setReview] = useState<Match | null>(null)
+  /** Partida que acabou, para indicar aos destaques. */
+  const [nominee, setNominee] = useState<Match | null>(null)
   /** Imagem da vitória para os stories. */
   const [story, setStory] = useState<Story | null>(null)
   const shareWin = () => matchRef.current && setStory(winStory(matchRef.current, byId))
@@ -1222,11 +1225,12 @@ export default function App() {
     // Linhas novas do registro.
     const fresh = matchLogId.current === Infinity ? [] : log.filter((e) => e.id > matchLogId.current)
     if (log.length) matchLogId.current = log[log.length - 1].id
-    const mlog = fresh.length ? [...m.log, ...fresh.map((e) => ({ from: e.from, text: e.text }))] : m.log
+    const mlog = fresh.length ? [...m.log, ...fresh.map((e) => ({ from: e.from, text: e.text, ...(e.said && { said: true }) }))] : m.log
     const frame = { t: turn.turn, a: vs ? toPublic(vs) : null, h: vs ? vs.hand.map((c) => c.id) : [], b: oppBoard, n: mlog.length, w: turn.activeIsHost === room.isHost ? ('a' as const) : ('b' as const) }
     m = {
       ...m,
       turns: Math.max(m.turns, turn.turn),
+      accs: session && oppAccRef.current ? [session.user, oppAccRef.current] : m.accs,
       me: { name: me.name, deck: vs?.deckName ?? activeDeck?.name ?? '', leader: vs?.leader?.id ?? m.me.leader },
       opp: { name: oppNameRef.current, deck: oppBoard?.deckName ?? m.opp.deck, leader: oppBoard?.leader?.id ?? m.opp.leader },
       result: gameOver ? (gameOver.won ? 'win' : 'loss') : m.result,
@@ -1578,7 +1582,7 @@ export default function App() {
       />
       {deckDialog}
       {showTrain && <TrainView decks={playDecks} deckIdx={deckIdx} byId={byId} onStart={startTrain} onClose={() => setShowTrain(false)} />}
-      {showHistory && <HistoryView byId={byId} onClose={() => setShowHistory(false)} />}
+      {showHistory && <HistoryView byId={byId} session={session} onClose={() => setShowHistory(false)} />}
       {replayId && (
         <SharedReplay
           id={replayId}
@@ -2320,9 +2324,10 @@ export default function App() {
           setReq(null)
         }}
       />
-      <GameOverDialog result={gameOver} canRematch={!!room && status === 'conectado'} waiting={req?.from === 'me'} onRematch={() => askReq('rematch')} onAnalyze={vs && oppBoard ? () => setReview(matchRef.current) : undefined} onShare={gameOver?.won ? shareWin : undefined} onClose={() => setGameOver(null)} />
+      <GameOverDialog result={gameOver} canRematch={!!room && status === 'conectado'} waiting={req?.from === 'me'} onRematch={() => askReq('rematch')} onAnalyze={vs && oppBoard ? () => setReview(matchRef.current) : undefined} onShare={gameOver?.won ? shareWin : undefined} onNominate={vs && oppBoard && session && oppAccRef.current && oppAccRef.current !== session.user && (turn?.turn ?? 0) >= MIN_TURNS ? () => setNominee(matchRef.current) : undefined} onClose={() => setGameOver(null)} />
       {story && <ShareStory story={story} onClose={() => setStory(null)} />}
       {review && <Replay m={review} byId={byId} analysis onClose={() => setReview(null)} />}
+      {nominee && session && <NominateDialog m={nominee} session={session} byId={byId} onClose={() => setNominee(null)} />}
       {crop && <IdentifyDialog crop={crop} onChoose={chooseCard} onClose={closeIdentify} />}
     </div>
   )

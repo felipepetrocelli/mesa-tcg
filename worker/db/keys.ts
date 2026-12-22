@@ -27,8 +27,9 @@ export const K = {
   feedbackPrefix: 'fb:',
   feedbackSeen: (u: string) => `fbseen:${u}`,
   replay: (id: string) => `replay:${id}`, // partida compartilhada (180 dias)
+  highlight: (id: string) => `hl:${id}`, // replay de uma partida em destaque (8 dias esperando a autorização, depois 180); o resumo fica no Supabase
   learned: 'learned:shared', // correções do reconhecimento
-  rate: (kind: string, who: string) => `${kind}:${who}`, // limites por hora (rprate, lrnrate, fbrate, invrate, dsrate, rcrate, lgrate, denrate, blkrate)
+  rate: (kind: string, who: string) => `${kind}:${who}`, // limites por hora (rprate, lrnrate, fbrate, invrate, dsrate, rcrate, lgrate, denrate, blkrate, hlrate)
   oauthState: (s: string) => `oauth:${s}`, // login social em andamento (10 min)
   social: (provider: string, sub: string) => `social:${provider}:${sub}`, // conta ligada à rede social
   pushUser: (u: string) => `push:user:${u}`, // aparelhos da conta para avisos (120 dias)
