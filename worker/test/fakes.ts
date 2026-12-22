@@ -64,7 +64,7 @@ export function makeEnv(vars: Record<string, string> = {}) {
     ...vars,
     DB,
     ASSETS: { fetch: async () => new Response('site', { status: 200 }) },
-    MATCH: namespace(() => new Matchmaker()),
+    MATCH: namespace((s) => new Matchmaker(s)),
     TOURNEY: namespace((s) => new Tournament(s)),
     STATS: namespace((s) => new Stats(s)),
     RANKED: namespace(() => ranked),

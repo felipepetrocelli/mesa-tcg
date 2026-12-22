@@ -1,11 +1,41 @@
 import { Icon } from '../../shared/Icon'
 import { useEffect, useState } from 'react'
+import { REASONS, type Reason } from '../../../shared/reports'
 import { BASE, call, loadSession } from './account'
 import { loadCatalog } from '../decks/cards'
 import { AdminDatabase } from './AdminDatabase'
 import { AdminReset } from './AdminReset'
 
-type Row = { id: string; at: number; kind: 'bug' | 'ideia'; text: string; contact: string; info: string; user: string | null; done: boolean }
+type Row = {
+  id: string
+  at: number
+  kind: 'bug' | 'ideia' | 'denuncia'
+  text: string
+  contact: string
+  info: string
+  user: string | null
+  done: boolean
+  reported?: string | null
+  report?: { reason: Reason; name: string; code: string; verified: boolean } | null
+}
+
+/** Denúncia na caixa do admin: quem, por quê e se o servidor confirmou o encontro. */
+function ReportInfo({ r, total }: { r: Row; total: number }) {
+  if (!r.report) return null
+  return (
+    <div className="fb-report">
+      <b>{REASONS[r.report.reason] ?? r.report.reason}</b>
+      <span>
+        Denunciado: <b>{r.report.name}</b> {r.reported ? `(conta ${r.reported})` : '(sem conta)'}
+        {total > 1 && <b className="fb-many"> · {total} denúncias contra essa conta</b>}
+      </span>
+      <span className="muted">
+        {r.report.verified ? '✓ Partida rápida confirmada pelo servidor' : '⚠ Não confirmado: sala por código, o nome veio do app dos jogadores'}
+        {r.report.code && ` · sala ${r.report.code}`}
+      </span>
+    </div>
+  )
+}
 
 /** Dados técnicos enviados junto, para ajudar a reproduzir o bug. */
 function autoInfo(where: string) {
@@ -200,14 +230,17 @@ function Inbox({ token }: { token: string }) {
       {shown.map((r) => (
         <div key={r.id} className={`fb-row${r.done ? ' done' : ''}`}>
           <div className="fb-meta">
-            <b>{r.kind === 'bug' ? '🐞 Bug' : '💡 Ideia'}</b> · {new Date(r.at).toLocaleString('pt-BR')} · {r.user ?? 'sem conta'}
+            <b>{r.kind === 'denuncia' ? '🚩 Denúncia' : r.kind === 'bug' ? '🐞 Bug' : '💡 Ideia'}</b> · {new Date(r.at).toLocaleString('pt-BR')} · {r.user ?? 'sem conta'}
             {r.contact && <> · contato: {r.contact}</>}
           </div>
-          <div className="fb-body">{r.text}</div>
-          <details className="small muted">
-            <summary>detalhes técnicos</summary>
-            {r.info}
-          </details>
+          <ReportInfo r={r} total={r.reported ? rows.filter((x) => x.reported === r.reported).length : 0} />
+          {r.text && <div className="fb-body">{r.text}</div>}
+          {r.info && (
+            <details className="small muted">
+              <summary>detalhes técnicos</summary>
+              {r.info}
+            </details>
+          )}
           <div className="row">
             <button onClick={() => void update(r.id, { done: !r.done })}>{r.done ? '↩ Reabrir' : '✓ Resolvido'}</button>
             <button onClick={() => void update(r.id, { remove: true })}>🗑 Apagar</button>
