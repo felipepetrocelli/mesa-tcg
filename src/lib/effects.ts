@@ -241,13 +241,17 @@ function lim(w: string | undefined): { maxCost?: number; maxPower?: number; maxB
 }
 
 /** Reconhece as ações de uma parte do efeito, na ordem em que aparecem. */
-export function parseActions(t: string, timing: Timing): Action[] {
+export const parseActions = (t: string, timing: Timing): Action[] => readActions(t, timing).found.map((f) => f.a)
+
+/** Ações com a posição de cada uma no texto (usada para saber o custo, a condição e o alvo de cada frase). */
+export function readActions(t: string, timing: Timing): { text: string; found: { at: number; a: Action }[] } {
   const found: { at: number; a: Action }[] = []
   // "up to 1 X with A and up to 1 Y with B <verbo>": vira duas frases, uma para cada alvo (Killingham, Mr.4).
   t = t.replace(
     /(\b[Pp]lace )?([Uu]p to \d+ (?:of your opponent's )?Characters? with (?:\[[^\]]*\]|[^.[])*?) and (up to \d+ (?:of your opponent's )?Characters? with (?:\[[^\]]*\]|[^.[])*?) ((?:cannot attack|at the bottom of the owner's deck)(?:\[[^\]]*\]|[^.[])*)\./g,
     (_m, pre: string | undefined, a: string, b: string, verb: string) => `${pre ?? ''}${a} ${verb}. ${pre ?? ''}${pre ? b : b.charAt(0).toUpperCase() + b.slice(1)} ${verb}.`,
   )
+  const text = t
   // Trechos que viram uma ação só e não podem ser lidos de novo pelas outras regras: apaga mantendo as posições.
   const claim = (re: RegExp, f: (m: RegExpExecArray) => Action) => {
     const m = re.exec(t)
@@ -590,14 +594,13 @@ export function parseActions(t: string, timing: Timing): Action[] {
   }
   // Tira repetidos (duas regras pegando o mesmo trecho).
   const seen = new Set<string>()
-  return found
-    .filter((f) => {
-      const k = `${f.at}:${f.a.kind}`
-      if (seen.has(k)) return false
-      seen.add(k)
-      return true
-    })
-    .map((f) => f.a)
+  const list = found.filter((f) => {
+    const k = `${f.at}:${f.a.kind}`
+    if (seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
+  return { text, found: list }
 }
 
 /** Filtro de carta em português curto ("{Alabasta} type card" → "Alabasta"). */

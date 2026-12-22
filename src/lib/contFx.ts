@@ -45,6 +45,10 @@ export type ContOut = { power: number; cost: number; kw: string[]; base?: number
 const TIMING = /^\[(On Play|When Attacking|On K\.O\.|Activate: ?Main|Main|Counter|Trigger|End of Your Turn|On Your Opponent's Attack|On Block)\]/
 
 /** Frases contínuas do texto (fora dos blocos de momento). */
+/** Frase que espera um acontecimento ("When …", "This effect can be activated when …"): lida por reactions.ts. */
+export const RX = /^(?:You may [^.:]*: )?(?:When |This effect can be activated when |If a Character is rested by your effect, )|^[A-Z][^.]*? when your opponent activates /
+const untag = (s: string) => s.replace(/^(\[(?:DON!! x\d+|Your Turn|Opponent's Turn|Once Per Turn)\]\s*)+/, '')
+
 export function contSentences(effect: string | null | undefined): string[] {
   if (!effect) return []
   const text = effect.replace(/\([^)]*\)/g, '')
@@ -66,7 +70,10 @@ export function contSentences(effect: string | null | undefined): string[] {
     if (TIMING.test(rest)) timed = true
     else if (rest !== s || !timed) {
       timed = false
-      out.push(s)
+      // A continuação de uma reação ("… If you do, …", "Then, …") faz parte dela.
+      const prev = out.at(-1)
+      if (rest === s && prev && RX.test(untag(prev)) && !RX.test(s) && !/would be .* instead/.test(s)) out[out.length - 1] = `${prev} ${s}`
+      else out.push(s)
     }
   }
   return out
@@ -231,6 +238,7 @@ export function contRules(effect: string | null | undefined): Rule[] {
       else if (m[1] === "Opponent's Turn") turn = 'opp'
       t = t.slice(m[0].length)
     }
+    if (RX.test(t)) continue
     let conds: string[] = []
     // "Apply each of the following effects …: • If … • If …": uma regra por item.
     if (/^Apply each of the following effects/.test(t)) {

@@ -21,7 +21,7 @@ export type Aura = { power: number; cost: number }
  */
 export type CardEv = {
   n: number
-  op: 'ko' | 'bounce' | 'bottom' | 'trash' | 'toLife' | 'rest' | 'handTrash' | 'play'
+  op: 'ko' | 'bounce' | 'bottom' | 'trash' | 'toLife' | 'rest' | 'handTrash' | 'play' | 'event' | 'trigger' | 'draw' | 'don'
   by: 'mine' | 'opp' | 'battle'
   uid: string
   id: string
@@ -249,7 +249,7 @@ export function newEvs(prev: { evs?: CardEv[] } | null, next: { evs?: CardEv[] }
   const last = prev?.evs?.at(-1)?.n ?? 0
   return next.evs.filter((e) => e.n > last)
 }
-const LEAVE_ZONE = { ko: 'trash', trash: 'trash', bounce: 'hand', bottom: 'deckBottom', toLife: 'life' } as const
+export const LEAVE_ZONE = { ko: 'trash', trash: 'trash', bounce: 'hand', bottom: 'deckBottom', toLife: 'life' } as const
 /** Uma carta do campo sai por efeito ou batalha: move e anota a causa. */
 export function leaveField(s: VState, uidv: string, op: keyof typeof LEAVE_ZONE, by: CardEv['by'], src?: string): VState {
   const c = [s.stage, ...s.chars].find((x) => x?.uid === uidv)
