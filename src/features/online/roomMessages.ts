@@ -28,6 +28,7 @@ export type MsgCtx = {
   cardsRef: Ref<Map<string, Card>>
   effectsRef: Ref<Map<string, string | null>>
   fireRxRef: Ref<(events: RxEvent[], st?: VState | null) => void>
+  oppAccRef: Ref<string>
   oppBoardRef: Ref<PublicBoard | null>
   oppNameRef: Ref<string>
   oppRef: Ref<PlayerState | null>
@@ -70,6 +71,7 @@ export function modText(m: CardMod) {
 export function handleRoomMessage(m: Msg, x: MsgCtx) {
   switch (m.type) {
     case 'hello':
+      x.oppAccRef.current = m.acc ?? ''
       x.addLog('sistema', `${m.name} entrou na mesa.`)
       {
         const note = versionNote(BUILD, m.v, m.name)

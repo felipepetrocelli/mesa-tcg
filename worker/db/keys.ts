@@ -20,6 +20,8 @@ export const K = {
   deckInbox: (u: string) => `dinbox:${u}`, // SharedDeck[] recebidos (30 dias)
   collection: (u: string) => `coll:${u}`, // Collection (cartas que o jogador tem)
   friends: (u: string) => `friends:${u}`, // string[]
+  versus: (loser: string, winner: string) => `versus:${loser}:${winner}`, // Losses: derrotas de uma conta para um amigo (só quem perdeu escreve)
+  versusPrefix: 'versus:',
   feedback: (at: number, rnd: string) => `fb:${String(9e15 - at).padStart(16, '0')}:${rnd}`, // ordem: mais novo primeiro
   feedbackPrefix: 'fb:',
   feedbackSeen: (u: string) => `fbseen:${u}`,

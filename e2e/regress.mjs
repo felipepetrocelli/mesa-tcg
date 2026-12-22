@@ -520,22 +520,53 @@ test('aba aberta avisa quando sai versão nova (21/12)', async (errs) => {
   }
 })
 
+test('botão "Perdi" encerra a partida e manda a conta do oponente para o placar entre amigos (22/12)', async (errs) => {
+  const A = await page(browser, { errs }), B = await page(browser, { errs })
+  const sent = {}
+  for (const [P, user] of [[A, 'ana'], [B, 'beto']]) {
+    await P.addInitScript((u) => localStorage.setItem('mesa.account.v1', JSON.stringify({ user: u, token: u })), user)
+    await P.route('**/api/**', (r) => {
+      const url = new URL(r.request().url())
+      if (url.pathname === '/api/result') sent[user] = r.request().postDataJSON()
+      return r.fulfill({ json: url.pathname === '/api/decks' ? { decks: [] } : {}, headers: { 'access-control-allow-origin': '*' } })
+    })
+  }
+  const web = await serveDist()
+  try {
+    await digitalRoom(A, B, web.url)
+    await A.click('button:has-text("Perdi")')
+    await A.click('.end-confirm >> text=Sim, perdi')
+    await B.waitForSelector('.gameover.won', { timeout: 5000 })
+    assert.equal(await A.locator('.gameover.lost').count(), 1)
+    await A.waitForTimeout(500)
+    assert.deepEqual([sent.ana?.won, sent.ana?.vs, sent.beto?.won, sent.beto?.vs], [false, 'beto', true, 'ana'])
+  } finally {
+    web.close()
+  }
+})
+
 test('coleção: marcar cartas, ver o que falta e guardar ao recarregar (22/12)', async (errs) => {
-  const P = await page(browser, { mobile: true, errs, decks: [{ name: 'Teste', leader: 'OP01-001', cards: { 'OP01-016': 4 }, updated: 1 }] })
-  await P.goto(APP)
-  await P.click('text=Minha coleção')
-  await P.fill('.col-q', 'OP01-016')
-  const card = P.locator('.col-card[data-card-id="OP01-016"]')
-  await card.locator('.col-img').click()
-  await card.locator('.col-ctl button').nth(1).click()
-  assert.equal(await card.locator('.col-ctl b').innerText(), '2')
-  await P.reload()
-  await P.click('text=Minha coleção')
-  await P.click('text=O que falta nos decks')
-  await P.locator('.col-dhead').first().click()
-  assert.match(await P.locator('.col-missing p').innerText(), /Você tem 2 de 5 .*Faltam 3/s)
-  await P.click('text=Tenho este deck inteiro')
-  assert.match(await P.locator('.col-done').innerText(), /todas as 5 cartas/)
+  // http e não file://: no file:// o Chromium de teste às vezes perde o localStorage ao recarregar.
+  const web = await serveDist()
+  try {
+    const P = await page(browser, { mobile: true, errs, decks: [{ name: 'Teste', leader: 'OP01-001', cards: { 'OP01-016': 4 }, updated: 1 }] })
+    await P.goto(web.url)
+    await P.click('text=Minha coleção')
+    await P.fill('.col-q', 'OP01-016')
+    const card = P.locator('.col-card[data-card-id="OP01-016"]')
+    await card.locator('.col-img').click()
+    await card.locator('.col-ctl button').nth(1).click()
+    assert.equal(await card.locator('.col-ctl b').innerText(), '2')
+    await P.reload()
+    await P.click('text=Minha coleção')
+    await P.click('text=O que falta nos decks')
+    await P.locator('.col-dhead').first().click()
+    assert.match(await P.locator('.col-missing p').innerText(), /Você tem 2 de 5 .*Faltam 3/s)
+    await P.click('text=Tenho este deck inteiro')
+    assert.match(await P.locator('.col-done').innerText(), /todas as 5 cartas/)
+  } finally {
+    web.close()
+  }
 })
 
 test('conquistas e missões: vitória contra o robô conta uma vez, assistir robô × robô não conta (22/12)', async (errs) => {

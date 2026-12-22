@@ -123,9 +123,12 @@ export type Champ = { season: string; top: RankRow[] }
 export type RankResp = { list: RankRow[]; season: string; current: string; champions: Champ[] }
 export type RankRow = { user: string; points: number; wins: number; losses: number }
 
-/** Partida online terminada com login: entra no perfil (e no ranking, se foi partida rápida). */
-export async function reportResult(s: Session, row: Omit<MatchRow, 'at'>): Promise<Profile> {
-  return call<Profile>('/api/result', { method: 'POST', token: s.token, body: JSON.stringify(row) })
+/** Placar contra um amigo e as últimas partidas da dupla, do meu ponto de vista. */
+export type Versus = { wins: number; losses: number; recent: { at: number; won: boolean; leader: string; oppLeader: string; turns: number }[] }
+
+/** Partida online terminada com login: entra no perfil (e no ranking, se foi partida rápida; `vs` = conta do oponente, para o placar entre amigos). */
+export async function reportResult(s: Session, row: Omit<MatchRow, 'at'> & { vs?: string }): Promise<Profile> {
+  return call<Profile>('/api/result', { method: 'POST', keepalive: true, token: s.token, body: JSON.stringify(row) })
 }
 export async function fetchRanking(season?: string): Promise<RankResp> {
   const r = await call<Partial<RankResp> & { list: RankRow[] }>(`/api/ranking${season ? `?season=${encodeURIComponent(season)}` : ''}`)
