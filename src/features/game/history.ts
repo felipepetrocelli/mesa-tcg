@@ -22,6 +22,10 @@ export type Match = {
   level?: BotLevel
   /** Robô contra robô (só assistindo): não conta para conquistas e missões. */
   watched?: boolean
+  /** Partida do "Treinar um confronto": entra na taxa de vitória do confronto. */
+  train?: boolean
+  /** Você começou a partida. */
+  first?: boolean
   turns: number
   frames: Frame[]
   log: LogLine[]

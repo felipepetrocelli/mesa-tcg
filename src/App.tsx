@@ -8,7 +8,8 @@ import { applyReplace, nextReplace, replaceVact, type RepAsk, type RepOpt } from
 import { boardView } from './features/game/contFx'
 import { useMemo, useCallback, useEffect, useRef, useState } from 'react'
 import { Lobby } from './app/Lobby'
-import { DeckBuilder, SoloPractice, HistoryView, SpectatorView, SharedReplay, ShareStory, Replay } from './app/lazy'
+import { DeckBuilder, SoloPractice, TrainView, HistoryView, SpectatorView, SharedReplay, ShareStory, Replay } from './app/lazy'
+import type { TrainSetup } from './features/game/training'
 import { VideoView, type Teach } from './features/camera/VideoView'
 import { Counters } from './features/game/Counters'
 import { IdentifyDialog } from './features/camera/IdentifyDialog'
@@ -23,7 +24,7 @@ import { sfx } from './shared/sfx'
 import { FeedbackButton } from './features/account/Feedback'
 import { SafetyDialog } from './features/online/PlayerSafety'
 import { lastQuick, type Target } from './features/online/safety'
-import { startUsage } from './features/account/usage'
+import { hit, startUsage } from './features/account/usage'
 import { SfxToggle } from './features/game/FxLayer'
 import { TokenBox, type TokenTool } from './features/camera/TokenBox'
 import { AttackArrow } from './features/game/AttackArrow'
@@ -53,7 +54,7 @@ import { reportFromRoom, setResult, updateRemote } from './features/tourney/tour
 import type { BotMatch } from './features/tourney/TourneyView'
 import { ATK_COST, attackBan, hasKw, hasTag, powerOf, type AttackMsg, type BattleResult } from './features/game/rules'
 import { useWakeLock } from './shared/wakeLock'
-import { listCameras, openCamera, stopStream, voiceOnlyStream, type CamDevice } from './features/camera/media'
+import { listCameras, openCamera, stopStream, voiceOnlyStream, voiceOnlyStreams, type CamDevice } from './features/camera/media'
 import { Room, newRoomCode, normalizeCode, type RoomStatus } from './features/online/room'
 import { DiceRoll, rollDice } from './features/game/DiceRoll'
 import { BUILD, watchNewVersion } from './features/online/version'
@@ -153,6 +154,13 @@ export default function App() {
   const [guided, setGuided] = useState(false)
   /** Partida do torneio contra um robô (Prática solo com o resultado indo para o torneio). */
   const [tmatch, setTmatch] = useState<BotMatch | null>(null)
+  /** Treinar um confronto: a janela de escolha e a partida atual (n muda a cada partida). */
+  const [showTrain, setShowTrain] = useState(false)
+  const [train, setTrain] = useState<{ setup: TrainSetup; n: number; resume?: boolean } | null>(null)
+  const startTrain = (setup: TrainSetup, resume = false) => {
+    hit('bot', { leader: setup.mine.leader, mode: 'virtual' })
+    setTrain((cur) => ({ setup, n: (cur?.n ?? 0) + 1, resume }))
+  }
   const [showHistory, setShowHistory] = useState(false)
   useEffect(() => startUsage(), [])
   const [replayId, setReplayId] = useState<string | null>(() => new URLSearchParams(location.search).get('replay'))
@@ -244,12 +252,12 @@ export default function App() {
   const [byId, setById] = useState<Map<string, Card>>(new Map())
   useEffect(() => {
     // Os treinos usam sempre o deck virtual, mesmo com "Cartas físicas" marcado na tela inicial.
-    if (mode !== 'virtual' && !oppBoard && !solo && !guided && !tmatch && !showHistory && !replayId) return
+    if (mode !== 'virtual' && !oppBoard && !solo && !guided && !tmatch && !train && !showTrain && !showHistory && !replayId) return
     if (byId.size) return
     loadCatalog()
       .then((all) => setById(new Map(all.map((c) => [c.id, c]))))
       .catch(() => {})
-  }, [mode, oppBoard, byId.size, solo, guided, tmatch, showHistory, replayId])
+  }, [mode, oppBoard, byId.size, solo, guided, tmatch, train, showTrain, showHistory, replayId])
   const oppRef = useRef<PlayerState | null>(null)
   /** Cartas que o oponente buscou para a mão (janela para eu ver qual foi). */
   const [battleHidden, setBattleHidden] = useState(false)
@@ -280,7 +288,27 @@ export default function App() {
     setLog((l) => [...l.slice(-199), { id: ++logId.current, at: Date.now(), from, text }])
   }, [])
 
-  // Abre a câmera (e reabre quando o jogador troca de câmera).
+  /** Muda para abrir a câmera de novo quando o aparelho a desliga (iPhone: ligação, outro app, falha do Safari). */
+  const [camTry, setCamTry] = useState(0)
+  const camDrops = useRef(0)
+  useEffect(() => {
+    if (!local || voiceOnlyStreams.has(local)) return
+    const vt = local.getVideoTracks()[0]
+    if (!vt) return
+    const again = () => {
+      if (document.visibilityState !== 'visible' || vt.readyState !== 'ended') return
+      if (++camDrops.current <= 5) setCamTry((n) => n + 1)
+    }
+    // "ended" só vem quando o aparelho desliga a câmera; quando o app a desliga, não.
+    vt.addEventListener('ended', again)
+    document.addEventListener('visibilitychange', again)
+    return () => {
+      vt.removeEventListener('ended', again)
+      document.removeEventListener('visibilitychange', again)
+    }
+  }, [local])
+
+  // Abre a câmera (e reabre quando o jogador troca de câmera ou quando ela cai).
   useEffect(() => {
     let cancelled = false
     let opened: MediaStream | null = null
@@ -317,7 +345,7 @@ export default function App() {
       void opened
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cameraId])
+  }, [cameraId, camTry])
 
   useWakeLock(!!room)
 
@@ -928,6 +956,7 @@ export default function App() {
         turns: turnRef.current?.turn ?? 0,
       })
         .then(async (p) => {
+          if (p.leagues?.length) notify(`Resultado registrado na liga: ${p.leagues.join(', ')}.`)
           if (!p.ranked) return
           if (p.ranked.state === 'counted') return counted(p.points)
           if (p.ranked.state === 'void') return notCounted()
@@ -1401,7 +1430,7 @@ export default function App() {
     )
   }
 
-  if (!room && (solo || guided || tmatch)) {
+  if (!room && (solo || guided || tmatch || train)) {
     const exit = () => {
       if (tmatch) {
         // Volta para o torneio.
@@ -1412,11 +1441,12 @@ export default function App() {
       setTmatch(null)
       setSolo(false)
       setGuided(false)
+      setTrain(null)
     }
     return (
       <>
         <SoloPractice
-          key={tmatch ? `t${tmatch.code}${tmatch.r}${tmatch.m}` : guided ? 'guiada' : 'solo'}
+          key={tmatch ? `t${tmatch.code}${tmatch.r}${tmatch.m}` : train ? `treino${train.n}` : guided ? 'guiada' : 'solo'}
           decks={playDecks}
           byId={byId}
           onOpenDecks={() => setShowDecks(true)}
@@ -1433,6 +1463,7 @@ export default function App() {
                 }
               : undefined
           }
+          train={train && !tmatch ? { setup: train.setup, resume: train.resume, onNext: () => startTrain(train.setup) } : undefined}
           match={
             tmatch
               ? {
@@ -1513,12 +1544,14 @@ export default function App() {
         account={accountBox}
         onSolo={() => setSolo(true)}
         onGuided={() => setGuided(true)}
+        onTrain={() => setShowTrain(true)}
         onTourneyBot={setTmatch}
         onHistory={() => setShowHistory(true)}
         byId={byId}
         onWatch={(c) => setWatching(normalizeCode(c))}
       />
       {deckDialog}
+      {showTrain && <TrainView decks={playDecks} deckIdx={deckIdx} byId={byId} onStart={startTrain} onClose={() => setShowTrain(false)} />}
       {showHistory && <HistoryView byId={byId} onClose={() => setShowHistory(false)} />}
       {replayId && (
         <SharedReplay

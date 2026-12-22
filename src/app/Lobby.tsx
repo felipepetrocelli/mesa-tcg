@@ -25,7 +25,7 @@ import type { CamDevice } from '../features/camera/media'
 import { normalizeCode } from '../features/online/room'
 import { VideoView } from '../features/camera/VideoView'
 import { PendingResults } from '../features/profile/PendingResults'
-import { CollectionView, TourneyView, RankingView } from './lazy'
+import { CollectionView, LeagueView, TourneyView, RankingView } from './lazy'
 
 type Props = {
   /** Lista de amigos (precisa de login). */
@@ -59,6 +59,8 @@ type Props = {
   onSolo?: () => void
   /** Primeira partida guiada, para quem nunca jogou. */
   onGuided?: () => void
+  /** Treinar um confronto: vários jogos contra um deck do robô, com a taxa de vitória. */
+  onTrain?: () => void
   onHistory?: () => void
   /** Partida do torneio contra um robô. */
   onTourneyBot?: (m: import('../features/tourney/TourneyView').BotMatch) => void
@@ -84,6 +86,7 @@ export function Lobby(p: Props) {
   const [rank, setRank] = useState(false)
   const [collection, setCollection] = useState(false)
   const [tourney, setTourney] = useState<string | null>(() => new URLSearchParams(location.search).get('torneio'))
+  const [league, setLeague] = useState<string | null>(() => new URLSearchParams(location.search).get('liga'))
   const [installable, setInstallable] = useState(canInstall)
   const [iosTip, setIosTip] = useState(false)
   useEffect(() => onInstallChange(() => setInstallable(canInstall())), [])
@@ -192,7 +195,7 @@ export function Lobby(p: Props) {
         </div>
         {p.account && <section className="lp-account">{p.account}</section>}
       </header>
-      {iosTip && <div className="resume-bar small">No iPhone/iPad: toque em Compartilhar (□↑) no Safari e depois em “Adicionar à Tela de Início”.</div>}
+      {iosTip && <div className="resume-bar small">No iPhone/iPad: no Safari, toque em Compartilhar (□↑, ou dentro do botão ⋯) e depois em “Adicionar à Tela de Início”. Abra o app pelo ícone novo, entre na sua conta de novo e toque em “Ligar avisos”.</div>}
       {tut && <Tutorial id="lobby" steps={LOBBY_STEPS} onClose={() => setTut(false)} />}
       {rules && <RulesView onClose={() => setRules(false)} />}
 
@@ -284,7 +287,7 @@ export function Lobby(p: Props) {
         <section className="panel lp-online">
           <div className="lp-head">
             <h2>Jogar online</h2>
-            <NotifToggle />
+            <NotifToggle onInstall={showIos ? () => setIosTip(true) : undefined} />
           </div>
           <button className="primary lp-cta" disabled={!ready} onClick={() => { hit('room', ux()); void askNotif(); p.onCreate() }}>
             <Icon name="plus" size={26} />
@@ -365,6 +368,7 @@ export function Lobby(p: Props) {
                 />
               )}
               <Tile icon="robot" tone="gold" title="Contra o robô" text="Partida completa contra o computador" hint="Jogue contra um robô que joga cartas, usa efeitos, ataca e defende sozinho" onClick={() => { hit('bot', ux()); solo('1') }} />
+              {p.onTrain && <Tile icon="target" tone="gold" title="Treinar um confronto" text="Várias partidas contra o mesmo deck e a sua taxa de vitória" hint="Escolha o seu deck e o deck do robô, jogue várias partidas e veja quantas você vence" onClick={p.onTrain} />}
               <Tile icon="swap" tone="gold" title="Prática solo" text="Você joga pelos dois lados e pode voltar jogadas" hint="Jogue pelos dois lados para testar decks e linhas de jogo, com voltar jogadas" onClick={() => { hit('solo', ux()); solo('0') }} />
             </div>
           </section>
@@ -373,6 +377,7 @@ export function Lobby(p: Props) {
           <h2>Competir e acompanhar</h2>
           <div className="lp-tiles">
             <Tile icon="trophy" tone="blue" title="Torneio entre amigos" text="Suíço, todos contra todos ou mata-mata" hint="Monte um torneio com seus amigos: rodadas, resultados e classificação" onClick={() => setTourney('')} />
+            <Tile icon="calendar" tone="blue" title="Liga entre amigos" text="Tabela que dura semanas; joguem quando der" hint="Um grupo de amigos com tabela própria, que dura semanas" onClick={() => setLeague('')} />
             {p.byId && <Tile icon="medal" tone="blue" title="Ranking e perfil" text="Pontos da partida rápida e suas partidas online" hint="Ranking da partida rápida e o seu perfil" onClick={() => setRank(true)} />}
             {p.onHistory && <Tile icon="history" tone="blue" title="Histórico" text="Reveja partidas e veja estatísticas por deck e líder" hint="Reveja suas partidas jogada a jogada" onClick={p.onHistory} />}
           </div>
@@ -384,6 +389,7 @@ export function Lobby(p: Props) {
       {camWiz && <CameraWizard stream={p.preview} onClose={() => setCamWiz(false)} />}
       {collection && <CollectionView decks={p.decks} session={p.session ?? null} onClose={() => setCollection(false)} />}
       {rank && p.byId && <RankingView byId={p.byId} onClose={() => setRank(false)} />}
+      {league !== null && <LeagueView session={p.session ?? null} initialCode={league} byId={p.byId} onClose={() => setLeague(null)} />}
       {tourney !== null && (
         <TourneyView
           myName={p.name}
@@ -446,9 +452,15 @@ function Tile({ icon, tone, title, text, hint, className = '', onClick }: { icon
 }
 
 /** Liga/desliga os avisos do sistema (sua vez, ataque, oponente entrou…) quando o app está em segundo plano. */
-function NotifToggle() {
+function NotifToggle({ onInstall }: { onInstall?: () => void }) {
   const [on, setOn] = useState(notifOn())
-  if (!notifSupported()) return null
+  // iPhone: o Safari só libera avisos no app instalado na Tela de Início.
+  if (!notifSupported())
+    return onInstall ? (
+      <button className="notif-toggle" onClick={() => (onInstall(), window.scrollTo({ top: 0, behavior: 'smooth' }))}>
+        <Icon name="bellOff" size={16} /> Avisos: instale o app
+      </button>
+    ) : null
   const denied = Notification.permission === 'denied'
   return (
     <button
