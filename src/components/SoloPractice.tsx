@@ -14,7 +14,7 @@ import { EffectQueue } from './EffectQueue'
 import type { OppView } from '../lib/contFx'
 import { thinkDefense, thinkMove } from '../lib/botThink'
 import type { SimBattle } from '../lib/sim'
-import { applyVact, detectEffects, promptFor, withCont, type Prompt, type VAct } from '../lib/effectRun'
+import { applyVact, detectEffects, endOfTurnPrompts, promptFor, withCont, type Prompt, type VAct } from '../lib/effectRun'
 import { FeedbackButton } from './Feedback'
 import { SfxToggle, showDefense } from './FxLayer'
 import { GAME_STEPS, Tutorial, tutSeen } from './Tutorial'
@@ -24,7 +24,7 @@ import { OppBoardView, VirtualPlay } from './VirtualPlay'
 import { ReplacePrompt } from './ReplacePrompt'
 import { HandTrashPrompt } from './HandTrashPrompt'
 import { ChoicePrompt } from './ChoicePrompt'
-import { CardChoice } from './CardChoice'
+import { CardChoice, frontOf, Queued } from './CardChoice'
 import { REMOVE_OPS, applyReplace, botPicksReplace, replaceOptions, type RepOpt } from '../lib/replace'
 
 type Side = 0 | 1
@@ -43,6 +43,8 @@ type Snap = {
 
 /** Partida solo guardada para voltar depois de fechar a aba (não vale para torneio nem robô × robô). */
 const SOLO_SAVE = 'mesa.solo.save'
+/** Efeitos que só valem com a carta em campo. */
+const FIELD_TIMINGS = ['endOfTurn', 'activateMain', 'whenAttacking', 'onBlock']
 type SoloSave = { at: number; g: Snap; bot: boolean }
 function loadSolo(): SoloSave | null {
   try {
@@ -328,6 +330,23 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
       return { ...cur, p, active: first, side: bot ? 0 : first, turn: 1, log }
     })
 
+  // [End of Your Turn]: ao passar, primeiro abrem os efeitos de fim de turno; o turno passa quando todos terminarem.
+  const eotDone = useRef(-1)
+  const [pendingPass, setPendingPass] = useState(-1)
+  const endTurnSolo = () => {
+    const cur = gRef.current
+    if (eotDone.current !== cur.turn) {
+      eotDone.current = cur.turn
+      const found = endOfTurnPrompts(cur.p[cur.active], effects, cur.turn)
+      if (found.length) {
+        setPrompts((l) => [...l, ...found.map((f) => ({ ...f, side: cur.active }))])
+        setPendingPass(cur.turn)
+        return
+      }
+    }
+    setPendingPass(-1)
+    passTurn()
+  }
   const passTurn = () =>
     commit((cur) => {
       const extra = !!cur.p[cur.active]?.extraTurn
@@ -481,6 +500,22 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
   }
   const arrow = battle ? { from: `${atkHalf} [data-uid="${battle.attack.attackerUid}"]`, to: `${defHalf} [data-uid="${battle.attack.target.uid}"]` } : null
   const defender = battle ? g.p[battle.defender] : null
+  // O efeito da vez ainda faz sentido? Se a carta saiu do campo, os efeitos que dependem dela em campo somem da fila.
+  useEffect(() => {
+    const q = prompts[0]
+    if (!q || !FIELD_TIMINGS.includes(q.timing)) return
+    const st = g.p[q.side]
+    if (st && ![st.leader, st.stage, ...st.chars].some((c) => c?.uid === q.uid)) setPrompts((l) => l.slice(1))
+  }, [prompts, g])
+  // Uma janela de escolha por vez: a próxima só aparece quando a anterior termina.
+  const front = frontOf([
+    ['rep', repAsk],
+    ['choose', chooseAsk],
+    ['hand', handAsk],
+    ['trigger', triggers],
+    ['fx', prompts[0]],
+    ['battle', battle],
+  ])
   const rewound = hist.at < hist.steps.length - 1
 
   // Histórico: grava a linha atual da partida (com voltar jogadas, vale o caminho que ficou).
@@ -520,9 +555,16 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
   // ---- Robô: uma jogada por vez, com pausa para você acompanhar. ----
   const botTried = useRef<{ turn: number; set: Set<string> }>({ turn: -1, set: new Set() })
   const [botTick, setBotTick] = useState(0)
+  // Terminaram os efeitos de fim de turno: passa o turno.
+  useEffect(() => {
+    if (pendingPass < 0 || pendingPass !== g.turn || prompts.length || battle || triggers || rewound) return
+    setPendingPass(-1)
+    passTurn()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingPass, g.turn, prompts.length, battle, triggers, rewound])
   const botTurn = bot && g.turn > 0 && isBot(g.active) && g.winner == null
   useEffect(() => {
-    if (!botTurn || rewound || battle || picking || triggers || prompts.length || !effects.size) return
+    if (!botTurn || rewound || battle || picking || triggers || prompts.length || !effects.size || pendingPass === g.turn) return
     let stale = false
     const hard = levelOf(g.active) === 'hard'
     const go = (mv: BotMove) => {
@@ -556,7 +598,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
       } else if (mv.kind === 'attack') {
         tried.add(`atk:${mv.a.uid}`)
         doAttack(B, mv.a, mv.t, mv.target)
-      } else passTurn()
+      } else endTurnSolo()
     }
     const t = setTimeout(async () => {
       const cur = gRef.current
@@ -656,110 +698,122 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
             )}
           </div>
           <div className="half my-half">
-            {battle && defender && (
-              <BattlePanel
-                key={battle.n}
-                auto={isBot(battle.defender)}
-                botLevel={levelOf(battle.defender)}
-                think={levelOf(battle.defender) === 'hard' ? thinkDef : undefined}
-                turnNo={g.turn}
-                onBlockFx={(c) => pushP(promptFor(c, 'onBlock', effects, g.turn), battle.defender)}
-                attack={battle.attack}
-                state={defender}
-                byId={byId}
-                effects={effects}
-                onResolve={resolveDefense}
-                attacker={(() => {
-                  const at = contOf(battle.defender === 0 ? 1 : 0)
-                  return at ? ([at.leader, ...at.chars].find((c) => c?.uid === battle.attack.attackerUid) ?? null) : null
-                })()}
-                waiting={prompts.some((x) => x.timing === 'whenAttacking' && x.uid === battle.attack.attackerUid) ? 'Resolva antes o efeito [When Attacking] do atacante.' : null}
-              />
-            )}
-            {triggers && (
-              <CardChoice
-                id="trigger"
-                className="trigger"
-                cardId={triggers.cards[0].id}
-                card={byId.get(triggers.cards[0].id)}
-                title={<>✨ {NAMES[triggers.side]}: [Trigger] de {byId.get(triggers.cards[0].id)?.name ?? triggers.cards[0].id}</>}
-                sub="Esta carta saiu da vida. Use o efeito ou guarde a carta na mão."
-                text={effects.get(`trigger:${triggers.cards[0].id}`)}
-              >
-                <button className="primary" onClick={() => resolveTrigger(true)}>
-                  ✨ Ativar o efeito
-                </button>
-                <button onClick={() => resolveTrigger(false)}>✋ Deixar na mão</button>
-              </CardChoice>
-            )}
-            {prompts[0] && g.p[prompts[0].side] && (
-              <EffectQueue
-                key={prompts[0].key}
-                prompt={prompts[0]}
-                pending={prompts.length}
-                state={contOf(prompts[0].side) ?? g.p[prompts[0].side]!}
-                act={actSide(prompts[0].side)}
-                byId={byId}
-                effects={effects}
-                turnNo={g.turn}
-                myTurn={g.active === prompts[0].side}
-                oppBoard={(() => {
-                  const ot = g.p[prompts[0].side === 0 ? 1 : 0]
-                  return ot ? toPublic(ot) : null
-                })()}
-                applyOpp={applyOppFrom(prompts[0].side)}
-                who={NAMES[prompts[0].side]}
-                auto={isBot(prompts[0].side)}
-                onDone={() => setPrompts((l) => l.slice(1))}
-              />
-            )}
-            {chooseAsk && (
-              <ChoicePrompt
-                title={`${NAMES[chooseAsk.side]}: escolha uma opção`}
-                src={chooseAsk.act.src}
-                byId={byId}
-                options={[`O oponente compra ${chooseAsk.act.n ?? 1}`, `Descartar ${chooseAsk.act.trash ?? 1} da mão`]}
-                onPick={(i) => {
-                  const c = chooseAsk
-                  setChooseAsk(null)
-                  if (i === 1) applyOppFrom(c.from)({ op: 'handTrash', n: c.act.trash, src: c.act.src })
-                  else {
-                    const me = gRef.current.p[c.from]
-                    if (me) actSide(c.from)(applyVact(me, { op: 'draw', n: c.act.n, src: c.act.src }, byId).next, { text: `${NAMES[c.side]} escolheu: compra ${c.act.n ?? 1}.` })
-                  }
-                }}
-              />
-            )}
-            {handAsk && g.p[handAsk.side] && (
-              <HandTrashPrompt
-                hand={g.p[handAsk.side]!.hand}
-                n={handAsk.act.n ?? 1}
-                src={handAsk.act.src}
-                byId={byId}
-                onDone={(uids) => {
-                  const h = handAsk
-                  setHandAsk(null)
-                  const st2 = gRef.current.p[h.side]
-                  if (!st2) return
-                  const { next, text } = applyVact(st2, { ...h.act, uids }, byId)
-                  actSide(h.side)(next, { text })
-                }}
-              />
-            )}
-            {repAsk && (
-              <ReplacePrompt
-                targetName={byId.get(g.p[repAsk.side]?.chars.find((c) => c.uid === repAsk.uid)?.id ?? '')?.name ?? '?'}
-                targetId={g.p[repAsk.side]?.chars.find((c) => c.uid === repAsk.uid)?.id}
-                byId={byId}
-                how={`${NAMES[repAsk.side]}: efeito do oponente`}
-                opts={repAsk.opts}
-                onPick={(o) => {
-                  const r = repAsk
-                  setRepAsk(null)
-                  finishRep(r.side, r.act, r.uid, o)
-                }}
-              />
-            )}
+            <Queued show={front === 'battle'}>
+              {battle && defender && (
+                <BattlePanel
+                  key={battle.n}
+                  auto={isBot(battle.defender)}
+                  botLevel={levelOf(battle.defender)}
+                  think={levelOf(battle.defender) === 'hard' ? thinkDef : undefined}
+                  turnNo={g.turn}
+                  onBlockFx={(c) => pushP(promptFor(c, 'onBlock', effects, g.turn), battle.defender)}
+                  attack={battle.attack}
+                  state={defender}
+                  byId={byId}
+                  effects={effects}
+                  onResolve={resolveDefense}
+                  attacker={(() => {
+                    const at = contOf(battle.defender === 0 ? 1 : 0)
+                    return at ? ([at.leader, ...at.chars].find((c) => c?.uid === battle.attack.attackerUid) ?? null) : null
+                  })()}
+                  waiting={prompts.some((x) => x.timing === 'whenAttacking' && x.uid === battle.attack.attackerUid) ? 'Resolva antes o efeito [When Attacking] do atacante.' : null}
+                />
+              )}
+            </Queued>
+            <Queued show={front === 'trigger'}>
+              {triggers && (
+                <CardChoice
+                  id="trigger"
+                  className="trigger"
+                  cardId={triggers.cards[0].id}
+                  card={byId.get(triggers.cards[0].id)}
+                  title={<>✨ {NAMES[triggers.side]}: [Trigger] de {byId.get(triggers.cards[0].id)?.name ?? triggers.cards[0].id}</>}
+                  sub="Esta carta saiu da vida. Use o efeito ou guarde a carta na mão."
+                  text={effects.get(`trigger:${triggers.cards[0].id}`)}
+                >
+                  <button className="primary" onClick={() => resolveTrigger(true)}>
+                    ✨ Ativar o efeito
+                  </button>
+                  <button onClick={() => resolveTrigger(false)}>✋ Deixar na mão</button>
+                </CardChoice>
+              )}
+            </Queued>
+            <Queued show={front === 'fx'}>
+              {prompts[0] && g.p[prompts[0].side] && (
+                <EffectQueue
+                  key={prompts[0].key}
+                  prompt={prompts[0]}
+                  pending={prompts.length}
+                  state={contOf(prompts[0].side) ?? g.p[prompts[0].side]!}
+                  act={actSide(prompts[0].side)}
+                  byId={byId}
+                  effects={effects}
+                  turnNo={g.turn}
+                  myTurn={g.active === prompts[0].side}
+                  oppBoard={(() => {
+                    const ot = g.p[prompts[0].side === 0 ? 1 : 0]
+                    return ot ? toPublic(ot) : null
+                  })()}
+                  applyOpp={applyOppFrom(prompts[0].side)}
+                  who={NAMES[prompts[0].side]}
+                  auto={isBot(prompts[0].side)}
+                  onDone={() => setPrompts((l) => l.slice(1))}
+                />
+              )}
+            </Queued>
+            <Queued show={front === 'choose'}>
+              {chooseAsk && (
+                <ChoicePrompt
+                  title={`${NAMES[chooseAsk.side]}: escolha uma opção`}
+                  src={chooseAsk.act.src}
+                  byId={byId}
+                  options={[`O oponente compra ${chooseAsk.act.n ?? 1}`, `Descartar ${chooseAsk.act.trash ?? 1} da mão`]}
+                  onPick={(i) => {
+                    const c = chooseAsk
+                    setChooseAsk(null)
+                    if (i === 1) applyOppFrom(c.from)({ op: 'handTrash', n: c.act.trash, src: c.act.src })
+                    else {
+                      const me = gRef.current.p[c.from]
+                      if (me) actSide(c.from)(applyVact(me, { op: 'draw', n: c.act.n, src: c.act.src }, byId).next, { text: `${NAMES[c.side]} escolheu: compra ${c.act.n ?? 1}.` })
+                    }
+                  }}
+                />
+              )}
+            </Queued>
+            <Queued show={front === 'hand'}>
+              {handAsk && g.p[handAsk.side] && (
+                <HandTrashPrompt
+                  hand={g.p[handAsk.side]!.hand}
+                  n={handAsk.act.n ?? 1}
+                  src={handAsk.act.src}
+                  byId={byId}
+                  onDone={(uids) => {
+                    const h = handAsk
+                    setHandAsk(null)
+                    const st2 = gRef.current.p[h.side]
+                    if (!st2) return
+                    const { next, text } = applyVact(st2, { ...h.act, uids }, byId)
+                    actSide(h.side)(next, { text })
+                  }}
+                />
+              )}
+            </Queued>
+            <Queued show={front === 'rep'}>
+              {repAsk && (
+                <ReplacePrompt
+                  targetName={byId.get(g.p[repAsk.side]?.chars.find((c) => c.uid === repAsk.uid)?.id ?? '')?.name ?? '?'}
+                  targetId={g.p[repAsk.side]?.chars.find((c) => c.uid === repAsk.uid)?.id}
+                  byId={byId}
+                  how={`${NAMES[repAsk.side]}: efeito do oponente`}
+                  opts={repAsk.opts}
+                  onPick={(o) => {
+                    const r = repAsk
+                    setRepAsk(null)
+                    finishRep(r.side, r.act, r.uid, o)
+                  }}
+                />
+              )}
+            </Queued>
             {picking && (
               <div className="battle-bar solo-trigger">
                 ⚔️ Escolha o alvo de <strong>{byId.get(picking.id)?.name}</strong>: Líder ou Personagem descansado.
@@ -805,7 +859,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
                 <span>
                   Turno {g.turn}: <strong className="my-turn">{NAMES[g.active]}</strong>
                 </span>
-                <button className="primary" disabled={!!battle || g.winner != null || isBot(g.active)} onClick={passTurn}>
+                <button className="primary" disabled={!!battle || g.winner != null || isBot(g.active) || pendingPass === g.turn} onClick={endTurnSolo}>
                   Passar turno
                 </button>
               </>

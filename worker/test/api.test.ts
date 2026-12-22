@@ -11,6 +11,15 @@ test('site estático e rota desconhecida', async () => {
   assert.equal((await call('OPTIONS', '/api/decks')).status, 200)
 })
 
+test('prévia de PR sem banco: o site abre e a API avisa', async () => {
+  const { env, call } = makeEnv()
+  delete (env as Partial<typeof env>).DB
+  assert.equal((await call('GET', '/')).data, 'site')
+  const r = await call('POST', '/api/login', { user: 'ana', pass: 'segredo1' })
+  assert.equal(r.status, 503)
+  assert.match(r.data.error, /prévia/)
+})
+
 test('cadastro, login, sessão e logout', async () => {
   const { call, DB } = makeEnv()
   assert.equal((await call('POST', '/api/register', { user: 'ab', pass: '123456' })).status, 400)
