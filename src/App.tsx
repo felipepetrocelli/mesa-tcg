@@ -1,3 +1,4 @@
+import { tr } from './i18n'
 import { createPortal } from 'react-dom'
 import { RulesButton } from './features/game/RulesView'
 import { bgNotify, syncPush } from './features/account/bgNotify'
@@ -279,7 +280,7 @@ export default function App() {
     bgNotify(text, 'jogo')
     if (document.hidden) {
       const base = document.title.replace(/^🔔 .*? · /, '')
-      document.title = `🔔 ${text} · ${base}`
+      document.title = `🔔 ${tr(text)} · ${base}`
       const back = () => {
         document.title = base
         document.removeEventListener('visibilitychange', back)
@@ -288,8 +289,8 @@ export default function App() {
     }
   }, [])
 
-  const addLog = useCallback((from: LogEntry['from'], text: string) => {
-    setLog((l) => [...l.slice(-199), { id: ++logId.current, at: Date.now(), from, text }])
+  const addLog = useCallback((from: LogEntry['from'], text: string, said?: boolean) => {
+    setLog((l) => [...l.slice(-199), { id: ++logId.current, at: Date.now(), from, text, said }])
   }, [])
 
   /** Muda para abrir a câmera de novo quando o aparelho a desliga (iPhone: ligação, outro app, falha do Safari). */
@@ -459,7 +460,7 @@ export default function App() {
     const text = chat.trim()
     if (!text) return
     room?.send({ type: 'chat', text, at: Date.now() })
-    addLog('eu', text)
+    addLog('eu', text, true)
     setChat('')
   }
 
@@ -2155,7 +2156,7 @@ export default function App() {
                       <span className="who">
                         {e.from === 'eu' ? me.name : e.from === 'oponente' ? (opp?.name ?? 'Oponente') : '•'}
                       </span>{' '}
-                      <LogText text={e.text} names={logNames} />
+                      <LogText text={e.text} names={logNames} said={e.said} />
                     </div>
                   ))}
                 </div>

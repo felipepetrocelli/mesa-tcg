@@ -1,9 +1,10 @@
+import { LOCALE, pick } from '../../i18n'
 import { useEffect, useState } from 'react'
 import { ACHIEVEMENTS } from '../../../shared/goals'
 import type { Card } from '../decks/cards'
 import { accountAvailable, fetchPending, fetchProfile, fetchRanking, loadSession, type Champ, type PendingResults, type Profile, type RankRow } from '../account/account'
 
-const fmt = (t: number) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+const fmt = (t: number) => new Date(t).toLocaleString(LOCALE, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 const pct = (w: number, l: number) => (w + l ? Math.round((w / (w + l)) * 100) : 0)
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
 /** "2026-12" → "dezembro de 2026". */
@@ -84,8 +85,8 @@ export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClos
                     <th>#</th>
                     <th>Jogador</th>
                     <th>Pontos</th>
-                    <th>V</th>
-                    <th>D</th>
+                    <th>{pick('V', 'W')}</th>
+                    <th>{pick('D', 'L')}</th>
                     <th>Vitórias</th>
                   </tr>
                 </thead>
@@ -196,8 +197,8 @@ export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClos
                       <thead>
                         <tr>
                           <th>Líder</th>
-                          <th>V</th>
-                          <th>D</th>
+                          <th>{pick('V', 'W')}</th>
+                          <th>{pick('D', 'L')}</th>
                           <th>Vitórias</th>
                         </tr>
                       </thead>

@@ -33,6 +33,28 @@ self.addEventListener('notificationclick', (e) => {
     }),
   )
 })
+// Avisos em inglês: o servidor manda em português e o app guarda aqui o idioma escolhido (src/i18n/index.ts).
+const EN = [
+  [/^Você tem um aviso novo\.$/, 'You have a new notification.'],
+  [/^Rodada (.+) começou$/, 'Round $1 started'],
+  [/^Torneio "(.*)": sua mesa está pronta\.$/, 'Tournament "$1": your table is ready.'],
+  [/^Deck recebido$/, 'Deck received'],
+  [/^(.+) mandou o deck "(.*)" para você\. .*$/, '$1 sent you the deck "$2". Open it in My decks → Friends.'],
+  [/^Novo amigo$/, 'New friend'],
+  [/^(.+) adicionou você como amigo no Playmat Live\.$/, '$1 added you as a friend on Playmat Live.'],
+  [/^Convite para jogar$/, 'Invitation to play'],
+  [/^(.+) chamou você para uma partida com cartas físicas\. .*$/, '$1 invited you to a match with physical cards. Tap to join the room.'],
+  [/^(.+) chamou você para uma partida com deck digital\. .*$/, '$1 invited you to a match with a virtual deck. Tap to join the room.'],
+  [/^(.+) chamou você para uma partida .*$/, '$1 invited you to a match. Tap to join the room.'],
+]
+async function translator() {
+  const r = await caches.match('/lang', { cacheName: 'playmat-live-lang' }).catch(() => null)
+  if (!r || (await r.text()) !== 'en') return (t) => t
+  return (t) => {
+    const hit = EN.find(([re]) => re.test(t))
+    return hit ? t.replace(hit[0], hit[1]) : t
+  }
+}
 // Aviso com o app fechado: o servidor só "toca" o aparelho; o texto vem de /api/push/inbox.
 self.addEventListener('push', (e) => {
   e.waitUntil(
@@ -48,8 +70,9 @@ self.addEventListener('push', (e) => {
         /* sem rede */
       }
       if (!msgs.length) msgs = [{ title: 'Playmat Live', body: 'Você tem um aviso novo.', url: '/' }]
+      const tr = await translator()
       for (const m of msgs)
-        await self.registration.showNotification(m.title || 'Playmat Live', { body: m.body || '', tag: m.tag, data: { url: m.url || '/' }, icon: '/icon-192.png', badge: '/icon-192.png', vibrate: [120, 60, 120], renotify: !!m.tag })
+        await self.registration.showNotification(tr(m.title || 'Playmat Live'), { body: tr(m.body || ''), tag: m.tag, data: { url: m.url || '/' }, icon: '/icon-192.png', badge: '/icon-192.png', vibrate: [120, 60, 120], renotify: !!m.tag })
     })(),
   )
 })

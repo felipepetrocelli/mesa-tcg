@@ -18,6 +18,8 @@ jobs:
       - run: npm ci
       - name: Tipos (site e servidor), lint, efeitos de todas as cartas e API
         run: npm run check && npm run lint && npm test
+      - name: Textos sem tradução para inglês (só avisa)
+        run: npm run i18n
       - name: Navegador para os testes
         run: npx playwright-core install --with-deps chromium
       - name: Build de teste (PeerJS local)

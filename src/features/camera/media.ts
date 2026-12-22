@@ -1,3 +1,5 @@
+import { tr } from '../../i18n'
+
 export type CamDevice = { deviceId: string; label: string }
 
 export async function listCameras(): Promise<CamDevice[]> {
@@ -77,10 +79,10 @@ export async function voiceOnlyStream(label: string): Promise<MediaStream> {
     g.fillStyle = '#e8ecf4'
     g.font = '28px system-ui, sans-serif'
     g.textAlign = 'center'
-    g.fillText(label, cv.width / 2, cv.height / 2 - 10)
+    g.fillText(tr(label), cv.width / 2, cv.height / 2 - 10)
     g.fillStyle = '#9aa5bd'
     g.font = '20px system-ui, sans-serif'
-    g.fillText('Jogando com deck virtual (sem câmera)', cv.width / 2, cv.height / 2 + 26)
+    g.fillText(tr('Jogando com deck virtual (sem câmera)'), cv.width / 2, cv.height / 2 + 26)
   }
   paint()
   const vs = cv.captureStream(1)

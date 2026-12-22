@@ -1,13 +1,18 @@
 import { useMemo } from 'react'
+import { tr } from '../i18n'
 
 const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-/** Texto do registro com os nomes de cartas destacados: passar o mouse mostra a carta com zoom. */
-export function LogText({ text, names }: { text: string; names: Map<string, string> }) {
+/** said: mensagem escrita por um jogador, que não se traduz.
+ *  Texto do registro com os nomes de cartas destacados: passar o mouse mostra a carta com zoom. */
+export function LogText({ text: raw, names, said }: { text: string; names: Map<string, string>; said?: boolean }) {
+  // Traduz a frase inteira antes de separar os nomes das cartas.
+  const text = said ? raw : tr(raw)
   const re = useMemo(() => {
     const list = [...names.keys()].filter((n) => n.length >= 3).sort((a, b) => b.length - a.length)
     return list.length ? new RegExp(`(${list.map(esc).join('|')})`, 'g') : null
   }, [names])
+  if (said) return <span translate="no">{text}</span>
   if (!re) return <>{text}</>
   const parts = text.split(re)
   return (

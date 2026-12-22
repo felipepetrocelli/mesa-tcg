@@ -1,3 +1,4 @@
+import { LOCALE } from '../../i18n'
 import { Icon } from '../../shared/Icon'
 import { useEffect, useState } from 'react'
 import { REASONS, type Reason } from '../../../shared/reports'
@@ -230,7 +231,7 @@ function Inbox({ token }: { token: string }) {
       {shown.map((r) => (
         <div key={r.id} className={`fb-row${r.done ? ' done' : ''}`}>
           <div className="fb-meta">
-            <b>{r.kind === 'denuncia' ? '🚩 Denúncia' : r.kind === 'bug' ? '🐞 Bug' : '💡 Ideia'}</b> · {new Date(r.at).toLocaleString('pt-BR')} · {r.user ?? 'sem conta'}
+            <b>{r.kind === 'denuncia' ? '🚩 Denúncia' : r.kind === 'bug' ? '🐞 Bug' : '💡 Ideia'}</b> · {new Date(r.at).toLocaleString(LOCALE)} · {r.user ?? 'sem conta'}
             {r.contact && <> · contato: {r.contact}</>}
           </div>
           <ReportInfo r={r} total={r.reported ? rows.filter((x) => x.reported === r.reported).length : 0} />

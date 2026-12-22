@@ -36,14 +36,14 @@ export function CardPanel({ focus, recent, onFocus, onCorrect }: Props) {
               {focus.counter != null ? ` · counter +${focus.counter}` : ''}
             </span>
             <CardLangFlags />
-            {detail?.effect && detail.effect !== '-' && <p className="effect">{tr(detail.effect)}</p>}
+            {detail?.effect && detail.effect !== '-' && <p className="effect" translate="no">{tr(detail.effect)}</p>}
             {onCorrect && (
               <button className="small-btn" onClick={onCorrect}>
                 Não é essa carta? Corrigir
               </button>
             )}
             {detail?.trigger && (
-              <p className="effect">
+              <p className="effect" translate="no">
                 <strong>Trigger:</strong> {tr(detail.trigger.replace(/^\s*\[Trigger\]\s*/, ''))}
               </p>
             )}

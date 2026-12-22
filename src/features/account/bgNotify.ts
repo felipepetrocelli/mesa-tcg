@@ -1,6 +1,8 @@
 /** Avisos do sistema (notificação do celular/PC) quando o app está em segundo plano:
  * sua vez, ataque, oponente entrou, partida rápida encontrada, rodada do torneio.
  * Só funciona com o app aberto (aba ou app instalado em segundo plano). */
+import { tr } from '../../i18n'
+
 const KEY = 'mesa.notif'
 
 export const notifSupported = () => typeof window !== 'undefined' && 'Notification' in window && window.isSecureContext
@@ -30,7 +32,7 @@ export const setNotif = (on: boolean) => {
 
 export function bgNotify(text: string, tag = 'playmat') {
   if (!notifOn() || document.visibilityState === 'visible') return
-  const opts: NotificationOptions & { vibrate?: number[]; renotify?: boolean } = { body: text, tag, icon: '/icon-192.png', badge: '/icon-192.png', vibrate: [120, 60, 120], renotify: true }
+  const opts: NotificationOptions & { vibrate?: number[]; renotify?: boolean } = { body: tr(text), tag, icon: '/icon-192.png', badge: '/icon-192.png', vibrate: [120, 60, 120], renotify: true }
   const title = 'Playmat Live'
   const reg = 'serviceWorker' in navigator ? navigator.serviceWorker.getRegistration() : Promise.resolve(undefined)
   void reg

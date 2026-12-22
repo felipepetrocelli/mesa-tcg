@@ -221,9 +221,9 @@ function CardWindow({ id, card, touch, at, pinned, onMove, onPin, onClose }: Win
               {card.counter ? <> · Counter +{card.counter}</> : null}
             </span>
             {card.types.length > 0 && <span className="muted small">{card.types.join(' / ')}</span>}
-            <p>{d ? (d.effect && d.effect !== '-' ? tr(d.effect) : 'Sem efeito.') : 'Carregando o texto…'}</p>
+            {d?.effect && d.effect !== '-' ? <p translate="no">{tr(d.effect)}</p> : <p>{d ? 'Sem efeito.' : 'Carregando o texto…'}</p>}
             {trigger && (
-              <p>
+              <p translate="no">
                 <b>[Trigger]</b> {tr(trigger)}
               </p>
             )}

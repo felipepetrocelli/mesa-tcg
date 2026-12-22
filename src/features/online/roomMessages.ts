@@ -40,7 +40,7 @@ export type MsgCtx = {
   roomRef: Ref<Room | null>
   turnRef: Ref<Turn>
   vsRef: Ref<VState | null>
-  addLog: (from: LogEntry['from'], text: string) => void
+  addLog: (from: LogEntry['from'], text: string, said?: boolean) => void
   notify: (text: string) => void
   /** Bloqueio que ainda preciso confirmar ao defensor (sai quando a minha fila de efeitos esvazia). */
   setOweBlock: Set<string | null>
@@ -95,7 +95,8 @@ export function handleRoomMessage(m: Msg, x: MsgCtx) {
       break
     }
     case 'chat':
-      x.addLog('oponente', m.text)
+      // "Sala cheia." chega pelo chat, mas é aviso do app.
+      x.addLog('oponente', m.text, m.text !== 'Sala cheia.')
       break
     case 'emote':
       if (EMOTES.includes(m.text as (typeof EMOTES)[number])) {

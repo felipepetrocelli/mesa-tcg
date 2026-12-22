@@ -3,6 +3,7 @@
  * O nome do oponente nunca entra: a imagem é pública e ele não pediu para aparecer.
  */
 import type { Achievement, BotLevel } from '../../../shared/goals'
+import { LOCALE, pick, tr } from '../../i18n'
 import { APP_NAME, SITE_URL } from '../../shared/brand'
 import { fallbackImgs, type Card } from '../decks/cards'
 import type { Match } from '../game/history'
@@ -22,8 +23,8 @@ export function winStory(m: Match, byId: Map<string, Card>): Story | null {
   const me = leader(m.me.leader)
   const opp = leader(m.opp.leader)
   const name = m.kind === 'online' ? m.me.name.trim() : playerName()
-  const mine = name && me?.name ? `${name} de ${me.name}` : (me?.name ?? name)
-  const rival = opp?.name ? `contra ${opp.name}` : ''
+  const mine = name && me?.name ? pick(`${name} de ${me.name}`, `${name} with ${me.name}`) : (me?.name ?? name)
+  const rival = opp?.name ? pick(`contra ${opp.name}`, `vs. ${opp.name}`) : ''
   const beat = m.kind === 'online' ? 'uma partida online' : m.level ? BOT[m.level] : 'o robô'
   return {
     kind: 'win',
@@ -215,11 +216,11 @@ export async function drawStory(s: Story): Promise<Blob> {
   c.textAlign = 'right'
   c.font = `500 34px ${BODY}`
   c.fillStyle = MUTED
-  c.fillText(new Date(s.at).toLocaleDateString('pt-BR'), W - M, 258)
+  c.fillText(new Date(s.at).toLocaleDateString(LOCALE), W - M, 258)
 
   c.textAlign = 'center'
   c.fillStyle = GOLD
-  line(c, s.title.toUpperCase(), W / 2, 515, W - 2 * M, 215, (px) => `${px}px Bangers`)
+  line(c, tr(s.title).toUpperCase(), W / 2, 515, W - 2 * M, 215, (px) => `${px}px Bangers`)
 
   // Tapete dividido.
   const { y, h } = BAND
@@ -258,9 +259,9 @@ export async function drawStory(s: Story): Promise<Blob> {
 
   c.textAlign = 'center'
   c.fillStyle = TEXT
-  line(c, s.text, W / 2, 1472, W - 2 * M, 54, (px) => `700 ${px}px ${BODY}`)
+  line(c, tr(s.text), W / 2, 1472, W - 2 * M, 54, (px) => `700 ${px}px ${BODY}`)
   c.fillStyle = MUTED
-  line(c, s.detail, W / 2, 1532, W - 2 * M, 38, (px) => `500 ${px}px ${BODY}`)
+  line(c, tr(s.detail), W / 2, 1532, W - 2 * M, 38, (px) => `500 ${px}px ${BODY}`)
 
   c.beginPath()
   c.roundRect(M, 1578, W - 2 * M, 92, 20)
@@ -271,7 +272,7 @@ export async function drawStory(s: Story): Promise<Blob> {
   c.fillText(SITE_URL.replace('https://', ''), W / 2, 1639)
   c.font = `500 26px ${BODY}`
   c.fillStyle = MUTED
-  c.fillText('Projeto de fãs, sem ligação com a Bandai', W / 2, 1714)
+  c.fillText(tr('Projeto de fãs, sem ligação com a Bandai'), W / 2, 1714)
 
   return new Promise((ok, no) => cv.toBlob((b) => (b ? ok(b) : no(new Error('Não consegui criar a imagem.'))), 'image/jpeg', 0.92))
 }

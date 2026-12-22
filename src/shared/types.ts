@@ -61,7 +61,7 @@ export type Msg =
   /** Quem começa (decidido nos dados, antes da mão inicial). */
   | { type: 'first'; activeIsHost: boolean }
 
-export type LogEntry = { id: number; at: number; from: 'eu' | 'oponente' | 'sistema'; text: string }
+export type LogEntry = { id: number; at: number; from: 'eu' | 'oponente' | 'sistema'; text: string; /** Mensagem do chat (não se traduz). */ said?: boolean }
 
 export const initialState = (name: string): PlayerState => ({
   name,

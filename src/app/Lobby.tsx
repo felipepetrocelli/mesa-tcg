@@ -1,3 +1,4 @@
+import { LangButton } from '../i18n/LangButton'
 import '../features/game/guided.css'
 import './lobby.css'
 import cardBack from '../assets/card-back.webp'
@@ -194,6 +195,7 @@ export function Lobby(p: Props) {
               <Icon name="book" size={17} /> Regras
             </button>
             <FeedbackButton where="lobby" />
+            <LangButton />
           </div>
         </div>
         {p.account && <section className="lp-account">{p.account}</section>}

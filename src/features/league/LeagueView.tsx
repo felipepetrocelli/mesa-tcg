@@ -3,13 +3,14 @@ import { useCallback, useEffect, useState } from 'react'
 import { LEAGUE_PER_PAIR, LEAGUE_WEEKS, leagueTable, LOSS_POINTS, pairGames, WIN_POINTS, type League, type LeagueSummary } from '../../../shared/league'
 import { accountAvailable, call, type Session } from '../account/account'
 import type { Card } from '../decks/cards'
+import { LOCALE, pick, tr } from '../../i18n'
 
 const DAY = 86400_000
-const fmt = (t: number) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+const fmt = (t: number) => new Date(t).toLocaleString(LOCALE, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 function endText(ends: number) {
   const left = ends - Date.now()
-  if (left <= 0) return `Terminou em ${new Date(ends).toLocaleDateString('pt-BR')}`
+  if (left <= 0) return `Terminou em ${new Date(ends).toLocaleDateString(LOCALE)}`
   return left < DAY ? 'Termina em menos de 1 dia' : `Termina em ${plural(Math.ceil(left / DAY), 'dia', 'dias')}`
 }
 const cleanCode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)
@@ -240,7 +241,7 @@ function LeagueTable({
     url.search = ''
     url.hash = ''
     url.searchParams.set('liga', l.code)
-    const text = `Entre na liga "${l.name}" no Playmat Live`
+    const text = tr(`Entre na liga "${l.name}" no Playmat Live`)
     // Celular: abre o compartilhar do aparelho. Se a pessoa fechar, não copia nada.
     if (navigator.share) return void (await navigator.share({ title: 'Playmat Live', text, url: url.toString() }).catch(() => {}))
     await navigator.clipboard.writeText(`${text}: ${url}`).then(
@@ -289,8 +290,8 @@ function LeagueTable({
             <th>#</th>
             <th>Jogador</th>
             <th>Pontos</th>
-            <th title="Vitórias">V</th>
-            <th title="Derrotas">D</th>
+            <th title="Vitórias">{pick('V', 'W')}</th>
+            <th title="Derrotas">{pick('D', 'L')}</th>
             <th>Contra você</th>
             <th />
           </tr>
@@ -339,7 +340,7 @@ function LeagueTable({
         {l.games.map((g) => (
           <li key={g.id}>
             <span className="small">
-              <b>{g.winner}</b> venceu {g.loser}
+              <b>{g.winner}</b> {pick('venceu', 'beat')} {g.loser}
               <span className="muted">
                 {(g.leader || g.oppLeader) && ` · ${leader(g.oppLeader) || 'cartas físicas'} × ${leader(g.leader) || 'cartas físicas'}`}
                 {g.turns > 0 && ` · ${plural(g.turns, 'turno', 'turnos')}`}
