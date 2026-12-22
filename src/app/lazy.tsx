@@ -17,6 +17,7 @@ export const DeckBuilder = later(() => import('../features/decks/DeckBuilder').t
 export const CollectionView = later(() => import('../features/decks/CollectionView').then((m) => m.CollectionView))
 export const SoloPractice = later(() => import('../features/game/SoloPractice').then((m) => m.SoloPractice))
 export const TourneyView = later(() => import('../features/tourney/TourneyView').then((m) => m.TourneyView))
+export const LeagueView = later(() => import('../features/league/LeagueView').then((m) => m.LeagueView))
 export const RankingView = later(() => import('../features/profile/RankingView').then((m) => m.RankingView))
 export const GoalsView = later(() => import('../features/goals/GoalsView').then((m) => m.GoalsView))
 export const ShareStory = later(() => import('../features/share/ShareStory').then((m) => m.ShareStory))

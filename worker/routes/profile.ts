@@ -3,6 +3,7 @@ import { body, fail, json, query } from '../core/http.ts'
 import type { AuthCtx, Ctx, Route } from '../core/router.ts'
 import { cleanCode, normUser, USER_RE } from '../core/validate.ts'
 import { getGoals } from '../db/goals.ts'
+import { addLeagueLoss } from '../db/leagues.ts'
 import { champions, getProfile, getRanking, profileOf, recordMatch, seasonOf, type MatchRow } from '../db/profiles.ts'
 import { areFriends } from '../db/social.ts'
 import { addLoss, type LossRow } from '../db/versus.ts'
@@ -34,16 +35,19 @@ export const publicRoutes: Route<Ctx>[] = [
   },
 ]
 
-/** Quem perdeu admitiu a derrota: ponto único do que soma por confronto entre duas contas (placar entre amigos). */
-export async function onLoss(env: Env, loser: string, winner: string, row: LossRow) {
-  if (await areFriends(env.DB, loser, winner)) await addLoss(env.DB, loser, winner, row)
+/** Quem perdeu admitiu a derrota: ponto único do que soma por confronto entre duas contas (placar entre amigos e ligas).
+ * Devolve os nomes das ligas em que contou. */
+export async function onLoss(env: Env, loser: string, winner: string, row: LossRow): Promise<string[]> {
+  // Vale a hora em que a derrota foi admitida: o placar ignora uma derrota mais velha que a última da dupla.
+  if (await areFriends(env.DB, loser, winner)) await addLoss(env.DB, loser, winner, { ...row, at: Date.now() })
+  return addLeagueLoss(env.DB, loser, winner, row)
 }
 const lossRow = ({ at, leader, oppLeader, turns }: MatchRow): LossRow => ({ at, leader, oppLeader, turns })
 
 /**
  * Fim de partida online. Se a sala (`code`) veio da fila com as duas contas logadas, o resultado espera o do oponente
  * (durable/ranked.ts) e `ranked` diz em que ponto está; senão entra direto no histórico, sem pontos.
- * `vs` = conta do oponente, para o placar entre amigos.
+ * `vs` = conta do oponente, para o placar entre amigos e as ligas.
  */
 async function result({ req, env, user }: AuthCtx) {
   const b = await body<MatchRow & { vs: string; code: string }>(req)
@@ -61,8 +65,8 @@ async function result({ req, env, user }: AuthCtx) {
   const r = code ? await reportRanked(env, user, code, row) : { state: null }
   const prof = r.state ? await profileOf(env.DB, user) : await recordMatch(env.DB, user, row)
   const vs = normUser(b.vs)
-  if (!row.won && vs !== user && USER_RE.test(vs)) await onLoss(env, user, vs, lossRow(row))
-  return json(r.state ? { ...prof, ranked: r } : prof)
+  const leagues = !row.won && vs !== user && USER_RE.test(vs) ? await onLoss(env, user, vs, lossRow(row)) : undefined
+  return json({ ...prof, ...(r.state && { ranked: r }), leagues })
 }
 
 export const authRoutes: Route<AuthCtx>[] = [

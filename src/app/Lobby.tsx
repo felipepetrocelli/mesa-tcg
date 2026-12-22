@@ -25,7 +25,7 @@ import type { CamDevice } from '../features/camera/media'
 import { normalizeCode } from '../features/online/room'
 import { VideoView } from '../features/camera/VideoView'
 import { PendingResults } from '../features/profile/PendingResults'
-import { CollectionView, TourneyView, RankingView } from './lazy'
+import { CollectionView, LeagueView, TourneyView, RankingView } from './lazy'
 
 type Props = {
   /** Lista de amigos (precisa de login). */
@@ -84,6 +84,7 @@ export function Lobby(p: Props) {
   const [rank, setRank] = useState(false)
   const [collection, setCollection] = useState(false)
   const [tourney, setTourney] = useState<string | null>(() => new URLSearchParams(location.search).get('torneio'))
+  const [league, setLeague] = useState<string | null>(() => new URLSearchParams(location.search).get('liga'))
   const [installable, setInstallable] = useState(canInstall)
   const [iosTip, setIosTip] = useState(false)
   useEffect(() => onInstallChange(() => setInstallable(canInstall())), [])
@@ -373,6 +374,7 @@ export function Lobby(p: Props) {
           <h2>Competir e acompanhar</h2>
           <div className="lp-tiles">
             <Tile icon="trophy" tone="blue" title="Torneio entre amigos" text="Suíço, todos contra todos ou mata-mata" hint="Monte um torneio com seus amigos: rodadas, resultados e classificação" onClick={() => setTourney('')} />
+            <Tile icon="calendar" tone="blue" title="Liga entre amigos" text="Tabela que dura semanas; joguem quando der" hint="Um grupo de amigos com tabela própria, que dura semanas" onClick={() => setLeague('')} />
             {p.byId && <Tile icon="medal" tone="blue" title="Ranking e perfil" text="Pontos da partida rápida e suas partidas online" hint="Ranking da partida rápida e o seu perfil" onClick={() => setRank(true)} />}
             {p.onHistory && <Tile icon="history" tone="blue" title="Histórico" text="Reveja partidas e veja estatísticas por deck e líder" hint="Reveja suas partidas jogada a jogada" onClick={p.onHistory} />}
           </div>
@@ -384,6 +386,7 @@ export function Lobby(p: Props) {
       {camWiz && <CameraWizard stream={p.preview} onClose={() => setCamWiz(false)} />}
       {collection && <CollectionView decks={p.decks} session={p.session ?? null} onClose={() => setCollection(false)} />}
       {rank && p.byId && <RankingView byId={p.byId} onClose={() => setRank(false)} />}
+      {league !== null && <LeagueView session={p.session ?? null} initialCode={league} byId={p.byId} onClose={() => setLeague(null)} />}
       {tourney !== null && (
         <TourneyView
           myName={p.name}

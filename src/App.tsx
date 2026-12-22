@@ -945,6 +945,7 @@ export default function App() {
         turns: turnRef.current?.turn ?? 0,
       })
         .then(async (p) => {
+          if (p.leagues?.length) notify(`Resultado registrado na liga: ${p.leagues.join(', ')}.`)
           if (!p.ranked) return
           if (p.ranked.state === 'counted') return counted(p.points)
           if (p.ranked.state === 'void') return notCounted()
