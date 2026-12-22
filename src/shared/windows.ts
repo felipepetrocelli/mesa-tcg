@@ -16,14 +16,18 @@ const pushGuard = () => {
   guard = true
 }
 /** Depois de uma mudança: guarda a entrada extra se há janela aberta, tira se não há. */
+let idle: ReturnType<typeof setTimeout> | undefined
 const settle = () => {
+  clearTimeout(idle)
   if (leaving !== null) return
   if (open.length) pushGuard()
-  else if (guard) {
-    guard = false
-    leaving = location.href
-    history.back()
-  }
+  // Tirar a entrada leva um instante: espera um pouco, para não atropelar quem fecha uma janela e já abre outra.
+  else if (guard) idle = setTimeout(leave, 1000)
+}
+const leave = () => {
+  guard = false
+  leaving = location.href
+  history.back()
 }
 
 const onPop = () => {
@@ -36,8 +40,16 @@ const onPop = () => {
   }
   if (!guard) return
   guard = false
-  open.at(-1)?.close()
-  setTimeout(settle)
+  // Voltar sem janela aberta, antes de a entrada extra sair: vale para a página.
+  if (!open.length) {
+    clearTimeout(idle)
+    history.back()
+    return
+  }
+  const last = open.length === 1
+  open.at(-1)!.close()
+  // A janela pode não fechar (pergunta antes de sair) ou haver outra embaixo: a entrada extra volta.
+  setTimeout(settle, last ? 100 : 0)
 }
 
 const FOCUS = 'a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex="-1"])'
