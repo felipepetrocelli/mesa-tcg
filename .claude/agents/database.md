@@ -9,7 +9,7 @@ Você cuida dos dados do **Playmat Live**.
 ## O que existe
 - **Supabase** (Postgres): contas, perfis, ranking, decks, amigos, feedback, conquistas, coleção, placar entre amigos, correções do reconhecimento. Tabelas e funções em `supabase/migrations/`; o Worker só chama as funções (`db.sql('nome', { p_... })`, em `worker/db/*.ts`). Guia: `docs/supabase.md`.
 - **KV** (binding `DB`): o temporário: sessões, limites, replays, push. Contas, decks e o resto também, enquanto `db:mode` não for `supabase2` (`worker/db/open.ts`): por isso cada função de `worker/db` tem os dois caminhos. **Todas** as chaves estão em `worker/db/keys.ts` com o formato de cada uma. Funções de leitura/escrita em `worker/db/*.ts` (`getJson`, `putJson`, `rateLimit` em `store.ts`).
-- **Durable Objects** (`worker/durable/`): `Matchmaker` (fila em memória), `Tournament` (um por código, `{ v, data }` com controle de versão), `Stats` (contadores por dia, quem está online). Declarados em `wrangler.jsonc` com `migrations` (v1, v2, v3...).
+- **Durable Objects** (`worker/durable/`): `Matchmaker` (fila em memória), `Tournament` (um por código, `{ v, data }` com controle de versão), `Stats` (contadores por dia, quem está online), `Ranked` (partidas rápidas entre duas contas, até os dois resultados baterem). Declarados em `wrangler.jsonc` com `migrations` (v1, v2, v3, v4...).
 
 ## Regras
 - Dado de produção é sagrado: **nunca** mude o formato de uma chave existente sem migração. Prefira campo opcional novo (leitura tolerante: `x ?? padrão`) ou chave nova.

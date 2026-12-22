@@ -13,6 +13,9 @@ export type DOState = {
     get<T>(k: string): Promise<T | undefined>
     put(k: string, v: unknown): Promise<void>
     delete(k: string): Promise<boolean>
+    /** Alarme: chama alarm() do objeto na hora marcada (ms). Só existe um por objeto. */
+    getAlarm(): Promise<number | null>
+    setAlarm(at: number): Promise<void>
     list<T>(o: { prefix: string }): Promise<Map<string, T>>
   }
 }
@@ -31,4 +34,5 @@ export type Env = {
   MATCH: DONamespace
   TOURNEY: DONamespace
   STATS: DONamespace
+  RANKED: DONamespace
 }

@@ -33,7 +33,7 @@ import { zoneAt } from './features/camera/zones'
 import { LogText } from './shared/LogText'
 import { CLOCK_OFF, ChessClock, switchClock, type ClockState } from './features/game/ChessClock'
 import { Movable } from './shared/Movable'
-import { AuthError, fetchCloudDecks, forgetSession, loadSession, mergeDecks, pushCloudDecks, reportResult, signOut, type Session } from './features/account/account'
+import { AuthError, fetchCloudDecks, fetchPending, fetchProfile, forgetSession, loadSession, mergeDecks, pushCloudDecks, reportResult, signOut, type Session } from './features/account/account'
 import { OppBoardView, VirtualPlay, type Act } from './features/game/VirtualPlay'
 import { loadDecks, saveDecks, type Deck } from './features/decks/decks'
 import { PRESET_DECKS } from './data/presetDecks'
@@ -915,12 +915,15 @@ export default function App() {
   const [tut, setTut] = useState(false)
   useEffect(() => {
     if (gameOver) sfx(gameOver.won ? 'win' : 'lose')
-    // Com login: a partida entra no perfil; se foi partida rápida, conta no ranking.
+    // Com login: a partida entra no perfil; se foi partida rápida entre duas contas, conta no ranking quando os dois resultados batem.
     if (gameOver && room && session) {
-      const quick = sessionStorage.getItem('mesa.quick') === room.code
+      const { won } = gameOver
+      const rival = oppNameRef.current || 'o oponente'
+      const counted = (total: number) => notify(`Ranking: ${won ? '+3 pontos' : '−1 ponto'} (total ${total}).`)
+      const notCounted = () => notify('Ranking: os dois resultados não bateram. A partida não valeu pontos.')
       reportResult(session, {
-        won: gameOver.won,
-        quick,
+        won,
+        code: ended ? undefined : room.code,
         opp: oppNameRef.current,
         // Só o primeiro fim de cada partida conta no placar entre amigos.
         vs: ended ? undefined : oppAccRef.current,
@@ -929,9 +932,18 @@ export default function App() {
         deck: vsRef.current?.deckName ?? '',
         turns: turnRef.current?.turn ?? 0,
       })
-        .then((p) => quick && notify(`Ranking: ${gameOver.won ? '+3' : '−1'} ponto${gameOver.won ? 's' : ''} (total ${p.points}).`))
+        .then(async (p) => {
+          if (!p.ranked) return
+          if (p.ranked.state === 'counted') return counted(p.points)
+          if (p.ranked.state === 'void') return notCounted()
+          // O resultado do oponente costuma chegar logo em seguida.
+          await new Promise((r) => setTimeout(r, 6000))
+          const state = (await fetchPending(session)).mine.find((m) => m.id === p.ranked!.id)?.state
+          if (state === 'counted') counted((await fetchProfile(session.user)).points)
+          else if (state === 'void') notCounted()
+          else notify(won ? `Ranking: os pontos entram quando ${rival} confirmar o resultado.` : 'Ranking: resultado enviado. O placar atualiza em instantes.')
+        })
         .catch(() => {})
-      if (quick) sessionStorage.removeItem('mesa.quick')
     }
     // Partida de torneio: manda o resultado para a chave sozinho.
     if (gameOver && room)
