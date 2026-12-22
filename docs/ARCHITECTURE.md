@@ -87,6 +87,12 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 ### Primeira partida guiada
 `guided.ts` tem os dois decks já em ordem e `nextTip`, que olha a mesa e devolve a próxima dica (por isso ela se adapta quando o jogador faz outra coisa). `GuidedCoach.tsx` mostra a dica e destaca onde clicar. Roda dentro do `SoloPractice` (prop `guided`), com o robô no Fácil, 3 vidas e fora do histórico. Mudou o robô Fácil ou os seletores da mesa? O teste "primeira partida guiada" do `e2e/regress.mjs` joga a partida inteira só seguindo o destaque.
 
+### Desafio do dia
+- `src/data/dailyPuzzles.json`: mesas prontas, uma por dia (o nº sai da data em Brasília, sem servidor, então é igual para todos; no fim da lista recomeça). **Não mude a ordem nem apague**: acrescente no fim.
+- `features/game/daily.ts` monta a mesa e guarda o progresso no navegador (`mesa.daily.v1`: tentativas, sequência). `DailyPanel.tsx` são as janelas; a partida roda no `SoloPractice` (prop `daily`). O link `/?desafio` abre direto.
+- `features/game/lethal.ts` é o resolvedor exato: "existe jogada que vence neste turno contra **toda** defesa?". Roda no worker do robô e decide a defesa do oponente, a dica e "Ver a solução". Linhas que dependem da ordem do deck não valem como solução.
+- Desafios novos: `scripts/daily-puzzles.ts` (`gera` acha as mesas em partidas de robôs, `escolhe` monta a lista). `tests/unit/daily.test.ts` confere que todos têm solução: mudou uma regra ou um efeito e um deles quebrou? O teste diz qual.
+
 ### Treinar um confronto
 `TrainView` escolhe os dois decks, o nível e quem começa; a partida roda no `SoloPractice` (prop `train`), remontado a cada jogo. A taxa sai das linhas de `mesa.stats.v1` com `train: true` (contas em `training.ts`): o confronto é deck + líder dos dois lados + nível do robô. A partida em andamento fica em `mesa.train.save`, separada da Prática solo. Fica só no navegador.
 

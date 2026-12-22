@@ -118,6 +118,70 @@ for (const mobile of [false, true])
     assert.equal(await P.locator('.gd-coach').count(), 0)
   })
 
+// Desafio do dia: perder o turno, jogar com as próprias mãos seguindo as dicas até vencer, e a solução jogada sozinha.
+for (const mobile of [false, true])
+  test(`desafio do dia: falhar, resolver com dicas e ver a solução (22/12, ${mobile ? 'celular' : 'PC'})`, async (errs) => {
+    // file:// às vezes perde o localStorage entre recargas: usa http, como o site.
+    const srv = await serveDist()
+    try {
+      const P = await page(browser, { errs, mobile })
+      await P.addInitScript(() => localStorage.setItem('mesa.botFast', '1'))
+      // Nº 55: só ataques e DON!!, que o teste sabe seguir pela dica.
+      await P.clock.setFixedTime(new Date('2027-02-14T15:00:00Z'))
+      await P.goto(srv.url)
+      await P.click('button:has-text("Desafio do dia")')
+      await P.click('.dy-dialog .primary')
+      await P.click('button:has-text("Encerrar turno")')
+      await P.click('.dy-end.lost >> text=Tentar de novo')
+      const side = async (sel) => {
+        if (mobile) await P.click('.mob-nav')
+        await P.click(sel)
+      }
+      const menu = '.vactions'
+      for (let i = 0; i < 12 && !(await P.locator('.dy-end').count()); i++) {
+        await side('.dy-panel >> text=Dica')
+        await P.waitForFunction(() => /^💡 (Agora|Daqui|Não)/.test(document.querySelector('.dy-hint')?.textContent ?? ''), null, { timeout: 20000 })
+        const h = await P.textContent('.dy-hint')
+        if (mobile) await P.click('.mob-nav')
+        const m = /Agora (?:dê (\d+) DON!! para (.+?) e )?ataque o Líder com (.+?)(?:, sem dar mais DON!!)?\.$/.exec(h)
+        assert.ok(m, `dica que o teste não sabe seguir: ${h}`)
+        const who = m[2] ?? m[3]
+        const card = who === 'seu Líder' ? P.locator('.my-half .a-leader .vp-card').first() : P.locator('.my-half [data-uid^="m"]:not(.rested)').filter({ has: P.locator(`img[alt="${who}"], :text-is("${who}")`) }).first()
+        await card.click()
+        for (let k = 0; k < Number(m[1] ?? 0); k++) await P.locator(menu).locator('.don-btn').click()
+        await P.locator(menu).locator('.attack-btn').click()
+        await P.locator('.opp-half .a-leader .vp-card').click()
+        // O robô defende sozinho.
+        await P.waitForSelector('.battle')
+        await P.waitForFunction(() => !document.querySelector('.battle, .effect-queue') || document.querySelector('.dy-end'), null, { timeout: 30000 })
+      }
+      assert.match(await P.textContent('.dy-end.won'), /em 2 tentativas, com dica/)
+      await P.click('.dy-end >> text=Jogar de novo')
+      await side('text=Ver a solução')
+      if (mobile) await P.click('.mob-nav')
+      await P.waitForSelector('.dy-end.won', { timeout: 60000 })
+      assert.match(await P.textContent('.dy-end'), /Essa era a jogada/)
+      await P.click('.dy-end >> text=Voltar ao início')
+      assert.match(await P.textContent('button:has-text("Desafio do dia")'), /Resolvido hoje/)
+    } finally {
+      srv.close()
+    }
+  })
+
+// Rob Lucci (OP18-113) manda 1 vida do oponente para o lixo: na Prática solo o efeito não fazia nada.
+test('vida do oponente vai para o lixo por efeito, contra o robô (22/12)', async (errs) => {
+  const P = await page(browser, { errs })
+  await P.addInitScript(() => localStorage.setItem('mesa.botFast', '1'))
+  await P.clock.setFixedTime(new Date('2027-01-07T15:00:00Z'))
+  await P.goto(`${APP}?desafio`)
+  await P.click('.dy-dialog .primary')
+  await P.click('button:has-text("Encerrar turno")')
+  await P.click('.dy-end >> text=Ver a solução')
+  await P.waitForSelector('.dy-end', { timeout: 60000 })
+  assert.match(await P.textContent('.log-list'), /mandou 1 vida sua .* para o lixo/)
+  assert.equal(await P.locator('.dy-end.won').count(), 1)
+})
+
 test('ataque arrastado até o vídeo da câmera; Concluído apaga a marca (17/12)', async (errs) => {
   const pre = JSON.parse(fs.readFileSync(`${ROOT}/src/data/presetDecks.json`, 'utf8')).decks[0]
   const cards = Object.fromEntries(pre.cards.split(' ').map((x) => { const [id, n] = x.split('x'); return [id, +n] }))
