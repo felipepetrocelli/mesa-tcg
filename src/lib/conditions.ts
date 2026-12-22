@@ -26,6 +26,10 @@ export function fieldCtx(v: VCard, c: ContCtx2, mine: boolean, selfUid?: string)
     effect: eff,
     hasTrigger: c.effects.has(`trigger:${v.id}`) || !!card?.trigger,
     hasKw: (k) => hasKw(v, eff, k),
+    donMine: c.s.donActive + c.s.donRested + [c.s.leader, c.s.stage, ...c.s.chars].reduce((t, x) => t + (x?.don ?? 0), 0),
+    donOpp: c.opp?.don,
+    lifeMine: c.s.life.length,
+    lifeOpp: c.opp?.life,
   }
 }
 /** A carta em campo combina com a descrição? Descrição com parte desconhecida: null. */
@@ -49,7 +53,7 @@ function split(t: string): string[] {
 }
 
 export function checkCond(cond: string, me: VCard, card: Card | undefined, c: ContCtx2): Tri {
-  const t = cond.trim().replace(/＜/g, '<').replace(/＞/g, '>')
+  const t = cond.trim().replace(/\.$/, '').replace(/＜/g, '<').replace(/＞/g, '>')
   // "you and your opponent have a total of …" não é separado: o "and" ali faz parte do sujeito.
   return and3(split(t).map((p) => one(p, me, card, c)))
 }

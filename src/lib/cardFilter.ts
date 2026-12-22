@@ -7,9 +7,10 @@
  */
 import type { Card } from './cards'
 
-type Atom = { k: 'type' | 'inc' | 'name' | 'attr' | 'color' | 'cat' | 'kw'; v: string }
+type Atom = { k: 'type' | 'inc' | 'name' | 'attr' | 'color' | 'cat' | 'kw' | 'timing'; v: string }
 type NumKey = 'cost' | 'baseCost' | 'power' | 'basePower'
-type Num = { k: NumKey; min?: number; max?: number; /** Limite = nº de DON!! no campo de alguém. */ don?: 'mine' | 'opp' }
+type Num = { k: NumKey; min?: number; max?: number; /** Limite que muda durante a partida: DON!! no campo ou vidas de alguém. */ dyn?: Dyn }
+type Dyn = 'donMine' | 'donOpp' | 'lifeMine' | 'lifeOpp' | 'lifeBoth'
 type Alt = {
   /** Cada grupo é um OU; todos os grupos precisam valer. */
   groups: Atom[][]
@@ -37,6 +38,8 @@ export type FilterCtx = {
   hasKw?: (kw: string) => boolean
   donMine?: number
   donOpp?: number
+  lifeMine?: number
+  lifeOpp?: number
 }
 
 const KEYWORDS = new Set(['Blocker', 'Trigger', 'Rush', 'Double Attack', 'Banish', 'Unblockable', 'Counter'])
@@ -75,7 +78,7 @@ export function parseFilter(text: string): CardFilter {
       shared = [...shared, n]
     } else if ((conn === 'or' || (conn === null && last && a.k === last.k && pendingComma)) && last && a.k !== 'color' && cur.groups.length) cur.groups[cur.groups.length - 1].push(a)
     // "[A] and [B]": as duas cartas servem (uma carta só não teria os dois nomes).
-    else if (conn === 'and' && a.k === 'name' && last?.k === 'name') cur.groups[cur.groups.length - 1].push(a)
+    else if (conn === 'and' && ((a.k === 'name' && last?.k === 'name') || (a.k === 'cat' && last?.k === 'cat'))) cur.groups[cur.groups.length - 1].push(a)
     // Cor depois de "or" ("[Luffy] or red Event"): começa outra alternativa.
     else if (conn === 'or' && a.k === 'color' && cur.groups.length) {
       const n = newAlt()
@@ -116,11 +119,12 @@ export function parseFilter(text: string): CardFilter {
     else if (eat(/^this\b(?: (?:Character|card|Stage|Leader)\b)?/)) {
       if (negate) each((x) => (x.notSelf = true))
       else unknown += ' this'
-    } else if (eat(/^cost equal to or less than the number of DON!! cards on your (opponent's )?field/)) num({ k: 'cost', don: m![1] ? 'opp' : 'mine' })
+    } else if (eat(/^cost equal to or less than the number of DON!! cards on your (opponent's )?field/)) num({ k: 'cost', dyn: m![1] ? 'donOpp' : 'donMine' })
+    else if (eat(/^cost equal to or less than (?:the number of (your opponent's|your) Life cards|(your number) of Life cards|the total of your and your opponent's Life cards)/)) num({ k: 'cost', dyn: m![1] === "your opponent's" ? 'lifeOpp' : m![1] || m![2] ? 'lifeMine' : 'lifeBoth' })
     else if (eat(/^(?:an? )?(base )?cost of (\d+)(?: (?:to|or) (\d+))?(?: or (less|more))?/)) {
       negate = false
       num(range(m![1] ? 'baseCost' : 'cost', m![2], m![3], m![4]))
-    } else if (eat(/^(?:a )?total cost of \d+ or less/)) continue // somado na escolha das cartas
+    } else if (eat(/^(?:a )?total (?:cost|power) of \d+ or less/)) continue // somado na escolha das cartas
     else if (eat(/^(\d+) cost\b/)) num(range('cost', m![1], undefined, undefined))
     else if (eat(/^(?:an? )?(base )?power of (\d+)(?: to (\d+))?(?: or (less|more))?/)) {
       negate = false
@@ -133,12 +137,15 @@ export function parseFilter(text: string): CardFilter {
     else if (eat(/^\{([^}]+)\}(?: type)?/)) add({ k: 'type', v: m![1] })
     else if (eat(/^(?:a )?type including "([^"]+)"/)) add({ k: 'inc', v: m![1] })
     else if (eat(/^"([^"]+)"/)) add({ k: 'inc', v: m![1] })
-    else if (eat(/^(?:without) (?:a |the )?(?:\[([^\]]+)\]|<([A-Za-z]+)> attribute|(Counter))/)) {
+    else if (eat(/^without (?:a |the )?(?:\[([^\]]+)\]|<([A-Za-z]+)> attribute|(Counter))/)) {
       if (m![3]) each((x) => (x.noCounter = true))
       else {
         const a: Atom = m![1] ? { k: 'kw', v: m![1] } : { k: 'attr', v: m![2] }
         each((x) => x.not.push(a))
       }
+    } else if (eat(/^without an? \[([^\]]+)\] effect/)) {
+      const a: Atom = { k: 'timing', v: m![1] }
+      each((x) => x.not.push(a))
     } else if (eat(/^\[([^\]]*)\]/)) {
       if (KEYWORDS.has(m![1])) add({ k: 'kw', v: m![1] })
       else add({ k: 'name', v: m![1] })
@@ -148,9 +155,9 @@ export function parseFilter(text: string): CardFilter {
     } else if (eat(COLORS)) {
       negate = false
       add({ k: 'color', v: m![1].toLowerCase() })
-    } else if (eat(/^(Character|Event|Stage|Leader)s?\b/i)) {
+    } else if (eat(/^(Character|Charactes|Event|Stage|Leader)s?\b/i)) {
       negate = false
-      add({ k: 'cat', v: m![1].charAt(0).toUpperCase() + m![1].slice(1).toLowerCase() })
+      add({ k: 'cat', v: m![1].replace(/^Charactes$/, 'Character').replace(/^./, (x) => x.toUpperCase()) })
     } else if (eat(/^no base effect/)) each((x) => (x.vanilla = true))
     else if (eat(/^rested\b/i)) each((x) => (x.rested = true))
     else if (eat(/^active\b/i)) each((x) => (x.rested = false))
@@ -159,7 +166,7 @@ export function parseFilter(text: string): CardFilter {
     else if (eat(/^,/)) pendingComma = true
     else if (eat(/^or\b/)) conn = 'or'
     else if (eat(/^and\b/)) conn = 'and'
-    else if (eat(/^(?:with|that|is|has|have|either|cards?|type|types|attribute|of|your|opponent's|owner's|the|an?|1|each)\b/i)) {
+    else if (eat(/^(?:with|that|is|has|have|either|cards?|type|types|attribute|of|your|opponent's|owner's|the|an?|1|each|both)\b/i)) {
       if (/^with|^that/i.test(m![0])) negate = false
     } else {
       eat(/^\S+/)
@@ -210,13 +217,15 @@ export function matchFilter(f: CardFilter, c: Card, x: FilterCtx = {}): boolean 
       case 'kw':
         if (a.v === 'Trigger') return x.hasTrigger ?? !!c.trigger
         return x.hasKw ? x.hasKw(a.v) : !!c.keywords?.includes(a.v)
+      case 'timing':
+        return (effect ?? '').includes(`[${a.v}]`)
     }
   }
   const num = (n: Num): boolean => {
     const base = n.k === 'cost' || n.k === 'baseCost' ? (c.cost ?? 0) : (c.power ?? 0)
     const v = n.k === 'cost' ? (x.cost ?? base) : n.k === 'power' ? (x.power ?? base) : base
-    if (n.don) {
-      const d = n.don === 'mine' ? x.donMine : x.donOpp
+    if (n.dyn) {
+      const d = { donMine: x.donMine, donOpp: x.donOpp, lifeMine: x.lifeMine, lifeOpp: x.lifeOpp, lifeBoth: x.lifeMine != null && x.lifeOpp != null ? x.lifeMine + x.lifeOpp : undefined }[n.dyn]
       return d == null || v <= d
     }
     return (n.min == null || v >= n.min) && (n.max == null || v <= n.max)

@@ -5,6 +5,7 @@
  */
 import type { Card } from './cards'
 import { matchFilter, parseFilter, type FilterCtx } from './cardFilter'
+import { condAt, costEnd, ifYouDo, manualParts, targetAt } from './effectText'
 
 export type Timing = 'onPlay' | 'whenAttacking' | 'onKO' | 'activateMain' | 'main' | 'counter' | 'trigger' | 'endOfTurn' | 'oppAttack' | 'onBlock' | 'continuous' | 'reaction'
 
@@ -30,9 +31,19 @@ export type Who = 'opp' | 'mine' | 'any'
 export const IMMUNE_KO = 'Não sai por K.O. de efeito'
 export const NEGATED = 'Efeito negado'
 
-export type Action =
+/** O que vale para qualquer ação, conforme a frase em que ela está. */
+export type ActionMeta = {
+  /** Condição da frase, em inglês ("Then, if you have 3 or less Life cards, …"). */
+  cond?: string
+  /** Posições (na mesma parte) das ações que precisam ter sido feitas antes: custo antes de ":" ou "If you do". */
+  need?: number[]
+  /** É custo (vem antes de ":"). */
+  pay?: true
+}
+export type Action = ActionMeta & BaseAction
+type BaseAction =
   | { kind: 'draw'; n: number }
-  | { kind: 'trashHand'; n: number; filter?: string }
+  | { kind: 'trashHand'; n: number; filter?: string; upTo?: boolean }
   /** Revela o topo do deck; se combinar com o filtro, compra N ("If the revealed card's type includes X, draw 2"). */
   | { kind: 'revealIf'; filter: string; draw: number }
   | { kind: 'look'; n: number; take: number; filter: string; rest: 'bottom' | 'trash' | 'manual'; to?: 'hand' | 'play' }
@@ -67,12 +78,36 @@ export type Action =
       noEffect?: boolean
       /** Vai para a vida virada para cima ("… Life cards face-up"). */
       up?: boolean
+      /** Descrição completa do alvo no texto oficial, conferida com os valores atuais da carta (cardFilter.ts). */
+      sel?: string
+      /** Sem "up to": precisa escolher exatamente n (custo). */
+      exact?: boolean
+      /** "total power of N or less". */
+      totalPower?: number
+      /** "that card gains an additional …": a mesma carta escolhida na ação anterior. */
+      same?: boolean
       /** Só cartas com pelo menos N DON!! dados ("with a DON!! card given", "that has 2 or more DON!! cards given"). */
       minDon?: number
     }
   | { kind: 'restAllOpp' }
+  /** Vidas minhas do topo para o lixo (to: até ficar com N). */
+  | { kind: 'lifeTrash'; n: number; to?: number }
+  /** Custo: mostrar N cartas da mão que combinam. */
+  | { kind: 'revealHand'; n: number; filter: string }
+  /** Esta carta vai para o fundo do deck. */
+  | { kind: 'selfBottom' }
+  /** Revela a vida de cima: +N de poder nesta carta por custo da carta revelada. */
+  | { kind: 'powerByLife'; per: number }
+  /** Revela a vida de cima; se servir, pode jogar. */
+  | { kind: 'lifePlay'; filter: string }
+  /** "you win the game". */
+  | { kind: 'winGame' }
+  /** Aviso ou restrição minha neste turno, guardado no Líder ("you cannot play Character cards …"). */
+  | { kind: 'leaderLabel'; label: string }
+  /** O oponente compra N. */
+  | { kind: 'oppDraw'; n: number }
   | { kind: 'play'; from: 'hand' | 'trash' | 'deck'; n: number; maxCost?: number; filter: string; rested?: boolean; totalCost?: number }
-  | { kind: 'giveDon'; n: number; each?: boolean; per?: number }
+  | { kind: 'giveDon'; n: number; each?: boolean; per?: number; active?: boolean; filter?: string }
   /** "Your Leader's base power becomes N" (Yamato, Newgate…): o Líder passa a ter N de poder base. */
   | { kind: 'leaderBase'; value: number; long?: boolean }
   | { kind: 'donActive'; n: number }
@@ -97,7 +132,7 @@ export type Action =
   | { kind: 'restSelf' }
   | { kind: 'trashSelf' }
   /** Mão → topo/fundo do deck ("place 1 card from your hand at the bottom of your deck"). */
-  | { kind: 'handToDeck'; n: number; where: 'top' | 'bottom' }
+  | { kind: 'handToDeck'; n: number; where: 'top' | 'bottom' | 'either' }
   /** Troca o poder base entre 2 Personagens (ou o Líder e 1 Personagem) até o fim do turno/batalha (Law). */
   | { kind: 'swapBase'; filter?: string; leader?: boolean; opp?: boolean; maxBase?: number }
   /** O poder base desta carta vira o poder de um Personagem do oponente escolhido (Mr.2). */
@@ -121,7 +156,7 @@ export type Action =
   /** "Your opponent chooses one: draw N / they trash N from their hand." */
   | { kind: 'oppChoice'; draw: number; trash: number }
   /** Custo: N cartas do seu lixo para o fundo do deck. */
-  | { kind: 'trashToDeck'; n: number }
+  | { kind: 'trashToDeck'; n: number; filter?: string }
   /** Dá DON!! do OPONENTE a 1 Personagem dele (deck do Krieg): da área de custo ou só descansados. */
   | { kind: 'oppGiveDon'; n: number; rested?: boolean }
   /** Custo: virar 1 carta da vida para cima/baixo (só registro; o app não guarda vida virada). */
@@ -159,7 +194,7 @@ export type Action =
 
 /** don: só vale com N DON!! anexados ([DON!! xN] antes do momento). */
 /** turn: só vale no seu turno / no turno do oponente ([Your Turn] / [Opponent's Turn] antes do momento). */
-export type Segment = { timing: Timing; text: string; actions: Action[]; don?: number; turn?: 'mine' | 'opp'; src?: { uid: string; id: string } }
+export type Segment = { timing: Timing; text: string; actions: Action[]; /** Trechos que o app não faz sozinho. */ manual?: string[]; don?: number; turn?: 'mine' | 'opp'; src?: { uid: string; id: string } }
 
 const TAGS: [RegExp, Timing][] = [
   [/\[On Play\]/, 'onPlay'],
@@ -183,13 +218,15 @@ export function parseEffect(effect: string | null | undefined, trigger?: string 
     if (!t) return
     // Frase contínua depois do efeito ("… [Once Per Turn] When …", "… If X would be removed … instead."): é outra parte.
     if (timing !== 'continuous') {
-      const cut = /\.\s+(?=(?:\[(?:Once Per Turn|Your Turn|Opponent's Turn)\] )+(?:When|If)\b|If [^.]*? would be [^.]*? instead)/.exec(t)
+      const cut = /\.\s+(?=(?:\[(?:Once Per Turn|Your Turn|Opponent's Turn|DON!! x\d+)\] )+(?:When|If|This effect can be activated)\b|If [^.]*? would be [^.]*? instead)/.exec(t)
       if (cut) {
         add('continuous', t.slice(cut.index + 1))
         t = t.slice(0, cut.index + 1)
       }
     }
-    out.push({ timing, text: t, actions: parseActions(t, timing), ...(don ? { don } : {}), ...(turn ? { turn } : {}) })
+    const r = readActions(t, timing)
+    const manual = timing === 'continuous' ? [] : manualParts(r.text, r.found.map((f) => f.at))
+    out.push({ timing, text: t, actions: r.found.map((f) => f.a), ...(manual.length ? { manual } : {}), ...(don ? { don } : {}), ...(turn ? { turn } : {}) })
   }
   if (effect) {
     const parts = effect.split(SPLIT)
@@ -334,6 +371,27 @@ export function readActions(t: string, timing: Timing): { text: string; found: {
   claim(/Return all of your ((?:\[[^\]]+\](?: and | or )?)+) Characters to the owner's hand\.?/, (m) => ({ kind: 'target', op: 'bounce', who: 'mine', n: 5, all: true, filter: m[1] }))
   claim(/(Your Leader and )?[Aa]ll of your ((?:\{[^}]+\}(?: or \{[^}]+\})? type |Characters with a type including "[^"]+" )?)(Leader and Character cards|Characters)( with a type including "[^"]+")? gain \+(\d+) power/, (m) => ({ kind: 'powerAll', value: Number(m[5]), filter: (m[2] + (m[4] ?? '')).trim(), ...(m[1] || /Leader/.test(m[3]) ? { leader: true } : {}) }))
   claim(/[Yy]our opponent chooses 1 card from your hand; trash that card\.?/, () => ({ kind: 'trashHand', n: 1 }))
+  // Custos com escolha e restrições (antes das regras gerais).
+  claim(/You may trash 1 of your ((?:\{[^}]+\} type )?Characters) or 1 card from your hand(?=:)/, (m) => ({ kind: 'choose', opts: [{ label: `Mandar 1 dos seus ${m[1]} para o lixo`, actions: [{ kind: 'target', op: 'trash', who: 'mine', n: 1, exact: true, sel: m[1] }] }, { label: 'Descartar 1 da mão', actions: [{ kind: 'trashHand', n: 1 }] }] }))
+  claim(/You may rest your (<[A-Za-z]+> attribute )?Leader or 1 of your (Stage cards|DON!! cards)(?=:)/, (m) => ({ kind: 'choose', opts: [{ label: 'Descansar o Líder', actions: [{ kind: 'target', op: 'rest', who: 'mine', leader: true, n: 1, exact: true, sel: `active ${m[1] ?? ''}Leader` }] }, m[2] === 'Stage cards' ? { label: 'Descansar o Estágio', actions: [{ kind: 'target', op: 'rest', who: 'mine', n: 1, exact: true, sel: 'active Stage' }] } : { label: 'Descansar 1 DON!!', actions: [{ kind: 'restDon', n: 1 }] }] }))
+  claim(/[Tt]rash any number of (.+?) from your hand\.? (?:This Leader|Your Leader or \d+ of your Characters) gains \+(\d+) power during this battle for every card trashed\.?/, (m) => ({ kind: 'trashForPower', filter: m[1], per: Number(m[2]) }))
+  claim(/[Rr]eveal up to 1 card from the top of your Life cards\. This Character gains \+(\d+) power during this turn per 1 cost on the revealed card\.?/, (m) => ({ kind: 'powerByLife', per: Number(m[1]) }))
+  claim(/Reveal 1 card from the top of your Life cards\. If that card is an? (.+?), you may play that card(?=\.)/, (m) => ({ kind: 'lifePlay', filter: m[1] }))
+  claim(/you win the game/, () => ({ kind: 'winGame' }))
+  claim(/trash 1 card from the top of each of your and your opponent's Life cards\.?/, () => ({ kind: 'choose', opts: [{ label: '1 vida sua e 1 do oponente → lixo', actions: [{ kind: 'lifeTrash', n: 1 }, { kind: 'oppLifeTrash' }] }] }))
+  claim(/(?:Then, )?[Yy]ou cannot play (?:any )?Character cards(?: with a base cost of (\d+) or more)?(?: on your field)? during this turn\.?/, (m) => ({ kind: 'leaderLabel', label: `Não joga Personagens${m[1] ? ` de custo ≥ ${m[1]}` : ''} neste turno` }))
+  claim(/(?:Then, )?[Yy]ou cannot play cards from your hand during this turn\.?/, () => ({ kind: 'leaderLabel', label: 'Não joga cartas da mão neste turno' }))
+  claim(/(?:Then, )?[Yy]ou cannot draw cards using your own effects during this turn\.?/, () => ({ kind: 'leaderLabel', label: 'Não compra por efeito neste turno' }))
+  claim(/(?:Then, )?[Yy]ou cannot set DON!! cards as active using Character effects during this turn\.?/, () => ({ kind: 'leaderLabel', label: 'Personagens não ativam DON!! neste turno' }))
+  claim(/(?:Then, )?[Yy]ou cannot attack a Leader during this turn\.?/, () => ({ kind: 'leaderLabel', label: 'Não ataca o Líder neste turno' }))
+  claim(/[Tt]rash cards from the top of your Life cards until you have (\d+) Life cards?/, (m) => ({ kind: 'lifeTrash', n: 9, to: Number(m[1]) }))
+  claim(/[Tt]rash all cards from your hand/, () => ({ kind: 'trimHand', to: 0 }))
+  claim(/[Tt]his Character will not become active in your next Refresh Phase/, () => ({ kind: 'selfLabel', label: 'Não desvira' }))
+  claim(/[Tt]his Leader will not become active in your next Refresh Phase/, () => ({ kind: 'leaderLabel', label: 'Não desvira' }))
+  claim(/[Tt]his Character's effect is negated during this turn/, () => ({ kind: 'selfLabel', label: NEGATED }))
+  // "Then, if …, that card gains an additional +2000 power": a mesma carta de antes.
+  claim(/[Tt]hat (?:card|Character) gains (?:an additional )?\+(\d+) power/, (m) => ({ kind: 'target', op: 'power', who: 'mine', n: 1, leader: true, value: Number(m[1]), same: true }))
+  claim(/[Tt]hat (?:card|Character) gains \[([^\]]+)\]/, (m) => ({ kind: 'target', op: 'label', who: 'mine', n: 1, leader: true, label: m[1], same: true }))
   const scan = (re: RegExp, f: (m: RegExpExecArray) => Action | null) => {
     const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g')
     let m: RegExpExecArray | null
@@ -345,9 +403,47 @@ export function readActions(t: string, timing: Timing): { text: string; found: {
   // Custos
   scan(/DON!! [−-](\d+)/, (m) => ({ kind: 'donMinus', n: Number(m[1]) }))
   scan(/rest (\d+) of your DON!! cards?/i, (m) => ({ kind: 'restDon', n: Number(m[1]) }))
+  scan(/[Rr]eturn (\d+)(?: or more| of your active) DON!! cards?(?: from your field)? to your DON!! deck/, (m) => ({ kind: 'donMinus', n: Number(m[1]) }))
+  scan(/[Yy]ou may return 1 DON!! card from your field to your DON!! deck/, () => ({ kind: 'donMinus', n: 1 }))
+  // Custos pagos com cartas em campo: descansar, mandar para o lixo, K.O., devolver, fundo do deck, poder a menos.
+  const mineCost = (op: 'rest' | 'trash' | 'ko' | 'bounce' | 'bottom', n: string, sel: string): Action => ({ kind: 'target', op, who: 'mine', n: Number(n), leader: /Leader|cards|^\[/.test(sel), exact: true, sel: op === 'rest' ? `active ${sel}` : sel })
+  const COST = '(?=[^:]*:)'
+  scan(new RegExp(`\\b[Rr]est (\\d+) of your ((?!DON|opponent|cards|Characters:)(?:\\[[^\\]]*\\]|[^:[])+?)(?= and |:)${COST}`), (m) => (parseFilter(m[2]).unknown ? null : mineCost('rest', m[1], m[2])))
+  scan(new RegExp(`\\b[Rr]est your (?:1 )?(Leader(?: \\[[^\\]]+\\])?|(?:\\[[^\\]]+\\] )?Leader)(?= and |:)${COST}`), (m) => mineCost('rest', '1', m[1]))
+  scan(new RegExp(`\\b[Tt]rash (\\d+) of your ((?!opponent)(?:\\[[^\\]]*\\]|[^:[])+?)(?= and (?!a |\\d)|:)${COST}`), (m) => (parseFilter(m[2]).unknown ? null : mineCost('trash', m[1], m[2])))
+  scan(new RegExp(`K\\.O\\. (\\d+) of your ((?!opponent)(?:\\[[^\\]]*\\]|[^:[])+?)(?= and (?!a |\\d)|:)${COST}`), (m) => (parseFilter(m[2]).unknown ? null : mineCost('ko', m[1], m[2])))
+  scan(new RegExp(`\\b[Rr]eturn (\\d+) (?:of your )?((?:\\{[^}]+\\} type )?Characters?(?: with (?:\\[[^\\]]*\\]|[^:[])+?| other than this Character)?) to (?:the owner's|your) hand${COST}`), (m) => mineCost('bounce', m[1], m[2]))
+  scan(new RegExp(`\\b[Pp]lace (\\d+) of your ((?!opponent)(?:\\[[^\\]]*\\]|[^:[])+?) at the bottom of (?:the owner's|your) deck${COST}`), (m) => (parseFilter(m[2]).unknown ? null : mineCost('bottom', m[1], m[2])))
+  scan(new RegExp(`\\b[Pp]lace (\\d+) ((?:Stage|Character) with a cost of \\d+(?: or less)?) at the bottom of the owner's deck${COST}`), (m) => ({ kind: 'target', op: 'bottom', who: 'any', n: Number(m[1]), exact: true, sel: m[2] }))
+  scan(/[Aa]dd (\d+) of your (Characters[^:]*?) to the top of your Life cards face-up(?=:)/, (m) => ({ kind: 'target', op: 'toLife', who: 'mine', n: Number(m[1]), exact: true, up: true, sel: m[2] }))
+  scan(new RegExp(`\\b[Gg]ive your (?:1 )?active Leader [−–-](\\d+) power during this turn${COST}`), (m) => ({ kind: 'target', op: 'power', who: 'mine', n: 1, leader: true, exact: true, value: -Number(m[1]), sel: 'active Leader' }))
+  scan(/[Gg]ive (\d+) active DON!! cards? to (?:1 of )?your ((?:\[[^\]]+\]|Leader))/, (m) => ({ kind: 'giveDon', n: Number(m[1]), active: true, filter: m[2] }))
+  scan(new RegExp(`\\breveal (?:a total of )?(\\d+) ((?:\\[[^\\]]*\\]|[^:[])+?) from your hand${COST}`, 'i'), (m) => (parseFilter(m[2]).unknown ? null : { kind: 'revealHand', n: Number(m[1]), filter: m[2] }))
+  scan(/\b(?:place|return) (\d+) ((?:\[[^\]]*\]|[^:.[])*?cards?(?: with a type including "[^"]+")?) from your trash (?:at|to) the bottom of your deck/i, (m) => ({ kind: 'trashToDeck', n: Number(m[1]), ...(/^cards?$/.test(m[2]) ? {} : { filter: m[2] }) }))
+  scan(/[Pp]lace this (?:Character|Stage|card)(?: and [^.:]*?)? at the bottom of (?:the owner's|your) deck/, () => ({ kind: 'selfBottom' }))
+  scan(/(?<=[Pp]lace this Character and )1 (\[[^\]]+\] with \d+ power) from your trash/, (m) => ({ kind: 'trashToDeck', n: 1, filter: m[1] }))
+  scan(/(?<=[Pp]lace this card and )(\d+) cards? from your hand/, (m) => ({ kind: 'handToDeck', n: Number(m[1]), where: 'bottom' }))
+  scan(/\b[Tt]rash (\d+) cards? from the top(?: or bottom)? of your Life cards/, (m) => ({ kind: 'lifeTrash', n: Number(m[1]) }))
+  scan(/[Aa]dd (\d+) cards? from your Life area to your hand/, (m) => ({ kind: 'lifeToHand', n: Number(m[1]) }))
+  scan(/[Tt]urn (\d+) of your face-up Life cards face-down/, (m) => ({ kind: 'lifeFlip', up: false, n: Number(m[1]) }))
+  // Esta carta: depois do efeito ("Then, rest this Character") ou como custo sem "You may" ("①, rest this Stage:").
+  scan(/(?:Then, |, |and |If you do, )rest this (?:Character|Stage|Leader)\b/, () => ({ kind: 'restSelf' }))
+  scan(/(?:Then, |, |and |If you do, )trash this (?:Character|Stage)\b(?! at the end)/, () => ({ kind: 'trashSelf' }))
+  // O oponente faz.
+  scan(/[Yy]our opponent draws (\d+) cards?/, (m) => ({ kind: 'oppDraw', n: Number(m[1]) }))
+  scan(/[Yy]our opponent adds (\d+) cards? from the top of their Life cards to their hand/, () => ({ kind: 'oppLifeToHand' }))
+  scan(/[Yy]our opponent must place (\d+) cards? from their hand at the bottom of their deck/, (m) => ({ kind: 'oppAsk', text: `Coloque ${m[1]} carta da sua mão no fundo do seu deck` }))
+  scan(/[Yy]our opponent (returns|places) (\d+) of their (active )?Characters (?:to the owner's hand|at the bottom of the owner's deck)/, (m) => ({ kind: 'oppAsk', text: `Escolha ${m[2]} Personagem${m[3] ? ' ativo' : ''} seu e ${m[1] === 'returns' ? 'devolva para a sua mão' : 'coloque no fundo do seu deck'}` }))
+  // Não sai em batalha.
+  scan(/[Tt]his Character cannot be K\.O\.'d in battle/, () => ({ kind: 'selfLabel', label: 'Não é KO em batalha' }))
+  scan(/(?:[Aa]ll of your|Your) (Characters with (?:\[[^\]]*\]|[^.[])*?) cannot be K\.O\.'d in battle/, (m) => ({ kind: 'target', op: 'label', who: 'mine', n: 5, all: true, label: 'Não é KO em batalha', sel: m[1] }))
+  scan(/[Ss]elect up to (\d+) of your Characters\. The selected Character cannot be K\.O\.'d during this battle/, (m) => ({ kind: 'target', op: 'label', who: 'mine', n: Number(m[1]), label: 'Não é KO em batalha' }))
+  scan(/[Kk]?\.?O?\.? ?[Tt]rash all of your Characters/, () => ({ kind: 'target', op: 'trash', who: 'mine', n: 5, all: true }))
   // Comprar / descartar
   scan(/\bdraw (\d+) cards?/i, (m) => ({ kind: 'draw', n: Number(m[1]) }))
   scan(/\bdraw a card/i, () => ({ kind: 'draw', n: 1 }))
+  scan(/[Tt]hen, trash up to (\d+) cards? from your hand/, (m) => ({ kind: 'trashHand', n: Number(m[1]), upTo: true }))
+  scan(/trash (\d+) (Events?(?: or \{[^}]+\} type cards?| or Stage cards?)?) from your hand/i, (m) => ({ kind: 'trashHand', n: Number(m[1]), filter: m[2] }))
   scan(/trash (\d+) ((?:\{[^}]+\} type |[Cc]haracter |Event |Stage |[a-z]+ )*)cards?((?: with (?:\[[^\]]*\]|[^:.[])*?)?) from your hand/i, (m) => {
     const f = (m[2] + (m[3] ?? '')).trim()
     return { kind: 'trashHand', n: Number(m[1]), ...(f ? { filter: f } : {}) }
@@ -387,7 +483,8 @@ export function readActions(t: string, timing: Timing): { text: string; found: {
     maxCost: num(m[3]),
     maxPower: num(m[4]),
   }))
-  scan(/K\.O\. your opponent's Characters with a total cost of (\d+) or less/i, (m) => ({ kind: 'target', op: 'ko', who: 'opp', n: 5, maxCost: Number(m[1]), totalCost: Number(m[1]) }))
+  scan(/K\.O\. your opponent's Characters with a total cost of (\d+) or less/i, (m) => ({ kind: 'target', op: 'ko', who: 'opp', n: 5, maxCost: Number(m[1]), totalCost: Number(m[1]), sel: 'Characters' }))
+  scan(/K\.O\. up to (\d+) of your opponent's Characters with a total power of (\d+) or less/, (m) => ({ kind: 'target', op: 'ko', who: 'opp', n: Number(m[1]), maxPower: Number(m[2]), totalPower: Number(m[2]) }))
   // Descansar
   scan(/rest all of your opponent's Characters/i, () => ({ kind: 'restAllOpp' }))
   scan(/\brest up to (\d+) of your opponent's (Leader or )?Characters?(?: with (?:a cost of (\d+) or less|(\d+) power or less))?/i, (m) => ({
@@ -566,7 +663,7 @@ export function readActions(t: string, timing: Timing): { text: string; found: {
   scan(/[Uu]p to (\d+) of your opponent's Characters' base power becomes 0/, (m) => ({ kind: 'target', op: 'power', who: 'opp', n: Number(m[1]), zero: true }))
   scan(/Rest up to a total of (\d+) of your opponent's Characters or DON!! cards/, (m) => ({ kind: 'target', op: 'rest', who: 'opp', n: Number(m[1]) }))
   scan(/([①②③④⑤⑥⑦⑧⑨⑩➀➁➂➃➄➅➆➇➈➉])\s*\(You may rest the specified number of DON!! cards/, (m) => ({ kind: 'restDon', n: '①②③④⑤⑥⑦⑧⑨⑩'.includes(m[1]) ? '①②③④⑤⑥⑦⑧⑨⑩'.indexOf(m[1]) + 1 : '➀➁➂➃➄➅➆➇➈➉'.indexOf(m[1]) + 1 }))
-  scan(/place (\d+) cards? from your hand at the (top|bottom) of your deck/i, (m) => ({ kind: 'handToDeck', n: Number(m[1]), where: m[2] as 'top' | 'bottom' }))
+  scan(/place (\d+) cards? from your hand at the (top or bottom|top|bottom) of your deck/i, (m) => ({ kind: 'handToDeck', n: Number(m[1]), where: m[2] === 'top or bottom' ? 'either' : (m[2] as 'top' | 'bottom') }))
   scan(/[Yy]ou may return (\d+) of your ((?:\[[^\]]*\]|[^.[:])*?)Characters?((?: with)[^:]*?)? to the owner's hand/, (m) => ({ kind: 'target', op: 'bounce', who: 'mine', n: Number(m[1]), filter: m[2] + (m[3] ?? ''), ...lim(m[3]) }))
   scan(/[Aa]dd this Character card (?:from your trash )?to your hand/, () => ({ kind: 'selfBounce' }))
   scan(/[Aa]dd 1 DON!! card from your DON!! deck and set it as active/, () => ({ kind: 'donAdd', n: 1 }))
@@ -600,7 +697,70 @@ export function readActions(t: string, timing: Timing): { text: string; found: {
     seen.add(k)
     return true
   })
-  return { text, found: list }
+  return { text, found: splitPlays(annotate(text, list)) }
+}
+
+type Found = { at: number; a: Action }
+/** Completa cada ação com o que a frase dela diz: alvo exato, condição, custo. */
+function annotate(text: string, list: Found[]): Found[] {
+  const colon = costEnd(text)
+  const out: Found[] = []
+  for (const f of list) {
+    const a: Action = { ...f.a }
+    if (a.kind === 'target' && !a.sel && !a.same) {
+      const x = targetAt(text, f.at)
+      // Uma regra de "seu" pegou uma frase do oponente (ou o contrário): leitura errada, a certa já está na lista.
+      if (x && a.who !== 'any' && x.side !== 'any' && x.side !== a.who) continue
+      if (x) {
+        a.sel = x.sel
+        if (x.side !== 'any') a.who = x.side
+        // "Up to 1 of your [X]" pode ser o Líder; "Leader or Character" também.
+        if (a.who === 'mine' && !/\b(?:Characters?|Stages?)\b/.test(x.sel.replace(/\[[^\]]*\]|\{[^}]*\}/g, ''))) a.leader = true
+        if (/\bLeader\b/.test(x.sel)) a.leader = true
+        if (!x.upTo && !a.all && x.n != null && a.n === x.n && (a.who === 'mine' || f.at < colon)) a.exact = true
+      }
+    }
+    const cond = condAt(text, f.at)
+    if (cond && !/^(?:you do|they do)/i.test(cond)) a.cond = cond
+    out.push({ at: f.at, a })
+  }
+  out.forEach((f, i) => {
+    if (f.at < colon) {
+      f.a.pay = true
+      return
+    }
+    const need = out.flatMap((g, j) => (g.at < colon ? [j] : []))
+    const from = ifYouDo(text, f.at)
+    // "If you do": depende do que veio logo antes na mesma parte.
+    if (from >= 0) need.push(...out.flatMap((g, j) => (j < i && g.at < from && g.at >= colon ? [j] : [])).slice(-1))
+    if (need.length) f.a.need = need
+  })
+  return out
+}
+
+/** "Play up to 1 [A] and up to 1 [B] from your trash": uma ação para cada carta. */
+function splitPlays(list: Found[]): Found[] {
+  if (!list.some((f) => f.a.kind === 'play' && / (?:and|,) up to \d+ /.test(f.a.filter))) return list
+  const out: Found[] = []
+  const map: number[][] = []
+  for (const f of list) {
+    const a = f.a
+    const parts = a.kind === 'play' ? a.filter.split(/,? and (?=up to \d+ )/) : []
+    if (a.kind !== 'play' || parts.length < 2) {
+      map.push([out.length])
+      out.push(f)
+      continue
+    }
+    map.push(parts.map((_, i) => out.length + i))
+    parts.forEach((p) => {
+      const m = /^(?:up to (\d+) )?(.*)$/.exec(p.trim())!
+      const c = /cost of (\d+) or less/.exec(m[2])
+      const { maxCost: _drop, ...rest } = a
+      out.push({ at: f.at, a: { ...rest, n: Number(m[1] ?? a.n), filter: m[2], ...(c ? { maxCost: Number(c[1]) } : {}) } })
+    })
+  }
+  for (const f of out) if (f.a.need) f.a = { ...f.a, need: f.a.need.flatMap((i) => map[i]) }
+  return out
 }
 
 /** Filtro de carta em português curto ("{Alabasta} type card" → "Alabasta"). */
@@ -626,8 +786,24 @@ export function actionLabel(a: Action): string {
   switch (a.kind) {
     case 'draw':
       return `Comprar ${a.n}`
+    case 'lifeTrash':
+      return a.to != null ? `Suas vidas → lixo até ficar com ${a.to}` : `${a.n} vida${a.n > 1 ? 's' : ''} sua${a.n > 1 ? 's' : ''} → lixo`
+    case 'revealHand':
+      return `Mostrar ${a.n} da mão (${filterName(a.filter)})`
+    case 'selfBottom':
+      return 'Esta carta → fundo do deck'
+    case 'powerByLife':
+      return `Revelar a vida de cima: +${a.per} de poder por custo dela`
+    case 'lifePlay':
+      return `Revelar a vida de cima: se for ${filterName(a.filter)}, pode jogar`
+    case 'winGame':
+      return '🏆 Vencer a partida'
+    case 'leaderLabel':
+      return a.label
+    case 'oppDraw':
+      return `Oponente compra ${a.n}`
     case 'trashHand':
-      return `Descartar ${a.n} da mão${a.filter ? ` (${filterName(a.filter)})` : ''}`
+      return `Descartar ${a.upTo ? 'até ' : ''}${a.n} da mão${a.filter ? ` (${filterName(a.filter)})` : ''}`
     case 'leaderBase':
       return `Poder base do seu Líder vira ${a.value}`
     case 'swapBase':
