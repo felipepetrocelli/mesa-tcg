@@ -730,7 +730,9 @@ export function EffectQueue(p: Props) {
         if (a.who === 'mine') {
           const sel = a.sel
           const cands = myField(wantsLeader(a, sel) || (!sel && a.op === 'power'), wantsStage(sel)).filter((c) => okTarget(a, c, true)).map((c) => ({ c, side: 'mine' as const, where: 'field' as const }))
-          return setChoosing({ idx, a, cands, max: a.all ? cands.length : a.n, exact: a.exact, picked: a.all ? cands.map((x) => x.c.uid) : [] })
+          // Efeito bom com uma carta só para receber ("up to 1 of your [Nico Robin] Leader gains +3000"): já vem escolhida.
+          const only = cands.length === 1 && (a.op === 'active' || ((a.op === 'power' || a.op === 'cost') && (a.value ?? 0) > 0 && !a.zero))
+          return setChoosing({ idx, a, cands, max: a.all ? cands.length : a.n, exact: a.exact, picked: a.all || only ? cands.map((x) => x.c.uid) : [] })
         }
         if (!p.oppBoard) {
           // Oponente na câmera: ele faz no tabuleiro físico e confirma.
@@ -1228,9 +1230,13 @@ export function EffectQueue(p: Props) {
                 {!/top or bottom/i.test(prompt.segs.map((x) => x.text).join(' ')) && <button onClick={() => confirm('trash')}>Confirmar (resto no lixo)</button>}
               </>
             ) : (
-              <button className="primary" disabled={!!choosing.exact && choosing.picked.length !== Math.min(choosing.max, choosing.cands.length)} onClick={() => confirm()}>
-                Confirmar
-              </button>
+              <>
+                <button className="primary" disabled={!choosing.picked.length || (!!choosing.exact && choosing.picked.length !== Math.min(choosing.max, choosing.cands.length))} onClick={() => confirm()}>
+                  Confirmar
+                </button>
+                {/* Sem carta escolhida o efeito não faz nada: precisa ser de propósito, não um "Confirmar" por engano. */}
+                {!choosing.picked.length && (!choosing.exact || !choosing.cands.length) && <button onClick={() => confirm()}>{choosing.cands.length ? 'Não escolher nenhuma' : 'Continuar sem escolher'}</button>}
+              </>
             )}
             <button onClick={() => setChoosing(null)}>Voltar</button>
           </div>
