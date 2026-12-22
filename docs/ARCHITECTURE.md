@@ -75,6 +75,7 @@ A partida em si o servidor não vê (vai direto entre os navegadores), então o 
 | `features/tourney/` | `tourney`, `TourneyView` |
 | `features/league/` | liga entre amigos (`LeagueView`); pontos e classificação ficam em `/shared/league.ts` |
 | `features/goals/` | conquistas e missões semanais na tela (`goals`, `Goals`, `GoalsView`); as regras ficam em `/shared/goals.ts` |
+| `i18n/` | app em inglês: `tr` (acha a tradução de uma frase), `jsx-runtime` (o React passa cada texto por ele), `en/` (dicionário por área), `LangButton`. As telas seguem em português no código; guia em `src/i18n/README.md` |
 | `features/share/` | imagem 1080 × 1920 de vitória ou conquista para os stories: `story` (o que vai na imagem e o desenho em canvas, sem servidor) e `ShareStory` (prévia, compartilhar, baixar). O nome do oponente não entra |
 | `shared/` | peças usadas em todo lugar (`types`, `brand`, `fx`, `sfx`, `mouseDrag`, `longPress` (segurar o dedo no iPhone), `Movable`, `CardImg`, `Logo`...) |
 | `data/` | cartas, índice de reconhecimento, decks prontos, banlist |

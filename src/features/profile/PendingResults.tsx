@@ -1,7 +1,8 @@
+import { LOCALE } from '../../i18n'
 import { useEffect, useState } from 'react'
 import { accountAvailable, answerResult, fetchPending, type PendingAsk, type Session } from '../account/account'
 
-const when = (t: number) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+const when = (t: number) => new Date(t).toLocaleString(LOCALE, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
 /** Tela inicial: partidas rápidas em que o oponente disse que venceu e o meu resultado não chegou (fechei a página, caiu a internet). */
 export function PendingResults({ session }: { session: Session | null }) {

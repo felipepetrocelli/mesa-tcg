@@ -1,3 +1,4 @@
+import { tr } from '../../i18n'
 import { DeckFriends } from './DeckFriends'
 import type { Session } from '../account/account'
 import metaLists from '../../data/metaLists.json'
@@ -31,7 +32,7 @@ const metaOf = (leaderId: string | null | undefined) => {
   return l ? [...l.cards.matchAll(/([A-Z0-9]+-\d{3}[A-Za-z0-9_]*)x(\d+)/g)].map((m) => ({ id: m[1], n: Number(m[2]) })) : []
 }
 
-const empty = (): Deck => ({ name: 'Novo deck', leader: null, cards: {}, updated: Date.now() })
+const empty = (): Deck => ({ name: tr('Novo deck'), leader: null, cards: {}, updated: Date.now() })
 
 const COLORS: [string, string][] = [
   ['Red', 'Vermelho'],
@@ -185,7 +186,7 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account, ses
   const add = (c: Card, n = 1) => {
     if (c.category === 'Leader') {
       if (n < 0) return
-      change({ ...draft, leader: c.id, name: !draft.leader && draft.name === 'Novo deck' ? c.name : draft.name })
+      change({ ...draft, leader: c.id, name: !draft.leader && draft.name === tr('Novo deck') ? c.name : draft.name })
       if (f.cat === 'Leader') setFilter({ cat: '' })
       return
     }

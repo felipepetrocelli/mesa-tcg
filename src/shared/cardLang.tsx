@@ -1,11 +1,16 @@
 import { useSyncExternalStore } from 'react'
 import { cardTextPt } from '../features/decks/cardText'
+import { LANG } from '../i18n'
 
 /** Idioma do texto das cartas (não muda o resto do app). A escolha vale para todas as cartas e fica no navegador. */
 export type CardLang = 'pt' | 'en'
 const KEY = 'mesa.cardLang'
 
-const read = (): CardLang => (localStorage.getItem(KEY) === 'en' ? 'en' : 'pt')
+/** Sem escolha feita, o texto das cartas acompanha o idioma do app. */
+const read = (): CardLang => {
+  const saved = localStorage.getItem(KEY)
+  return saved === 'pt' || saved === 'en' ? saved : LANG
+}
 let lang: CardLang = read()
 const subs = new Set<() => void>()
 const emit = () => subs.forEach((f) => f())

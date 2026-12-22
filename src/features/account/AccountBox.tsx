@@ -1,3 +1,4 @@
+import { pick } from '../../i18n'
 import { useEffect, useState } from 'react'
 import { accountAvailable, accountInfo, newRecovery, resetPassword, signIn, socialLoginError, socialLoginUrl, socialProviders, type AccountInfo, type Session, type SignInResult } from './account'
 import { DeleteAccount } from './DeleteAccount'
@@ -221,7 +222,7 @@ export function AccountBox({ session, sync, syncError, onSession, onSignOut }: P
       <input value={pass} placeholder="Senha (mín. 6)" type="password" autoComplete="current-password" onChange={(e) => setPass(e.target.value)} />
       <div className="row">
         <button className="primary" type="submit" disabled={busy || !user || !pass}>
-          Entrar
+          {pick('Entrar', 'Log in')}
         </button>
         <button type="button" disabled={busy || !user || !pass} onClick={() => void go(true)}>
           Criar conta

@@ -1,10 +1,11 @@
+import { LOCALE } from '../../i18n'
 import { useState } from 'react'
 import { ACHIEVEMENTS, liveStreak, weekState } from '../../../shared/goals'
 import { ShareStory } from '../../app/lazy'
 import { medalStory, type Story } from '../share/story'
 import { endsIn, MissionList, Progress, useGoals } from './Goals'
 
-const fmt = (t: number) => new Date(t).toLocaleDateString('pt-BR')
+const fmt = (t: number) => new Date(t).toLocaleDateString(LOCALE)
 
 /** Janela com as missões da semana e todas as conquistas. */
 export function GoalsView({ onClose }: { onClose: () => void }) {

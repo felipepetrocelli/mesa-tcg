@@ -1,3 +1,4 @@
+import { LOCALE, pick, tr } from '../../i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { askNotif, bgNotify } from '../account/bgNotify'
 import { PRESET_DECKS } from '../../data/presetDecks'
@@ -149,13 +150,13 @@ export function TourneyView(p: Props) {
     const nav = navigator as Navigator & { share?: (d: { title?: string; text?: string; url?: string }) => Promise<void> }
     if (nav.share && tourneyOnline) {
       try {
-        await nav.share({ title: 'Playmat Live', text: `Torneio "${t.name}" no Playmat Live!`, url: url.toString() })
+        await nav.share({ title: 'Playmat Live', text: tr(`Torneio "${t.name}" no Playmat Live!`), url: url.toString() })
         return
       } catch {
         /* copia */
       }
     }
-    await navigator.clipboard.writeText(text).catch(() => {})
+    await navigator.clipboard.writeText(tr(text)).catch(() => {})
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
@@ -240,7 +241,7 @@ export function TourneyView(p: Props) {
 }
 
 function Start({ myName, setMyName, onOpen }: { myName: string; setMyName: (n: string) => void; onOpen: (code: string) => void }) {
-  const [name, setName] = useState(() => `Torneio de ${new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`)
+  const [name, setName] = useState(() => tr(`Torneio de ${new Date().toLocaleDateString(LOCALE, { day: '2-digit', month: '2-digit' })}`))
   const [format, setFormat] = useState<TFormat>('swiss')
   const [roundMin, setRoundMin] = useState(0)
   const [join, setJoin] = useState('')
@@ -370,7 +371,7 @@ function Lobby({ t, code, cid, myName, setMyName, busy, invite, copied, onRemove
     return u.toString()
   })()
   const copyText = async (text: string, what: string) => {
-    await navigator.clipboard.writeText(text).catch(() => {})
+    await navigator.clipboard.writeText(tr(text)).catch(() => {})
     setCopiedWhat(what)
     setTimeout(() => setCopiedWhat(null), 2000)
   }
@@ -634,8 +635,8 @@ function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notRea
               <tr>
                 <th>#</th>
                 <th>Jogador</th>
-                <th>V</th>
-                <th>D</th>
+                <th>{pick('V', 'W')}</th>
+                <th>{pick('D', 'L')}</th>
                 <th title="Soma das vitórias dos adversários (desempate)">Desemp.</th>
               </tr>
             </thead>

@@ -1,3 +1,4 @@
+import { LOCALE } from '../../i18n'
 import { useEffect, useState } from 'react'
 import { call, type Session } from '../account/account'
 import type { Deck } from './decks'
@@ -95,7 +96,7 @@ export function DeckFriends({ session, draft, onOpen, onPublic }: { session: Ses
       {inbox?.map((x) => (
         <div key={x.id} className="df-row">
           <span>
-            <b>{x.deck.name}</b> <span className="muted small">de {x.from} · {new Date(x.at).toLocaleDateString('pt-BR')}</span>
+            <b>{x.deck.name}</b> <span className="muted small">de {x.from} · {new Date(x.at).toLocaleDateString(LOCALE)}</span>
           </span>
           <button className="mini primary" onClick={() => onOpen(x.deck, x.from)}>
             Abrir cópia

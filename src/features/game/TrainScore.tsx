@@ -1,3 +1,4 @@
+import { LOCALE, pick } from '../../i18n'
 import { pct, type Tally, type TrainSummary } from './training'
 import './train.css'
 
@@ -26,7 +27,7 @@ export function TrainScore({ sum, compact }: { sum: TrainSummary; compact?: bool
       <div className="train-last" title="Últimas partidas, a mais nova à direita">
         {sum.last.map((r, i) => (
           <span key={i} className={r}>
-            {r === 'win' ? 'V' : 'D'}
+            {r === 'win' ? pick('V', 'W') : pick('D', 'L')}
           </span>
         ))}
       </div>
@@ -36,7 +37,7 @@ export function TrainScore({ sum, compact }: { sum: TrainSummary; compact?: bool
             {part('Começando', sum.first)}
             {part('Indo depois', sum.second)}
             <span>
-              Média: <b>{sum.turns.toFixed(1).replace('.', ',')}</b> turnos
+              Média: <b>{sum.turns.toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</b> turnos
             </span>
           </div>
           {sum.games < 10 && <p className="muted small">Com menos de 10 partidas, a taxa ainda muda bastante a cada jogo.</p>}

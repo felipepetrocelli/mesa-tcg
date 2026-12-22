@@ -1,3 +1,4 @@
+import { pick } from '../../i18n'
 import { useMemo, useState } from 'react'
 import type { Card } from '../decks/cards'
 import { aggregate, clearStats, loadStats, type Agg, type StatRow } from './stats'
@@ -53,8 +54,8 @@ export function StatsView({ byId }: { byId: Map<string, Card> }) {
               <tr>
                 <th>{by === 'deck' ? 'Deck' : by === 'leader' ? 'Líder' : 'Líder do oponente'}</th>
                 <th>Jogos</th>
-                <th>V</th>
-                <th>D</th>
+                <th>{pick('V', 'W')}</th>
+                <th>{pick('D', 'L')}</th>
                 <th>Vitórias</th>
                 <th>Turnos (média)</th>
               </tr>

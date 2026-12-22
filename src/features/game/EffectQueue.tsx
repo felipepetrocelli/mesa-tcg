@@ -1153,12 +1153,12 @@ export function EffectQueue(p: Props) {
       {autoMsg && <div className="eq-auto">✓ {autoMsg}</div>}
       {allSegs.map((seg, si) => (
         <div key={si} className="eq-seg">
-          <div className="eq-text">
+          <div className="eq-text" translate="no">
             <span className="eq-timing">{TIMING_NAME[seg.timing]}</span> {tr(seg.text)}
           </div>
           {(() => {
             const c = condOf(seg)
-            if (c?.ok === false) return <div className="eq-warn">✗ Condição não cumprida agora: “{pt ? `Se ${condTextPt(c.text)}` : `If ${c.text}`}”. Essa parte não pode ser usada.</div>
+            if (c?.ok === false) return <div className="eq-warn">✗ Condição não cumprida agora: “<span translate="no">{pt ? `Se ${condTextPt(c.text)}` : `If ${c.text}`}</span>”. Essa parte não pode ser usada.</div>
             if (c?.ok === true) return <div className="eq-opt">✓ Condição cumprida. {isOptional(seg) ? 'Você escolhe se usa.' : ''}</div>
             return isOptional(seg) ? <div className="eq-opt">Você escolhe se usa: confira a condição e o custo.</div> : null
           })()}

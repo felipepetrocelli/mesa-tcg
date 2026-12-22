@@ -286,7 +286,7 @@ test('celular: assistente de câmera cabe deitado e avisa se a imagem está em p
 })
 
 test('iPhone: segurar a carta abre a carta grande; câmera que cai volta sozinha (22/12)', async (errs) => {
-  const c = await browser.newContext({ ...devices['iPhone 13'], defaultBrowserType: undefined, deviceScaleFactor: 1 })
+  const c = await browser.newContext({ ...devices['iPhone 13'], defaultBrowserType: undefined, deviceScaleFactor: 1, locale: 'pt-BR' })
   const P = await c.newPage()
   P.on('pageerror', (e) => errs.push(e.message))
   await P.route(/dotgg|optcgapi|digitaloceanspaces|limitless/, (r) => r.abort())
@@ -897,6 +897,27 @@ test('conquistas e missões: vitória contra o robô conta uma vez, assistir rob
     await R.locator('.medals li.got button').first().click()
     assert.deepEqual(await storySize(), [1080, 1920])
     assert.match(await R.locator('.share-dl').getAttribute('download'), /conquista/)
+  } finally {
+    web.close()
+  }
+})
+
+test('app em inglês para navegador em inglês, com botão para voltar ao português (22/12)', async (errs) => {
+  // Servido por HTTP: em file:// o inglês (baixado à parte) não carrega.
+  const web = await serveDist()
+  try {
+    const c = await browser.newContext({ locale: 'en-US' })
+    await c.addInitScript(() => ['mesa.tut.lobby', 'mesa.camwiz'].forEach((k) => localStorage.setItem(k, '1')))
+    const P = await c.newPage()
+    P.on('pageerror', (e) => errs.push(String(e)))
+    await P.goto(web.url)
+    await P.waitForSelector('text=Play online')
+    assert.equal(await P.evaluate(() => document.documentElement.lang), 'en')
+    await P.click('button:has-text("Português")')
+    await P.waitForSelector('text=Jogar online')
+    await P.reload()
+    await P.waitForSelector('text=Jogar online', { timeout: 5000 })
+    assert.equal(await P.locator('text=Play online').count(), 0, 'a escolha não ficou guardada')
   } finally {
     web.close()
   }

@@ -11,6 +11,7 @@
     "build:arquivo": "tsc -b && vite build --mode arquivo",
     "check": "tsc -b && tsc -p tsconfig.worker.json",
     "check:worker": "tsc -p tsconfig.worker.json",
+    "i18n": "tsx scripts/i18n-check.ts",
     "test": "tsx --test tests/unit/*.test.ts worker/test/*.test.ts",
     "test:worker": "tsx --test worker/test/*.test.ts",
     "test:update": "UPDATE=1 tsx --test tests/unit/effects.test.ts",

@@ -1,4 +1,5 @@
 /** Partida rápida: entra na fila do servidor e é pareado com outra pessoa no mesmo modo. */
+import { tr } from '../../i18n'
 import { BASE } from '../account/account'
 import { clientId } from '../tourney/tourney'
 import { newRoomCode, normalizeCode } from './room'
@@ -60,11 +61,11 @@ export function findOpponent(name: string, mode: 'fisico' | 'virtual', onUpdate:
 
 /** Convite: link da sala para mandar a um amigo (WhatsApp, etc.). */
 export async function shareInvite(url: string, code: string, isFile: boolean): Promise<'shared' | 'copied'> {
-  const text = isFile ? `Vamos jogar no Playmat Live! Código da sala: ${code}` : `Vamos jogar One Piece Card Game no Playmat Live! Entre na minha sala: ${url}`
+  const text = tr(isFile ? `Vamos jogar no Playmat Live! Código da sala: ${code}` : `Vamos jogar One Piece Card Game no Playmat Live! Entre na minha sala: ${url}`)
   const nav = navigator as Navigator & { share?: (d: { title?: string; text?: string; url?: string }) => Promise<void> }
   if (nav.share) {
     try {
-      await nav.share(isFile ? { title: 'Playmat Live', text } : { title: 'Playmat Live', text: 'Vamos jogar no Playmat Live!', url })
+      await nav.share(isFile ? { title: 'Playmat Live', text } : { title: 'Playmat Live', text: tr('Vamos jogar no Playmat Live!'), url })
       return 'shared'
     } catch {
       /* cancelou: copia */

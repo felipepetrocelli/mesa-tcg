@@ -1,3 +1,4 @@
+import { LOCALE } from '../../i18n'
 import { BASE } from '../account/account'
 import { StatsView } from '../profile/StatsView'
 import { useEffect, useMemo, useState } from 'react'
@@ -12,7 +13,7 @@ import { LogText } from '../../shared/LogText'
 import { OppBoardView } from './VirtualPlay'
 
 const KIND: Record<Match['kind'], string> = { online: 'Online', solo: 'Prática solo', robo: 'Contra o robô' }
-const fmt = (t: number) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+const fmt = (t: number) => new Date(t).toLocaleString(LOCALE, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
 /** Lista das partidas guardadas neste navegador e o replay jogada a jogada. */
 export function HistoryView({ byId, onClose }: { byId: Map<string, Card>; onClose: () => void }) {

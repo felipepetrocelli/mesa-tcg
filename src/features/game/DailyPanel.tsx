@@ -1,3 +1,4 @@
+import { tr } from '../../i18n'
 import { useState } from 'react'
 import { CardImg } from '../../shared/CardImg'
 import { CopyButton } from '../../shared/CopyButton'
@@ -81,7 +82,7 @@ export function DailyPanel({ d, log, opp, byId, hint, busy, demo, onHint, onRest
 }
 
 export function DailyEnd({ won, demo, log, onRestart, onSolution, onExit }: { won: boolean; demo: boolean; log: DailyLog; onRestart: () => void; onSolution: () => void; onExit: () => void }) {
-  const [text] = useState(() => shareText(log, link()))
+  const [text] = useState(() => shareText(log, link()).split('\n').map(tr).join('\n'))
   return (
     <div className="overlay">
       <div className={`dialog gameover dy-end ${won ? 'won' : 'lost'}`}>

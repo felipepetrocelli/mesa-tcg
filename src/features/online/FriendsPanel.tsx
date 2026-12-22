@@ -1,3 +1,4 @@
+import { LOCALE } from '../../i18n'
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { BASE, call, type Session, type Versus } from '../account/account'
 import { askNotif } from '../account/bgNotify'
@@ -7,7 +8,7 @@ import { BlockedPanel } from './PlayerSafety'
 
 type Friend = { user: string; seen: number }
 const ONLINE_MS = 6 * 60_000
-const fmt = (t: number) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+const fmt = (t: number) => new Date(t).toLocaleString(LOCALE, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
 /** Placar da dupla e as últimas partidas. */
 function VersusBox({ opp, v, byId }: { opp: string; v: Versus; byId?: Map<string, Card> }) {
@@ -142,7 +143,7 @@ export function FriendsPanel({
           return (
             <Fragment key={f.user}>
             <li>
-              <span className={`fr-dot ${on ? 'on' : ''}`} title={on ? 'Online agora' : f.seen ? `Visto ${new Date(f.seen).toLocaleString('pt-BR')}` : 'Offline'} />
+              <span className={`fr-dot ${on ? 'on' : ''}`} title={on ? 'Online agora' : f.seen ? `Visto ${new Date(f.seen).toLocaleString(LOCALE)}` : 'Offline'} />
               <span className="fr-name">{f.user}</span>
               {v && (
                 <button className={`mini fr-score ${shown === f.user ? 'on' : ''}`} aria-expanded={shown === f.user} title={`Você ${v.wins} × ${v.losses} ${f.user}. Toque para ver as partidas`} onClick={() => setShown(shown === f.user ? null : f.user)}>

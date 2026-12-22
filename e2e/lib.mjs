@@ -17,7 +17,7 @@ export function launch(extra = []) {
 
 /** Página nova sem tutorial, sem assistente da câmera e sem imagens de cartas (mais rápido). */
 export async function page(browser, { mobile = false, decks = null, errs = [] } = {}) {
-  const c = await browser.newContext(mobile ? { ...devices['Pixel 7'], deviceScaleFactor: 1 } : { viewport: { width: 1520, height: 820 }, permissions: ['camera', 'microphone'] })
+  const c = await browser.newContext(mobile ? { ...devices['Pixel 7'], deviceScaleFactor: 1, locale: 'pt-BR' } : { locale: 'pt-BR', viewport: { width: 1520, height: 820 }, permissions: ['camera', 'microphone'] })
   await c.addInitScript((d) => {
     localStorage.setItem('mesa.tut.lobby', '1')
     localStorage.setItem('mesa.tut.game', '1')

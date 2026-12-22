@@ -16,6 +16,11 @@
     "moduleDetection": "force",
     "noEmit": true,
     "jsx": "react-jsx",
+    "jsxImportSource": "@i18n",
+    "paths": {
+      "@i18n/jsx-runtime": ["./src/i18n/jsx-runtime.ts"],
+      "@i18n/jsx-dev-runtime": ["./src/i18n/jsx-dev-runtime.ts"]
+    },
 
     /* Linting */
     "noUnusedLocals": true,
