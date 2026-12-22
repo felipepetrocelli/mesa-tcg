@@ -23,6 +23,7 @@ export const LeagueView = later(() => import('../features/league/LeagueView').th
 export const RankingView = later(() => import('../features/profile/RankingView').then((m) => m.RankingView))
 export const HighlightsView = later(() => import('../features/highlights/HighlightsView').then((m) => m.HighlightsView))
 export const NominateDialog = later(() => import('../features/highlights/NominateDialog').then((m) => m.NominateDialog))
+export const LookView = later(() => import('../features/profile/LookView').then((m) => m.LookView))
 export const GoalsView = later(() => import('../features/goals/GoalsView').then((m) => m.GoalsView))
 export const ShareStory = later(() => import('../features/share/ShareStory').then((m) => m.ShareStory))
 export const HistoryView = later(() => import('../features/game/HistoryView').then((m) => m.HistoryView))

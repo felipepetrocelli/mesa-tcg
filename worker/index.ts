@@ -25,6 +25,7 @@ import * as friends from './routes/friends.ts'
 import * as goals from './routes/goals.ts'
 import * as highlights from './routes/highlights.ts'
 import * as leagues from './routes/leagues.ts'
+import * as looks from './routes/looks.ts'
 import * as oauth from './routes/oauth.ts'
 import * as play from './routes/play.ts'
 import * as profile from './routes/profile.ts'
@@ -44,6 +45,7 @@ const publicRoutes: Route<Ctx>[] = [
   ...feedback.publicRoutes,
   ...safety.publicRoutes,
   ...highlights.publicRoutes,
+  ...looks.publicRoutes,
   ...profile.publicRoutes,
   ...auth.publicRoutes,
   ...oauth.publicRoutes,
@@ -56,6 +58,7 @@ const authRoutes: Route<AuthCtx>[] = [
   ...play.authRoutes,
   ...feedback.authRoutes,
   ...safety.authRoutes,
+  ...looks.authRoutes,
   ...profile.authRoutes,
   ...goals.authRoutes,
   ...decks.authRoutes,

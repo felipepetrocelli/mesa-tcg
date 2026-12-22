@@ -5,6 +5,7 @@ import { REASONS, type Reason } from '../../../shared/reports'
 import { BASE, call, loadSession } from './account'
 import { loadCatalog } from '../decks/cards'
 import { AdminDatabase } from './AdminDatabase'
+import { AdminPhotos } from './AdminPhotos'
 import { AdminReset } from './AdminReset'
 
 type Row = {
@@ -48,13 +49,18 @@ function autoInfo(where: string) {
 export function FeedbackButton({ where, compact }: { where: string; compact?: boolean }) {
   const [open, setOpen] = useState(false)
   const [unread, setUnread] = useState(0)
-  // Admin: número de mensagens novas no botão (confere ao abrir a tela e a cada 5 minutos).
+  const [photos, setPhotos] = useState(0)
+  const news = unread + photos
+  // Admin: número de mensagens novas e de fotos para conferir no botão (confere ao abrir a tela e a cada 5 minutos).
   useEffect(() => {
     const session = loadSession()
     if (!session || BASE === null || open) return
     const check = () =>
-      call<{ unread: number }>('/api/feedback/unread', { token: session.token })
-        .then((r) => setUnread(r.unread))
+      call<{ unread: number; photos?: number }>('/api/feedback/unread', { token: session.token })
+        .then((r) => {
+          setUnread(r.unread)
+          setPhotos(r.photos ?? 0)
+        })
         .catch(() => {})
     void check()
     const t = setInterval(check, 5 * 60_000)
@@ -62,18 +68,20 @@ export function FeedbackButton({ where, compact }: { where: string; compact?: bo
   }, [open])
   return (
     <>
-      <button className="fb-open" onClick={() => setOpen(true)} title={unread ? `${unread} mensagem(ns) nova(s) de jogadores` : 'Achou um bug ou tem uma ideia? Conte para a gente'}>
+      <button className="fb-open" onClick={() => setOpen(true)} title={unread ? `${unread} mensagem(ns) nova(s) de jogadores` : photos ? 'Fotos de perfil para conferir' : 'Achou um bug ou tem uma ideia? Conte para a gente'}>
         {compact ? <Icon name="chat" /> : <><Icon name="chat" size={17} /> Bugs e sugestões</>}
-        {unread > 0 && <span className="fb-badge">{unread > 99 ? '99+' : unread}</span>}
+        {news > 0 && <span className="fb-badge">{news > 99 ? '99+' : news}</span>}
       </button>
-      {open && <FeedbackDialog where={where} onClose={() => setOpen(false)} startInbox={unread > 0} />}
+      {open && <FeedbackDialog where={where} onClose={() => setOpen(false)} start={unread ? 'inbox' : photos ? 'photos' : 'send'} />}
     </>
   )
 }
 
-function FeedbackDialog({ where, onClose, startInbox }: { where: string; onClose: () => void; startInbox?: boolean }) {
+type Tab = 'send' | 'inbox' | 'photos' | 'usage' | 'reset' | 'db'
+
+function FeedbackDialog({ where, onClose, start }: { where: string; onClose: () => void; start: Tab }) {
   const session = loadSession()
-  const [tab, setTab] = useState<'send' | 'inbox' | 'usage' | 'reset' | 'db'>(startInbox ? 'inbox' : 'send')
+  const [tab, setTab] = useState<Tab>(start)
   const [admin, setAdmin] = useState(false)
   const [kind, setKind] = useState<'bug' | 'ideia'>('bug')
   const [text, setText] = useState('')
@@ -127,6 +135,9 @@ function FeedbackDialog({ where, onClose, startInbox }: { where: string; onClose
             <button className={tab === 'inbox' ? 'primary' : ''} onClick={() => setTab('inbox')}>
               📬 Recebidas
             </button>
+            <button className={tab === 'photos' ? 'primary' : ''} onClick={() => setTab('photos')}>
+              🖼 Fotos
+            </button>
             <button className={tab === 'usage' ? 'primary' : ''} onClick={() => setTab('usage')}>
               📈 Uso do app
             </button>
@@ -140,6 +151,8 @@ function FeedbackDialog({ where, onClose, startInbox }: { where: string; onClose
         )}
         {tab === 'db' && admin && session ? (
           <AdminDatabase token={session.token} />
+        ) : tab === 'photos' && admin && session ? (
+          <AdminPhotos token={session.token} />
         ) : tab === 'reset' && admin && session ? (
           <AdminReset token={session.token} />
         ) : tab === 'usage' && admin && session ? (
