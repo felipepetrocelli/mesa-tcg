@@ -1,7 +1,7 @@
 // Testa detecção + reconhecimento numa imagem. Uso: node scripts/test-recog.ts img x0 y0 x1 y1 [inset]
 import { readFileSync, writeFileSync } from 'node:fs'
 import sharp from 'sharp'
-import { detectCards, warpCard, feature, boxDown, flipQuad, rotQuad, FEAT_LEN, type Quad } from '../src/lib/vision.ts'
+import { detectCards, warpCard, feature, boxDown, flipQuad, rotQuad, FEAT_LEN, type Quad } from '../src/features/camera/vision.ts'
 
 const [file, x0, y0, x1, y1, insetS] = process.argv.slice(2)
 const inset = Number(insetS ?? 0.05)

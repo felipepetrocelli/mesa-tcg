@@ -1,9 +1,9 @@
 /** Primeira partida guiada: os decks em ordem e as dicas do treinador. */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Card } from '../../src/lib/cards'
-import { countersFor, defensePlan, GUIDED_LIFE, guidedStart, nextTip, type GuidedCtx } from '../../src/lib/guided'
-import { startTurn } from '../../src/lib/virtual'
+import type { Card } from '../../src/features/decks/cards'
+import { countersFor, defensePlan, GUIDED_LIFE, guidedStart, nextTip, type GuidedCtx } from '../../src/features/game/guided'
+import { startTurn } from '../../src/features/game/virtual'
 
 const mk = (id: string, name: string, category: string, cost: number, power: number, counter: number | null): [string, Card] => [
   id,

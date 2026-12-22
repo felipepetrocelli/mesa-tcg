@@ -1,0 +1,237 @@
+import { useEffect, useState } from 'react'
+import { ACHIEVEMENTS } from '../../../shared/goals'
+import type { Card } from '../decks/cards'
+import { accountAvailable, fetchProfile, fetchRanking, loadSession, type Champ, type Profile, type RankRow } from '../account/account'
+
+const fmt = (t: number) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+const pct = (w: number, l: number) => (w + l ? Math.round((w / (w + l)) * 100) : 0)
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
+/** "2026-12" → "dezembro de 2026". */
+const seasonName = (s: string) => (/^\d{4}-\d{2}$/.test(s) ? `${MESES[Number(s.slice(5)) - 1]} de ${s.slice(0, 4)}` : s)
+
+/** Ranking da partida rápida e perfil (com login) com o histórico de partidas online. */
+export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClose: () => void }) {
+  const session = loadSession()
+  const [tab, setTab] = useState<'rank' | 'me'>('rank')
+  const [list, setList] = useState<RankRow[] | null>(null)
+  const [mode, setMode] = useState<'season' | 'all'>('season')
+  const [cur, setCur] = useState('')
+  const [champs, setChamps] = useState<Champ[]>([])
+  const [who, setWho] = useState<string | null>(null)
+  const [prof, setProf] = useState<Profile | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  useEffect(() => {
+    if (!accountAvailable) return
+    setList(null)
+    fetchRanking(mode === 'all' ? 'all' : undefined).then(
+      (r) => {
+        setList(r.list)
+        setCur(r.current)
+        setChamps(r.champions)
+      },
+      (e: Error) => setErr(e.message),
+    )
+  }, [mode])
+  const shown = tab === 'me' ? session?.user : who
+  useEffect(() => {
+    setProf(null)
+    if (!shown || !accountAvailable) return
+    fetchProfile(shown).then(setProf, () => setProf({ user: shown, points: 0, wins: 0, losses: 0, rankedWins: 0, rankedLosses: 0, recent: [] }))
+  }, [shown])
+  const name = (id: string) => (id ? (byId.get(id)?.name ?? id) : '?')
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div className="dialog history rank" onClick={(e) => e.stopPropagation()}>
+        <div className="dialog-head">
+          <strong>🏅 {tab === 'rank' && !who ? 'Ranking da partida rápida' : 'Perfil'}</strong>
+          <div className="seg">
+            <button className={tab === 'rank' ? 'on' : ''} onClick={() => (setTab('rank'), setWho(null))}>
+              🏅 Ranking
+            </button>
+            <button className={tab === 'me' ? 'on' : ''} onClick={() => setTab('me')}>
+              👤 Meu perfil
+            </button>
+          </div>
+          <button onClick={onClose}>Fechar</button>
+        </div>
+        {!accountAvailable && <p className="muted">O ranking funciona no site publicado, com login.</p>}
+        {err && <p className="tn-err">{err}</p>}
+        {accountAvailable && tab === 'me' && !session && <p className="muted">Entre na sua conta (na tela inicial) para ter um perfil. Partidas online com login entram no seu histórico, e as da ⚡ Partida rápida contam pontos no ranking.</p>}
+        {accountAvailable && tab === 'rank' && !who && (
+          <>
+            <div className="seg rank-mode">
+              <button className={mode === 'season' ? 'on' : ''} onClick={() => setMode('season')}>
+                📅 Temporada {cur ? `(${seasonName(cur)})` : ''}
+              </button>
+              <button className={mode === 'all' ? 'on' : ''} onClick={() => setMode('all')}>
+                🌐 Geral
+              </button>
+            </div>
+            <p className="muted small">
+              Só a ⚡ Partida rápida conta, para quem está com login: vitória +3 pontos, derrota −1. {mode === 'season' ? 'A temporada zera no dia 1º de cada mês; o top 3 vira campeão do mês.' : 'O geral soma tudo desde o começo.'} Clique num jogador para ver o perfil.
+            </p>
+            {list && !list.length && <p className="muted">Ninguém no ranking ainda. Jogue uma Partida rápida com login para aparecer aqui.</p>}
+            {list && list.length > 0 && (
+              <table className="stats-table rank-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Jogador</th>
+                    <th>Pontos</th>
+                    <th>V</th>
+                    <th>D</th>
+                    <th>Vitórias</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {list.map((r, i) => (
+                    <tr key={r.user} className={r.user === session?.user ? 'me' : ''} onClick={() => setWho(r.user)}>
+                      <td>{i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</td>
+                      <td>{r.user}</td>
+                      <td>
+                        <b>{r.points}</b>
+                      </td>
+                      <td>{r.wins}</td>
+                      <td>{r.losses}</td>
+                      <td>{pct(r.wins, r.losses)}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {!list && !err && <p className="muted">Carregando…</p>}
+            {champs.length > 0 && (
+              <>
+                <h3>🏆 Campeões das temporadas</h3>
+                <div className="champs">
+                  {champs.map((c) => (
+                    <div key={c.season} className="champ-row">
+                      <span className="champ-season">{seasonName(c.season)}</span>
+                      {c.top.map((r, i) => (
+                        <span key={r.user} className="champ-user" onClick={() => setWho(r.user)}>
+                          {['🥇', '🥈', '🥉'][i]} {r.user} <span className="muted small">({r.points})</span>
+                        </span>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </>
+        )}
+        {shown && (tab === 'me' || who) && (
+          <div className="profile">
+            {who && tab === 'rank' && (
+              <button className="small-btn" onClick={() => setWho(null)}>
+                ← Ranking
+              </button>
+            )}
+            {!prof && <p className="muted">Carregando…</p>}
+            {prof && (
+              <>
+                <div className="prof-head">
+                  <span className="prof-avatar">{prof.user.slice(0, 1).toUpperCase()}</span>
+                  <div>
+                    <strong>{prof.user}</strong>
+                    <div className="muted small">
+                      {prof.wins + prof.losses} partidas online · {pct(prof.wins, prof.losses)}% de vitórias
+                    </div>
+                  </div>
+                </div>
+                <div className="prof-stats">
+                  <span>
+                    <b>{prof.points}</b>pontos no ranking
+                  </span>
+                  <span>
+                    <b>
+                      {prof.rankedWins}–{prof.rankedLosses}
+                    </b>
+                    na partida rápida
+                  </span>
+                  <span>
+                    <b>
+                      {prof.wins}–{prof.losses}
+                    </b>
+                    em todas online
+                  </span>
+                </div>
+                {(() => {
+                  const live = prof.season && prof.season === cur
+                  return (
+                    <div className="prof-stats">
+                      <span>
+                        <b>{live ? (prof.sPoints ?? 0) : 0}</b>pontos na temporada
+                      </span>
+                      <span>
+                        <b>
+                          {live ? (prof.sWins ?? 0) : 0}–{live ? (prof.sLosses ?? 0) : 0}
+                        </b>
+                        na temporada ({seasonName(cur || prof.season || '')})
+                      </span>
+                    </div>
+                  )
+                })()}
+                {!!prof.medals?.length && (
+                  <>
+                    <h3>Conquistas</h3>
+                    <div className="prof-medals">
+                      {ACHIEVEMENTS.filter((a) => prof.medals!.includes(a.id)).map((a) => (
+                        <span key={a.id} title={a.text}>
+                          {a.icon} {a.name}
+                        </span>
+                      ))}
+                    </div>
+                  </>
+                )}
+                {prof.leaders && Object.keys(prof.leaders).length > 0 && (
+                  <>
+                    <h3>Por líder</h3>
+                    <table className="stats-table">
+                      <thead>
+                        <tr>
+                          <th>Líder</th>
+                          <th>V</th>
+                          <th>D</th>
+                          <th>Vitórias</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {Object.entries(prof.leaders)
+                          .sort((a, b) => b[1].w + b[1].l - (a[1].w + a[1].l))
+                          .map(([id, r]) => (
+                            <tr key={id}>
+                              <td data-card-id={id}>{name(id)}</td>
+                              <td>{r.w}</td>
+                              <td>{r.l}</td>
+                              <td>{pct(r.w, r.l)}%</td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </>
+                )}
+                <h3>Últimas partidas</h3>
+                {!prof.recent.length && <p className="muted">Nenhuma partida online com login ainda.</p>}
+                <div className="hist-list">
+                  {prof.recent.map((m, i) => (
+                    <div key={i} className={`hist-item ${m.won ? 'win' : 'loss'}`}>
+                      <span className="hist-res">{m.won ? '🏆 Vitória' : 'Derrota'}</span>
+                      <span>
+                        {name(m.leader)} × {name(m.oppLeader)} {m.opp ? <span className="muted">contra {m.opp}</span> : null}
+                      </span>
+                      <span className="muted small">
+                        {m.quick ? '⚡ rápida · ' : ''}
+                        {m.turns ? `${m.turns} turnos · ` : ''}
+                        {fmt(m.at)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import sharp from 'sharp'
-import { warpCard, feature, flipQuad, FEAT_LEN } from '../src/lib/vision.ts'
-import { rectQuad } from '../src/lib/edgeDetect.ts'
+import { warpCard, feature, flipQuad, FEAT_LEN } from '../src/features/camera/vision.ts'
+import { rectQuad } from '../src/features/camera/edgeDetect.ts'
 const idx = JSON.parse(readFileSync('/tmp/cardIndex.json', 'utf8'))
 const ids: string[] = idx.ids.split(',')
 const feats = new Int8Array(Buffer.from(idx.feats, 'base64'))

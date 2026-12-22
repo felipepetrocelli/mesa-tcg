@@ -1,8 +1,8 @@
 // Testa o detector por contorno + reconhecimento. Uso: node scripts/edge-test.ts img [rot]
 import { readFileSync } from 'node:fs'
 import sharp from 'sharp'
-import { warpCard, feature, flipQuad, FEAT_LEN, type Quad } from '../src/lib/vision.ts'
-import { edgeRectsMulti as edgeRects, rectQuad } from '../src/lib/edgeDetect.ts'
+import { warpCard, feature, flipQuad, FEAT_LEN, type Quad } from '../src/features/camera/vision.ts'
+import { edgeRectsMulti as edgeRects, rectQuad } from '../src/features/camera/edgeDetect.ts'
 const idx = JSON.parse(readFileSync('/tmp/cardIndex.json', 'utf8'))
 const ids: string[] = idx.ids.split(',')
 const feats = new Int8Array(Buffer.from(idx.feats, 'base64'))
