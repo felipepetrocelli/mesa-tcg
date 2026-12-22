@@ -9,7 +9,7 @@ import { Replay, ShareStory } from '../../app/lazy'
 import { winStory, type Story } from '../share/story'
 import { BOT_LEVEL_NAME, botChoosesTrash, botMove, botMs, botWantsMulligan, THINK_FX_MS, THINK_MS, type BotLevel, type BotMove } from './bot'
 import { deckOut, gameStartPrompt, settle, startOfTurnPrompts, turnStart } from './fieldRules'
-import { attackEvents, battleEndEvents, blockEvents, diffMine, diffOpp, reactionPrompts, type RxEvent } from './reactions'
+import { attackEvents, battleEndEvents, battleEvents, blockEvents, diffMine, diffOpp, reactionPrompts, type RxEvent } from './reactions'
 import { endBattle, expireTags, findField, mapCard, moveTo, noteEv, mulligan, newGame, startGame, startTurn, toPublic, type Aura, type VCard, type VState } from './virtual'
 import { AttackArrow } from './AttackArrow'
 import { BattlePanel } from './BattlePanel'
@@ -17,7 +17,7 @@ import { EffectQueue } from './EffectQueue'
 import type { OppView } from './contFx'
 import { puzzleDefense, puzzleEffect, puzzleMove, puzzleTrigger, thinkDefense, thinkEffect, thinkMove, thinkTrigger } from './botThink'
 import type { FxAsk, FxPoint, SimBattle, SimState } from './sim'
-import { applyVact, atkCostPrompt, detectEffects, endOfTurnPrompts, promptFor, withCont, type Prompt, type VAct } from './effectRun'
+import { applyVact, atkCostPrompt, awayCands, detectEffects, endOfTurnPrompts, oppAttackPrompts, promptFor, withCont, type Prompt, type VAct } from './effectRun'
 import { FeedbackButton } from '../account/Feedback'
 import { SfxToggle, showDefense } from './FxLayer'
 import { GAME_STEPS, Tutorial, tutSeen } from '../../app/Tutorial'
@@ -58,6 +58,8 @@ export type Snap = {
   first?: Side
 }
 
+/** Pedidos em que o dono da mão escolhe as cartas. */
+const OWN_HAND: VAct['op'][] = ['handTrash', 'handBottom']
 /** Efeitos que só valem com a carta em campo. */
 const FIELD_TIMINGS = ['endOfTurn', 'activateMain', 'whenAttacking', 'onBlock']
 
@@ -319,7 +321,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
       setChooseAsk({ side: os, from: sd, act: a })
       return
     }
-    if (a.op === 'handTrash' && !isBot(os) && st.hand.length) {
+    if (!isBot(os) && ((OWN_HAND.includes(a.op) && st.hand.length) || (a.op === 'ownAway' && awayCands(st, a).length))) {
       setHandAsk({ side: os, act: a })
       return
     }
@@ -547,7 +549,21 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
     pushP(promptFor(a, 'whenAttacking', effects, cur.turn), sd)
     const ev = attackEvents(a, t, kind)
     fireRx(sd, [...ev.atk, { kind: 'rested', uid: a.uid }])
-    fireRx(sd === 0 ? 1 : 0, ev.def)
+    const ds: Side = sd === 0 ? 1 : 0
+    fireRx(ds, ev.def)
+    // [On Your Opponent's Attack]: o robô decide se usa; o jogador ativa pelo ⚡ da carta.
+    if (isBot(ds)) for (const f of oppAttackPrompts(gRef.current.p[ds], effects, cur.turn)) pushP(f, ds)
+  }
+  /** Um efeito do defensor mudou o alvo do ataque. */
+  const retarget = (c: VCard) => {
+    const b = battle
+    if (!b || b.attack.target.uid === c.uid) return
+    const kind = gRef.current.p[b.defender]?.leader?.uid === c.uid ? 'leader' : 'char'
+    setBattle({ ...b, attack: { ...b.attack, target: { kind, uid: c.uid, id: c.id, name: byId.get(c.id)?.name ?? c.id } } })
+    if (kind === 'leader') return
+    const ev = battleEvents({ uid: b.attack.attackerUid, id: b.attack.attackerId }, c)
+    fireRx(b.defender, ev.def)
+    fireRx(b.defender === 0 ? 1 : 0, ev.atk)
   }
   /** Um bloqueador entrou no lugar do alvo: [On Block] e "when this Character battles …" dos dois lados. */
   const onBlock = (c: VCard) => {
@@ -1045,11 +1061,8 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
                     const sd = prompts[0].side
                     commit((cur) => ({ ...cur, winner: sd, log: [...cur.log, { side: null, text: `${NAMES[sd]} venceu: ${reason}.` }] }))
                   }}
-                  onRetarget={
-                    battle && battle.defender === prompts[0].side
-                      ? (c) => setBattle((b) => (b ? { ...b, attack: { ...b.attack, target: { kind: 'char', uid: c.uid, id: c.id, name: byId.get(c.id)?.name ?? '' } } } : b))
-                      : undefined
-                  }
+                  onRetarget={battle && battle.defender === prompts[0].side ? retarget : undefined}
+                  battle={battle && { atk: battle.attack.attackerUid, target: battle.attack.target.uid, doubleAttack: battle.attack.doubleAttack, defending: battle.defender === prompts[0].side }}
                   think={isBot(prompts[0].side) && levelOf(prompts[0].side) === 'hard' ? thinkFx : undefined}
                   onDone={() => setPrompts((l) => l.slice(1))}
                 />
@@ -1077,8 +1090,9 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
             <Queued show={front === 'hand'}>
               {handAsk && g.p[handAsk.side] && (
                 <HandTrashPrompt
-                  hand={g.p[handAsk.side]!.hand}
+                  hand={handAsk.act.op === 'ownAway' ? awayCands(g.p[handAsk.side]!, handAsk.act) : g.p[handAsk.side]!.hand}
                   n={handAsk.act.n ?? 1}
+                  act={handAsk.act}
                   src={handAsk.act.src}
                   byId={byId}
                   onDone={(uids) => {
