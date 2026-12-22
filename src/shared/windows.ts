@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 
 /**
  * Pilha das janelas abertas: Esc e o Voltar do celular fecham só a de cima, e o Tab não sai dela.
@@ -86,11 +86,12 @@ export function useWindow(close: () => void, { box, on = true, esc = true }: { b
   useEffect(() => {
     last.current = close
   })
-  useEffect(() => {
+  // Antes de a janela aparecer: em aparelho lento, o Voltar pode vir logo em seguida.
+  useLayoutEffect(() => {
     if (!on) return
     const w: Win = { close: () => last.current(), box: box && (() => box.current), esc }
     open.push(w)
-    setTimeout(settle)
+    settle()
     const before = document.activeElement
     const el = box?.current
     if (el && !el.contains(before)) el.focus({ preventScroll: true })
