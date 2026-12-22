@@ -61,6 +61,8 @@ type Props = {
   /** Guarda os decks do jogador (trocas sugeridas de uma coleção nova). */
   onSaveDecks: (decks: Deck[]) => void
   account?: React.ReactNode
+  /** Abre a janela de personalizar (tapete, verso e figura). */
+  onLook?: () => void
   /** Partida salva neste navegador para a sala do link. */
   resume?: { text: string; onResume: () => void; onDismiss?: () => void }
   /** Abre a prática solo (você joga pelos dois lados). */
@@ -285,6 +287,11 @@ export function Lobby(p: Props) {
                 <button onClick={() => setNewSet('')} title="Veja as cartas da coleção mais nova e o que trocar nos seus decks">
                   <Icon name="spark" size={17} /> Cartas novas
                 </button>
+                {p.onLook && (
+                  <button onClick={p.onLook} title="Escolha o tapete, o verso das cartas e a figura do perfil">
+                    <Icon name="palette" size={17} /> Personalizar
+                  </button>
+                )}
               </div>
             </div>
           </div>

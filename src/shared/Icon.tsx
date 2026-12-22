@@ -1,5 +1,6 @@
 /** Ícones de linha da tela inicial: iguais em todo aparelho (os emojis mudam de desenho e somem no fundo escuro do Windows). */
 const PATHS = {
+  palette: 'M12 3.500a8.500 8.500 0 1 0 0 17c1.500 0 2-.9 2-1.800 0-1.600-.9-2 .1-3.100.9-1 2-.6 3.400-.6 2 0 3-1.300 3-3.300C20.500 7 17 3.500 12 3.500z M8 11.500v.1 M10.500 7.700v.1 M15 8.200v.1',
   camera: 'M4 8h3l2-3h6l2 3h3v11H4z M12 10a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7',
   cards: 'M9 7.5h10v13H9z M6 17 3.5 5.5 12.5 3.5l.7 3',
   plus: 'M12 5v14 M5 12h14',

@@ -15,7 +15,7 @@ import type { Msg } from '../../shared/types'
 const PREFIX = 'mesatcg-'
 
 /** Mensagens que só valem pela última versão: na queda, guarda só a mais nova de cada tipo. */
-const LATEST_ONLY = new Set<Msg['type']>(['state', 'vboard', 'tokens', 'clock', 'hello', 'decklist'])
+const LATEST_ONLY = new Set<Msg['type']>(['state', 'vboard', 'tokens', 'clock', 'hello', 'look', 'decklist'])
 /** Envelope com número de sequência (as outras mensagens chegam uma vez só, mesmo com queda no meio). */
 type Wire = { t: 'env'; sid: string; s: number; m: Msg } | { t: 'ack'; sid: string; s: number } | { t: 'ping' }
 const isWire = (d: unknown): d is Wire => typeof d === 'object' && !!d && 't' in d && !('type' in d)
@@ -57,7 +57,7 @@ export type RoomEvents = {
 /** Mensagem repassada aos espectadores: de quem veio (anfitrião ou convidado) e o conteúdo. */
 export type SpecMsg = { t: 'spec'; from: 'host' | 'guest'; m: Msg }
 /** Tipos que o espectador precisa logo ao entrar (o estado mais recente de cada jogador). */
-const SNAPSHOT = new Set<Msg['type']>(['hello', 'state', 'vboard', 'turn', 'clock', 'decklist'])
+const SNAPSHOT = new Set<Msg['type']>(['hello', 'look', 'state', 'vboard', 'turn', 'clock', 'decklist'])
 
 /**
  * Sala 1 contra 1 sobre WebRTC (PeerJS).

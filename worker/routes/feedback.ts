@@ -3,6 +3,7 @@ import { body, clientIp, fail, json } from '../core/http.ts'
 import type { AuthCtx, Ctx, Route } from '../core/router.ts'
 import { listFeedback, markFeedbackSeen, removeFeedback, saveFeedback, setFeedbackDone, unreadFeedback, type Feedback } from '../db/feedback.ts'
 import { K } from '../db/keys.ts'
+import { photosWaiting } from '../db/looks.ts'
 import { rateLimit } from '../db/store.ts'
 import { isAdmin, sessionUser } from '../db/users.ts'
 
@@ -37,12 +38,12 @@ export const publicRoutes: Route<Ctx>[] = [
 
 export const authRoutes: Route<AuthCtx>[] = [
   {
-    // Quantas mensagens chegaram depois da última vez que o admin abriu "Recebidas".
+    // Quantas mensagens chegaram depois da última vez que o admin abriu "Recebidas" e quantas fotos esperam aprovação.
     method: 'GET',
     path: '/api/feedback/unread',
     handler: async ({ env, user }) => {
-      if (!isAdmin(env, user)) return json({ unread: 0 })
-      return json({ unread: await unreadFeedback(env.DB, user) })
+      if (!isAdmin(env, user)) return json({ unread: 0, photos: 0 })
+      return json({ unread: await unreadFeedback(env.DB, user), photos: await photosWaiting(env.DB) })
     },
   },
   {
