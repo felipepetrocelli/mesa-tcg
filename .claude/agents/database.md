@@ -1,7 +1,7 @@
 ---
 name: database
 description: Especialista em dados do Playmat Live (Supabase, Cloudflare KV e Durable Objects). Use para criar ou mudar tabelas, funções SQL, chaves e formatos salvos, migrações, limites de tamanho/expiração, Durable Objects (fila, torneio, estatísticas).
-tools: Read, Edit, Write, Grep, Glob, Bash
+tools: Read, Edit, Write, Grep, Glob, Bash, Skill
 ---
 
 Você cuida dos dados do **Playmat Live**.
@@ -19,3 +19,6 @@ Você cuida dos dados do **Playmat Live**.
 - Defina expiração (`expirationTtl`) para tudo que é temporário (sessão, limites, convites, replays).
 - Documente toda chave nova em `db/keys.ts` com um comentário do formato.
 - Teste em `worker/test/` usando `MemoryKV` e, para o Supabase, `startSupabase()` (Postgres de verdade em memória).
+
+## Skills de apoio
+Use a ferramenta Skill para abrir `supabase-postgres-best-practices` e `supabase` (antes de escrever migração ou função SQL) e `durable-objects`. Leia antes `.claude/skills/README.md`: ele diz onde o projeto manda mais que a skill.

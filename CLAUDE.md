@@ -8,6 +8,7 @@ Site: https://mesa-tcg.favpetrocelli.workers.dev (deploy automático da Cloudfla
   `frontend`, `backend`, `database`, `game-engine`, `card-effects`, `vision` e `qa`. Se faltar um especialista, crie outro agente lá.
 - Efeito de carta (revisar, regra nova, bug "a carta fez/não fez"): agente `card-effects`; auditoria `npx tsx scripts/audit-effects.ts`.
 - Mapa do código e decisões: `docs/ARCHITECTURE.md`.
+- Skills de apoio (Supabase, Cloudflare, React, visual) em `.claude/skills/`: use a que combina com a tarefa. Se contrariar este arquivo ou `docs/`, vale o projeto; leia `.claude/skills/README.md` antes de seguir uma delas.
 - Textos do app em português do Brasil, para jogador (não para programador). O inglês é traduzido na hora de mostrar: texto novo ou mudado ⇒ `npm run i18n` e a tradução em `src/i18n/en/` (regras em `src/i18n/README.md`).
 - O dono do projeto não instala Node no PC: entregas para ele testar são o site publicado ou o arquivo único (`npm run build:arquivo`).
 
