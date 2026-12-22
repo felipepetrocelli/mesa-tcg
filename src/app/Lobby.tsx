@@ -112,6 +112,7 @@ export function Lobby(p: Props) {
   useEffect(() => onInstallChange(() => setInstallable(canInstall())), [])
   const [rules, setRules] = useState(false)
   const [quick, setQuick] = useState<{ waiting: number; found?: string; ranked?: boolean; cancel: () => void } | null>(null)
+  const [quickErr, setQuickErr] = useState('')
   const quickRef = useRef<(() => void) | null>(null)
   useEffect(() => () => quickRef.current?.(), [])
   const ux = () => ({ leader: p.decks[p.deckIdx]?.leader, mode: p.mode === 'virtual' ? 'virtual' : 'fisico' })
@@ -120,6 +121,7 @@ export function Lobby(p: Props) {
     void askNotif()
     const q = findOpponent(p.name.trim(), p.mode, (w) => setQuick((cur) => (cur ? { ...cur, waiting: w } : cur)), p.session?.token)
     quickRef.current = q.cancel
+    setQuickErr('')
     setQuick({ waiting: 0, cancel: q.cancel })
     q.done
       .then((m) => {
@@ -129,7 +131,10 @@ export function Lobby(p: Props) {
         if (m.role === 'host') p.onHost?.(m.code)
         else setTimeout(() => p.onJoin(m.code), 3000)
       })
-      .catch(() => setQuick(null))
+      .catch((e: Error) => {
+        setQuick(null)
+        if (e.message !== 'cancelado') setQuickErr(e.message)
+      })
   }
   const showIos = !installable && isIOS() && !isStandalone() && location.protocol === 'https:'
 
@@ -336,6 +341,7 @@ export function Lobby(p: Props) {
               </span>
             </button>
           )}
+          {quickErr && <div className="error">{quickErr}</div>}
           {quick && (
             <div className="quick-box">
               {quick.found ? (

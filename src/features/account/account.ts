@@ -1,3 +1,4 @@
+import type { Suspension } from '../../../shared/reports'
 import type { Deck } from '../decks/decks'
 
 /**
@@ -78,7 +79,7 @@ export const signIn = (user: string, pass: string, create: boolean) => enter(cre
 export const resetPassword = (user: string, code: string, pass: string) => enter('/api/reset', { user, code, pass })
 
 /** `recovery`: já tem código de recuperação (contas antigas e as do Google começam sem). `social`: entra por rede social, sem senha. */
-export type AccountInfo = { admin?: boolean; recovery?: boolean; social?: boolean }
+export type AccountInfo = { admin?: boolean; recovery?: boolean; social?: boolean; /** Suspensa por quem cuida do app: não joga na Partida rápida nem alcança outros jogadores. */ suspended?: Suspension | null }
 export const accountInfo = (s: Session) => call<AccountInfo>('/api/me', { token: s.token })
 export const newRecovery = async (s: Session) => (await call<{ recovery: string }>('/api/recovery', { method: 'POST', token: s.token })).recovery
 

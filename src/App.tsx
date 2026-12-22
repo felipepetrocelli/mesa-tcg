@@ -105,6 +105,7 @@ export default function App() {
   /** A minha sala aparece na lista de salas abertas? `null`: não se aplica (partida rápida, torneio, sala de outro). */
   const [openRoom, setOpenRoom] = useState<boolean | null>(null)
   const [listed, setListed] = useState(false)
+  const [listErr, setListErr] = useState('')
   const [status, setStatus] = useState<RoomStatus>('conectando')
   const [statusDetail, setStatusDetail] = useState<string>()
   const [remote, setRemote] = useState<MediaStream | null>(null)
@@ -444,7 +445,11 @@ export default function App() {
   useEffect(() => {
     if (!room || !openRoom || status !== 'aguardando') return
     setListed(false)
-    return showInList(room.code, room.myName, mode, setListed)
+    setListErr('')
+    return showInList(room.code, room.myName, mode, (ok, error) => {
+      setListed(ok)
+      setListErr(error ?? '')
+    })
   }, [room, openRoom, status, mode])
 
   // Ao conectar, manda apresentação e estado atual.
@@ -1924,7 +1929,7 @@ export default function App() {
                         <input type="checkbox" checked={openRoom} onChange={(e) => setOpenRoom(e.target.checked)} />
                         <span>
                           <b>Mostrar na lista de salas abertas</b>
-                          <small>{!openRoom ? 'Agora só entra quem tem o código.' : listed ? 'Aparece para todos com o seu nome.' : 'Colocando a sala na lista…'}</small>
+                          <small>{!openRoom ? 'Agora só entra quem tem o código.' : listed ? 'Aparece para todos com o seu nome.' : listErr || 'Colocando a sala na lista…'}</small>
                         </span>
                       </label>
                     )}

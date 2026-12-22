@@ -9,6 +9,7 @@ import { K } from '../db/keys.ts'
 import { rateLimit } from '../db/store.ts'
 import { isAdmin, sessionUser, userExists } from '../db/users.ts'
 import { sendPush } from '../services/push.ts'
+import { notSuspended } from './safety.ts'
 
 const MAX_REPLAY = 900_000
 const GONE = 'Essa partida não está mais nos destaques.'
@@ -98,7 +99,7 @@ async function keep(db: AuthCtx['env']['DB'], id: string) {
 
 export const authRoutes: Route<AuthCtx>[] = [
   { method: 'GET', path: '/api/highlights/pending', handler: async ({ env, user }) => json(await pendingHighlights(env.DB, user)) },
-  { method: 'POST', path: '/api/highlights', handler: nominate },
+  { method: 'POST', path: '/api/highlights', handler: notSuspended(nominate) },
   {
     method: 'POST',
     path: /^\/api\/highlights\/([\w-]+)\/answer$/,

@@ -148,3 +148,12 @@ test('destaques: votos decidem; sem votos, a partida mais emocionante; depois de
   const r = rankHighlights([h('calma', {}), h('virada', { low: 5 }), h('votada', { likes: 4 }), h('velha', { shown: now - 8 * 86400_000, likes: 9 }), h('espera', { shown: null })], now)
   assert.deepEqual([r.week.map((x) => x.id), r.past.map((x) => x.id)], [['votada', 'virada', 'calma'], ['velha']])
 })
+
+test('destaques: conta suspensa não indica partida', async () => {
+  const { as } = await setup('admin1', 'ana', 'beto')
+  assert.equal((await as.admin1('POST', '/admin/suspensions', { user: 'ana', days: 7, reason: 'teste' })).status, 200)
+  const r = await as.ana('POST', '/highlights', entry('beto'))
+  assert.equal(r.status, 403)
+  assert.match(r.data.error, /^Sua conta está suspensa/)
+  assert.deepEqual((await as.beto('GET', '/highlights/pending')).data.ask, [])
+})

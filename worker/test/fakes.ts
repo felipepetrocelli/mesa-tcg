@@ -64,11 +64,12 @@ export function makeEnv(vars: Record<string, string> = {}) {
     ...vars,
     DB,
     ASSETS: { fetch: async () => new Response('site', { status: 200 }) },
-    MATCH: namespace((s) => new Matchmaker(s)),
+    MATCH: namespace((s) => new Matchmaker(s, self as never)),
     TOURNEY: namespace((s) => new Tournament(s)),
     STATS: namespace((s) => new Stats(s)),
     RANKED: namespace(() => ranked),
   }
+  const self: unknown = env
   ranked = new Ranked({ storage: rankedStorage }, env as never)
   /** Adianta o relógio do ranking: tudo o que está guardado fica `ms` mais velho e o alarme toca, se venceu. */
   const passRanked = async (ms: number) => {

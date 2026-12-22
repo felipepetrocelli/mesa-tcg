@@ -5,6 +5,7 @@ import { cleanCode, normUser, USER_RE } from '../core/validate.ts'
 import { eraseAccount } from '../db/erase.ts'
 import { K } from '../db/keys.ts'
 import { rateLimit } from '../db/store.ts'
+import { getSuspension } from '../db/suspensions.ts'
 import { createUser, dropAllSessions, dropSession, getUser, isAdmin, newSession, updateUser, userExists } from '../db/users.ts'
 
 const RESET_TTL = 24 * 60 * 60
@@ -87,7 +88,7 @@ export const authRoutes: Route<AuthCtx>[] = [
   },
   { method: '*', path: '/api/me', handler: async ({ env, user }) => {
     const u = await getUser(env.DB, user)
-    return json({ user, admin: isAdmin(env, user), recovery: !!u?.recovery, social: !!u?.social })
+    return json({ user, admin: isAdmin(env, user), recovery: !!u?.recovery, social: !!u?.social, suspended: (await getSuspension(env.DB, user)) ?? undefined })
   } },
   {
     // Apaga a conta de vez. Conta de rede social não tem senha para conferir: basta digitar o nome.
