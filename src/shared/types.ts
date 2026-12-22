@@ -1,0 +1,69 @@
+import type { PublicBoard } from '../features/game/virtual'
+import type { AttackMsg, BattleResult } from '../features/game/rules'
+
+export type PlayerState = {
+  name: string
+  life: number
+  don: number
+  donActive: number
+  /** Último turno meu em que os DON!! já entraram (modo câmera). */
+  donTurn?: number
+}
+
+/** Marcador colocado sobre a câmera (posição relativa ao quadro do vídeo, 0..1). */
+export type Token = {
+  id: string
+  kind: 'power' | 'count' | 'label' | 'chip'
+  x: number
+  y: number
+  value?: number
+  text?: string
+  color?: string
+  /** Sinal de ataque: uid da carta digital que está atacando (a seta sai dela). */
+  from?: string
+}
+
+export type Msg =
+  /** on: 'sender' = marcadores sobre a câmera de quem manda; 'receiver' = sobre a câmera de quem recebe. */
+  | { type: 'tokens'; tokens: Token[]; on?: 'sender' | 'receiver' }
+  | { type: 'hello'; name: string; v?: string }
+  | { type: 'state'; state: PlayerState }
+  | { type: 'chat'; text: string; at: number }
+  | { type: 'coin'; result: 'cara' | 'coroa'; by: string; at: number }
+  | { type: 'turn'; activeIsHost: boolean; turn: number }
+  | { type: 'identify'; cardId: string; name: string; by: string }
+  | { type: 'vboard'; board: PublicBoard | null }
+  | { type: 'vlog'; text: string }
+  | { type: 'reveal'; cardId: string; name: string; quiet?: boolean; toHand?: 'deck' | 'trash' }
+  | { type: 'decklist'; name: string; ids: string[] }
+  | { type: 'attack'; attack: AttackMsg }
+  | { type: 'battle'; result: BattleResult }
+  | { type: 'gameover'; loser: string; reason: string }
+  /** Marcador aplicado numa carta digital do oponente (ou etiqueta tirada: removeTag = índice, -1 = contador −1). */
+  | { type: 'vmod'; uid: string; mod?: import('../features/game/virtual').CardMod; removeTag?: number }
+  /** Relógio de xadrez: tempo total por jogador (0 = desligado) e o tempo já usado por cada um. */
+  | { type: 'clock'; limitMin: number; usedHost: number; usedGuest: number }
+  /** Efeito de carta aplicado no tabuleiro digital do oponente (KO, descansar, −poder…). */
+  | { type: 'vact'; act: import('../features/game/effectRun').VAct }
+  /** Oponente com cartas físicas: pedido do que fazer no tabuleiro dele, e a confirmação. */
+  | { type: 'vask'; id: number; text: string }
+  | { type: 'vaskdone'; id: number; text: string }
+  /** Dados para decidir quem começa: cada rodada é [dado do anfitrião, dado do convidado]; empates jogam de novo. */
+  /** O atacante terminou os efeitos [When Attacking]: a defesa pode concluir. */
+  | { type: 'atkready' }
+  /** Reação rápida (Boa jogada!, GG, emoji). */
+  | { type: 'emote'; text: string }
+  /** Pedidos que o outro aceita ou recusa: revanche (nova partida) e desfazer a última ação. */
+  | { type: 'req'; kind: 'rematch' | 'undo'; op: 'ask' | 'yes' | 'no' | 'cancel'; text?: string }
+  | { type: 'dice'; rounds: [number, number][]; at: number }
+  /** Quem começa (decidido nos dados, antes da mão inicial). */
+  | { type: 'first'; activeIsHost: boolean }
+
+export type LogEntry = { id: number; at: number; from: 'eu' | 'oponente' | 'sistema'; text: string }
+
+export const initialState = (name: string): PlayerState => ({
+  name,
+  life: 5,
+  don: 0,
+  donActive: 0,
+})

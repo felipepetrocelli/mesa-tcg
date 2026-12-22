@@ -1,7 +1,7 @@
 // Protótipo: busca por janela deslizante (sem detectar bordas). Uso: node scripts/slide.ts img
 import { readFileSync } from 'node:fs'
 import sharp from 'sharp'
-import { FEAT_W, FEAT_H, FEAT_LEN } from '../src/lib/vision.ts'
+import { FEAT_W, FEAT_H, FEAT_LEN } from '../src/features/camera/vision.ts'
 const idx = JSON.parse(readFileSync('/tmp/cardIndex.json', 'utf8'))
 const ids: string[] = idx.ids.split(',')
 const feats = new Int8Array(Buffer.from(idx.feats, 'base64'))

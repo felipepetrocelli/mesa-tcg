@@ -1,4 +1,4 @@
-import type { Deck } from '../lib/decks'
+import type { Deck } from '../features/decks/decks'
 import data from './presetDecks.json'
 
 /**

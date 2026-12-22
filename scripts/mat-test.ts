@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import sharp from 'sharp'
 ;(globalThis as unknown as { self: object }).self = { postMessage() {} }
-const W = await import('../src/lib/recog.worker.ts')
+const W = await import('../src/features/camera/recog.worker.ts')
 const names = JSON.parse(readFileSync('/tmp/pr/byid.json', 'utf8'))
 if (process.env.PREFER) W.setPreferForTest(process.env.PREFER.split(','))
 for (const f of process.argv.slice(2)) {

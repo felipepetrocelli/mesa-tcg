@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import sharp from 'sharp'
-import { warpCard, feature, quantize, FEAT_LEN, type Quad } from '../src/lib/vision.ts'
+import { warpCard, feature, quantize, FEAT_LEN, type Quad } from '../src/features/camera/vision.ts'
 
 const [dir, urlPrefix] = process.argv.slice(2)
 const pathsFile = 'src/data/cardPaths.json'
