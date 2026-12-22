@@ -1,5 +1,5 @@
 /**
- * Leitor de efeitos (src/lib/effects.ts) contra o texto de todas as cartas.
+ * Leitor de efeitos (src/features/game/effects.ts) contra o texto de todas as cartas.
  * - nenhuma parte de efeito pode ficar sem ação (seria "resolva manualmente");
  * - o resultado de cada carta é comparado com tests/fixtures/actions.snap.json:
  *   mudou de propósito? rode `npm run test:update` e confira a diferença no git.

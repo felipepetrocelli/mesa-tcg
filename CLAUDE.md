@@ -5,7 +5,8 @@ Site: https://mesa-tcg.favpetrocelli.workers.dev (deploy automático da Cloudfla
 
 ## Como trabalhar aqui
 - Pedidos grandes: comece pelo agente `tech-lead` (`.claude/agents/`), que divide o trabalho entre os especialistas:
-  `frontend`, `backend`, `database`, `game-engine`, `vision` e `qa`. Se faltar um especialista, crie outro agente lá.
+  `frontend`, `backend`, `database`, `game-engine`, `card-effects`, `vision` e `qa`. Se faltar um especialista, crie outro agente lá.
+- Efeito de carta (revisar, regra nova, bug "a carta fez/não fez"): agente `card-effects`; auditoria `npx tsx scripts/audit-effects.ts`.
 - Mapa do código e decisões: `docs/ARCHITECTURE.md`.
 - Textos do app em português do Brasil, para jogador (não para programador).
 - O dono do projeto não instala Node no PC: entregas para ele testar são o site publicado ou o arquivo único (`npm run build:arquivo`).

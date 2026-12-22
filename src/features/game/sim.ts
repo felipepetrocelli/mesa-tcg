@@ -7,14 +7,18 @@
  */
 import type { Card } from '../decks/cards'
 import { botChoosesTrash, botDefense, botMove, type BotLevel, type BotMove } from './bot'
-import { checkCond, discountText, type OppView } from './contFx'
-import { applyVact, detectEffects, endOfTurnPrompts, promptFor, withCont, type Prompt, type VAct } from './effectRun'
-import { IMMUNE_KO, isOptional, matchesFilter, NEGATED, parseEffect, type Action, type Segment } from './effects'
+import { checkCond, discountText, type ContCtx2, type OppView } from './contFx'
+import { applyVact, cheapest, detectEffects, endOfTurnPrompts, promptFor, withCont, type Prompt, type VAct } from './effectRun'
+import { EOT_BOTTOM, EOT_TRASH, isOptional, matchesFilter, NEGATED, parseEffect, revealedFilter, type Action, type Gain, type Segment } from './effects'
 import { handCounter } from './handCounter'
-import { diffMine, diffOpp, reactionPrompts, type RxEvent } from './reactions'
-import { applyReplace, botPicksReplace, isProtected, REMOVE_OPS, replaceOptions } from './replace'
-import { costOf, hasKeyword, hasKw, MAX_CHARS, powerOf } from './rules'
-import { applyMod, draw, expireTags, findField, flipLife, mapCard, moveTo, setLifeUp, startTurn, takeLife, toPublic, type Aura, type VCard, type VState } from './virtual'
+import { counterEvent, extraPrompt, type CounterEvent } from './counterEvent'
+import { deckOut, noPlayByFx, settle, isTurnStart, startOfTurnPrompts, turnStart } from './fieldRules'
+import { attackEvents, battleEndEvents, battleEvents, diffMine, diffOpp, isOnce, reactionPrompts, type RxEvent } from './reactions'
+import { applyReplace, botPicksReplace, REPLACE_OPS, replaceOptions, replaceVact } from './replace'
+import { ATK_COST, costOf, hasKw, hasTag, MAX_CHARS, powerOf } from './rules'
+import { fieldMatches } from './conditions'
+import { canTarget, noKoInBattle, wantsLeader, wantsStage } from './targets'
+import { applyMod, discardByFx, draw, endBattle, expireTags, findField, flipLife, leaveField, mapCard, moveTo, noteEv, restByFx, setLifeUp, startTurn, takeLife, toPublic, type Aura, type VCard, type VState } from './virtual'
 
 export type Side = 0 | 1
 export const other = (sd: Side): Side => (sd === 0 ? 1 : 0)
@@ -27,7 +31,9 @@ export type Defense = { blocker: string | null; use: string[] }
 export type SimState = { p: [VState, VState]; active: Side; turn: number; winner: Side | null; tried: string[]; battle: SimBattle | null }
 
 /** Um ponto de decisão no meio de um efeito: onde ele parou e o que ainda está na fila. */
-export type FxPoint = { prompt: SidePrompt; segs: Segment[]; si: number; ai: number; done: string[]; failed: number[]; used: boolean; queue: SidePrompt[] }
+export type FxPoint = { prompt: SidePrompt; segs: Segment[]; si: number; ai: number; done: string[]; failed: number[]; used: boolean; queue: SidePrompt[]; revealed?: VCard | null; last?: Picked }
+/** Cartas escolhidas por último ("that card"). */
+export type Picked = { uids: string[]; side: 'mine' | 'opp' }
 /** O que falta decidir. `base` = o que o robô de regras fixas faria. */
 export type FxAsk =
   | { kind: 'use'; base: boolean }
@@ -56,9 +62,12 @@ export function canPay(seg: Segment, st: VState, uid: string, fits: (c: VCard, f
   })
 }
 
+/** Escolhas que o motor não faz: ficam com a regra fixa. */
+const NO_SIM_PICK = new Set<Action['kind']>(['swapBase', 'trashForPower', 'retarget', 'revealHand'])
+
 /** Pergunta "quais cartas?" para esta ação; null = o motor não simula essa escolha (ou não há o que escolher). */
 export function askPick(a: Action, base: string[], cands: VCard[], max: number, exact: boolean, { byId, effects }: Cards): FxAsk | null {
-  if (!cands.length || a.kind === 'swapBase' || a.kind === 'trashForPower' || (a.kind === 'target' && a.all)) return null
+  if (!cands.length || NO_SIM_PICK.has(a.kind) || (a.kind === 'target' && a.all)) return null
   const filt = a.kind === 'look' || a.kind === 'trashHand' || a.kind === 'handToLife' ? a.filter : undefined
   const ok = (c: VCard) => !filt || (!!byId.get(c.id) && matchesFilter(byId.get(c.id)!, effects.has(`trigger:${c.id}`), filt))
   return {
@@ -99,6 +108,8 @@ type TargetA = Extract<Action, { kind: 'target' }>
 /** Partes que rodam sozinhas quando obrigatórias (mesma lista da janela de efeitos). */
 const AUTO = new Set<Action['kind']>(['draw', 'mill', 'selfPower'])
 const donOf = (x: VState) => x.donActive + x.donRested + [x.leader, ...x.chars].reduce((t, c) => t + (c?.don ?? 0), 0)
+/** Como um lado vê o tabuleiro do outro (condições, filtros, efeitos contínuos). */
+const view = (s: VState, aura?: Aura): OppView & { aura?: Aura } => ({ life: s.life.length, hand: s.hand.length, don: donOf(s), chars: s.chars, leader: s.leader, aura })
 
 export class Sim {
   p: [VState, VState]
@@ -142,7 +153,6 @@ export class Sim {
     const { byId, effects } = this.x
     const st = this.p[sd]
     const ot = this.p[other(sd)]
-    const view = (s: VState, aura?: Aura): OppView & { aura?: Aura } => ({ life: s.life.length, hand: s.hand.length, don: donOf(s), chars: s.chars, leader: s.leader, aura })
     const aura = withCont(ot, effects, byId, this.active !== sd, view(st)).aura
     return (v[sd] = withCont(st, effects, byId, this.active === sd, view(ot, aura)))
   }
@@ -160,10 +170,19 @@ export class Sim {
     const prev = this.p[sd]
     if (prev === next) return
     const { byId, effects } = this.x
+    next = settle(prev, next, effects)
     for (const f of detectEffects(prev, next, log, byId, effects, this.active === sd)) this.queue.push({ ...f, side: sd })
-    this.fireRx(sd, diffMine(prev, next, byId, log), next)
+    this.fireRx(sd, diffMine(prev, next), next)
     this.fireRx(other(sd), diffOpp(toPublic(prev), toPublic(next), byId))
     this.p[sd] = next
+    this.checkDeck(sd)
+  }
+  /** Deck vazio: perde na hora (ou vence, OP03-040); o OP15-022 só perde no fim do turno (`end`). */
+  private checkDeck(sd: Side, end = false) {
+    if (this.winner != null) return
+    const r = deckOut(this.p[sd], this.x.effects)
+    if (r === 'win') this.winner = sd
+    else if (r === 'lose' || (r === 'later' && end)) this.winner = other(sd)
   }
 
   /** Efeito de `sd` no tabuleiro do outro lado (com as substituições "instead" decididas pelo dono). */
@@ -177,12 +196,15 @@ export class Sim {
       return
     }
     let rest = a
-    if (REMOVE_OPS.includes(a.op)) {
+    if (REPLACE_OPS.includes(a.op)) {
       for (const u of a.uids ?? []) {
-        const opts = replaceOptions(st, u, a.op, 'effect', this.active === os, this.turn, byId, effects)
-        const pick = opts.length ? botPicksReplace(st, opts) : null
+        const opts = replaceOptions(st, u, a.op, 'effect', this.active === os, this.turn, byId, effects, view(this.p[sd]), a.srcId)
+        const pick = opts.length ? botPicksReplace(st, opts, byId) : null
         if (!pick) continue
-        st = applyReplace(st, pick, this.turn)
+        // Custo "rest 1 of your opponent's Characters": vale no tabuleiro de quem usou o efeito.
+        const back = replaceVact(st, pick, byId)
+        st = applyReplace(st, pick, this.turn, byId)
+        if (back) this.set(sd, applyVact(this.p[sd], back, byId).next)
         rest = { ...rest, uids: (rest.uids ?? []).filter((x) => x !== u) }
       }
       if (!rest.uids?.length) return this.set(os, st)
@@ -192,7 +214,7 @@ export class Sim {
 
   /** Resolve todos os efeitos na fila (com limite, para combinações sem fim). */
   drain() {
-    for (let i = 0; this.queue.length && i < 60; i++) {
+    for (let i = 0; this.queue.length && this.winner == null && i < 60; i++) {
       const pr = this.queue.shift()!
       new EffectRunner(this, pr).run()
     }
@@ -250,10 +272,16 @@ export class Sim {
       target: { kind, uid: t.uid },
       defender: other(sd),
     }
-    this.p[sd] = mapCard(this.p[sd], a.uid, (x) => ({ ...x, rested: true }))
+    this.p[sd] = mapCard(this.p[sd], a.uid, (x) => ({ ...x, rested: true, ...(kind === 'char' ? { bt: this.turn } : {}) }))
+    if (hasTag(a, ATK_COST)) for (const u of cheapest(this.p[sd].hand, 2, byId)) this.p[sd] = discardByFx(this.p[sd], u, 'opp')
     this.push(promptFor(a, 'whenAttacking', effects, this.turn), sd)
-    this.fireRx(sd, [{ kind: 'attack', uid: a.uid, targetLeader: kind === 'leader' }, { kind: 'rested', uid: a.uid }])
-    if (kind === 'leader') this.fireRx(other(sd), [{ kind: 'attacked', uid: t.uid }])
+    const ev = attackEvents(a, t, kind)
+    this.fireRx(sd, [...ev.atk, { kind: 'rested', uid: a.uid }])
+    this.fireRx(other(sd), ev.def)
+  }
+
+  private battleCtx(D: Side, s: VState): ContCtx2 {
+    return { s, opp: view(this.p[other(D)]), myTurn: this.active === D, byId: this.x.byId, effects: this.x.effects, turn: this.turn }
   }
 
   /** O que o defensor tem para usar agora: poder do ataque, bloqueadores, counters e eventos. */
@@ -279,20 +307,9 @@ export class Sim {
     const blockers = unblockable ? [] : s.chars.filter((c) => !c.rested && c.uid !== b.target.uid && hasKw(c, effects.get(c.id), 'Blocker', 'Bloqueador') && allowed(c)).map(info)
     const cards = s.hand.map((c) => ({ uid: c.uid, value: handCounter(c, s, byId, effects), cost: 0 })).filter((c) => c.value > 0)
     const events = s.hand
-      .filter((c) => byId.get(c.id)?.category === 'Event')
       .map((c) => {
-        const seg = parseEffect(effects.get(c.id)).find((g) => g.timing === 'counter')
-        if (!seg) return null
-        const pw = seg.actions.find((a) => a.kind === 'target' && a.op === 'power' && a.who === 'mine')
-        const head = seg.text.split(':')[0]
-        const num = (re: RegExp) => Number(re.exec(head)?.[1] ?? 0)
-        return {
-          uid: c.uid,
-          cost: (byId.get(c.id)?.cost ?? 0) + num(/rest (\d+) of your DON!!/i),
-          value: pw && pw.kind === 'target' ? (pw.value ?? 0) : 0,
-          payTrash: num(/trash (\d+) cards? from your hand/i),
-          payDon: num(/DON!! [−-](\d+)/),
-        }
+        const e = counterEvent(c, byId.get(c.id), target, this.battleCtx(b.defender, s))
+        return e && { ...e, uid: c.uid }
       })
       .filter((e): e is NonNullable<typeof e> => !!e && e.value > 0 && e.payTrash <= s.hand.length - 1 && e.payDon <= s.donActive + s.donRested)
     return { s, power, doubleAttack, banish, target: target ? info(target) : null, targetIsLeader: s.leader?.uid === b.target.uid, blockers, cards, events }
@@ -325,38 +342,60 @@ export class Sim {
     if (def.blocker) {
       const c = this.p[D].chars.find((x) => x.uid === def.blocker)
       if (c) {
+        this.p[D] = mapCard(this.p[D], c.uid, (x) => ({ ...x, rested: true }))
         this.push(promptFor(c, 'onBlock', effects, this.turn), D)
+        // O bloqueador entrou no lugar do alvo: agora é com ele que o atacante batalha.
+        const ev = battleEvents({ uid: b.atk, id: b.atkId }, c)
+        this.p[A] = mapCard(this.p[A], b.atk, (x) => ({ ...x, bt: this.turn }))
+        this.fireRx(D, [{ kind: 'rested', side: 'mine', uid: c.uid }, ...ev.def])
+        this.fireRx(A, ev.atk)
         this.drain()
       }
     }
+    const targetUid = def.blocker ?? b.target.uid
+    // Eventos [Counter] com mais efeito ("Then, draw 1 card", "K.O. up to 1 …"): resolvem antes do dano.
+    let evPower = 0
+    let evUsed = false
+    for (const u of def.use) {
+      const s0 = this.cont(D)
+      const hc = s0.hand.find((h) => h.uid === u)
+      const e = hc && counterEvent(hc, byId.get(hc.id), findField(s0, targetUid), this.battleCtx(D, s0))
+      if (!e?.extra) continue
+      const paid = this.payEvent(this.p[D], e, def.use)
+      if (!paid) continue
+      this.set(D, paid)
+      evPower += e.value
+      evUsed = true
+      this.push(extraPrompt(e), D)
+      this.drain()
+      if (this.winner != null) return
+    }
+    const finish = () => {
+      this.battle = null
+      this.p = [endBattle(this.p[0]), endBattle(this.p[1])]
+    }
+    // O atacante ou o alvo saiu de campo antes do dano: a batalha acaba sem dano.
+    if (!findField(this.p[A], b.atk) || !findField(this.p[D], targetUid)) return finish()
     const d = this.defenseInfo()
     this.battle = null
     const s = d.s
-    const target = findField(s, def.blocker ?? b.target.uid)
-    if (!target) return
+    const target = findField(s, targetUid)!
     let n = s
     const isLeader = s.leader?.uid === target.uid
     const texts: string[] = []
-    if (def.blocker) {
-      n = mapCard(n, def.blocker, (c) => ({ ...c, rested: true }))
-      texts.push('bloqueou com')
-    }
-    let defPower = powerOf(target, byId.get(target.id), false)
+    if (def.blocker) texts.push('bloqueou com')
+    if (evUsed) texts.push('evento x (pagou')
+    let defPower = powerOf(target, byId.get(target.id), false) + evPower
     for (const c of d.cards) {
       if (!def.use.includes(c.uid)) continue
       n = moveTo(n, c.uid, 'trash')
       defPower += c.value
     }
-    const free = s.hand.filter((h) => !def.use.includes(h.uid)).sort((a, z) => handCounter(a, s, byId, effects) - handCounter(z, s, byId, effects))
     for (const e of d.events) {
-      if (!def.use.includes(e.uid) || free.length < e.payTrash || e.cost > n.donActive || d.cards.some((c) => c.uid === e.uid)) continue
-      n = moveTo({ ...n, donActive: n.donActive - e.cost, donRested: n.donRested + e.cost }, e.uid, 'trash')
-      for (const h of free.splice(0, e.payTrash)) n = moveTo(n, h.uid, 'trash')
-      if (e.payDon) {
-        const fa = Math.min(e.payDon, n.donActive)
-        const fr = Math.min(e.payDon - fa, n.donRested)
-        n = { ...n, donActive: n.donActive - fa, donRested: n.donRested - fr, donDeck: n.donDeck + fa + fr }
-      }
+      if (!def.use.includes(e.uid) || d.cards.some((c) => c.uid === e.uid)) continue
+      const paid = this.payEvent(n, e, def.use)
+      if (!paid) continue
+      n = paid
       defPower += e.value
       texts.push('evento x (pagou')
     }
@@ -377,16 +416,19 @@ export class Sim {
           n = { ...n, life: n.life.slice(0, -1), ...(d.banish ? { trash: [...n.trash, top] } : { hand: [...n.hand, top] }) }
           if (!d.banish && effects.get(`trigger:${top.id}`)) triggers.push(top)
         }
-    } else if (hit && !hasKw(target, effects.get(target.id), 'Não é KO em batalha')) {
-      const opts = replaceOptions(s, target.uid, 'ko', 'battle', false, -1, byId, effects)
-      const ro = opts.length ? botPicksReplace(n, opts) : null
-      if (ro) n = applyReplace(n, ro, -1)
+    } else if (hit && !noKoInBattle(target, byId.get(b.atkId), effects)) {
+      const opts = replaceOptions(s, target.uid, 'ko', 'battle', this.active === D, this.turn, byId, effects, view(this.p[A]), b.atkId).filter((o) => !o.costs.some((c) => c.kind === 'restOpp'))
+      const ro = opts.length ? botPicksReplace(n, opts, byId) : null
+      if (ro) n = applyReplace(n, ro, this.turn, byId)
       else {
-        n = moveTo(n, target.uid, 'trash')
+        n = leaveField(n, target.uid, 'ko', 'battle', b.atkId)
         battleKo = true
         texts.push('KO')
       }
     }
+    // [Trigger] só da vida que foi mesmo para a mão (ST13-003 manda a virada para cima ao deck).
+    n = endBattle(settle(this.p[D], n, effects))
+    this.p[A] = endBattle(this.p[A])
     if (defeated) {
       this.p[D] = n
       this.winner = A
@@ -397,35 +439,56 @@ export class Sim {
     // Como na tela, o dano conta pelo alvo original do ataque.
     const leaderHit = hit && b.target.kind === 'leader'
     for (const f of detectEffects(prev, n, texts.join(' '), byId, effects, this.active === D)) this.queue.push({ ...f, side: D })
-    this.fireRx(D, [...diffMine(prev, n, byId, texts.join(' ')), ...(leaderHit ? [{ kind: 'damage', side: 'mine' } as RxEvent] : [])], n)
+    const ends = isLeader ? { atk: [], def: [] } : battleEndEvents(findField(this.p[A], b.atk), target, !findField(n, target.uid), this.p[A].leader?.uid === b.atk)
+    this.fireRx(D, [...diffMine(prev, n), ...ends.def, ...(leaderHit ? [{ kind: 'damage', side: 'mine' } as RxEvent] : [])], n)
     const ev = diffOpp(toPublic(prev), toPublic(n), byId)
     if (leaderHit) ev.push({ kind: 'damage', side: 'opp', attackerUid: b.atk })
     if (def.blocker) ev.push({ kind: 'blocker', side: 'opp' })
     if (battleKo) ev.push({ kind: 'battleKo', attackerUid: b.atk })
-    this.fireRx(A, ev)
+    this.fireRx(A, [...ev, ...ends.atk])
     this.p[D] = n
+    this.checkDeck(D)
     this.drain()
     this.triggers(D, triggers)
   }
 
   /** Cartas de [Trigger] que saíram da vida: ativa (ou guarda na mão). `first` impõe a decisão da primeira. */
   triggers(D: Side, cards: VCard[], first?: boolean) {
+    const A = other(D)
     for (const [i, c] of cards.entries()) {
       const pr = promptFor(c, 'trigger', this.x.effects)
       if (!pr?.segs.some((g) => g.actions.length) || !this.p[D].hand.some((h) => h.uid === c.uid)) continue
       const use = i === 0 && first != null ? first : (this.decider[D]?.trigger(this, { side: D, cards: cards.slice(i), queue: [...this.queue] }) ?? true)
       if (!use) continue
-      this.p[D] = moveTo(this.p[D], c.uid, 'trash')
+      this.p[D] = noteEv(moveTo(this.p[D], c.uid, 'trash'), { op: 'trigger', by: 'mine', uid: c.uid, id: c.id })
       this.push(pr, D)
-      this.fireRx(D, [{ kind: 'trigger' }])
+      this.fireRx(D, [{ kind: 'trigger', side: 'mine' }])
+      this.fireRx(A, [{ kind: 'trigger', side: 'opp' }])
       this.drain()
     }
   }
 
-  passTurn(eotDone = false) {
+  /** Paga um Evento [Counter]: DON!!, descartes (as cartas de menor counter que não vão ser usadas) e DON!! devolvidos. null = não dá. */
+  private payEvent(n: VState, e: CounterEvent, use: string[]): VState | null {
+    const { byId, effects } = this.x
+    const hc = (c: VCard) => handCounter(c, n, byId, effects)
+    const free = n.hand.filter((h) => !use.includes(h.uid)).sort((a, z) => hc(a) - hc(z))
+    if (free.length < e.payTrash || e.cost > n.donActive) return null
+    n = noteEv(moveTo({ ...n, donActive: n.donActive - e.cost, donRested: n.donRested + e.cost }, e.c.uid, 'trash'), { op: 'event', by: 'mine', uid: e.c.uid, id: e.c.id })
+    for (const h of free.slice(0, e.payTrash)) n = moveTo(n, h.uid, 'trash')
+    if (!e.payDon) return n
+    const fa = Math.min(e.payDon, n.donActive)
+    const fr = Math.min(e.payDon - fa, n.donRested)
+    return { ...n, donActive: n.donActive - fa, donRested: n.donRested - fr, donDeck: n.donDeck + fa + fr }
+  }
+
+  passTurn(eotDone = false, sotDone = false) {
     // [End of Your Turn] do Líder, Estágio e Personagens, antes de o turno passar.
     if (!eotDone) for (const f of endOfTurnPrompts(this.p[this.active], this.x.effects, this.turn)) this.queue.push({ ...f, side: this.active })
     this.drain()
+    // OP15-022: com o deck vazio, perde no fim do turno.
+    this.checkDeck(this.active, true)
+    this.checkDeck(other(this.active), true)
     if (this.winner != null) return
     const extra = !!this.p[this.active].extraTurn
     const next: Side = extra ? this.active : other(this.active)
@@ -437,14 +500,22 @@ export class Sim {
     }
     this.p = [clear(this.p[0]), clear(this.p[1])]
     if (extra) this.p[this.active] = { ...this.p[this.active], extraTurn: undefined }
-    if (!this.p[next].deck.length) {
-      this.winner = this.active
-      return
-    }
-    this.p[next] = startTurn(this.p[next], { first: false, turn })
     this.active = next
     this.turn = turn
     this.tried = new Set()
+    // "at the start of your turn": antes de desvirar e comprar.
+    if (!sotDone) for (const f of startOfTurnPrompts(this.cont(next), view(this.p[other(next)]), this.x.byId, this.x.effects)) this.queue.push({ ...f, side: next })
+    this.drain()
+    if (this.winner != null) return
+    this.beginTurn()
+  }
+
+  /** Desvira, compra e recebe DON!!. */
+  private beginTurn() {
+    const next = this.active
+    const { turn } = this
+    this.p[next] = startTurn(this.p[next], { first: false, turn, ...turnStart(this.cont(next), this.cont(next).aura, this.cont(other(next)).aura, this.x.byId, this.x.effects) })
+    this.checkDeck(next)
   }
 
   /** Continua um efeito parado numa decisão e depois a fila (e o fim do turno, se era um efeito dele). */
@@ -455,6 +526,11 @@ export class Sim {
     this.force = null
     this.drain()
     if (pt.prompt.timing === 'endOfTurn' && this.winner == null) this.passTurn(true)
+    // "At the start of your turn": na tela o turno ainda é o anterior; no motor já é o novo, só falta desvirar e comprar.
+    if (this.winner == null && isTurnStart(pt.prompt)) {
+      if (this.active === pt.prompt.side) this.beginTurn()
+      else this.passTurn(true, true)
+    }
   }
 
   /** Próxima jogada do robô de regras fixas. */
@@ -498,6 +574,8 @@ class EffectRunner {
     this.used = pt.used
     this.si = pt.si
     this.ai = pt.ai
+    this.revealed = pt.revealed ?? null
+    if (pt.last) this.lastPicked = pt.last
     this.resumed = true
   }
   /** Decide aqui? Primeiro a opção em teste; depois quem joga de verdade; null = regras fixas. */
@@ -510,7 +588,7 @@ class EffectRunner {
     }
     const d = sim.decider[this.sd]
     if (!d) return null
-    return d.effect(sim, { prompt: this.pr, segs: [...this.segs], si: this.si, ai: this.ai, done: [...this.done], failed: [...this.failed], used: this.used, queue: [...sim.queue] }, ask)
+    return d.effect(sim, { prompt: this.pr, segs: [...this.segs], si: this.si, ai: this.ai, done: [...this.done], failed: [...this.failed], used: this.used, queue: [...sim.queue], revealed: this.revealed, last: this.lastPicked }, ask)
   }
   private get s() {
     return this.sim.cont(this.sd)
@@ -544,12 +622,13 @@ class EffectRunner {
       if (this.ai === 0 && !this.uses(seg)) continue
       for (; this.ai < seg.actions.length; this.ai++) {
         if (this.failed.has(si) || sim.winner != null) break
+        if (this.actCond(seg.actions[this.ai]) === false) continue
         this.act(seg.actions[this.ai], si)
         this.done.add(`${si}:${this.ai}`)
         if (!this.failed.has(si)) this.used = true
       }
     }
-    if (this.used && pr.segs.some((g) => /\[Once Per Turn\]/.test(g.text))) sim.p[this.sd] = mapCard(sim.p[this.sd], pr.uid, (c) => ({ ...c, opt: sim.turn }))
+    if (this.used && pr.segs.some((g) => isOnce(g.text))) sim.p[this.sd] = mapCard(sim.p[this.sd], pr.uid, (c) => ({ ...c, opt: sim.turn }))
   }
 
   /** Usa esta parte? Obrigatória: a regra fixa. Opcional: quem decide pode mudar, se a condição vale e o custo dá. */
@@ -565,6 +644,7 @@ class EffectRunner {
 
   private skip(seg: Segment): boolean {
     const st = this.s
+    if (seg.text.startsWith(EOT_TRASH) || seg.text.startsWith(EOT_BOTTOM) || seg.actions.some((a) => a.kind === 'donMatch')) return false
     if (seg.actions.some((a) => a.kind === 'donMinus' || a.kind === 'trashSelf' || a.kind === 'selfBounce' || a.kind === 'swapBase')) return true
     const th = seg.actions.find((a) => a.kind === 'trashHand')
     if (th && th.kind === 'trashHand' && (st.hand.length <= th.n || st.hand.filter((c) => this.fits(c, th.filter)).length < th.n)) return true
@@ -577,37 +657,42 @@ class EffectRunner {
   /** A condição "If …" da parte não vale agora? */
   private condFalse(seg: Segment): boolean {
     const st = this.s
-    const { byId, effects } = this.sim.x
-    const op = this.sim.p[other(this.sd)]
     const m = /(?:^|: |\] )If ((?:\[[^\]]*\]|[^,.[])+),/.exec(seg.text)
     if (!m) return false
     const me = findField(st, this.pr.uid) ?? { uid: this.pr.uid, id: this.pr.id }
-    const opp = { life: op.life.length, hand: op.hand.length, don: op.donActive + op.donRested, chars: op.chars, leader: op.leader }
-    return checkCond(m[1], me, byId.get(this.pr.id), { s: st, opp, myTurn: this.sim.active === this.sd, byId, effects }) === false
+    return checkCond(m[1], me, this.card(this.pr.id), { ...this.ctx(), s: st }) === false
   }
 
+  /** Tabuleiros como as condições e os filtros veem agora (mesmo contexto da janela de efeitos). */
+  private ctx(): ContCtx2 {
+    const { byId, effects } = this.sim.x
+    return { s: this.s, opp: view(this.sim.p[other(this.sd)]), myTurn: this.sim.active === this.sd, byId, effects, turn: this.sim.turn }
+  }
+  /** Carta em campo combina com a descrição ("{Navy} type Character with a cost of 4 or less")? */
+  private okField(c: VCard, filter: string): boolean {
+    return fieldMatches(c, filter, this.ctx(), true, this.pr.uid) === true
+  }
   private okTarget(a: TargetA, c: VCard, mine: boolean): boolean {
-    const { effects } = this.sim.x
-    const cd = this.card(c.id)
-    const ownersTurn = (this.sim.active === this.sd) === mine
-    if (a.maxCost != null && costOf(c, cd?.cost ?? 0) > a.maxCost) return false
-    if (a.maxPower != null && powerOf(c, cd, ownersTurn) > a.maxPower) return false
-    if (a.maxBase != null && (cd?.power ?? 0) > a.maxBase) return false
-    if (a.rested && !c.rested) return false
-    if (a.minDon && (c.don ?? 0) < a.minDon) return false
-    if (a.costEqDon && costOf(c, cd?.cost ?? 0) !== (c.don ?? 0)) return false
-    if (a.noEffect && (effects.get(c.id) ?? '').trim()) return false
-    if (!mine) {
-      const ob = this.sim.p[other(this.sd)]
-      if (isProtected(effects.get(c.id), a.op, ob.trash.length, donOf(ob) + (ob.stage?.don ?? 0))) return false
-      if (a.op === 'ko' && c.tags?.some((t) => t.t === IMMUNE_KO)) return false
+    return canTarget(a, c, mine, { uid: this.pr.uid, id: this.pr.id }, this.ctx())
+  }
+  /** Carta revelada do topo ("If the revealed card …") e cartas escolhidas por último ("that card"). */
+  private revealed: VCard | null = null
+  private lastPicked: Picked = { uids: [], side: 'mine' }
+  /** Condição de uma ação: false = não usa. */
+  private actCond(a: Action): boolean | null {
+    if (!a.cond) return null
+    if (/^(?:the revealed card|that card)\b/.test(a.cond) && revealedFilter(a.cond) != null) {
+      const cd = this.revealed && this.card(this.revealed.id)
+      return !!cd && matchesFilter(cd, this.sim.x.effects.has(`trigger:${this.revealed!.id}`), revealedFilter(a.cond)!)
     }
-    if (a.filter && cd && cd.category !== 'Leader') {
-      if (/\[Blocker\]/.test(a.filter) && !hasKeyword(effects.get(c.id), 'Blocker')) return false
-      if (/\{|\[(?!Blocker)|"|\b(red|green|blue|purple|black|yellow)\b|other than/i.test(a.filter) && !matchesFilter(cd, false, a.filter.replace(/\[Blocker\]/g, ''))) return false
-    }
-    if (a.filter && cd && cd.category === 'Leader' && /\{[^}]+\} type/.test(a.filter) && !matchesFilter(cd, false, a.filter)) return false
-    return true
+    return checkCond(a.cond, findField(this.s, this.pr.uid) ?? { uid: this.pr.uid, id: this.pr.id }, this.card(this.pr.id), this.ctx())
+  }
+  /** "+N de poder para cada carta". */
+  private withGain(n: VState, g: Gain | undefined, k: number, battle?: true): VState {
+    if (!g || !k) return n
+    const v = g.value * Math.floor(k / (g.every ?? 1))
+    const u = g.who === 'self' ? this.pr.uid : n.leader?.uid
+    return v && u ? applyMod(n, u, { kind: 'power', value: v, battle }) : n
   }
 
   /** Cartas escolhidas: a opção em teste, quem decide, ou as regras fixas. */
@@ -639,7 +724,7 @@ class EffectRunner {
       } else order = opp.length ? hi(opp) : lo(mine)
     } else if (a.kind === 'trashHand' || a.kind === 'handToLife') order = lo(ch.cands.filter((x) => this.fits(x.c, a.filter)))
     else if (a.kind === 'trimHand' || a.kind === 'handToDeck' || a.kind === 'trashToDeck') order = lo(ch.cands)
-    else if (a.kind === 'look') order = hi(ch.cands.filter((x) => this.fits(x.c, a.filter)))
+    else if (a.kind === 'look') order = a.to === 'trash' ? lo(ch.cands) : hi(ch.cands.filter((x) => this.fits(x.c, a.filter)))
     else if (a.kind === 'giveDon') order = [...ch.cands.filter((x) => x.c.uid === st.leader?.uid), ...hi(ch.cands.filter((x) => x.c.uid !== st.leader?.uid))]
     else order = hi(ch.cands)
     const total = a.kind === 'target' || a.kind === 'play' ? a.totalCost : undefined
@@ -663,6 +748,11 @@ class EffectRunner {
 
   /** Campo cheio: manda para o lixo os Personagens mais fracos (não os que acabaram de entrar). */
   private field(st: VState, placed: string[]) {
+    // Anota quem jogou a carta ("plays a Character using a Character's effect").
+    for (const u of placed) {
+      const c = findField(st, u)
+      if (c) st = noteEv(st, { op: 'play', by: 'mine', uid: u, id: c.id, src: this.pr.id })
+    }
     const need = st.chars.length - MAX_CHARS
     if (need > 0) {
       const weak = st.chars.filter((c) => !placed.includes(c.uid)).sort((x, y) => (this.card(x.id)?.cost ?? 0) - (this.card(y.id)?.cost ?? 0) || powerOf(x, this.card(x.id), true) - powerOf(y, this.card(y.id), true))
@@ -707,7 +797,7 @@ class EffectRunner {
       case 'moveDon': {
         const donors = [st.leader, st.stage, ...st.chars].filter((c): c is VCard => !!c && (c.don ?? 0) > 0)
         if (!donors.length || !st.chars.length) return fail()
-        const to = choose(own(st.chars, 'field'), 1, true)?.[0]
+        const to = choose(own(st.chars.filter((c) => !a.filter || this.okField(c, a.filter)), 'field'), 1, true)?.[0]
         if (!to) return
         let left = a.n
         let n = st
@@ -751,10 +841,11 @@ class EffectRunner {
         const ev = a.kind === 'activateEvent'
         const segsOf = (c: VCard) => (ev ? parseEffect(effects.get(c.id)).filter((g) => g.timing === 'main') : parseEffect(null, effects.get(`trigger:${c.id}`)).filter((g) => g.timing === 'trigger'))
         const ok = (c: VCard) => (ev ? this.card(c.id)?.category === 'Event' : !!effects.get(`trigger:${c.id}`)) && this.fits(c, a.filter) && segsOf(c).length > 0
-        const c = choose(own(st.hand.filter(ok), 'hand'), 1)?.[0]
+        const fromTrash = a.kind === 'activateEvent' && a.from === 'trash'
+        const c = choose(own((fromTrash ? st.trash : st.hand).filter(ok), fromTrash ? 'trash' : 'hand'), 1)?.[0]
         if (!c) return ev ? undefined : fail()
         this.segs.push(...segsOf(c).map((g) => ({ ...g, src: { uid: c.uid, id: c.id } })))
-        if (ev) this.set(moveTo(st, c.uid, 'trash'))
+        if (ev && !fromTrash) this.set(moveTo(st, c.uid, 'trash'))
         return
       }
       case 'mainEffect':
@@ -768,11 +859,85 @@ class EffectRunner {
         const got = choose(own(st.deck.filter((c) => !!this.card(c.id) && this.fits(c, a.filter)), 'deck'), 1) ?? []
         return this.set(shuf(all(st, got, 'hand')))
       }
-      case 'draw':
-        return this.set(draw(st, a.n))
+      case 'draw': {
+        if (hasTag(st.leader, 'Não compra por efeito neste turno')) return fail()
+        const k = a.to != null ? Math.max(0, a.to - st.hand.length) : a.n
+        return k ? this.set(noteEv(draw(st, k), { op: 'draw', by: 'mine', uid: self, id: this.pr.id })) : undefined
+      }
+      case 'drawPer': {
+        const k = st.chars.filter((c) => this.okField(c, a.filter)).length
+        if (!k) return
+        let n = noteEv(draw(st, k), { op: 'draw', by: 'mine', uid: self, id: this.pr.id })
+        if (a.trash) for (const c of choose(own(n.hand, 'hand'), k, true) ?? []) n = discardByFx(n, c.uid, 'mine', this.pr.id)
+        return this.set(n)
+      }
+      case 'revealTop': {
+        const top = st.deck[0]
+        if (!top) return fail()
+        this.revealed = top
+        if (a.place === 'bottom') this.set({ ...st, deck: [...st.deck.slice(1), top] })
+        return
+      }
+      case 'topToBottom': {
+        const top = st.deck[0]
+        return top ? this.set({ ...st, deck: [...st.deck.slice(1), top] }) : undefined
+      }
+      case 'selfCost':
+        return this.set(applyMod(st, self, { kind: 'cost', value: a.value, fx: turn + (a.long ? 1 : 0) }))
+      case 'retarget':
+      case 'revealHand':
+        // Mudar o alvo e mostrar cartas da mão: o robô não usa.
+        return fail()
+      case 'trashToLife': {
+        const got = choose([...own(st.trash.filter((c) => this.fits(c, a.filter)), 'trash'), ...(a.hand ? own(st.hand.filter((c) => this.fits(c, a.filter)), 'hand') : [])], a.n) ?? []
+        let n = st
+        for (const c of got) n = a.up ? setLifeUp(moveTo(n, c.uid, 'life'), c.uid, true) : moveTo(n, c.uid, 'life')
+        return this.set(n)
+      }
+      case 'ungiveDon': {
+        let left = a.n
+        let n = st
+        for (const c of [st.leader, st.stage, ...st.chars]) {
+          const k = Math.min(left, c?.don ?? 0)
+          if (!c || !k) continue
+          n = mapCard(n, c.uid, (x) => ({ ...x, don: (x.don ?? 0) - k }))
+          left -= k
+        }
+        if (left) return fail()
+        return this.set({ ...n, donRested: n.donRested + a.n })
+      }
+      case 'lifeTrash': {
+        const k = a.to != null ? Math.max(0, st.life.length - a.to) : a.n
+        if (a.to == null && st.life.length < a.n) return fail()
+        return this.set({ ...st, life: st.life.slice(0, st.life.length - k), trash: [...st.trash, ...st.life.slice(st.life.length - k)] })
+      }
+      case 'selfKo':
+        return this.set(leaveField(st, self, 'ko', 'mine', this.pr.id), 'KO')
+      case 'selfBottom':
+        return this.set(leaveField(st, self, 'bottom', 'mine', this.pr.id))
+      case 'powerByLife': {
+        const top = st.life[st.life.length - 1]
+        if (!top) return fail()
+        return this.set(applyMod(st, self, { kind: 'power', value: (this.card(top.id)?.cost ?? 0) * a.per }))
+      }
+      case 'lifePlay': {
+        const top = st.life[st.life.length - 1]
+        const cd = top && this.card(top.id)
+        if (!top) return fail()
+        if (!cd || cd.category !== 'Character' || !this.fits(top, a.filter)) return
+        return this.field(mapCard(moveTo(st, top.uid, 'chars'), top.uid, (c) => ({ ...c, playedTurn: turn })), [top.uid])
+      }
+      case 'winGame':
+        sim.winner = this.sd
+        return
+      case 'leaderLabel':
+        return st.leader ? this.set(applyMod(st, st.leader.uid, { kind: 'label', text: a.label, fx: turn - 1 })) : undefined
+      case 'oppDraw':
+        return opp({ op: 'draw', n: a.n, srcId: this.pr.id })
       case 'lifeFromDeck':
         return this.set({ ...st, deck: st.deck.slice(a.n), life: [...st.life, ...st.deck.slice(0, a.n)] })
       case 'donActive': {
+        if (this.card(this.pr.id)?.category === 'Character' && hasTag(st.leader, 'Personagens não ativam DON!! neste turno')) return fail()
         const k = Math.min(a.n, st.donRested)
         return this.set({ ...st, donActive: st.donActive + k, donRested: st.donRested - k })
       }
@@ -786,13 +951,14 @@ class EffectRunner {
         return this.set({ ...st, deck: st.deck.slice(a.n), trash: [...st.trash, ...st.deck.slice(0, a.n)] })
       case 'leaderBase':
         if (!st.leader) return fail()
-        return this.set(applyMod(st, st.leader.uid, { kind: 'power', value: a.value - (this.card(st.leader.id)?.power ?? 0), until: a.long ? turn + 1 : undefined }))
+        return this.set(applyMod(st, st.leader.uid, { kind: 'power', value: a.value - (this.card(st.leader.id)?.power ?? 0), battle: a.battle, until: a.long ? turn + 1 : undefined }))
       case 'selfPower': {
-        const v = a.asOppLeader && op.leader ? powerOf(op.leader, this.card(op.leader.id), sim.active !== this.sd) - (this.card(this.pr.id)?.power ?? 0) : a.value
-        return this.set(applyMod(st, self, { kind: 'power', value: v, until: a.long ? turn + 1 : undefined }))
+        const base = this.card(this.pr.id)?.power ?? 0
+        const v = a.asOppLeader && op.leader ? powerOf(op.leader, this.card(op.leader.id), sim.active !== this.sd) - base : a.base ? a.value - base : a.value
+        return this.set(applyMod(st, self, { kind: 'power', value: v, battle: a.battle, until: a.long ? turn + 1 : undefined }))
       }
       case 'selfLabel':
-        return this.set(applyMod(st, self, { kind: 'label', text: a.label, fx: turn }))
+        return this.set(applyMod(st, self, { kind: 'label', text: a.label, battle: a.battle, fx: turn }))
       case 'selfBounce':
         return this.set(moveTo(st, self, 'hand'))
       case 'oppDon':
@@ -800,9 +966,24 @@ class EffectRunner {
       case 'restSelf':
         return this.set(mapCard(st, self, (c) => ({ ...c, rested: true })))
       case 'trashSelf':
-        return this.set(moveTo(st, self, 'trash'))
+        return this.set(this.pr.timing === 'endOfTurn' ? leaveField(st, self, 'trash', 'mine', this.pr.id) : moveTo(st, self, 'trash'))
       case 'handToDeck':
         return this.set(all(st, choose(own(st.hand, 'hand'), a.n, true) ?? [], a.where === 'top' ? 'deckTop' : 'deckBottom'))
+      case 'donMatch': {
+        let k = Math.max(0, donOf(st) - donOf(op))
+        let n2 = st
+        // Primeiro os DON!! da área de custo; depois os dados às cartas.
+        const r = Math.min(k, n2.donRested)
+        const ac = Math.min(k - r, n2.donActive)
+        n2 = { ...n2, donRested: n2.donRested - r, donActive: n2.donActive - ac, donDeck: n2.donDeck + r + ac }
+        k -= r + ac
+        for (const c of [n2.leader, ...n2.chars]) {
+          const g = Math.min(k, c?.don ?? 0)
+          if (c && g) n2 = { ...mapCard(n2, c.uid, (v) => ({ ...v, don: (v.don ?? 0) - g })), donDeck: n2.donDeck + g }
+          k -= g
+        }
+        return this.set(n2)
+      }
       case 'donMinus': {
         const fa = Math.min(a.n, st.donActive)
         const fr = Math.min(a.n - fa, st.donRested)
@@ -817,7 +998,8 @@ class EffectRunner {
         return this.field(mapCard(moveTo(st, u, 'chars'), u, (c) => ({ ...c, playedTurn: turn })), [u])
       }
       case 'copyPower': {
-        const c = choose(op.chars.map((v) => ({ c: v, side: 'opp', where: 'field' })), 1)?.[0]
+        const pool = a.leader ? [op.leader, ...op.chars].filter((v): v is VCard => !!v && !!v.rested) : op.chars
+        const c = choose(pool.map((v) => ({ c: v, side: 'opp', where: 'field' })), 1)?.[0]
         if (c) this.set(applyMod(st, self, { kind: 'power', value: powerOf(c, this.card(c.id), sim.active !== this.sd) - (this.card(this.pr.id)?.power ?? 0) }))
         return
       }
@@ -843,9 +1025,14 @@ class EffectRunner {
       }
       case 'oppChoice':
         return opp({ op: 'choose', n: a.draw, trash: a.trash })
-      case 'trashToDeck':
-        if (st.trash.length < a.n) return fail()
-        return this.set(all(st, choose(own(st.trash, 'trash'), a.n, true) ?? [], 'deckBottom'))
+      case 'trashToDeck': {
+        const pool = st.trash.filter((c) => this.fits(c, a.filter))
+        if (!a.upTo && pool.length < a.n) return fail()
+        const got = choose(own(pool, 'trash'), Math.min(a.n, pool.length), !a.upTo) ?? []
+        let n = all(st, got, 'deckBottom')
+        if (a.shuffle) n = shuf(n)
+        return this.set(this.withGain(n, a.gain, got.length, a.battle))
+      }
       case 'restAllOpp':
         return opp({ op: 'restAll' })
       case 'oppLifeTrash':
@@ -868,7 +1055,7 @@ class EffectRunner {
           const cd = this.card(c.id)
           if (!cd || (base && (cd.power ?? 0) > Number(base[1]))) continue
           if (/\{[^}]+\} type|type including/.test(a.filter) && !matchesFilter(cd, false, a.filter)) continue
-          n = applyMod(n, c.uid, { kind: 'power', value: a.value })
+          n = applyMod(n, c.uid, { kind: 'power', value: a.value, battle: a.battle, until: a.long ? turn + 1 : undefined })
         }
         return this.set(n)
       }
@@ -890,9 +1077,13 @@ class EffectRunner {
         return opp({ op: 'handTrash', n: a.n })
       case 'fromTrash':
         return this.set(all(st, choose(own(st.trash.filter((c) => this.fits(c, a.filter)), 'trash'), a.n) ?? [], 'hand'))
-      case 'trashHand':
-        if (st.hand.filter((c) => this.fits(c, a.filter)).length < a.n) return fail()
-        return this.set(all(st, choose(own(st.hand, 'hand'), a.n, true) ?? [], 'trash'))
+      case 'trashHand': {
+        if (!a.upTo && st.hand.filter((c) => this.fits(c, a.filter)).length < a.n) return fail()
+        const got = choose(own(st.hand, 'hand'), a.n, !a.upTo) ?? []
+        let n = got.reduce((m, c) => discardByFx(m, c.uid, 'mine', this.pr.id), st)
+        if (a.mill && got.length) n = { ...n, deck: n.deck.slice(got.length), trash: [...n.trash, ...n.deck.slice(0, got.length)] }
+        return this.set(n)
+      }
       case 'revealIf': {
         const top = st.deck[0]
         if (!top) return fail()
@@ -902,7 +1093,7 @@ class EffectRunner {
         const seen = st.deck.slice(0, a.n)
         const got = choose(own(seen, 'deck'), a.take) ?? []
         let n = st
-        for (const c of got) n = a.to === 'play' ? enter(n, c, /rested/.test(a.filter)) : moveTo(n, c.uid, 'hand')
+        for (const c of got) n = a.to === 'play' ? enter(n, c, /rested/.test(a.filter)) : moveTo(n, c.uid, a.to === 'trash' ? 'trash' : 'hand')
         const rest = seen.filter((c) => !got.includes(c)).map((c) => ({ uid: c.uid, id: c.id }))
         const keep = n.deck.slice(rest.length)
         n = a.rest === 'trash' ? { ...n, deck: keep, trash: [...n.trash, ...rest] } : { ...n, deck: [...keep, ...rest] }
@@ -922,7 +1113,7 @@ class EffectRunner {
         const pool = a.from === 'hand' ? st.hand : a.from === 'deck' ? st.deck : st.trash
         const cands = pool.filter((c) => {
           const cd = this.card(c.id)
-          return !!cd && (cd.category === 'Character' || cd.category === 'Stage') && (a.maxCost == null || (cd.cost ?? 0) <= a.maxCost) && this.fits(c, a.filter)
+          return !!cd && (cd.category === 'Character' || cd.category === 'Stage') && (a.maxCost == null || (cd.cost ?? 0) <= a.maxCost) && this.fits(c, a.filter) && !(a.from === 'hand' && noPlayByFx(c.id, effects))
         })
         const got = choose(own(cands, a.from), a.n) ?? []
         let n = got.reduce((m, c) => enter(m, c, a.rested), st)
@@ -945,30 +1136,43 @@ class EffectRunner {
 
   private target(a: TargetA, st: VState, op: VState) {
     const turn = this.sim.turn
-    const mineF = [...((a.leader || a.op === 'power') && st.leader ? [st.leader] : []), ...st.chars]
-    const mine: Cand[] = (a.who === 'mine' ? mineF : a.who === 'any' ? st.chars : []).filter((c) => this.okTarget(a, c, true)).map((c) => ({ c, side: 'mine', where: 'field' }))
-    const opps: Cand[] = a.who === 'mine' ? [] : [...(a.leader && op.leader ? [op.leader] : []), ...op.chars].filter((c) => this.okTarget(a, c, false)).map((c) => ({ c, side: 'opp', where: 'field' }))
-    const cands = [...opps, ...mine]
-    const got = this.pick({ a, cands, max: a.all ? cands.length : a.n })
+    let got: Cand[]
+    if (a.same) {
+      // "that card", "It": a mesma carta escolhida antes.
+      const lp = this.lastPicked
+      const v = lp.uids.map((u) => (lp.side === 'mine' ? findField(st, u) : findField(op, u))).find((x): x is VCard => !!x)
+      if (!v || (a.sel && !this.okTarget(a, v, lp.side === 'mine'))) return
+      got = [{ c: v, side: lp.side, where: 'field' }]
+    } else {
+      const sel = a.sel
+      const mineF = [...((wantsLeader(a, sel) || (!sel && a.op === 'power')) && st.leader ? [st.leader] : []), ...(wantsStage(sel) && st.stage ? [st.stage] : []), ...st.chars]
+      const mine: Cand[] = (a.who === 'mine' ? mineF : a.who === 'any' ? [...(wantsStage(sel) && st.stage ? [st.stage] : []), ...st.chars] : []).filter((c) => this.okTarget(a, c, true)).map((c) => ({ c, side: 'mine', where: 'field' }))
+      const opps: Cand[] = a.who === 'mine' ? [] : [...(wantsLeader(a, sel) && op.leader ? [op.leader] : []), ...(wantsStage(sel) && op.stage ? [op.stage] : []), ...op.chars].filter((c) => this.okTarget(a, c, false)).map((c) => ({ c, side: 'opp', where: 'field' }))
+      const cands = [...opps, ...mine]
+      got = this.pick({ a, cands, max: a.all ? cands.length : a.n, exact: a.exact })
+      if (a.exact && got.length !== Math.min(a.n, cands.length)) return
+    }
+    if (got.length) this.lastPicked = { uids: got.map((x) => x.c.uid), side: got[0].side }
     const myTurn = this.sim.active === this.sd
     const oppP = got.filter((x) => x.side === 'opp').map((x) => x.c)
     if (oppP.length) {
       const o = a.op === 'active' ? 'rest' : a.op
-      if (a.zero) for (const c of oppP) this.sim._onOpp(this.sd, { op: 'power', uids: [c.uid], value: -powerOf(c, this.card(c.id), !myTurn), turn })
-      else this.sim._onOpp(this.sd, { op: o, uids: oppP.map((c) => c.uid), value: a.value, label: a.label, turn, until: turn + (a.long ? 1 : 0), ...(a.op === 'toLife' && a.up ? { up: true } : {}) })
+      if (a.zero) for (const c of oppP) this.sim._onOpp(this.sd, { op: 'power', uids: [c.uid], value: -powerOf(c, this.card(c.id), !myTurn), turn, srcId: this.pr.id })
+      else this.sim._onOpp(this.sd, { op: o, uids: oppP.map((c) => c.uid), value: a.value, label: a.label, battle: a.battle, turn, until: turn + (a.long ? 1 : 0), srcId: this.pr.id, ...(a.op === 'toLife' && a.up ? { up: true } : {}) })
     }
     const mineP = got.filter((x) => x.side === 'mine').map((x) => x.c)
-    if (!mineP.length) return
     let n = this.s
     for (const c of mineP) {
       const u = c.uid
-      if (a.op === 'power') n = applyMod(n, u, { kind: 'power', value: a.zero ? -powerOf(c, this.card(c.id), myTurn) : a.value, until: a.long ? turn + 1 : undefined })
+      if (a.op === 'power') n = applyMod(n, u, { kind: 'power', value: a.zero ? -powerOf(c, this.card(c.id), myTurn) : a.value, battle: a.battle, until: a.long ? turn + 1 : undefined })
       else if (a.op === 'cost') n = applyMod(n, u, { kind: 'cost', value: a.value, fx: turn + (a.long ? 1 : 0) })
-      else if (a.op === 'label') n = applyMod(n, u, { kind: 'label', text: a.label, fx: a.label === NEGATED ? turn - 1 : turn })
-      else if (a.op === 'toLife') n = a.up ? setLifeUp(moveTo(n, u, 'life'), u, true) : moveTo(n, u, 'life')
-      else if (a.op === 'active' || a.op === 'rest') n = mapCard(n, u, (v) => ({ ...v, rested: a.op === 'rest' }))
-      else n = moveTo(n, u, a.op === 'bounce' ? 'hand' : a.op === 'bottom' ? 'deckBottom' : 'trash')
+      else if (a.op === 'label') n = applyMod(n, u, { kind: 'label', text: a.label, battle: a.battle, fx: a.label === NEGATED ? turn - 1 : turn })
+      else if (a.op === 'toLife') n = a.up ? setLifeUp(leaveField(n, u, 'toLife', 'mine', this.pr.id), u, true) : leaveField(n, u, 'toLife', 'mine', this.pr.id)
+      else if (a.op === 'rest') n = restByFx(n, u, 'mine', this.pr.id)
+      else if (a.op === 'active') n = mapCard(n, u, (v) => ({ ...v, rested: false }))
+      else if (a.op === 'ko' || a.op === 'bounce' || a.op === 'bottom' || a.op === 'trash') n = leaveField(n, u, a.op, 'mine', this.pr.id)
     }
-    this.set(n, a.op === 'ko' ? 'KO' : undefined)
+    n = this.withGain(n, a.gain, got.length, a.battle)
+    if (n !== this.s) this.set(n, a.op === 'ko' && mineP.length ? 'KO' : undefined)
   }
 }

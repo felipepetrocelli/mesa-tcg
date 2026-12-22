@@ -22,6 +22,9 @@ export type Card = {
   keywords?: string[]
   packId: string
   img: string
+  /** Texto do efeito e do [Trigger], preenchidos quando a carta entra numa partida (loadDetail). */
+  effect?: string | null
+  trigger?: string | null
 }
 
 export type CardDetail = Card & { effect: string | null; trigger: string | null }
@@ -89,6 +92,12 @@ export function loadDetail(card: Card): Promise<CardDetail> {
         effect: d.effect ?? null,
         trigger: d.trigger ?? null,
       }))
+      .then((d) => {
+        // O catálogo também guarda o texto: filtros como "no base effect" e "with a [Trigger]" precisam dele.
+        card.effect = d.effect
+        card.trigger = d.trigger
+        return d
+      })
       .catch(() => ({ ...card, effect: null, trigger: null }))
     details.set(card.id, p)
   }

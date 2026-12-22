@@ -5,9 +5,12 @@ import { botDefense, botMs, type BotLevel } from './bot'
 import type { Card } from '../decks/cards'
 import type { Defense } from './sim'
 import { costOf, hasKw, powerOf, type AttackMsg, type BattleResult } from './rules'
-import { parseEffect } from './effects'
-import { mapCard, moveTo, type VCard, type VState } from './virtual'
+import type { OppView } from './contFx'
+import { counterEvent, extraPrompt, type CounterEvent } from './counterEvent'
+import type { Prompt } from './effectRun'
+import { findField, leaveField, mapCard, moveTo, noteEv, type VCard, type VState } from './virtual'
 import { applyReplace, botPicksReplace, replaceOptions } from './replace'
+import { noKoInBattle } from './targets'
 import { handCounter } from './handCounter'
 import { CardImg } from '../../shared/CardImg'
 
@@ -22,6 +25,8 @@ type Props = {
   onClose?: () => void
   /** Carta atacante como está agora no tabuleiro do oponente (poder com efeitos de [When Attacking]). */
   attacker?: VCard | null
+  /** O atacante saiu de campo (efeito): a batalha termina sem dano. */
+  attackerGone?: boolean
   /** O atacante ainda está resolvendo efeitos [When Attacking]: espera antes de concluir. */
   waiting?: string | null
   /** Robô defende sozinho (Prática solo contra o robô). */
@@ -33,13 +38,19 @@ type Props = {
   turnNo?: number
   /** O bloqueador escolhido tem [On Block]: abre o efeito dele. */
   onBlockFx?: (c: VCard) => void
+  /** Eventos [Counter] com mais efeito: guarda o estado já pago e abre o resto na fila, antes do dano. */
+  onEvents: (next: VState, text: string, prompts: Prompt[]) => void
+  /** Há efeito aberto na fila (o robô espera antes de concluir). */
+  busy?: boolean
+  /** O que se vê do atacante (condições e filtros dos efeitos). */
+  opp?: OppView | null
 }
 
 /** "[On Your Opponent's Attack] [Once Per Turn] You may turn 1 card … face-down: Change the target of the attack to your [X] with N base power or more" (ST36-005). */
 const REDIRECT = /\[On Your Opponent's Attack\] \[Once Per Turn\] You may turn 1 card from the top or bottom of your Life cards face-down: Change the target of the attack to your \[([^\]]+)\] with (\d+) base power or more/
 
 /** Defesa: bloqueador, counters da mão, bônus de efeitos; depois resolve o dano. */
-export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, onClose, attacker, waiting, auto, botLevel, think, turnNo = 0, onBlockFx }: Props) {
+export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, onClose, attacker, waiting, auto, botLevel, think, turnNo = 0, onBlockFx, onEvents, busy, opp = null, attackerGone }: Props) {
   // Poder e palavras-chave do atacante ao vivo (efeitos [When Attacking] mudam durante a batalha).
   const atkEff = effects.get(atk0.attackerId)
   const attack: AttackMsg = attacker
@@ -90,20 +101,13 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
   const blockers = attack.unblockable ? [] : s.chars.filter((c) => !c.rested && c.uid !== attack.target.uid && hasKw(c, effects.get(c.id), 'Blocker', 'Bloqueador') && blockAllowed(c))
   const hcv = (c: VCard | undefined) => (c ? handCounter(c, s, byId, effects) : 0)
   const counterCards0 = s.hand.filter((c) => handCounter(c, s, byId, effects) > 0)
+  const [redirect, setRedirect] = useState<{ src: string; to: string } | null>(null)
   // Eventos [Counter] da mão: pagam o custo em DON!! e somam o poder do texto.
   const counterEvents = s.hand
-    .filter((c) => byId.get(c.id)?.category === 'Event')
-    .map((c) => {
-      const seg = parseEffect(effects.get(c.id)).find((g) => g.timing === 'counter')
-      const pw = seg?.actions.find((a) => a.kind === 'target' && a.op === 'power' && a.who === 'mine')
-      // Custo extra antes dos ":" ("You may trash 1 card from your hand:", "rest 1 DON!!", "DON!! −1").
-      const head = seg ? seg.text.split(':')[0] : ''
-      const payTrash = seg && /trash (\d+) cards? from your hand/i.test(head) ? Number(/trash (\d+) cards?/i.exec(head)![1]) : 0
-      const payRest = seg && /rest (\d+) of your DON!!/i.test(head) ? Number(/rest (\d+) of your DON!!/i.exec(head)![1]) : 0
-      const payDon = seg && /DON!! [−-](\d+)/.test(head) ? Number(/DON!! [−-](\d+)/.exec(head)![1]) : 0
-      return seg ? { c, cost: (byId.get(c.id)?.cost ?? 0) + payRest, value: pw && pw.kind === 'target' ? (pw.value ?? 0) : 0, text: seg.text, payTrash, payDon } : null
-    })
-    .filter((x): x is { c: VCard; cost: number; value: number; text: string; payTrash: number; payDon: number } => !!x)
+    .map((c) => counterEvent(c, byId.get(c.id), findField(s, blocker ?? redirect?.to ?? atk0.target.uid), { s, opp, myTurn: false, byId, effects, turn: turnNo }))
+    .filter((x): x is CounterEvent => !!x)
+  /** Eventos já pagos, com o resto do efeito resolvido na fila: o poder deles continua valendo nesta batalha. */
+  const [paidEv, setPaidEv] = useState<{ value: number; parts: string[]; used: NonNullable<BattleResult['used']> }>({ value: 0, parts: [], used: [] })
   const [events, setEvents] = useState<string[]>([])
   /** Cartas da mão descartadas para pagar o custo de cada evento (uid do evento → uids). */
   const [evPay, setEvPay] = useState<Record<string, string[]>>({})
@@ -111,7 +115,6 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
   const payUsed = new Set(Object.values(evPay).flat())
   const counterCards = counterCards0.filter((c) => !payUsed.has(c.uid))
   // Mudar o alvo do ataque (não descansa, vale contra [Unblockable]): custo virar 1 vida para baixo.
-  const [redirect, setRedirect] = useState<{ src: string; to: string } | null>(null)
   const redirects = s.life.length
     ? [s.leader, s.stage, ...s.chars].flatMap((src) => {
         const m = src && src.opt !== turnNo ? REDIRECT.exec(effects.get(src.id) ?? '') : null
@@ -127,13 +130,16 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
   const target = s.leader?.uid === targetUid ? s.leader : s.chars.find((c) => c.uid === targetUid)
   const targetIsLeader = s.leader?.uid === targetUid
   /** "If this Character would be K.O.'d, you may … instead": formas de ficar em campo se perder a batalha. */
-  const repOpts = target && !targetIsLeader ? replaceOptions(s, target.uid, 'ko', 'battle', false, -1, byId, effects) : []
-  const [useRep, setUseRep] = useState(true)
+  const repOpts = target && !targetIsLeader ? replaceOptions(s, target.uid, 'ko', 'battle', false, turnNo, byId, effects, opp, attack.attackerId).filter((o) => !o.costs.some((c) => c.kind === 'restOpp')) : []
+  /** Qual forma de ficar em campo usar se perder a batalha (-1 = nenhuma). */
+  const [repIdx, setRepIdx] = useState(0)
+  /** "cannot be K.O.'d in battle" (sempre ou só contra alguns atacantes: "by <Slash> attribute cards", "by Leaders"). */
+  const noKoBattle = (v: VCard) => noKoInBattle(v, byId.get(atk0.attackerId), effects)
   /** "If you would take damage, you may trash this Character instead" (Gloriosa). */
   const dmgRep = targetIsLeader ? s.chars.find((c) => /If you would take damage, you may trash this Character instead/.test(effects.get(c.id) ?? '')) : undefined
   const [useDmgRep, setUseDmgRep] = useState(false)
-  const counterTotal = counters.reduce((a, uid) => a + hcv(s.hand.find((h) => h.uid === uid)), 0)
-  const defPower = target ? powerOf(target, byId.get(target.id), false) + counterTotal + evPower + extra : 0
+  const counterTotal = counters.filter((u) => s.hand.some((h) => h.uid === u)).reduce((a, uid) => a + hcv(s.hand.find((h) => h.uid === uid)), 0)
+  const defPower = target ? powerOf(target, byId.get(target.id), false) + counterTotal + evPower + paidEv.value + extra : 0
   const hit = attack.power >= defPower
 
   // Robô: escolhe bloqueador e counters, mostra a escolha e conclui.
@@ -189,37 +195,25 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [auto, waiting, planned, attack.power])
   useEffect(() => {
-    if (!planned) return
+    if (!planned || busy) return
     const t = setTimeout(() => resolveRef.current(), botMs(1300))
     return () => clearTimeout(t)
-  }, [planned])
+  }, [planned, busy, paidEv])
   const resolveRef = useRef(() => {})
 
   const resolve = () => {
-    if (!target) {
-      // Regra: se o alvo do ataque sai de campo antes do dano, a batalha termina sem dano.
-      onResolve(s, { text: `${attack.attackerName} atacou, mas o alvo saiu de campo: o ataque terminou sem dano.`, hit: false, defeated: false, used: [], defPower: 0, atkPower: attack.power }, [])
+    if (!target || attackerGone) {
+      // Regra: se o atacante ou o alvo sai de campo antes do dano, a batalha termina sem dano.
+      onResolve(s, { text: `${attack.attackerName} atacou, mas o ${target ? 'atacante' : 'alvo'} saiu de campo: o ataque terminou sem dano.`, hit: false, defeated: false, used: paidEv.used, defPower: 0, atkPower: attack.power }, [])
       return
     }
     let n: VState = s
-    const parts: string[] = []
-    if (redirect) {
-      n = mapCard(n, redirect.src, (c) => ({ ...c, opt: turnNo }))
-      parts.push(`mudou o alvo para ${name(s.chars.find((c) => c.uid === redirect.to))} (efeito de ${name([s.leader, s.stage, ...s.chars].find((c) => c?.uid === redirect.src))}, virou 1 vida para baixo)`)
-    }
-    if (blocker) {
-      n = mapCard(n, blocker, (c) => ({ ...c, rested: true }))
-      parts.push(`bloqueou com ${name(target)}`)
-    }
-    for (const uid of counters) {
-      const c = s.hand.find((h) => h.uid === uid)
-      n = moveTo(n, uid, 'trash')
-      if (c) parts.push(`counter ${name(c)} (+${hcv(c)})`)
-    }
-    for (const uid of events) {
+    const parts: string[] = [...paidEv.parts]
+    /** Paga um evento e devolve o texto do registro. */
+    const payEvent = (uid: string): string => {
       const e = counterEvents.find((x) => x.c.uid === uid)
-      if (!e) continue
-      n = moveTo({ ...n, donActive: n.donActive - e.cost, donRested: n.donRested + e.cost }, uid, 'trash')
+      if (!e) return ''
+      n = noteEv(moveTo({ ...n, donActive: n.donActive - e.cost, donRested: n.donRested + e.cost }, uid, 'trash'), { op: 'event', by: 'mine', uid, id: e.c.id })
       const paid = evPay[uid] ?? []
       for (const pu of paid) n = moveTo(n, pu, 'trash')
       if (e.payDon) {
@@ -228,7 +222,35 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
         n = { ...n, donActive: n.donActive - fa, donRested: n.donRested - fr, donDeck: n.donDeck + fa + fr }
       }
       const paidTxt = paid.length ? `, descartou ${paid.map((pu) => name(s.hand.find((h) => h.uid === pu))).join(', ')}` : ''
-      parts.push(`evento ${name(e.c)} (pagou ${e.cost} DON!!${e.payDon ? `, devolveu ${e.payDon} DON!!` : ''}${paidTxt}${e.value ? `, +${e.value}` : ''})`)
+      return `evento ${name(e.c)} (pagou ${e.cost} DON!!${e.payDon ? `, devolveu ${e.payDon} DON!!` : ''}${paidTxt}${e.value ? `, +${e.value}` : ''})`
+    }
+    // Evento com mais efeito ("Then, draw 1 card"): paga agora, resolve o resto na fila e volta para concluir a defesa.
+    if (events.some((u) => counterEvents.find((e) => e.c.uid === u)?.extra)) {
+      const texts = events.map(payEvent).filter(Boolean)
+      const list = events.map((u) => counterEvents.find((e) => e.c.uid === u)).filter((e): e is CounterEvent => !!e)
+      setPaidEv((l) => ({ value: l.value + evPower, parts: [...l.parts, ...texts], used: [...l.used, ...list.map((e) => ({ id: e.c.id, v: e.value, kind: 'event' as const }))] }))
+      setEvents([])
+      setEvPay({})
+      sfx('counter')
+      onEvents(n, `ativou na defesa: ${texts.join(', ')}.`, list.map(extraPrompt).filter((x): x is Prompt => !!x))
+      return
+    }
+    if (redirect) {
+      n = mapCard(n, redirect.src, (c) => ({ ...c, opt: turnNo }))
+      parts.push(`mudou o alvo para ${name(s.chars.find((c) => c.uid === redirect.to))} (efeito de ${name([s.leader, s.stage, ...s.chars].find((c) => c?.uid === redirect.src))}, virou 1 vida para baixo)`)
+    }
+    if (blocker) {
+      n = mapCard(n, blocker, (c) => ({ ...c, rested: true }))
+      parts.push(`bloqueou com ${name(target)}`)
+    }
+    for (const uid of counters.filter((u) => s.hand.some((h) => h.uid === u))) {
+      const c = s.hand.find((h) => h.uid === uid)
+      n = moveTo(n, uid, 'trash')
+      if (c) parts.push(`counter ${name(c)} (+${hcv(c)})`)
+    }
+    for (const uid of events) {
+      const t = payEvent(uid)
+      if (t) parts.push(t)
     }
     if (extra) parts.push(`efeitos ${extra > 0 ? '+' : ''}${extra}`)
     const triggers: VCard[] = []
@@ -254,15 +276,15 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
       outcome = defeated
         ? `o Líder foi atingido sem vidas: DERROTA.`
         : `o Líder levou ${taken} de dano (${attack.banish ? 'vida para o lixo, [Banish]' : 'vida para a mão'}; restam ${n.life.length}).`
-    } else if (hasKw(target, effects.get(target.id), 'Não é KO em batalha')) {
+    } else if (noKoBattle(target)) {
       outcome = `${name(target)} não pode ser nocauteado em batalha (efeito da carta).`
     } else {
-      const ro = repOpts.length ? (auto ? botPicksReplace(n, repOpts) : useRep ? repOpts[0] : null) : null
+      const ro = repOpts.length ? (auto ? botPicksReplace(n, repOpts, byId) : (repOpts[repIdx] ?? null)) : null
       if (ro) {
-        n = applyReplace(n, ro, -1)
+        n = applyReplace(n, ro, turnNo, byId)
         outcome = `${name(target)} seria nocauteado, mas ficou em campo (${ro.label}).`
       } else {
-        n = moveTo(n, target.uid, 'trash')
+        n = leaveField(n, target.uid, 'ko', 'battle', atk0.attackerId)
         outcome = `${name(target)} foi nocauteado (KO).`
       }
     }
@@ -270,11 +292,12 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
     if (blocker) sfx('block')
     if (counters.length || events.length) sfx('counter')
     const used = [
+      ...paidEv.used,
       ...counters.map((u) => ({ id: s.hand.find((h) => h.uid === u)?.id ?? '', v: hcv(s.hand.find((h) => h.uid === u)), kind: 'counter' as const })),
       ...events.map((u) => ({ id: s.hand.find((h) => h.uid === u)?.id ?? '', v: counterEvents.find((e) => e.c.uid === u)?.value ?? 0, kind: 'event' as const })),
     ].filter((x) => x.id)
     const blockerId = blocker ? s.chars.find((c) => c.uid === blocker)?.id : undefined
-    onResolve(n, { text, hit, defeated, used, blockerId, defPower, atkPower: attack.power }, triggers)
+    onResolve(n, { text, hit, defeated, used, blockerId, ...(blocker ? { blockerUid: blocker } : {}), defPower, atkPower: attack.power }, triggers)
   }
   useEffect(() => {
     resolveRef.current = resolve
@@ -355,7 +378,15 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
       )}
       {!auto && curStep === 'counter' && repOpts.length > 0 && (
         <label className="small battle-rep">
-          <input type="checkbox" checked={useRep} onChange={(e) => setUseRep(e.target.checked)} /> Se {name(target)} for nocauteado, ficar em campo: {repOpts[0].label}
+          Se {name(target)} for nocauteado:{' '}
+          <select value={repIdx} onChange={(e) => setRepIdx(Number(e.target.value))}>
+            {repOpts.map((o, i) => (
+              <option key={i} value={i}>
+                ficar em campo ({o.label})
+              </option>
+            ))}
+            {!repOpts.some((o) => o.must) && <option value={-1}>deixar sair</option>}
+          </select>
         </label>
       )}
       {!auto && curStep === 'counter' && (
@@ -462,7 +493,7 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
                 </div>
               </div>
             )}
-            <span className="muted small">Outros efeitos do evento (ex.: comprar) resolva depois.</span>
+            <span className="muted small">Se o evento faz mais coisas (ex.: comprar), elas abrem ao concluir, antes do dano.</span>
           </div>
         )}
         <div className="battle-col battle-extra">
@@ -483,7 +514,9 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
       <div className="battle-foot">
         <span>
           Defesa: <b className="pow">{defPower}</b> × Ataque: <b className="pow">{attack.power}</b> →{' '}
-          {target ? (
+          {target && attackerGone ? (
+            <strong className="good">o atacante saiu de campo, o ataque termina</strong>
+          ) : target ? (
             <strong className={hit ? 'bad' : 'good'}>{hit ? (targetIsLeader ? 'leva dano' : 'KO') : 'resiste'}</strong>
           ) : (
             <strong className="good">o alvo saiu de campo, o ataque termina</strong>

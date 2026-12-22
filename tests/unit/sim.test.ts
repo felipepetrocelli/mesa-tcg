@@ -1,4 +1,4 @@
-/** Motor sem tela (src/lib/sim.ts) e robô difícil (src/lib/botSearch.ts), com os 20 decks do campeonato. */
+/** Motor sem tela (src/features/game/sim.ts) e robô difícil (src/features/game/botSearch.ts), com os 20 decks do campeonato. */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'

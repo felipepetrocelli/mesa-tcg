@@ -4,7 +4,8 @@ import { bgNotify, syncPush } from './features/account/bgNotify'
 import { ReplacePrompt } from './features/game/ReplacePrompt'
 import { shareInvite } from './features/online/matchmaking'
 import { HandTrashPrompt } from './features/game/HandTrashPrompt'
-import { applyReplace, type RepOpt } from './features/game/replace'
+import { applyReplace, nextReplace, replaceVact, type RepAsk, type RepOpt } from './features/game/replace'
+import { boardView } from './features/game/contFx'
 import { useMemo, useCallback, useEffect, useRef, useState } from 'react'
 import { Lobby } from './app/Lobby'
 import { DeckBuilder, SoloPractice, HistoryView, SpectatorView, SharedReplay, Replay } from './app/lazy'
@@ -35,19 +36,20 @@ import { AuthError, fetchCloudDecks, forgetSession, loadSession, mergeDecks, pus
 import { OppBoardView, VirtualPlay, type Act } from './features/game/VirtualPlay'
 import { loadDecks, saveDecks, type Deck } from './features/decks/decks'
 import { PRESET_DECKS } from './data/presetDecks'
-import { applyMod, emptyBoard, expireTags, findField, mapCard, moveTo, removeTag, type CardMod, startGame, startTurn, toPublic, type PublicBoard, type VCard, type VState } from './features/game/virtual'
+import { applyMod, emptyBoard, endBattle, expireTags, findField, mapCard, moveTo, noteEv, removeTag, type CardMod, startGame, startTurn, toPublic, type PublicBoard, type VCard, type VState } from './features/game/virtual'
 import { setPreferredCards, type Tracked } from './features/camera/useRecognition'
 import { loadCatalog, loadDetail, type Card } from './features/decks/cards'
 import { BattlePanel } from './features/game/BattlePanel'
 import { EffectQueue, OppAskBox } from './features/game/EffectQueue'
-import { applyVact, detectEffects, endOfTurnPrompts, promptFor, withCont, type Prompt, type VAct } from './features/game/effectRun'
-import { diffMine, reactionPrompts, type RxEvent } from './features/game/reactions'
+import { applyVact, atkCostPrompt, detectEffects, endOfTurnPrompts, promptFor, withCont, type Prompt, type VAct } from './features/game/effectRun'
+import { deckOut, gameStartPrompt, settle, startOfTurnPrompts, turnStart } from './features/game/fieldRules'
+import { attackEvents, battleEndEvents, battleEvents, diffMine, reactionPrompts, type RxEvent } from './features/game/reactions'
 import { loadHistory, pushFrame, saveMatch, type Match } from './features/game/history'
 import { ChoicePrompt } from './features/game/ChoicePrompt'
 import { CardChoice, frontOf, Queued } from './features/game/CardChoice'
 import { reportFromRoom, setResult, updateRemote } from './features/tourney/tourney'
 import type { BotMatch } from './features/tourney/TourneyView'
-import { hasKw, powerOf, type AttackMsg } from './features/game/rules'
+import { ATK_COST, attackBan, hasKw, hasTag, powerOf, type AttackMsg, type BattleResult } from './features/game/rules'
 import { useWakeLock } from './shared/wakeLock'
 import { listCameras, openCamera, stopStream, voiceOnlyStream, type CamDevice } from './features/camera/media'
 import { Room, newRoomCode, normalizeCode, type RoomStatus } from './features/online/room'
@@ -522,20 +524,22 @@ export default function App() {
   }, [])
   /** Efeitos de reação ("When …") que um acontecimento dispara nas minhas cartas. */
   const fireRx = (events: RxEvent[], st: VState | null = vsRef.current) => {
-    if (!st || !events.length) return
+    if (!st || !events.length) return 0
     const t = turnRef.current
     const r = roomRef.current
     const found = reactionPrompts(st, events, cardsRef.current, effectsRef.current, !!t && !!r && t.activeIsHost === r.isHost, t?.turn)
     if (found.length) setPrompts((l) => [...l, ...found])
+    return found.length
   }
   const fireRxRef = useRef(fireRx)
   fireRxRef.current = fireRx
   // Partida virtual: toda ação guarda o estado anterior (para desfazer) e avisa o oponente.
   const act: Act = useCallback(
-    (next, log) => {
+    (next0, log) => {
+      const next = settle(vsRef.current, next0, effectsRef.current)
       const found = detectEffects(vsRef.current, next, log?.text, cardsRef.current, effectsRef.current, myTurnRef.current)
       if (found.length) setPrompts((l) => [...l, ...found])
-      fireRxRef.current(diffMine(vsRef.current, next, cardsRef.current, log?.text), next)
+      fireRxRef.current(diffMine(vsRef.current, next), next)
       if (vsRef.current) undoStack.current = [...undoStack.current.slice(-39), vsRef.current]
       vsRef.current = next
       setVs(next)
@@ -613,8 +617,9 @@ export default function App() {
   const [asks, setAsks] = useState<{ id: number; text: string }[]>([])
   const [handAsk, setHandAsk] = useState<VAct | null>(null)
   const [chooseAsk, setChooseAsk] = useState<VAct | null>(null)
-  const [repAsk, setRepAsk] = useState<{ act: VAct; uid: string; opts: RepOpt[] } | null>(null)
-  const answerRep = (o: RepOpt | null) => {
+  const [repAsk, setRepAsk] = useState<RepAsk | null>(null)
+  /** Decidiu se uma carta fica em campo; depois pergunta pela próxima carta do mesmo efeito, se houver. */
+  const answerRep = (o: RepOpt | null, picked?: string[]) => {
     const r = repAsk
     setRepAsk(null)
     let cur = vsRef.current
@@ -622,10 +627,20 @@ export default function App() {
     const nm = byIdRef.current.get(cur.chars.find((c) => c.uid === r.uid)?.id ?? '')?.name ?? '?'
     const texts: string[] = []
     let rest = r.act
+    const skip = [...(r.skip ?? [])]
     if (o) {
-      cur = applyReplace(cur, o, turnRef.current?.turn ?? 0)
+      const ov = replaceVact(cur, o, byIdRef.current, picked)
+      cur = applyReplace(cur, o, turnRef.current?.turn ?? 0, byIdRef.current, picked)
+      if (ov) roomRef.current?.send({ type: 'vact', act: ov })
       rest = { ...r.act, uids: (r.act.uids ?? []).filter((x) => x !== r.uid) }
-      texts.push(`${nm} ficou em campo em vez de sair (${o.label}).`)
+      texts.push(`${nm} ficou ${r.act.op === 'rest' ? 'de pé' : 'em campo'} no lugar (${o.label}).`)
+    } else skip.push(r.uid)
+    const t = turnRef.current
+    const nx = nextReplace(cur, rest, !!t && !!roomRef.current && t.activeIsHost === roomRef.current.isHost, t?.turn ?? 0, byIdRef.current, effectsRef.current, boardView(oppBoardRef.current), skip)
+    if (nx) {
+      if (texts.length) actRef.current?.(cur, { text: `${oppNameRef.current}: ${texts.join(' ')}`, public: true })
+      setRepAsk({ act: rest, uid: nx.uid, opts: nx.opts, skip })
+      return
     }
     if (rest.uids?.length) {
       const x = applyVact(cur, rest, byIdRef.current)
@@ -673,6 +688,50 @@ export default function App() {
     room?.send({ type: 'state', state: next })
   }, [vs, room])
 
+  // Regra do deck vazio: quem fica com 0 cartas perde na hora; com OP03-040 e P-117 vence; com OP15-022 perde só no fim do turno.
+  const deckOutSent = useRef(false)
+  const deckOver = (won: boolean, reason: string) => {
+    deckOutSent.current = true
+    setGameOver(won ? { won, text: `Você venceu: ${reason}` } : { won, text: `Você perdeu: ${reason}` })
+    room?.send({ type: 'gameover', loser: won ? oppNameRef.current || 'oponente' : me.name, reason })
+    addLog('sistema', `Fim de jogo: ${reason}`)
+  }
+  // Este efeito vem antes do começo do turno: olha o deck como estava no fim do turno anterior.
+  const deckTurn = useRef(turn?.turn)
+  useEffect(() => {
+    if (deckTurn.current === turn?.turn) return
+    const passed = deckTurn.current != null
+    deckTurn.current = turn?.turn
+    if (passed && !deckOutSent.current && mode === 'virtual' && turn && turn.turn > 1 && deckOut(vsRef.current, effectsRef.current) === 'later') deckOver(false, `${me.name} terminou o turno sem cartas no deck.`)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [turn?.turn])
+  useEffect(() => {
+    if (!vs?.started || vs.deck.length > 0) {
+      deckOutSent.current = false
+      return
+    }
+    // Espera o texto do Líder chegar: ele pode mudar esta regra.
+    if (deckOutSent.current || mode !== 'virtual' || !effects.size) return
+    const r = deckOut(vs, effects)
+    if (r === 'win') deckOver(true, `${me.name} ficou sem cartas no deck (regra do Líder).`)
+    else if (r === 'lose') deckOver(false, `${me.name} ficou sem cartas no deck.`)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vs?.started, vs?.deck.length, mode, me.name, room, addLog, effects])
+  // "At the start of the game, play up to 1 … Stage card from your deck" (OP13-079).
+  const gameStartDone = useRef(false)
+  useEffect(() => {
+    if (!vs?.started) {
+      gameStartDone.current = false
+      return
+    }
+    if (gameStartDone.current || !effects.size) return
+    gameStartDone.current = true
+    if (vs.lastTurnDone === 0 && !vs.stage && (turn?.turn ?? 1) <= 2) pushPrompt(gameStartPrompt(vs, effects))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vs?.started, effects.size])
+
+  const sotDone = useRef(-1)
+  const [sotWait, setSotWait] = useState(-1)
   // Início do meu turno: desvirar, comprar (menos no 1º turno de quem começa) e DON!!.
   useEffect(() => {
     let s = vsRef.current
@@ -687,20 +746,24 @@ export default function App() {
       act(s, { text: `manteve a mão automaticamente e colocou ${life} vidas.`, public: true })
     }
     const first = turn.turn === 1
-    if (!first && s.deck.length === 0) {
-      // Sem cartas para comprar: derrota.
-      const reason = `${me.name} não tinha cartas para comprar (deck vazio).`
-      setGameOver({ won: false, text: `Você perdeu: ${reason}` })
-      room?.send({ type: 'gameover', loser: me.name, reason })
-      addLog('sistema', `Fim de jogo: ${reason}`)
-      return
+    // "This effect can be activated at the start of your turn.": abre antes de desvirar e comprar; a fase continua quando a fila esvazia.
+    if (sotDone.current !== turn.turn) {
+      sotDone.current = turn.turn
+      const found = startOfTurnPrompts(s, boardView(oppBoardRef.current), byIdRef.current, effectsRef.current)
+      if (found.length) {
+        setPrompts((l) => [...l, ...found])
+        setSotWait(turn.turn)
+        return
+      }
     }
+    if (sotWait === turn.turn && prompts.length) return
     const add = Math.min(s.donDeck, first ? 1 : 2)
-    act(startTurn(s, { first, turn: turn.turn }), {
+    const now = withCont(s, effectsRef.current, byIdRef.current, true, oppSeen)
+    act(startTurn(s, { first, turn: turn.turn, ...turnStart(now, now.aura, oppBoardRef.current?.aura, byIdRef.current, effectsRef.current) }), {
       text: `começou o turno ${turn.turn}: desvirou tudo${first ? ', não compra no 1º turno' : ', comprou 1'} e recebeu +${add} DON!!.`,
       public: true,
     })
-  }, [myTurn, turn, vs?.started, act])
+  }, [myTurn, turn, vs?.started, act, sotWait, prompts.length])
   const prevTurnRef = useRef<number | undefined>(undefined)
 
   // Bônus de poder de efeitos valem até o fim do turno.
@@ -877,20 +940,6 @@ export default function App() {
     room?.send({ type: 'gameover', loser: me.name, reason })
     addLog('sistema', `Fim de jogo: ${reason}`)
   }
-  // Regra: quem fica com 0 cartas no deck perde na hora.
-  const deckOutSent = useRef(false)
-  useEffect(() => {
-    if (!vs?.started || vs.deck.length > 0) {
-      deckOutSent.current = false
-      return
-    }
-    if (deckOutSent.current || mode !== 'virtual') return
-    deckOutSent.current = true
-    const reason = `${me.name} ficou sem cartas no deck.`
-    setGameOver({ won: false, text: `Você perdeu: ${reason}` })
-    room?.send({ type: 'gameover', loser: me.name, reason })
-    addLog('sistema', `Fim de jogo: ${reason}`)
-  }, [vs?.started, vs?.deck.length, mode, me.name, room, addLog])
   /** Ataque contra quem joga com cartas físicas: pergunta o alvo (Líder ou um Personagem) numa caixa. */
   const [physAtk, setPhysAtk] = useState<VCard | null>(null)
   const physAtkRef = useRef<VCard | null>(null)
@@ -950,6 +999,8 @@ export default function App() {
     const a = picking
     const s = vsRef.current
     if (!a || !s) return
+    const ban = attackBan(s, a, kind, byId.get(t.id))
+    if (ban) return notify(ban)
     const card = byId.get(a.id)
     const eff = effects.get(a.id)
     const attack: AttackMsg = {
@@ -963,19 +1014,49 @@ export default function App() {
       unblockable: hasKw(a, eff, 'Unblockable'),
     }
     const wa = promptFor(a, 'whenAttacking', effects, turn?.turn)
-    if (wa) attack.waitFx = true
+    // "When this Character becomes rested, …": atacar também descansa (o `act` abaixo abre esse efeito).
+    const resting = reactionPrompts(s, [{ kind: 'rested', side: 'mine', uid: a.uid }], byId, effects, true, turn?.turn).length
     setPicking(null)
-    act(mapCard(s, a.uid, (x) => ({ ...x, rested: true })), {
+    act(mapCard(s, a.uid, (x) => ({ ...x, rested: true, ...(kind === 'char' ? { bt: turn?.turn } : {}) })), {
       text: `atacou ${kind === 'leader' ? 'o Líder' : attack.target.name} com ${attack.attackerName} (${attack.power}).`,
     })
+    if (hasTag(a, ATK_COST)) {
+      attack.waitFx = true
+      pushPrompt(atkCostPrompt(a))
+    }
+    pushPrompt(wa)
+    // O defensor espera eu resolver o que o ataque disparou ([When Attacking] e reações "when … attacks").
+    const rx = fireRx(attackEvents(a, t, kind).atk)
+    if (wa || rx || resting) attack.waitFx = true
     room?.send({ type: 'attack', attack })
     setBattle({ role: 'attacker', attack })
-    pushPrompt(wa)
-    fireRx([{ kind: 'attack', uid: a.uid, targetLeader: kind === 'leader' }])
+    atkFx.current = !!attack.waitFx
   }
-  const resolveDefense = (next: VState, result: { text: string; hit: boolean; defeated: boolean }, trig: VCard[]) => {
+  // Avisa o defensor quando os meus efeitos do ataque terminaram.
+  const atkFx = useRef(false)
+  useEffect(() => {
+    if (!atkFx.current || prompts.length) return
+    atkFx.current = false
+    room?.send({ type: 'atkready' })
+  }, [prompts.length, room])
+  /** Um bloqueador entrou no lugar do alvo: [On Block] e "when this Character battles …". */
+  const onBlock = (c: VCard) => {
+    pushPrompt(promptFor(c, 'onBlock', effects, turn?.turn))
+    if (battle) fireRx(battleEvents({ uid: battle.attack.attackerUid, id: battle.attack.attackerId }, c).def)
+  }
+  const resolveDefense = (next0: VState, result: BattleResult, trig0: VCard[]) => {
+    const prev = vsRef.current
+    const next = endBattle(settle(prev, next0, effects))
+    const trig = trig0.filter((c) => next.hand.some((h) => h.uid === c.uid))
     act(next, { text: result.text })
     if (result.hit && battle?.attack.target.kind === 'leader') fireRx([{ kind: 'damage', side: 'mine' }], next)
+    // Fim da batalha com um Personagem meu (o alvo ou quem bloqueou).
+    const foe = result.blockerUid ?? (battle?.attack.target.kind === 'char' ? battle.attack.target.uid : null)
+    const ob = oppBoardRef.current
+    if (battle && foe && ob) {
+      const at = [ob.leader, ...ob.chars].find((x) => x?.uid === battle.attack.attackerUid)
+      fireRx(battleEndEvents(at, prev?.chars.find((x) => x.uid === foe), !next.chars.some((x) => x.uid === foe), at?.uid === ob.leader?.uid).def, next)
+    }
     room?.send({ type: 'battle', result })
     setBattle(null)
     if (trig.length) setTriggers(trig)
@@ -1165,7 +1246,6 @@ export default function App() {
     const q = prompts[0]
     if (!q || !vs || !['endOfTurn', 'activateMain', 'whenAttacking', 'onBlock'].includes(q.timing)) return
     if ([vs.leader, vs.stage, ...vs.chars].some((c) => c?.uid === q.uid)) return
-    if (q.timing === 'whenAttacking') room?.send({ type: 'atkready' })
     setPrompts((l) => l.slice(1))
   }, [prompts, vs, room])
   // Uma janela de escolha por vez: a próxima só aparece quando a anterior termina.
@@ -1745,7 +1825,14 @@ export default function App() {
                       onResolve={resolveDefense}
                       onClose={() => setBattleHidden(true)}
                       turnNo={turn?.turn ?? 0}
-                      onBlockFx={(c) => pushPrompt(promptFor(c, 'onBlock', effects, turn?.turn))}
+                      onBlockFx={onBlock}
+                      onEvents={(next, text, list) => {
+                        act(next, { text, public: true })
+                        list.forEach(pushPrompt)
+                      }}
+                      busy={prompts.length > 0}
+                      opp={boardView(oppBoard)}
+                      attackerGone={!!oppBoard && ![oppBoard.leader, ...oppBoard.chars].some((c) => c?.uid === battle.attack.attackerUid)}
                       attacker={oppBoard ? ([oppBoard.leader, ...oppBoard.chars].find((c) => c?.uid === battle.attack.attackerUid) ?? null) : null}
                       waiting={battle.attack.waitFx ? `${opp?.name ?? 'O oponente'} ainda está usando o efeito [When Attacking] do atacante.` : null}
                     />
@@ -1767,8 +1854,17 @@ export default function App() {
                     applyOpp={room && oppBoard ? sendVact : undefined}
                     askOpp={room ? askOpp : undefined}
                     onReveal={(c) => reveal(c, true, 'deck')}
+                    onWin={(reason) => {
+                      setGameOver({ won: true, text: `Você venceu: ${reason}` })
+                      room?.send({ type: 'gameover', loser: oppNameRef.current || 'oponente', reason })
+                      addLog('sistema', `Fim de jogo: ${me.name} venceu (${reason}).`)
+                    }}
+                    onRetarget={
+                      battle?.role === 'defender'
+                        ? (c) => setBattle((b) => (b ? { ...b, attack: { ...b.attack, target: { kind: 'char', uid: c.uid, id: c.id, name: byId.get(c.id)?.name ?? '' } } } : b))
+                        : undefined
+                    }
                     onDone={() => {
-                      if (prompts[0].timing === 'whenAttacking') room?.send({ type: 'atkready' })
                       setPrompts((l) => l.slice(1))
                     }}
                   />
@@ -1919,10 +2015,9 @@ export default function App() {
               onClick={() => {
                 const t = triggers[0]
                 const c = byId.get(t.id)
-                act(moveTo(vsRef.current!, t.uid, 'trash'), { text: `ativou o [Trigger] de ${c?.name ?? t.id} (resolvam o efeito na voz).`, public: true })
+                act(noteEv(moveTo(vsRef.current!, t.uid, 'trash'), { op: 'trigger', by: 'mine', uid: t.uid, id: t.id }), { text: `ativou o [Trigger] de ${c?.name ?? t.id}.`, public: true })
                 if (c) reveal(c, true)
                 pushPrompt(promptFor(t, 'trigger', effects))
-                fireRx([{ kind: 'trigger' }])
                 setTriggers((l) => l.slice(1))
               }}
             >
@@ -1976,6 +2071,8 @@ export default function App() {
             byId={byId}
             how="Efeito do oponente"
             opts={repAsk.opts}
+            mine={vs}
+            opp={oppBoard}
             onPick={answerRep}
           />
         )}

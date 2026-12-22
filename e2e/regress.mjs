@@ -623,10 +623,10 @@ test('conquistas e missões: vitória contra o robô conta uma vez, assistir rob
     const R = await page(browser, { errs })
     const goals = () => R.evaluate(() => JSON.parse(localStorage.getItem('mesa.goals.v1')).queue)
     const s = await soloSave(R, web.url)
-    // Jogador 1 na vez e robô sem deck: quando o Jogador 1 passa, o robô não tem o que comprar e perde.
+    // Jogador 1 na vez e robô com 1 carta no deck: quando o Jogador 1 passa, o robô compra a última e perde na hora (regra oficial).
     s.bot = true
     Object.assign(s.g, { turn: 9, active: 0, side: 0 })
-    s.g.p[1].deck = []
+    s.g.p[1].deck = s.g.p[1].deck.slice(0, 1)
     await R.evaluate(() => { localStorage.setItem('mesa.soloBot', '1'); localStorage.setItem('mesa.botFast', '1') })
     await soloLoad(R, web.url, s)
     await R.locator('label:has-text("Assistir robô contra robô") input').check()

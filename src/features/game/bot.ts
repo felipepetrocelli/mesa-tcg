@@ -1,7 +1,7 @@
 /** Robô da Prática solo: decide a próxima jogada do turno dele (jogar cartas, ativar efeitos, dar DON!!, atacar, passar). */
 import type { Card } from '../decks/cards'
 import { parseEffect, type Segment } from './effects'
-import { hasKw, hasTag, MAX_CHARS, powerOf } from './rules'
+import { attackBan, cantAttack, hasKw, MAX_CHARS, playBan, powerOf } from './rules'
 import type { VCard, VState } from './virtual'
 import { playCost } from './contFx'
 
@@ -49,7 +49,7 @@ function activatable(c: VCard, x: Ctx, withRest: boolean): Segment[] {
 
 /** Pode atacar agora? (mesmas regras da tela de ações). */
 export function botCanAttack(c: VCard, isLeader: boolean, x: Ctx): boolean {
-  if (x.turn <= 2 || c.rested || hasTag(c, 'Não ataca')) return false
+  if (x.turn <= 2 || c.rested || cantAttack(c)) return false
   if (!isLeader && c.playedTurn === x.turn && !hasKw(c, x.effects.get(c.id), 'Rush', 'Rush: Character')) return false
   return true
 }
@@ -76,7 +76,7 @@ export function botMove(me: VState, opp: VState, x: Ctx): BotMove {
   const playable = me.hand
     .map((c) => {
       const cd = card(c)
-      if (!cd || x.tried.has(`play:${c.uid}`)) return null
+      if (!cd || x.tried.has(`play:${c.uid}`) || playBan(me, cd)) return null
       const cost = playCost(cd, me, x.byId, x.effects)
       if (cost > me.donActive) return null
       if (cd.category === 'Character') return me.chars.length < MAX_CHARS ? { c, cost, zone: 'chars' as const, pri: 2 } : null
@@ -141,11 +141,11 @@ export function botMove(me: VState, opp: VState, x: Ctx): BotMove {
     // Provocação (Captain John): só dá para atacar essa carta.
     const taunt = opp.chars.find((c) => c.ck?.includes('Provocar'))
     if (taunt) {
-      if (powerOf(taunt, card(taunt), false) <= ap) return { kind: 'attack', a, t: taunt, target: 'char' }
+      if (powerOf(taunt, card(taunt), false) <= ap && !attackBan(me, a, 'char', card(taunt))) return { kind: 'attack', a, t: taunt, target: 'char' }
       x.tried.add(`atk:${a.uid}`)
       continue
     }
-    const chars = opp.chars.filter((c) => (c.rested || hitsActive) && powerOf(c, card(c), false) <= ap).sort((p, q) => (card(q)?.cost ?? 0) - (card(p)?.cost ?? 0))
+    const chars = opp.chars.filter((c) => (c.rested || hitsActive) && powerOf(c, card(c), false) <= ap && !attackBan(me, a, 'char', card(c))).sort((p, q) => (card(q)?.cost ?? 0) - (card(p)?.cost ?? 0))
     const lethal = opp.life.length === 0
     // Difícil: um [Blocker] fica em casa para defender, a não ser que o ataque possa ganhar o jogo.
     if (level === 'hard' && T.keepBlocker && a !== me.leader && !lethal && hasKw(a, x.effects.get(a.id), 'Blocker') && me.chars.filter((c) => !c.rested && hasKw(c, x.effects.get(c.id), 'Blocker')).length <= 1) {
@@ -154,7 +154,7 @@ export function botMove(me: VState, opp: VState, x: Ctx): BotMove {
     }
     // Ameaça: Personagem caro ou forte do oponente, descansado, que dá para derrubar.
     const threat = level === 'easy' ? undefined : chars.find((c) => (card(c)?.cost ?? 0) >= (level === 'hard' ? T.threatCost : 5) || powerOf(c, card(c), false) >= 6000)
-    if (oppLeader && !onlyChars && ap >= lp && (lethal || !(threat && opp.life.length > (level === 'hard' ? T.pressure : 2)))) return { kind: 'attack', a, t: oppLeader, target: 'leader' }
+    if (oppLeader && !onlyChars && ap >= lp && !attackBan(me, a, 'leader', undefined) && (lethal || !(threat && opp.life.length > (level === 'hard' ? T.pressure : 2)))) return { kind: 'attack', a, t: oppLeader, target: 'leader' }
     if (level !== 'easy' && chars[0]) return { kind: 'attack', a, t: threat ?? chars[0], target: 'char' }
     x.tried.add(`atk:${a.uid}`)
   }

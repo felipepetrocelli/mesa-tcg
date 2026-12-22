@@ -4,11 +4,13 @@
  * Lê o texto, confere as condições no tabuleiro e devolve poder, custo e palavras-chave extras de cada carta.
  */
 import type { Card } from '../decks/cards'
-import { matchesFilter, NEGATED } from './effects'
+import { checkCond, fieldMatches } from './conditions'
+import { matchFilter, parseFilter } from './cardFilter'
+import { IMMUNE_KO, matchesFilter, NEGATED } from './effects'
 import type { VCard, VState } from './virtual'
 
 /** O que o tabuleiro do oponente mostra (quantidades e cartas em campo). */
-export type OppView = { life: number; hand: number; don: number; chars: VCard[]; leader?: VCard | null }
+export type OppView = { life: number; hand: number; don: number; chars: VCard[]; leader?: VCard | null; stage?: VCard | null; donRested?: number }
 
 export type ContCtx2 = {
   s: VState
@@ -18,6 +20,8 @@ export type ContCtx2 = {
   effects: Map<string, string | null>
   /** Custo extra contínuo já calculado das minhas cartas (uid → +custo), da 1ª passada. */
   costMap?: Map<string, number>
+  /** Número do turno (para "was played on this turn"). */
+  turn?: number
 }
 
 /** "+N cost" fixo da própria carta (ex.: Ripley "This Character gains +12 cost"), sem condições. */
@@ -36,26 +40,40 @@ export function costNow(v: VCard, c: Pick<ContCtx2, 'byId' | 'effects' | 'costMa
 }
 
 /** Resultado para uma carta: bônus de poder, de custo e palavras-chave ganhas. */
-export type ContOut = { power: number; cost: number; kw: string[] }
+export type ContOut = { power: number; cost: number; kw: string[]; base?: number }
 
 const TIMING = /^\[(On Play|When Attacking|On K\.O\.|Activate: ?Main|Main|Counter|Trigger|End of Your Turn|On Your Opponent's Attack|On Block)\]/
 
 /** Frases contínuas do texto (fora dos blocos de momento). */
+/** Frase que espera um acontecimento ("When …", "This effect can be activated when …"): lida por reactions.ts. */
+export const RX = /^(?:You may [^.:]*: )?(?:When |This effect can be activated when |If a Character is rested by your effect, |If this Character battles |At the end of a battle in which )|^[A-Z][^.]*? when your opponent activates /
+const untag = (s: string) => s.replace(/^(\[(?:DON!! x\d+|Your Turn|Opponent's Turn|Once Per Turn)\]\s*)+/, '')
+
 export function contSentences(effect: string | null | undefined): string[] {
   if (!effect) return []
   const text = effect.replace(/\([^)]*\)/g, '')
-  const sents = text.split(/(?<=\.)\s+(?=\[|[A-Z])/)
+  const sents = text.split(/(?<=\.)\s+(?=\[|[A-Z{])|(?<=\.)(?=\[)/)
   const out: string[] = []
   let timed = false
   for (const raw of sents) {
-    const s = raw.trim()
+    let s = raw.trim()
     if (!s) continue
+    // "[Blocker] [Opponent's Turn] This Character gains +2000 power.": a palavra-chave impressa é uma parte, o resto é outra.
+    const kw = /^((?:\[(?:Blocker|Rush|Rush: Character|Double Attack|Banish|Unblockable)\]\s*)+)(?=\S)/.exec(s)
+    if (kw) {
+      out.push(kw[1].trim())
+      timed = false
+      s = s.slice(kw[0].length)
+    }
     // Tira os prefixos de condição para ver se começa um bloco de momento.
     const rest = s.replace(/^(\[(?:DON!! x\d+|Your Turn|Opponent's Turn|Once Per Turn)\]\s*)+/, '')
     if (TIMING.test(rest)) timed = true
     else if (rest !== s || !timed) {
       timed = false
-      out.push(s)
+      // A continuação de uma reação ("… If you do, …", "Then, …") faz parte dela.
+      const prev = out.at(-1)
+      if (rest === s && prev && RX.test(untag(prev)) && !RX.test(s) && !/would be .* instead/.test(s)) out[out.length - 1] = `${prev} ${s}`
+      else out.push(s)
     }
   }
   return out
@@ -63,111 +81,146 @@ export function contSentences(effect: string | null | undefined): string[] {
 
 const n = (x: string) => Number(x)
 
-/** Confere uma condição ("your Leader has the {X} type", "you have 2 or less Life cards"…). null = não entendi. */
-export function checkCond(cond: string, me: VCard, card: Card | undefined, c: ContCtx2): boolean | null {
-  const { s, opp, byId } = c
-  const leader = s.leader ? byId.get(s.leader.id) : undefined
-  const count = (arr: VCard[], f: (x: Card) => boolean) => arr.filter((v) => {
-    const cd = byId.get(v.id)
-    return !!cd && f(cd)
-  }).length
-  const donField = s.donActive + s.donRested + [s.leader, ...s.chars].reduce((t, v) => t + (v?.don ?? 0), 0)
-  let m: RegExpExecArray | null
-  const t = cond.trim()
-  if ((m = /^your Leader has the \{([^}]+)\} type$/.exec(t))) return !!leader?.types.some((x) => x === m![1] || x.includes(m![1]))
-  if ((m = /^your Leader's type includes "([^"]+)"$/.exec(t))) return !!leader?.types.some((x) => x.includes(m![1]))
-  if ((m = /^your Leader is \[([^\]]+)\]$/.exec(t))) return leader?.name === m[1]
-  if ((m = /^your Leader has the <([A-Za-z]+)> attribute$/.exec(t))) return !!leader?.attributes?.includes(m[1])
-  if (/^your Leader is multicolored$/.test(t)) return (leader?.colors.length ?? 0) > 1
-  if ((m = /^you have (\d+) or (less|more) Life cards?$/.exec(t))) return m[2] === 'less' ? s.life.length <= n(m[1]) : s.life.length >= n(m[1])
-  if ((m = /^you have (\d+) Life cards?$/.exec(t))) return s.life.length === n(m[1])
-  if ((m = /^your opponent has (\d+) or (less|more) Life cards?$/.exec(t))) return opp ? (m[2] === 'less' ? opp.life <= n(m[1]) : opp.life >= n(m[1])) : null
-  if (/^you have less Life cards than your opponent$/.test(t)) return opp ? s.life.length < opp.life : null
-  if ((m = /^you have (\d+) or (less|more) cards in your hand$/.exec(t))) return m[2] === 'less' ? s.hand.length <= n(m[1]) : s.hand.length >= n(m[1])
-  if ((m = /^your opponent has (\d+) or (less|more) cards in their hand$/.exec(t))) return opp ? (m[2] === 'less' ? opp.hand <= n(m[1]) : opp.hand >= n(m[1])) : null
-  if ((m = /^you have (\d+) or more cards in your trash$/.exec(t))) return s.trash.length >= n(m[1])
-  if ((m = /^you have (\d+) or more Events in your trash$/.exec(t))) return count(s.trash, (x) => x.category === 'Event') >= n(m[1])
-  if ((m = /^you have (\d+) or (less|more) DON!! cards on your field$/.exec(t))) return m[2] === 'less' ? donField <= n(m[1]) : donField >= n(m[1])
-  if ((m = /^your opponent has (\d+) or (less|more) DON!! cards on their field$/.exec(t))) return opp ? (m[2] === 'less' ? opp.don <= n(m[1]) : opp.don >= n(m[1])) : null
-  if (/^the number of DON!! cards on your field is equal to or less than the number on your opponent's field$/.test(t)) return opp ? donField <= opp.don : null
-  if ((m = /^you have a total of (\d+) or more given DON!! cards$/.exec(t))) return [s.leader, ...s.chars].reduce((a, v) => a + (v?.don ?? 0), 0) >= n(m[1])
-  if ((m = /^you have (\d+) or (less|more) Characters$/.exec(t))) return m[2] === 'less' ? s.chars.length <= n(m[1]) : s.chars.length >= n(m[1])
-  if ((m = /^you have (\d+) or more rested Characters$/.exec(t))) return s.chars.filter((x) => x.rested).length >= n(m[1])
-  if ((m = /^you have (\d+) or more Characters with a base cost of (\d+) or more$/.exec(t))) return count(s.chars, (x) => (x.cost ?? 0) >= n(m![2])) >= n(m[1])
-  if ((m = /^you have (\d+) or more Characters with a cost of (\d+) or more$/.exec(t))) return s.chars.filter((v) => costNow(v, c) >= n(m![2])).length >= n(m[1])
-  if ((m = /^you have a Character with a cost of (\d+) or more$/.exec(t))) return s.chars.some((v) => costNow(v, c) >= n(m![1]))
-  if ((m = /^there is a Character with a cost of (\d+) or more$/.exec(t))) {
-    const all = [...s.chars, ...(opp?.chars ?? [])]
-    return all.some((v) => costNow(v, c) >= n(m![1]))
-  }
-  if ((m = /^there is a Character with a cost of 0$/.exec(t))) return [...s.chars, ...(opp?.chars ?? [])].some((v) => costNow(v, c) <= 0)
-  if ((m = /^your opponent has a Character with (\d+) (?:base )?power or more$/.exec(t))) return opp ? opp.chars.some((v) => (byId.get(v.id)?.power ?? 0) >= n(m![1])) : null
-  if ((m = /^you have (?:a |an )?((?:\[[^\]]+\]|\{[^}]+\} type)(?: or (?:\[[^\]]+\]|\{[^}]+\} type))*) Characters?(?: other than \[[^\]]+\])?$/.exec(t))) {
-    const filt = m[1] + (/other than \[[^\]]+\]/.exec(t)?.[0] ?? '')
-    return s.chars.some((v) => v.uid !== me.uid && !!byId.get(v.id) && matchesFilter(byId.get(v.id)!, false, filt))
-  }
-  if ((m = /^you have (\d+) or more rested (cards|DON!! cards|Characters)$/.exec(t))) {
-    const rc = s.donRested + (m[2] === 'DON!! cards' ? 0 : [s.leader, s.stage, ...s.chars].filter((v) => v?.rested).length)
-    return (m[2] === 'Characters' ? s.chars.filter((v) => v.rested).length : m[2] === 'DON!! cards' ? s.donRested : rc) >= n(m[1])
-  }
-  if ((m = /^you have a rested \[([^\]]+)\]$/.exec(t))) return [s.leader, ...s.chars].some((v) => v?.rested && byId.get(v.id)?.name === m![1])
-  if (/^the number of your Life cards is equal to or less than the number of your opponent's Life cards$/.test(t)) return opp ? s.life.length <= opp.life : null
-  if ((m = /^you have a Character with (\d+) (?:base )?power or more( other than this Character)?$/.exec(t))) return s.chars.some((v) => (!m![2] || v.uid !== me.uid) && (byId.get(v.id)?.power ?? 0) >= n(m![1]))
-  if ((m = /^you only have \{([^}]+)\} type Characters$/.exec(t))) return s.chars.every((v) => byId.get(v.id)?.types.some((x) => x.includes(m![1])))
-  if ((m = /^your opponent has (\d+) or more rested Characters$/.exec(t))) return opp ? opp.chars.filter((v) => v.rested).length >= n(m[1]) : null
-  if ((m = /^you have (\d+) DON!! cards on your field$/.exec(t))) return donField === n(m[1])
-  if ((m = /^you have (\d+) or (less|more) cards in your deck$/.exec(t))) return m[2] === 'less' ? s.deck.length <= n(m[1]) : s.deck.length >= n(m[1])
-  if ((m = /^you have a \[([^\]]+)\] other than this Character$/.exec(t))) return s.chars.some((v) => v.uid !== me.uid && byId.get(v.id)?.name === m![1])
-  if (/^your opponent has a Character with a cost of 0$/.test(t)) return opp ? opp.chars.some((v) => costNow(v, c) <= 0) : null
-  if ((m = /^your opponent has a Character with a cost of (\d+) or more$/.exec(t))) return opp ? opp.chars.some((v) => costNow(v, c) >= n(m![1])) : null
-  if ((m = /^you have (?:a |an )?((?:red|green|blue|purple|black|yellow) [^,]*?) Characters?((?: other than \[[^\]]+\])?)$/.exec(t))) {
-    const filt = m[1] + m[2]
-    return s.chars.some((v) => v.uid !== me.uid && !!byId.get(v.id) && matchesFilter(byId.get(v.id)!, false, filt))
-  }
-  if ((m = /^you have \[([^\]]+)\]$/.exec(t))) return s.chars.some((v) => byId.get(v.id)?.name === m![1])
-  if ((m = /^the only Characters on your field are \{([^}]+)\} type Characters$/.exec(t))) return s.chars.every((v) => byId.get(v.id)?.types.some((x) => x.includes(m![1])))
-  if ((m = /^you only have Characters with a cost of (\d+) or more$/.exec(t))) return s.chars.length > 0 && s.chars.every((v) => costNow(v, c) >= n(m![1]))
-  if ((m = /^there is a Character with a cost of 0 or with a cost of (\d+) or more$/.exec(t))) return [...s.chars, ...(opp?.chars ?? [])].some((v) => costNow(v, c) <= 0 || costNow(v, c) >= n(m![1]))
-  if ((m = /^your opponent has (\d+) or more Characters$/.exec(t))) return opp ? opp.chars.length >= n(m[1]) : null
-  if ((m = /^you have (\d+) or more (rested )?\{([^}]+)\} type Characters$/.exec(t))) return s.chars.filter((v) => (!m![2] || v.rested) && byId.get(v.id)?.types.some((x) => x.includes(m![3]))).length >= n(m[1])
-  if ((m = /^your Leader is \[([^\]]+)\] or \[([^\]]+)\]$/.exec(t))) return leader?.name === m[1] || leader?.name === m[2]
-  if ((m = /^you have (?:a )?\[([^\]]+)\](?: on your field)?$/.exec(t))) return [s.leader, s.stage, ...s.chars].some((v) => v && byId.get(v.id)?.name === m![1])
-  if (/^this Character is rested$/.test(t)) return !!me.rested
-  if (/^this Character is active$/.test(t)) return !me.rested
-  if (/^it is your opponent's turn$/.test(t)) return !c.myTurn
-  if (/^it is your turn$/.test(t)) return c.myTurn
-  void card
-  return null
-}
+export { checkCond }
 
-type Eff = { who: 'self' | 'leader' | 'team' | 'allChars' | 'opp'; power?: number; cost?: number; kw?: string[]; filter?: string }
+/**
+ * Palavras que o app mostra na carta e confere ao escolher alvo, atacar, bloquear e nocautear.
+ * Vão no próprio tabuleiro (VCard.ck), então o oponente também respeita, mesmo sem ter o texto da carta.
+ */
+export const KW = {
+  noRemoveOpp: 'Não sai por efeito do oponente',
+  noKoFx: IMMUNE_KO,
+  noKoFxOpp: 'Não sai por K.O. de efeito do oponente',
+  noKoBattle: 'Não é KO em batalha',
+  noRestFx: 'Não descansa por efeito do oponente',
+  noAttack: 'Não ataca',
+  noLeaderAtk: 'Não ataca o Líder no turno em que entra',
+  negated: NEGATED,
+} as const
+
+/** Quem recebe: esta carta, o Líder, o time, ou as cartas do meu campo (all: dos dois) que combinam com o filtro. */
+type Eff = { who: 'self' | 'leader' | 'team' | 'match' | 'opp'; noAtk?: string; noRefresh?: number; power?: number; cost?: number; base?: number; asLeader?: boolean; kw?: string[]; filter?: string }
+
+const PROTECT: [RegExp, string][] = [
+  [/^cannot be removed from the field by your opponent's effects/, KW.noRemoveOpp],
+  [/^cannot be K\.O\.'d or rested by your opponent's effects/, `${KW.noKoFxOpp}|${KW.noRestFx}`],
+  [/^cannot be K\.O\.'d by your opponent's effects/, KW.noKoFxOpp],
+  [/^cannot be K\.O\.'d by effects(?! of)/, KW.noKoFx],
+  [/^cannot be rested by your opponent's (?:Leader and Character )?effects/, KW.noRestFx],
+]
 
 /** Lê o efeito da frase. null = não entendi. */
 function parseEff(t: string): Eff[] | null {
   let m: RegExpExecArray | null
   const kwOf = (x: string) => [...x.matchAll(/\[([^\]]+)\]/g)].map((k) => k[1])
-  const out: Eff[] = []
-  // "this Character gains [Rush] and +1000 power" / "+2 cost" / "[Blocker]"
-  if ((m = /^this (Character|Leader|card) gains? ((?:\[[^\]]+\](?:,? (?:and |or )?)?)*)(?:and )?(?:\+(\d+) (power|cost))?(?: and \+(\d+) (power|cost))?/.exec(t))) {
-    const e: Eff = { who: 'self', kw: kwOf(m[2] ?? '') }
-    if (m[3]) e[m[4] as 'power' | 'cost'] = n(m[3])
-    if (m[5]) e[m[6] as 'power' | 'cost'] = n(m[5])
-    if (e.kw!.length || e.power || e.cost) out.push(e)
-  } else if ((m = /^give this (?:Character|Leader) [−-](\d+) power/.exec(t))) out.push({ who: 'self', power: -n(m[1]) })
-  else if ((m = /^((?:\[(?:Blocker|Rush|Double Attack|Banish|Unblockable|Rush: Character)\]\s*)+)\.?$/.exec(t))) out.push({ who: 'self', kw: kwOf(m[1]) })
-  else if (/^this Character cannot be K\.O\.'d in battle\.?$/.test(t)) out.push({ who: 'self', kw: ['Não é KO em batalha'] })
-  else if (/^your opponent cannot attack any card other than the Character \[[^\]]+\]/.test(t)) out.push({ who: 'self', kw: ['Provocar'] })
-  else if (/^this Character can (?:also )?attack (?:your opponent's )?active Characters/.test(t)) out.push({ who: 'self', kw: ['Ataca ativos'] })
-  else if (/^this Character can attack Characters on the turn in which it is played/.test(t)) out.push({ who: 'self', kw: ['Rush: Character'] })
-  else if ((m = /^your Leader and all of your Characters gain \+(\d+) power/.exec(t))) out.push({ who: 'team', power: n(m[1]) })
-  else if ((m = /^your Leader gains \+(\d+) power/.exec(t))) out.push({ who: 'leader', power: n(m[1]) })
-  else if ((m = /^all of your ((?:\[[^\]]*\]|[^.[])*?)Characters? gain \+(\d+) (power|cost)/.exec(t))) out.push({ who: 'allChars', [m[3]]: n(m[2]), filter: m[1] })
-  else if ((m = /^give all of your opponent's Characters [−-](\d+) (power|cost)/.exec(t))) out.push({ who: 'opp', [m[2]]: -n(m[1]) })
-  return out.length ? out : null
+  /** "gains [Rush] and +1000 power", "+2 cost". */
+  const gains = (x: string): Partial<Eff> | null => {
+    const g = /^gains? ((?:\[[^\]]+\](?:,? (?:and |or )?)?)*)(?:and )?(?:\+(\d+) (power|cost))?(?: and \+(\d+) (power|cost))?/.exec(x)
+    if (!g) return null
+    const e: Partial<Eff> = { kw: kwOf(g[1] ?? '') }
+    if (g[2]) e[g[3] as 'power' | 'cost'] = n(g[2])
+    if (g[4]) e[g[5] as 'power' | 'cost'] = n(g[4])
+    return e.kw!.length || e.power || e.cost ? e : null
+  }
+  /** Tudo o que pode vir depois do sujeito, ligado por "and": proteções e ganhos. */
+  const predicate = (x: string): Partial<Eff> | null => {
+    let e: Partial<Eff> = {}
+    let any = false
+    for (const part of x.split(/ and (?=gains?|cannot)/)) {
+      const g = gains(part)
+      if (g) {
+        e = { ...e, ...g, kw: [...(e.kw ?? []), ...(g.kw ?? [])] }
+        any = true
+        continue
+      }
+      const pr = PROTECT.find(([re]) => re.test(part))
+      if (pr) {
+        e.kw = [...(e.kw ?? []), ...pr[1].split('|')]
+        any = true
+        continue
+      }
+      // "cannot be K.O.'d in battle (by <Slash> attribute cards / by Leaders / by Characters without the <Special> attribute)".
+      const b = /^cannot be K\.O\.'d in battle(?: by (.+?))?\.?$/.exec(part)
+      if (b) {
+        e.kw = [...(e.kw ?? []), b[1] ? `${KW.noKoBattle}: ${b[1]}` : KW.noKoBattle]
+        any = true
+        continue
+      }
+      const f = /^cannot be K\.O\.'d by effects of (your opponent's )?(Characters .+?)\.?$/.exec(part)
+      if (f) {
+        e.kw = [...(e.kw ?? []), `${KW.noKoFx}: ${f[2]}`]
+        any = true
+        continue
+      }
+      if (/^cannot attack\.?$/.test(part)) {
+        e.kw = [...(e.kw ?? []), KW.noAttack]
+        any = true
+        continue
+      }
+      if (/^cannot attack a Leader on the turn in which it is played/.test(part)) {
+        e.kw = [...(e.kw ?? []), KW.noLeaderAtk]
+        any = true
+        continue
+      }
+      return null
+    }
+    return any ? e : null
+  }
+  if ((m = /^((?:\[(?:Blocker|Rush|Double Attack|Banish|Unblockable|Rush: Character)\]\s*)+)\.?$/.exec(t))) return [{ who: 'self', kw: kwOf(m[1]) }]
+  if ((m = /^give this (?:Character|Leader) [−-](\d+) power/.exec(t))) return [{ who: 'self', power: -n(m[1]) }]
+  if (/^your opponent cannot attack any card other than the Character \[[^\]]+\]/.test(t)) return [{ who: 'self', kw: ['Provocar'] }]
+  if (/^this Character can (?:also )?attack (?:your opponent's )?active Characters/.test(t)) return [{ who: 'self', kw: ['Ataca ativos'] }]
+  if (/^this Character can attack Characters on the turn in which it is played/.test(t)) return [{ who: 'self', kw: ['Rush: Character'] }]
+  if ((m = /^your ((?:\{[^}]+\} (?:or \{[^}]+\} )?type )Characters) can attack Characters on the turn in which they are played/.exec(t))) return [{ who: 'match', kw: ['Rush: Character'], filter: m[1] }]
+  if ((m = /^give all of your opponent's Characters [−-](\d+) (power|cost)/.exec(t))) return [{ who: 'opp', [m[2]]: -n(m[1]) }]
+  if ((m = /^your Leader and all of your Characters (gain .+)$/.exec(t))) {
+    const g = gains(m[1])
+    return g ? [{ who: 'team', ...g }] : null
+  }
+  if ((m = /^your Leader and all of your Characters that do not have a type including "([^"]+)" have their effects negated/.exec(t))) return [{ who: 'match', kw: [KW.negated], filter: `Leader or Character without "${m[1]}"` }]
+  // Poder base.
+  if (/^this Character's base power becomes the same as your Leader's base power/.test(t)) return [{ who: 'self', asLeader: true }]
+  if ((m = /^all of your (\[[^\]]+\]) cards' base power and this Character's base power become (\d+)/.exec(t))) return [{ who: 'self', base: n(m[2]) }, { who: 'match', base: n(m[2]), filter: `${m[1]} other than this Character` }]
+  if ((m = /^all of your (\[[^\]]+\]) cards and this Character (gain .+)$/.exec(t))) {
+    const g = gains(m[2])
+    return g ? [{ who: 'self', ...g }, { who: 'match', ...g, filter: `${m[1]} other than this Character` }] : null
+  }
+  if ((m = /^set the base power of all of your (.+?) to (\d+)/.exec(t))) return [{ who: 'match', base: n(m[2]), filter: m[1] }]
+  if ((m = /^the base power of (?:all of )?your (.+?) becomes (\d+)/.exec(t))) return [{ who: 'match', base: n(m[2]), filter: m[1] }]
+  if ((m = /^your ((?:\{[^}]+\} type )?Leader)'s base power becomes (\d+)/.exec(t))) return [{ who: 'match', base: n(m[2]), filter: m[1] }]
+  if ((m = /^this Character's base power becomes (\d+)(?: and it gains \+(\d+) cost)?/.exec(t))) return [{ who: 'self', base: n(m[1]), ...(m[2] ? { cost: n(m[2]) } : {}) }]
+  // Esta carta.
+  if ((m = /^this (?:Characters?|Leader|card) (.+)$/.exec(t))) {
+    const e = predicate(m[1])
+    return e ? [{ who: 'self', ...e }] : null
+  }
+  if ((m = /^your Leader (gains? .+)$/.exec(t))) {
+    const g = gains(m[1])
+    return g ? [{ who: 'leader', ...g }] : null
+  }
+  // "all Characters … cannot attack" e "… do not become active in your and your opponent's Refresh Phases": valem nos dois lados (vão na aura).
+  if ((m = /^all (Characters with a cost of [^.]+?) cannot attack\.?$/.exec(t)) && !parseFilter(m[1]).unknown) return [{ who: 'opp', noAtk: m[1] }]
+  if ((m = /^all Characters with a cost of (\d+) or less do not become active in your and your opponent's Refresh Phases\.?$/.exec(t))) return [{ who: 'opp', noRefresh: n(m[1]) }]
+  // Grupos: "all of your {X} type Characters …", "your [Blugori] …", "{Kurozumi Clan} type Characters other than your […] …".
+  if ((m = /^(?:all of your |your |(?=\{))((?:\[[^\]]*\]|\{[^}]*\}|"[^"]*"|(?! gains? | cannot )[^.])+?) (gains? .+|cannot .+)$/.exec(t))) {
+    const e = predicate(m[2])
+    if (!e) return null
+    // "your [Edward.Newgate] and all your Characters with a type including …": dois grupos.
+    const fs = m[1].split(/ and all (?:of )?your /).map((f) =>
+      f
+        .replace(/^Characters with both the (\{[^}]+\}) and (\{[^}]+\}) types$/, 'Characters $1 type $2 type')
+        .replace(/ type Leaders? and Characters?/, ' type Leader or Character')
+        .replace(/ other than your (?=\[)/, ' other than ')
+        .replace(/^(\[[^\]]+\])$/, '$1 card'),
+    )
+    if (fs.some((f) => parseFilter(f).unknown)) return null
+    return fs.map((f) => ({ who: 'match' as const, ...e, filter: f }))
+  }
+  return null
 }
 
 /** Uma regra contínua já lida: condições + efeito. */
-type Rule = { don: number; turn: 'mine' | 'opp' | null; conds: string[]; effs: Eff[] }
+type Rule = { don: number; turn: 'mine' | 'opp' | null; conds: string[]; unless?: string; effs: Eff[] }
 
 const cache = new Map<string, Rule[]>()
 export function contRules(effect: string | null | undefined): Rule[] {
@@ -175,7 +228,12 @@ export function contRules(effect: string | null | undefined): Rule[] {
   const hit = cache.get(effect)
   if (hit) return hit
   const rules: Rule[] = []
-  for (const s of contSentences(effect)) {
+  // "This Character gains +12 cost, and if it is your opponent's turn, this Character gains +3000 power" (Loki): duas regras.
+  const sents = contSentences(effect).flatMap((x) => {
+    const m = /^(.+?), and (if it is your (?:opponent's )?turn, .+)$/i.exec(x)
+    return m ? [`${m[1]}.`, m[2].charAt(0).toUpperCase() + m[2].slice(1)] : [x]
+  })
+  for (const s of sents) {
     let t = s
     let don = 0
     let turn: Rule['turn'] = null
@@ -187,11 +245,33 @@ export function contRules(effect: string | null | undefined): Rule[] {
       else if (m[1] === "Opponent's Turn") turn = 'opp'
       t = t.slice(m[0].length)
     }
+    if (RX.test(t)) continue
     let conds: string[] = []
-    const ifm = /^If (.+?), (.+)$/.exec(t)
+    // "Apply each of the following effects …: • If … • If …": uma regra por item.
+    if (/^Apply each of the following effects/.test(t)) {
+      for (const it of t.split('•').slice(1)) {
+        const x = /^\s*If (.+?), (.+?)\.?\s*$/.exec(it)
+        if (!x) continue
+        const cond = x[1].replace(/^there are (\d+) or more cards$/, 'you have $1 or more cards in your trash').replace(/^you have (\d+) or more cards$/, 'you have $1 or more cards in your trash').replace(/^it has /, 'this Character has ')
+        const opp = /^during your opponent's turn, /.test(x[2])
+        const effs = parseEff(x[2].replace(/^during your opponent's turn, /, '').replace(/^your Leader's base/, "your Leader's base"))
+        if (effs) rules.push({ don, turn: opp ? 'opp' : turn, conds: [cond], effs })
+      }
+      continue
+    }
+    const ifm = /^If ((?:\[[^\]]*\]|[^[])+?), (?!you have|your opponent has)(.+)$/.exec(t)
+    // "This Character cannot attack unless X": vale enquanto X for falso.
+    const un = /^(This (?:Character|Leader) cannot attack) unless (.+?)\.?$/.exec(t)
+    if (un) {
+      rules.push({ don, turn, conds: [], unless: un[2], effs: parseEff(un[1].charAt(0).toLowerCase() + un[1].slice(1))! })
+      continue
+    }
     if (ifm) {
-      conds = ifm[1].split(/ and (?=you |your |there |the |this |it )/)
+      conds = [ifm[1].replace(/, (?=you have|your opponent has)/g, ' and ')]
       t = ifm[2]
+    } else if (/^if it is your turn, /i.test(t)) {
+      turn = 'mine'
+      t = t.replace(/^if it is your turn, /i, '')
     } else if (/^if it is your opponent's turn, /i.test(t)) {
       turn = 'opp'
       t = t.replace(/^if it is your opponent's turn, /i, '')
@@ -207,7 +287,7 @@ export function contRules(effect: string | null | undefined): Rule[] {
 }
 
 /** Calcula os efeitos contínuos de todas as cartas do meu campo. Chave: uid da carta. */
-export function computeCont(c: ContCtx2): { mine: Map<string, ContOut>; oppPower: number; oppCost: number } {
+export function computeCont(c: ContCtx2): { mine: Map<string, ContOut>; oppPower: number; oppCost: number; noAtk: string[]; noRefresh?: number } {
   // Duas passadas: a 1ª acha os custos extras (ex.: Ripley +12), a 2ª confere condições "custo 12 ou mais" com eles.
   if (!c.costMap) {
     const first = computeCont({ ...c, costMap: new Map() })
@@ -224,6 +304,8 @@ export function computeCont(c: ContCtx2): { mine: Map<string, ContOut>; oppPower
   }
   let oppPower = 0
   let oppCost = 0
+  const noAtk: string[] = []
+  let noRefresh: number | undefined
   for (const src of field) {
     // Efeito negado (P-100, OP10-098): a carta não dá efeitos contínuos neste turno.
     if (src.tags?.some((t) => t.t === NEGATED)) continue
@@ -233,29 +315,41 @@ export function computeCont(c: ContCtx2): { mine: Map<string, ContOut>; oppPower
       if (r.turn === 'mine' && !c.myTurn) continue
       if (r.turn === 'opp' && c.myTurn) continue
       if (!r.conds.every((x) => checkCond(x, src, card, c) === true)) continue
+      if (r.unless && checkCond(r.unless, src, card, c) !== false) continue
       for (const e of r.effs) {
-        const apply = (uid: string) => {
-          const o = get(uid)
+        const apply = (v: VCard) => {
+          const o = get(v.uid)
+          const printed = byId.get(v.id)?.power ?? 0
           o.power += e.power ?? 0
+          // Poder base trocado: vale a diferença para o impresso (dois efeitos não somam: fica o maior).
+          const base = e.asLeader ? (s.leader ? byId.get(s.leader.id)?.power : undefined) : e.base
+          if (base != null) o.base = Math.max(o.base ?? -Infinity, base - printed)
           o.cost += e.cost ?? 0
           for (const k of e.kw ?? []) if (!o.kw.includes(k)) o.kw.push(k)
         }
-        if (e.who === 'self') apply(src.uid)
-        else if (e.who === 'leader' && s.leader) apply(s.leader.uid)
-        else if (e.who === 'team') [s.leader, ...s.chars].forEach((v) => v && apply(v.uid))
-        else if (e.who === 'allChars') {
-          for (const v of s.chars) {
-            const cd = byId.get(v.id)
-            if (!e.filter?.trim() || (cd && matchesFilter(cd, false, e.filter))) apply(v.uid)
-          }
+        if (e.who === 'self') apply(src)
+        else if (e.who === 'leader' && s.leader) apply(s.leader)
+        else if (e.who === 'team') [s.leader, ...s.chars].forEach((v) => v && apply(v))
+        else if (e.who === 'match') {
+          const wantsLeader = /\bLeader\b|^\[/.test(e.filter!)
+          for (const v of wantsLeader ? [s.leader, ...s.chars] : s.chars) if (v && fieldMatches(v, e.filter!, c, true, src.uid) === true) apply(v)
         } else if (e.who === 'opp') {
           oppPower += e.power ?? 0
           oppCost += e.cost ?? 0
+          if (e.noAtk) noAtk.push(e.noAtk)
+          if (e.noRefresh != null) noRefresh = Math.max(noRefresh ?? 0, e.noRefresh)
         }
       }
     }
   }
-  return { mine, oppPower, oppCost }
+  for (const o of mine.values()) if (o.base != null) o.power += o.base
+  return { mine, oppPower, oppCost, noAtk, noRefresh }
+}
+
+/** O que o tabuleiro público do oponente mostra, no formato das condições. */
+export function boardView(b: { lifeCount: number; handCount: number; donActive: number; donRested: number; chars: VCard[]; leader: VCard | null; stage?: VCard | null } | null): OppView | null {
+  if (!b) return null
+  return { life: b.lifeCount, hand: b.handCount, don: b.donActive + b.donRested + [b.leader, b.stage, ...b.chars].reduce((t, c) => t + (c?.don ?? 0), 0), chars: b.chars, leader: b.leader, stage: b.stage ?? null, donRested: b.donRested }
 }
 
 /** Custo para jogar da mão, com reduções de cartas em campo ("the cost of playing {X} type Character cards … will be reduced by 1"). */
@@ -273,19 +367,30 @@ export function tagDiscount(cd: Card, s: VState): { uid: string; text: string; n
   return null
 }
 
-export function playCost(cd: Card, s: VState, byId: Map<string, Card>, effects: Map<string, string | null>): number {
+export function playCost(cd: Card, s: VState, byId: Map<string, Card>, effects: Map<string, string | null>, opp: OppView | null = null, myTurn = true): number {
   let cost = cd.cost ?? 0
+  const c: ContCtx2 = { s, opp, myTurn, byId, effects }
+  const less = (n: number) => (cost = Math.max(0, cost - n))
+  // Na própria carta: "If …, give this card in your hand −3 cost."
+  const own = /If (.+?), give this card in your hand [−-](\d+) cost/.exec((effects.get(cd.id) ?? cd.effect ?? '').replace(/\([^)]*\)/g, ''))
+  if (own && checkCond(own[1].replace(/^.*\. If /, '').replace(/, (?=you have|your opponent has)/g, ' and '), { uid: '', id: cd.id }, cd, c) === true) less(Number(own[2]))
+  // "During the turn in which a card in your hand is trashed by an effect, give this card in your hand −3 cost." (ST33-004)
+  const dis = /During the turn in which a card in your hand is trashed by an effect, give this card in your hand [−-](\d+) cost/.exec(effects.get(cd.id) ?? cd.effect ?? '')
+  if (dis && myTurn && s.discardTurn != null && s.discardTurn === s.lastTurnDone) less(Number(dis[1]))
   for (const src of [s.leader, s.stage, ...s.chars]) {
-    const t = src && effects.get(src.id)
-    if (!t || !t.includes('the cost of playing')) continue
-    const m = /(?:If (.+?), )?the cost of playing ((?:\{[^}]+\}(?: or )?)+) type Character cards with a cost of (\d+) or more from your hand will be reduced by (\d+)/.exec(t)
-    if (!m || cd.category !== 'Character' || cost < Number(m[3])) continue
-    const types = [...m[2].matchAll(/\{([^}]+)\}/g)].map((x) => x[1])
-    if (!cd.types.some((t) => types.includes(t))) continue
-    if (m[1] && checkCond(m[1], src, byId.get(src.id), { s, opp: null, myTurn: true, byId, effects }) !== true) continue
-    cost = Math.max(0, cost - Number(m[4]))
+    if (!src || src.tags?.some((t) => t.t === NEGATED)) continue
+    const text = effects.get(src.id) ?? ''
+    if (!text.includes(' cost')) continue
+    const card = byId.get(src.id)
+    // "Give blue Events in your hand −1 cost."
+    const g = /(\[DON!! x(\d+)\] )?Give ([^.]+?) in your hand [−-](\d+) cost/.exec(text)
+    if (g && (src.don ?? 0) >= Number(g[2] ?? 0) && matchFilter(parseFilter(g[3]), cd)) less(Number(g[4]))
+    const m = /(?:If ([^.]+?), )?[Tt]he cost of playing ((?:\{[^}]+\}(?: or )?)+ type Character cards) with a cost of (\d+) or more from your hand will be reduced by (\d+)/.exec(text)
+    if (!m || (cd.cost ?? 0) < Number(m[3]) || !matchFilter(parseFilter(m[2]), cd)) continue
+    if (m[1] && checkCond(m[1], src, card, c) !== true) continue
+    less(Number(m[4]))
   }
   const td = tagDiscount(cd, s)
-  if (td) cost = Math.max(0, cost - td.n)
+  if (td) less(td.n)
   return cost
 }

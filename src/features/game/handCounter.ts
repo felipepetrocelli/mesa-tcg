@@ -1,4 +1,6 @@
 import type { Card } from '../decks/cards'
+import { matchFilter, parseFilter } from './cardFilter'
+import { isNegated } from './effectRun'
 import type { VCard, VState } from './virtual'
 
 /** Counter de uma carta na mão, contando efeitos que mudam isso:
@@ -7,11 +9,19 @@ import type { VCard, VState } from './virtual'
 export function handCounter(c: VCard, s: VState, byId: Map<string, Card>, effects: Map<string, string | null>): number {
   const cd = byId.get(c.id)
   if (!cd) return 0
+  const live = [s.leader, s.stage, ...s.chars].filter((x): x is VCard => !!x && !isNegated(x))
   let v = cd.counter ?? 0
-  for (const src of [s.leader, s.stage, ...s.chars]) {
-    if (!src) continue
+  // "The counter of all of your Character cards with 8000 power in your hand becomes +2000." (Newgate OP16-118)
+  for (const src of live) {
+    const m = /The counter of all of your Character cards with (\d+) power in your hand becomes \+(\d+)/.exec(effects.get(src.id) ?? '')
+    if (m && cd.category === 'Character' && cd.power === Number(m[1])) v = Number(m[2])
+  }
+  for (const src of live) {
     const t = effects.get(src.id)
-    if (!t?.includes('cards in your hand have a')) continue
+    if (!t?.includes('Counter')) continue
+    // "All (of your {Land of Wano} type) Character cards (in your hand) without a Counter have a +1000 Counter" (EB01-001, OP17-063).
+    const w = /All (?:of your )?((?:\{[^}]+\} type )?Character cards)(?: in your hand)? without a Counter have a \+(\d+) Counter/.exec(t)
+    if (w && !cd.counter && matchFilter(parseFilter(w[1]), cd)) v += Number(w[2])
     const m = /All (Stage|Event|Character) cards in your hand have a \+(\d+) Counter/.exec(t)
     if (m && cd.category === m[1]) v += Number(m[2])
   }

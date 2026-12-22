@@ -7,8 +7,10 @@ import type { Deck } from '../decks/decks'
 import {
   attachDon,
   draw,
+  leaveField,
   mapCard,
   moveTo,
+  noteEv,
   mulligan,
   newGame,
   shuffle,
@@ -24,7 +26,7 @@ import { CardImg } from '../../shared/CardImg'
 import { Movable } from '../../shared/Movable'
 import { fxFromPublic, fxFromState, useBoardFx } from '../../shared/fx'
 import { formatIssues, getFormat, FORMAT_NAME } from './formats'
-import { MAX_CHARS, hasKeyword, hasKw, hasTag, powerOf, validateDeck } from './rules'
+import { cantAttack, MAX_CHARS, hasKeyword, hasKw, playBan, powerOf, validateDeck } from './rules'
 
 type Where = 'hand' | 'chars' | 'stage' | 'leader' | 'trash' | 'deck' | 'life'
 
@@ -472,6 +474,8 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
       if (zone === 'stage' && cat !== 'Stage') return setWarn(`${n} não é um Estágio.`)
       const counterEvent = cat === 'Event' && hasKeyword(effects.get(selCard.id), 'Counter')
       if (!myTurn && !counterEvent) return setWarn('Você só pode jogar cartas no seu turno (no turno do oponente, só eventos [Counter]).')
+      const ban = zone === 'trash' && counterEvent ? null : playBan(st, card)
+      if (ban) return setWarn(ban)
       if (cost > st.donActive) return setWarn(`${n} custa ${cost} DON!! e você tem ${st.donActive} ativos.`)
       let next = moveTo({ ...st, donActive: st.donActive - cost, donRested: st.donRested + cost }, selCard.uid, zone)
       if (zone === 'chars') next = mapCard(next, selCard.uid, (c) => ({ ...c, playedTurn: turnNo }))
@@ -479,6 +483,8 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
       const td = card && zone === 'chars' ? tagDiscount(card, st) : null
       if (td) next = mapCard(next, td.uid, (c) => ({ ...c, tags: (c.tags ?? []).filter((t) => t.t !== td.text) }))
       if (zone === 'stage') next = mapCard(next, selCard.uid, (c) => ({ ...c, playedTurn: turnNo }))
+      // Evento usado: as reações ("When you activate an Event") veem pelo registro.
+      if (zone === 'trash') next = noteEv(next, { op: 'event', by: 'mine', uid: selCard.uid, id: selCard.id })
       setWarn(null)
       actX(next, { text: zone === 'trash' ? `usou o evento ${n} (pagou ${cost} DON!!).` : `jogou ${n} ${ZONE_NAME[zone]} (pagou ${cost} DON!!).`, public: true })
       if (zone === 'trash') {
@@ -492,7 +498,9 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
     else if (zone === 'trash' && from === 'hand') text = `usou/descartou ${n} (lixo).`
     else if (hidden) text = `moveu uma carta ${from === 'hand' ? 'da mão' : from === 'deck' ? 'do deck' : 'da vida'} ${ZONE_NAME[zone]}.`
     else text = `colocou ${n} ${ZONE_NAME[zone]}.`
-    actX(moveTo(st, selCard.uid, zone), { text, public: true })
+    // Personagem arrastado do campo para o lixo: conta como K.O. (é o que o jogador está dizendo).
+    const moved = zone === 'trash' && from === 'chars' ? leaveField(st, selCard.uid, 'ko', 'opp') : moveTo(st, selCard.uid, zone)
+    actX(moved, { text, public: true })
     if (zone !== 'chars' && zone !== 'stage') setSel(null)
   }
   /** Escolheu para onde a carta vai: faz o movimento e fecha a janela de ações. */
@@ -548,7 +556,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
     if (!myTurn) return 'Só no seu turno.'
     if (firstTurns) return 'Ninguém ataca no primeiro turno de cada jogador.'
     if (c.rested) return 'A carta está descansada.'
-    if (hasTag(c, 'Não ataca')) return 'Um efeito impede esta carta de atacar.'
+    if (cantAttack(c)) return 'Um efeito impede esta carta de atacar.'
     if (zone === 'chars' && c.playedTurn === turnNo && !hasKw(c, effects.get(c.id), 'Rush', 'Rush: Character')) return 'Entrou neste turno (só ataca com [Rush]).'
     return null
   }
@@ -569,7 +577,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
   const canActHand = (c: VCard) => {
     if (!s.started || !myTurn) return false
     const card = byId.get(c.id)
-    if (!card || playCost(card, s, byId, effects) > s.donActive) return false
+    if (!card || playCost(card, s, byId, effects) > s.donActive || playBan(s, card)) return false
     if (card.category === 'Character' || card.category === 'Stage') return true
     return card.category === 'Event' && parseEffect(effects.get(c.id)).some((g) => g.timing === 'main')
   }
