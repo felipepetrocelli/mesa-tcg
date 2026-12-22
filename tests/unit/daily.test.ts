@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import type { Card } from '../../src/features/decks/cards'
-import { dailyNumber, dailyOf, dailyStart, failed, forDay, gaveUp, shareText, solved, type Daily, type DailyLog } from '../../src/features/game/daily'
+import { began, dailyNumber, dailyOf, dailyStart, forDay, gaveUp, mineOf, shareText, solved, streakOf, withAccount, type Daily, type DailyLog } from '../../src/features/game/daily'
 import { Lethal } from '../../src/features/game/lethal'
 import type { Cards, SimState } from '../../src/features/game/sim'
 
@@ -63,15 +63,25 @@ test('o desafio troca à meia-noite de Brasília e dá a volta no fim da lista',
 })
 
 test('sequência: soma em dias seguidos, zera ao pular, e ver a solução não conta', () => {
-  let l: DailyLog = forDay({ n: 0, tries: 0, streak: 0, last: 0, total: 0 }, 5)
-  l = solved(failed(l))
-  assert.deepEqual([l.tries, l.streak, l.total, l.solved], [2, 1, 1, true])
+  let l: DailyLog = forDay({ n: 0, tries: 0, days: [] }, 5)
+  l = solved(began(began(l)))
+  assert.deepEqual([l.tries, streakOf(l), l.days, l.solved], [2, 1, [5], true])
   assert.equal(solved(l), l, 'jogar de novo não soma')
-  assert.equal(failed(l), l)
-  l = solved(forDay(l, 6))
-  assert.equal(l.streak, 2)
+  assert.equal(began(l), l)
+  l = solved(began(forDay(l, 6)))
+  assert.equal(streakOf(l), 2)
   assert.match(shareText(l, 'https://x'), /nº 6[\s\S]*1 tentativa · 🔥 2 dias seguidos/)
-  assert.equal(solved(gaveUp(forDay(l, 7))).streak, 2)
-  assert.equal(forDay(l, 8).streak, 0, 'pulou o dia 7')
-  assert.equal(solved(forDay(l, 8)).streak, 1)
+  assert.equal(streakOf(solved(gaveUp(forDay(l, 7)))), 2)
+  assert.equal(streakOf(forDay(l, 8)), 0, 'pulou o dia 7')
+  assert.equal(streakOf(solved(forDay(l, 8))), 1)
+})
+
+test('registro + conta: vale o maior, e o de outra conta não se mistura', () => {
+  const l: DailyLog = { n: 7, tries: 2, days: [6] }
+  const a = { n: 7, play: { tries: 4, hint: true, seen: false, solved: false, ranked: false }, days: [4, 5] }
+  const m = withAccount(l, 'ana', a)
+  assert.deepEqual([m.tries, m.hint, m.solved, m.days, m.acc, streakOf(m)], [4, true, false, [4, 5, 6], 'ana', 3])
+  assert.deepEqual(mineOf(m, 'beto'), { n: 7, tries: 0, days: [], acc: 'beto' })
+  // Resposta de um desafio que já não é o da tela: só os dias entram.
+  assert.equal(withAccount(l, 'ana', { ...a, n: 6 }).tries, 2)
 })

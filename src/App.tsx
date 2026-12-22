@@ -2101,7 +2101,7 @@ export default function App() {
                     }}
                     onRetarget={
                       battle?.role === 'defender'
-                        ? (c) => setBattle((b) => (b ? { ...b, attack: { ...b.attack, target: { kind: 'char', uid: c.uid, id: c.id, name: byId.get(c.id)?.name ?? '' } } } : b))
+                        ? (c) => setBattle((b) => (b ? { ...b, attack: { ...b.attack, target: { kind: vs?.leader?.uid === c.uid ? 'leader' : 'char', uid: c.uid, id: c.id, name: byId.get(c.id)?.name ?? '' } } } : b))
                         : undefined
                     }
                     onDone={() => {

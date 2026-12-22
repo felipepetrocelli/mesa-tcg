@@ -27,7 +27,7 @@
           <li>O vídeo e a voz da partida não são gravados pelo Playmat Live nem ficam nos nossos servidores.</li>
           <li>Dá para jogar sem criar conta. A conta com usuário e senha não pede e-mail.</li>
           <li>Não vendemos seus dados e não mostramos anúncios.</li>
-          <li>Seu nome de usuário, sua figura ou foto de perfil, seu ranking, suas conquistas e suas últimas partidas online são públicos. A foto é opcional.</li>
+          <li>Seu nome de usuário, sua figura ou foto de perfil, seus resultados nos rankings, suas conquistas e suas últimas partidas online são públicos. A foto é opcional.</li>
         </ul>
       </div>
 
@@ -136,6 +136,16 @@
             <td>Até você apagar a conta.</td>
           </tr>
           <tr>
+            <th scope="row">Desafio do dia</th>
+            <td>Quais desafios você resolveu, em quantas tentativas e se usou dica ou viu a solução. Seu nome, as tentativas e o uso de dica aparecem no ranking do desafio, que é público.</td>
+            <td>Até você apagar a conta.</td>
+          </tr>
+          <tr>
+            <th scope="row">Treino de confronto</th>
+            <td>As partidas de treino contra o robô: data, nomes dos decks, líderes, nível, quem começou, turnos e resultado. Só você vê.</td>
+            <td>As 2.000 mais novas, até você zerar o confronto ou apagar a conta.</td>
+          </tr>
+          <tr>
             <th scope="row">Última vez online</th>
             <td>Aparece para quem adicionou você como amigo.</td>
             <td>Só o acesso mais recente, até você apagar a conta.</td>
@@ -167,8 +177,8 @@
           </tr>
           <tr>
             <th scope="row">Uso do site</th>
-            <td>Um número aleatório do seu navegador, para contar visitas, tipos de partida e líderes mais usados.</td>
-            <td>Sem prazo definido. O número não é ligado ao seu nome nos contadores.</td>
+            <td>Um número aleatório do seu navegador, para contar visitas, tipos de partida e líderes mais usados. Se você entrar na conta, também qual conta usou esse navegador por último, para contar cada pessoa uma vez só.</td>
+            <td>Os números, sem prazo definido. A ligação com a conta, até você apagar a conta.</td>
           </tr>
           <tr>
             <th scope="row">Correções de cartas</th>
@@ -220,7 +230,7 @@
       <p>Estes serviços recebem o seu endereço IP e dados técnicos do navegador quando são usados. Eles têm políticas próprias, e parte deles fica fora do Brasil.</p>
       <ul>
         <li><strong>Cloudflare:</strong> hospeda o site e guarda o que é temporário (logins abertos, avisos e limites de uso), os torneios, a última vez online, a contagem de uso, os encontros na Partida rápida, as partidas compartilhadas, as fotos de perfil e uma cópia de segurança diária do banco de dados, apagada depois de 14 dias.</li>
-        <li><strong>Supabase:</strong> guarda contas, perfis, rankings, decks, amigos, bloqueios, denúncias, placar entre amigos, ligas, coleção de cartas, visual da mesa, situação da foto de perfil, conquistas e missões, correções de cartas, bugs e sugestões, num banco de dados em São Paulo.</li>
+        <li><strong>Supabase:</strong> guarda contas, perfis, rankings, decks, amigos, bloqueios, denúncias, placar entre amigos, ligas, coleção de cartas, visual da mesa, situação da foto de perfil, conquistas e missões, desafio do dia, treinos, correções de cartas, bugs e sugestões, num banco de dados em São Paulo.</li>
         <li><strong>PeerJS e Google:</strong> ajudam os dois aparelhos a se encontrarem para a partida. O PeerJS também pode repassar o vídeo e a voz criptografados.</li>
         <li><strong>GitHub, DotGG, OPTCG API e Limitless TCG:</strong> entregam os textos e as imagens das cartas.</li>
         <li><strong>Google, Mozilla, Apple ou Microsoft:</strong> entregam os avisos, conforme o seu navegador.</li>
