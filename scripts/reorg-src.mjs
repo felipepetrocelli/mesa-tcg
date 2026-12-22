@@ -68,16 +68,28 @@ const IMPORT_RE = /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])(\.{1,2}\/[^'"]
 /** Pasta antiga de um arquivo que já está no lugar novo (para imports escritos do jeito antigo). */
 const oldOf = new Map([...moves].map(([o, n]) => [n, o]))
 
+/** Arquivo novo de uma branch antiga que o git já levou para a pasta nova: a pasta antiga era src/lib (.ts) ou src/components (.tsx). */
+const guessOld = (file) => (/^src\/(features|app|shared)\//.test(file) ? `${file.endsWith('.tsx') ? 'src/components' : 'src/lib'}/${path.posix.basename(file)}` : file)
+/** Último recurso: um arquivo de src/ com o mesmo nome (os nomes são únicos). */
+let byName
+function findByName(spec) {
+  byName ??= Map.groupBy(walk('src'), (f) => path.posix.basename(f).replace(/\.(tsx?|mjs|js)$/, ''))
+  const hit = byName.get(path.posix.basename(spec.split('?')[0]).replace(/\.(tsx?|mjs|js)$/, ''))
+  return hit?.length === 1 ? hit[0] : null
+}
+
 /** movedNow: o arquivo acabou de ser movido, então todos os imports dele ainda são do lugar antigo. */
 function rewrite(file, movedNow) {
   const src = fs.readFileSync(path.join(ROOT, file), 'utf8')
   const fromNew = path.posix.dirname(file)
-  const fromOld = path.posix.dirname(movedNow ?? oldOf.get(file) ?? file)
+  const fromOld = path.posix.dirname(movedNow ?? oldOf.get(file) ?? guessOld(file))
   const first = movedNow ? fromOld : fromNew
   const second = movedNow ? fromNew : fromOld
   let changed = false
   const out = src.replace(IMPORT_RE, (all, pre, q, spec) => {
-    const target = resolve(first, spec) ?? resolve(second, spec)
+    let target = resolve(first, spec) ?? resolve(second, spec)
+    // Import do jeito antigo que não existe mais (ex.: '../lib/sim' de um arquivo novo): procura pelo nome.
+    if (!target && /\/(lib|components)\//.test(spec)) target = findByName(spec)
     if (!target) return all
     const dest = where.get(target) ?? target
     const [bare, query] = spec.split('?')
