@@ -1395,8 +1395,8 @@ button.life-card { padding: 0; cursor: pointer; }
 }
 
 /* ——— Minha coleção ——— */
-.col-q { flex: 1 1 240px; width: auto; margin: 0; }
-.col .db-frow select { width: auto; margin: 0; }
+.lobby .col .col-q { flex: 1 1 240px; width: auto; margin: 0; }
+.lobby .col .db-frow select { width: auto; margin: 0; }
 .col-sum, .col-missing > p { margin: 0; }
 .col-grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
 .col-card { border-radius: 7px; overflow: hidden; border: 2px solid transparent; background: #0b1424; }
@@ -1407,7 +1407,7 @@ button.life-card { padding: 0; cursor: pointer; }
 .col-ctl { display: flex; align-items: center; justify-content: space-between; padding: 3px; }
 .col-ctl button { width: 36px; height: 34px; padding: 0; font-size: 1.1rem; font-weight: 800; }
 .col-list { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.col-list button { width: auto; }
+.lobby .col .col-list button { width: auto; }
 .col-list textarea { flex: 1 1 260px; font-family: ui-monospace, monospace; background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px; }
 .col-decks { flex: 1; min-height: 0; overflow-y: auto; }
 .col-decks h3 { margin: 12px 0 6px; font-size: 0.95rem; }
