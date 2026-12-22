@@ -80,7 +80,9 @@ export function MatchAnalysis({ m, report, at, onGo }: { m: Match; report: Analy
             <b>
               Turno {r.t}: {r.title}
             </b>
-            {move(r)}
+            <span>
+              {m.me.name} {move(r)}
+            </span>
           </span>
           {!r.final && (
             <span className="muted">
