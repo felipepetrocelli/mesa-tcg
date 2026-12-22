@@ -7,9 +7,9 @@ const CACHE = 'mesa.blocks.acc' // cópia da lista da conta, para a fila funcion
 const LAST = 'mesa.lastQuick'
 const LAST_MS = 24 * 3600_000
 
-/** Última partida rápida: dá para denunciar ou bloquear o oponente mesmo depois de sair. `qid` prova ao servidor que eu estava nela. */
+/** Última partida com alguém da Partida rápida ou das salas abertas: dá para denunciar ou bloquear o oponente mesmo depois de sair. `qid` prova ao servidor que eu estava nela. */
 export type LastQuick = { code: string; qid: string; name: string; at: number }
-/** De quem se fala: partida rápida (`code` + `qid`) ou conta (`acc`). */
+/** De quem se fala: alguém achado pelo app (`code` + `qid`) ou conta (`acc`). */
 export type Target = { name: string; code?: string; qid?: string; acc?: string }
 
 function read<T>(key: string, fallback: T): T {
@@ -49,7 +49,7 @@ export async function getBlocks(): Promise<Block[]> {
   }
   return [...mine, ...localBlocks()]
 }
-/** Quem a fila da partida rápida deve evitar. */
+/** Quem a Partida rápida e as salas abertas devem evitar. */
 export const avoidKeys = async () => (await getBlocks()).flatMap(playerKeys)
 
 export async function block(t: Target) {
