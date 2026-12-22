@@ -54,10 +54,13 @@ export async function champions(db: Db, now: number) {
   return champs
 }
 
+/** Perfil da conta, zerado se ela ainda não tem partida. */
+export const profileOf = async (db: Db, user: string) => (await getProfile(db, user)) ?? emptyProfile(user)
+
 /** Soma uma partida no perfil e, se foi partida rápida, no ranking (vitória +3, derrota −1, nunca abaixo de 0). */
 export async function recordMatch(db: Db, user: string, row: MatchRow): Promise<Profile> {
   if (db.sql) return db.sql<Profile>('match_record', { p_name: user, p_season: seasonOf(row.at), p_match: row, p_track_leader: LEADER_PREFIX_RE.test(row.leader) })
-  const prof = (await getProfile(db, user)) ?? emptyProfile(user)
+  const prof = await profileOf(db, user)
   if (row.won) prof.wins++
   else prof.losses++
   if (LEADER_PREFIX_RE.test(row.leader)) {

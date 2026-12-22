@@ -1,13 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { accountFor } from '../routes/oauth.ts'
+import { recordMatch } from '../db/profiles.ts'
 import { makeEnv } from './fakes.ts'
 
 const auth = (token: string) => ({ authorization: `Bearer ${token}` })
 const del = '/api/me/delete'
 
 test('apagar conta: some tudo o que é dela e o resto fica', async () => {
-  const { call, DB } = makeEnv()
+  const { call, DB, env, quick, rankedStorage } = makeEnv()
   const reg = async (user: string) => (await call('POST', '/api/register', { user, pass: 'segredo1' })).data.token as string
   const ana = await reg('ana'), beto = await reg('beto'), adm = await reg('admin1')
   const outra = (await call('POST', '/api/login', { user: 'ana', pass: 'segredo1' })).data.token
@@ -20,8 +21,9 @@ test('apagar conta: some tudo o que é dela e o resto fica', async () => {
   await call('POST', '/api/friends/invite', { to: 'beto', code: 'ABCD12', mode: 'virtual' }, auth(ana))
   await call('POST', '/api/decks/share', { to: 'ana', deck: { name: 'Presente', cards: {} } }, auth(beto))
   await call('POST', '/api/decks/share', { to: 'admin1', deck: { name: 'x', cards: {} } }, auth(ana))
-  await call('POST', '/api/result', { won: true, quick: true, opp: 'x', leader: 'OP01-001', turns: 5 }, auth(ana))
-  await call('POST', '/api/result', { won: true, quick: true, opp: 'x', leader: 'OP01-001', turns: 5 }, auth(beto))
+  for (const u of ['ana', 'beto']) await recordMatch(env.DB, u, { at: Date.now(), won: true, quick: true, opp: 'x', leader: 'OP01-001', oppLeader: '', deck: '', turns: 5 })
+  await quick(ana, beto, 'SALA1')
+  await quick(beto, adm, 'SALA2')
   await call('POST', '/api/result', { won: false, vs: 'beto' }, auth(ana))
   await call('POST', '/api/result', { won: false, vs: 'ana' }, auth(beto))
   await call('POST', '/api/result', { won: false, vs: 'admin1' }, auth(beto))
@@ -49,6 +51,7 @@ test('apagar conta: some tudo o que é dela e o resto fica', async () => {
   assert.equal((await call('GET', '/api/profile?u=ana')).status, 404)
 
   assert.deepEqual([...DB.data.keys()].filter((k) => k.startsWith('versus:')), ['versus:beto:admin1'])
+  assert.deepEqual([...rankedStorage.m.values()].map((m) => (m as { users: string[] }).users), [['beto', 'admin1']])
   // Os outros continuam iguais; a mensagem fica sem dono nem contato.
   assert.deepEqual((await call('GET', '/api/friends', undefined, auth(beto))).data.friends.map((f: { user: string }) => f.user), ['admin1'])
   assert.deepEqual((await call('GET', '/api/ranking')).data.list.map((r: { user: string }) => r.user), ['beto'])

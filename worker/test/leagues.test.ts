@@ -146,3 +146,14 @@ test('liga: falha no banco não derruba o perfil de quem perdeu', async () => {
   await db.pg.exec('alter function league_loss_off rename to league_loss')
   assert.deepEqual([r.status, r.data.losses, r.data.leagues], [200, 1, []])
 })
+
+test('liga: derrota confirmada depois não se confunde com uma partida mais nova', async () => {
+  const { as } = await setup('ana', 'beto')
+  const { code } = (await as.ana('POST', '', NEW)).data.league
+  await as.beto('POST', `/${code}/join`)
+  const lose = async (at: number) => (await db.pg.query<{ r: string[] }>(`select league_loss('beto', 'ana', '{"at":${at}}') as r`)).rows[0].r
+  const now = Date.now()
+  assert.equal((await lose(now)).length, 1)
+  assert.equal((await lose(now - 10_000)).length, 0)
+  assert.equal((await lose(now - 3600_000)).length, 1)
+})

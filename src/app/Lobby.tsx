@@ -24,6 +24,7 @@ import { deckSize, type Deck } from '../features/decks/decks'
 import type { CamDevice } from '../features/camera/media'
 import { normalizeCode } from '../features/online/room'
 import { VideoView } from '../features/camera/VideoView'
+import { PendingResults } from '../features/profile/PendingResults'
 import { CollectionView, LeagueView, TourneyView, RankingView } from './lazy'
 
 type Props = {
@@ -88,22 +89,20 @@ export function Lobby(p: Props) {
   const [iosTip, setIosTip] = useState(false)
   useEffect(() => onInstallChange(() => setInstallable(canInstall())), [])
   const [rules, setRules] = useState(false)
-  const [quick, setQuick] = useState<{ waiting: number; found?: string; cancel: () => void } | null>(null)
+  const [quick, setQuick] = useState<{ waiting: number; found?: string; ranked?: boolean; cancel: () => void } | null>(null)
   const quickRef = useRef<(() => void) | null>(null)
   useEffect(() => () => quickRef.current?.(), [])
   const ux = () => ({ leader: p.decks[p.deckIdx]?.leader, mode: p.mode === 'virtual' ? 'virtual' : 'fisico' })
   const startQuick = () => {
     hit('quick', ux())
     void askNotif()
-    const q = findOpponent(p.name.trim(), p.mode, (w) => setQuick((cur) => (cur ? { ...cur, waiting: w } : cur)))
+    const q = findOpponent(p.name.trim(), p.mode, (w) => setQuick((cur) => (cur ? { ...cur, waiting: w } : cur)), p.session?.token)
     quickRef.current = q.cancel
     setQuick({ waiting: 0, cancel: q.cancel })
     q.done
       .then((m) => {
         quickRef.current = null
-        // Partida rápida conta para o ranking (quem tem login).
-        sessionStorage.setItem('mesa.quick', normalizeCode(m.code))
-        setQuick((cur) => (cur ? { ...cur, found: m.opp, cancel: () => {} } : cur))
+        setQuick((cur) => (cur ? { ...cur, found: m.opp, ranked: m.ranked, cancel: () => {} } : cur))
         bgNotify(`Oponente encontrado: ${m.opp}. Abrindo a sala…`, 'sala')
         if (m.role === 'host') p.onHost?.(m.code)
         else setTimeout(() => p.onJoin(m.code), 3000)
@@ -211,6 +210,7 @@ export function Lobby(p: Props) {
           )}
         </div>
       )}
+      <PendingResults session={p.session ?? null} />
       <div className="lobby-grid">
         <section className="panel lp-prep">
           <h2>
@@ -306,7 +306,7 @@ export function Lobby(p: Props) {
           {quick && (
             <div className="quick-box">
               {quick.found ? (
-                <span>✅ Oponente encontrado: <b>{quick.found}</b>. Abrindo a sala…</span>
+                <span>✅ Oponente encontrado: <b>{quick.found}</b>. {quick.ranked ? '🏅 Vale pontos no ranking.' : 'Sem pontos no ranking: os dois precisam estar com login.'} Abrindo a sala…</span>
               ) : (
                 <>
                   <span className="quick-spin">🔎</span>
