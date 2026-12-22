@@ -2,6 +2,7 @@ import { LOCALE, pick } from '../../i18n'
 import { useEffect, useState } from 'react'
 import { ACHIEVEMENTS } from '../../../shared/goals'
 import type { Card } from '../decks/cards'
+import { DailyRank } from '../game/DailyRank'
 import { accountAvailable, fetchPending, fetchProfile, fetchRanking, loadSession, type Champ, type PendingResults, type Profile, type RankRow } from '../account/account'
 
 const fmt = (t: number) => new Date(t).toLocaleString(LOCALE, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
@@ -13,7 +14,7 @@ const seasonName = (s: string) => (/^\d{4}-\d{2}$/.test(s) ? `${MESES[Number(s.s
 /** Ranking da partida rápida e perfil (com login) com o histórico de partidas online. */
 export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClose: () => void }) {
   const session = loadSession()
-  const [tab, setTab] = useState<'rank' | 'me'>('rank')
+  const [tab, setTab] = useState<'rank' | 'daily' | 'me'>('rank')
   const [list, setList] = useState<RankRow[] | null>(null)
   const [mode, setMode] = useState<'season' | 'all'>('season')
   const [cur, setCur] = useState('')
@@ -50,10 +51,13 @@ export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClos
     <div className="overlay" onClick={onClose}>
       <div className="dialog history rank" onClick={(e) => e.stopPropagation()}>
         <div className="dialog-head">
-          <strong>🏅 {tab === 'rank' && !who ? 'Ranking da partida rápida' : 'Perfil'}</strong>
+          <strong>🏅 {tab === 'daily' ? 'Ranking do desafio do dia' : tab === 'rank' && !who ? 'Ranking da partida rápida' : 'Perfil'}</strong>
           <div className="seg">
             <button className={tab === 'rank' ? 'on' : ''} onClick={() => (setTab('rank'), setWho(null))}>
               🏅 Ranking
+            </button>
+            <button className={tab === 'daily' ? 'on' : ''} onClick={() => (setTab('daily'), setWho(null))}>
+              🧩 Desafio
             </button>
             <button className={tab === 'me' ? 'on' : ''} onClick={() => setTab('me')}>
               👤 Meu perfil
@@ -61,7 +65,8 @@ export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClos
           </div>
           <button onClick={onClose}>Fechar</button>
         </div>
-        {!accountAvailable && <p className="muted">O ranking funciona no site publicado, com login.</p>}
+        {tab === 'daily' && <DailyRank />}
+        {!accountAvailable && tab !== 'daily' && <p className="muted">O ranking funciona no site publicado, com login.</p>}
         {err && <p className="tn-err">{err}</p>}
         {accountAvailable && tab === 'me' && !session && <p className="muted">Entre na sua conta (na tela inicial) para ter um perfil. Partidas online com login entram no seu histórico, e as da ⚡ Partida rápida contam pontos no ranking.</p>}
         {accountAvailable && tab === 'rank' && !who && (

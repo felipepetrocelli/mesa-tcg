@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { devices } from 'playwright-core'
+import { spawn } from 'node:child_process'
 import { APP, ROOT, active, center, digitalRoom, drag, launch, page, pass, serveDist } from './lib.mjs'
 
 const only = process.argv[2]
@@ -118,6 +119,34 @@ for (const mobile of [false, true])
     assert.equal(await P.locator('.gd-coach').count(), 0)
   })
 
+/** Clica num botão da lateral (no celular ela fica atrás do ☰). */
+const dailySide = (P, mobile) => async (sel) => {
+  if (mobile) await P.click('.mob-nav')
+  await P.click(sel)
+}
+/** Resolve o desafio nº 55 com as próprias mãos, seguindo a dica a cada jogada. */
+async function solveByHints(P, mobile) {
+  const side = dailySide(P, mobile)
+  const menu = '.vactions'
+  for (let i = 0; i < 12 && !(await P.locator('.dy-end').count()); i++) {
+    await side('.dy-panel >> text=Dica')
+    await P.waitForFunction(() => /^💡 (Agora|Daqui|Não)/.test(document.querySelector('.dy-hint')?.textContent ?? ''), null, { timeout: 20000 })
+    const h = await P.textContent('.dy-hint')
+    if (mobile) await P.click('.mob-nav')
+    const m = /Agora (?:dê (\d+) DON!! para (.+?) e )?ataque o Líder com (.+?)(?:, sem dar mais DON!!)?\.$/.exec(h)
+    assert.ok(m, `dica que o teste não sabe seguir: ${h}`)
+    const who = m[2] ?? m[3]
+    const card = who === 'seu Líder' ? P.locator('.my-half .a-leader .vp-card').first() : P.locator('.my-half [data-uid^="m"]:not(.rested)').filter({ has: P.locator(`img[alt="${who}"], :text-is("${who}")`) }).first()
+    await card.click()
+    for (let k = 0; k < Number(m[1] ?? 0); k++) await P.locator(menu).locator('.don-btn').click()
+    await P.locator(menu).locator('.attack-btn').click()
+    await P.locator('.opp-half .a-leader .vp-card').click()
+    // O robô defende sozinho.
+    await P.waitForSelector('.battle')
+    await P.waitForFunction(() => !document.querySelector('.battle, .effect-queue') || document.querySelector('.dy-end'), null, { timeout: 30000 })
+  }
+}
+
 // Desafio do dia: perder o turno, jogar com as próprias mãos seguindo as dicas até vencer, e a solução jogada sozinha.
 for (const mobile of [false, true])
   test(`desafio do dia: falhar, resolver com dicas e ver a solução (22/12, ${mobile ? 'celular' : 'PC'})`, async (errs) => {
@@ -133,28 +162,8 @@ for (const mobile of [false, true])
       await P.click('.dy-dialog .primary')
       await P.click('button:has-text("Encerrar turno")')
       await P.click('.dy-end.lost >> text=Tentar de novo')
-      const side = async (sel) => {
-        if (mobile) await P.click('.mob-nav')
-        await P.click(sel)
-      }
-      const menu = '.vactions'
-      for (let i = 0; i < 12 && !(await P.locator('.dy-end').count()); i++) {
-        await side('.dy-panel >> text=Dica')
-        await P.waitForFunction(() => /^💡 (Agora|Daqui|Não)/.test(document.querySelector('.dy-hint')?.textContent ?? ''), null, { timeout: 20000 })
-        const h = await P.textContent('.dy-hint')
-        if (mobile) await P.click('.mob-nav')
-        const m = /Agora (?:dê (\d+) DON!! para (.+?) e )?ataque o Líder com (.+?)(?:, sem dar mais DON!!)?\.$/.exec(h)
-        assert.ok(m, `dica que o teste não sabe seguir: ${h}`)
-        const who = m[2] ?? m[3]
-        const card = who === 'seu Líder' ? P.locator('.my-half .a-leader .vp-card').first() : P.locator('.my-half [data-uid^="m"]:not(.rested)').filter({ has: P.locator(`img[alt="${who}"], :text-is("${who}")`) }).first()
-        await card.click()
-        for (let k = 0; k < Number(m[1] ?? 0); k++) await P.locator(menu).locator('.don-btn').click()
-        await P.locator(menu).locator('.attack-btn').click()
-        await P.locator('.opp-half .a-leader .vp-card').click()
-        // O robô defende sozinho.
-        await P.waitForSelector('.battle')
-        await P.waitForFunction(() => !document.querySelector('.battle, .effect-queue') || document.querySelector('.dy-end'), null, { timeout: 30000 })
-      }
+      const side = dailySide(P, mobile)
+      await solveByHints(P, mobile)
       assert.match(await P.textContent('.dy-end.won'), /em 2 tentativas, com dica/)
       await P.click('.dy-end >> text=Jogar de novo')
       await side('text=Ver a solução')
@@ -167,6 +176,74 @@ for (const mobile of [false, true])
       srv.close()
     }
   })
+
+// Com a API de verdade: a conta leva o desafio e o treino de um aparelho para o outro, e o ranking conta todas as tentativas.
+test('desafio e treino na conta, em dois aparelhos, e ranking (22/12)', async (errs) => {
+  const srv = spawn(process.execPath, [`${ROOT}/e2e/api-server.mjs`, '2027-02-14T15:00:00Z'], { stdio: ['ignore', 'pipe', 'inherit'] })
+  try {
+    const url = await new Promise((ok, no) => (srv.stdout.once('data', (d) => ok(String(d).trim())), srv.once('exit', () => no(new Error('a API não subiu')))))
+    const post = async (path, body, token) => (await fetch(`${url}api/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) })).json()
+    const ana = await post('register', { user: 'ana', pass: 'segredo1' })
+    const beto = await post('register', { user: 'beto', pass: 'segredo1' })
+    await post('friends', { name: 'beto' }, ana.token)
+    await post('daily/event', { n: 55, kind: 'start', tries: 1 }, beto.token)
+    await post('daily/event', { n: 55, kind: 'solved', tries: 1 }, beto.token)
+    const game = (id, result) => ({ id, at: Date.parse('2027-02-10'), kind: 'robo', deck: 'Nico Robin', leader: 'OP01-001', oppDeck: 'Zoro', oppLeader: 'OP01-002', result, turns: 9, train: true, level: 'normal', first: true })
+    const device = async (mobile, stats = []) => {
+      const P = await page(browser, { errs, mobile })
+      await P.addInitScript(([s, st]) => {
+        localStorage.setItem('mesa.botFast', '1')
+        localStorage.setItem('mesa.account.v1', JSON.stringify(s))
+        if (!localStorage.getItem('mesa.stats.v1')) localStorage.setItem('mesa.stats.v1', JSON.stringify(st))
+      }, [{ user: ana.user, token: ana.token }, stats])
+      await P.clock.setFixedTime(new Date('2027-02-14T15:00:00Z'))
+      await P.goto(url)
+      return P
+    }
+    const PC = await device(false, [game('solo-a', 'win'), game('solo-b', 'loss')])
+    await PC.click('button:has-text("Desafio do dia")')
+    await PC.click('.dy-dialog .primary')
+    await PC.click('button:has-text("Encerrar turno")')
+    await PC.waitForSelector('.dy-end.lost')
+    // No celular a tentativa do PC já aparece, e a vitória sai na segunda.
+    const M = await device(true)
+    await M.click('button:has-text("Desafio do dia")')
+    await M.waitForFunction(() => /Tentativas: 1/.test(document.body.textContent))
+    await M.click('.dy-dialog .primary')
+    await solveByHints(M, true)
+    assert.match(await M.textContent('.dy-end.won'), /em 2 tentativas, com dica/)
+    await M.click('.dy-end >> text=Ver o ranking')
+    await M.waitForSelector('.dy-rank tbody tr')
+    const table = (P) => P.locator('.dy-rank tbody tr').evaluateAll((l) => l.map((r) => [...r.cells].map((c) => c.textContent).join('|')))
+    assert.deepEqual(await table(M), ['🥇|beto|1|Não', '🥈|ana|2|💡 Sim'])
+    assert.equal(await M.locator('.dy-end >> text=não entrou no ranking').count(), 0)
+    if (process.env.SHOTS) await M.screenshot({ path: `${process.env.SHOTS}/celular.png` })
+    // Treino: sobe do PC, aparece no celular, zera lá e some do PC.
+    await PC.goto(url)
+    await PC.waitForFunction(() => /Resolvido hoje/.test(document.body.textContent))
+    const train = async (P) => {
+      await P.goto(url)
+      await P.click('button:has-text("Treinar um confronto")')
+      await P.waitForSelector('text=O placar fica guardado na sua conta.')
+    }
+    await train(PC)
+    await train(M)
+    assert.match(await M.textContent('.train-list button'), /Nico Robin.*Zoro.*50% de 2/)
+    await M.evaluate(() => fetch('/api/training/remove', { method: 'POST', headers: { authorization: `Bearer ${JSON.parse(localStorage.getItem('mesa.account.v1')).token}` }, body: '{"all":true}' }))
+    await train(PC)
+    await PC.waitForFunction(() => !document.querySelector('.train-list'))
+    assert.equal((await PC.evaluate(() => JSON.parse(localStorage.getItem('mesa.stats.v1')))).length, 2, 'as partidas continuam nas estatísticas')
+    await PC.goto(url)
+    await PC.click('button:has-text("Ranking"):not(.quick-btn)')
+    await PC.click('.rank .seg >> text=Desafio')
+    await PC.click('.dy-rank >> text=Geral')
+    await PC.waitForSelector('.dy-rank tbody tr')
+    assert.equal((await table(PC)).length, 2)
+    if (process.env.SHOTS) await PC.screenshot({ path: `${process.env.SHOTS}/pc.png` })
+  } finally {
+    srv.kill()
+  }
+})
 
 // Rob Lucci (OP18-113) manda 1 vida do oponente para o lixo: na Prática solo o efeito não fazia nada.
 test('vida do oponente vai para o lixo por efeito, contra o robô (22/12)', async (errs) => {

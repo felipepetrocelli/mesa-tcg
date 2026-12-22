@@ -91,11 +91,13 @@ export async function active(A, B) {
 }
 
 /** Serve dist-e2e por http (localhost), como o site de verdade. Alguns testes precisam: no file:// o Chromium de teste às vezes perde o localStorage. */
-export async function serveDist() {
+/** Serve dist-e2e por HTTP. `api` (opcional) responde o que começa com /api/. */
+export async function serveDist(api) {
   const http = await import('node:http')
   const dir = path.join(ROOT, 'dist-e2e')
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
   const srv = http.createServer((req, res) => {
+    if (api && req.url.startsWith('/api/')) return void api(req, res)
     const u = decodeURIComponent(new URL(req.url, 'http://x').pathname)
     const f = path.join(dir, u === '/' ? 'index.html' : u)
     if (!f.startsWith(dir) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return res.writeHead(404).end()

@@ -6,7 +6,8 @@ import { CardImg } from '../shared/CardImg'
 import { Icon, type IconName } from '../shared/Icon'
 import { FriendsPanel } from '../features/online/FriendsPanel'
 import { GoalsPanel } from '../features/goals/Goals'
-import { readDaily } from '../features/game/daily'
+import { readDaily, streakOf } from '../features/game/daily'
+import { refreshDaily } from '../features/game/dailySync'
 import { RulesView } from '../features/game/RulesView'
 import type { Session } from '../features/account/account'
 import { askNotif, bgNotify, notifOn, notifSupported, setNotif } from '../features/account/bgNotify'
@@ -93,6 +94,9 @@ export function Lobby(p: Props) {
   const [league, setLeague] = useState<string | null>(() => new URLSearchParams(location.search).get('liga'))
   const [installable, setInstallable] = useState(canInstall)
   const [iosTip, setIosTip] = useState(false)
+  // Desafio do dia: traz da conta o que foi resolvido em outro aparelho e redesenha o atalho.
+  const [, setDailyN] = useState(0)
+  useEffect(() => void refreshDaily().then(() => setDailyN((n) => n + 1)), [p.session?.user])
   useEffect(() => onInstallChange(() => setInstallable(canInstall())), [])
   const [rules, setRules] = useState(false)
   const [quick, setQuick] = useState<{ waiting: number; found?: string; ranked?: boolean; cancel: () => void } | null>(null)
@@ -384,7 +388,7 @@ export function Lobby(p: Props) {
           <div className="lp-tiles">
             <Tile icon="trophy" tone="blue" title="Torneio entre amigos" text="Suíço, todos contra todos ou mata-mata" hint="Monte um torneio com seus amigos: rodadas, resultados e classificação" onClick={() => setTourney('')} />
             <Tile icon="calendar" tone="blue" title="Liga entre amigos" text="Tabela que dura semanas; joguem quando der" hint="Um grupo de amigos com tabela própria, que dura semanas" onClick={() => setLeague('')} />
-            {p.byId && <Tile icon="medal" tone="blue" title="Ranking e perfil" text="Pontos da partida rápida e suas partidas online" hint="Ranking da partida rápida e o seu perfil" onClick={() => setRank(true)} />}
+            {p.byId && <Tile icon="medal" tone="blue" title="Ranking e perfil" text="Pontos da partida rápida, desafio do dia e suas partidas" hint="Ranking da partida rápida, ranking do desafio do dia e o seu perfil" onClick={() => setRank(true)} />}
             {p.onHistory && <Tile icon="history" tone="blue" title="Histórico" text="Reveja partidas e veja estatísticas por deck e líder" hint="Reveja suas partidas jogada a jogada" onClick={p.onHistory} />}
           </div>
         </section>
@@ -444,8 +448,9 @@ export function Lobby(p: Props) {
 
 function dailyText() {
   const l = readDaily()
-  if (l.solved) return `Resolvido hoje${l.streak > 1 ? `, ${l.streak} dias seguidos` : ''}. Amanhã tem outro`
-  return l.streak ? `Ache a jogada que vence e chegue a ${l.streak + 1} dias seguidos` : 'Ache a jogada que vence neste turno, igual para todos'
+  const streak = streakOf(l)
+  if (l.solved) return `Resolvido hoje${streak > 1 ? `, ${streak} dias seguidos` : ''}. Amanhã tem outro`
+  return streak ? `Ache a jogada que vence e chegue a ${streak + 1} dias seguidos` : 'Ache a jogada que vence neste turno, igual para todos'
 }
 
 /** Atalho grande com ícone, título e uma linha de explicação. */

@@ -18,6 +18,7 @@ import { sessionUser } from './db/users.ts'
 import * as auth from './routes/auth.ts'
 import * as collection from './routes/collection.ts'
 import * as content from './routes/content.ts'
+import * as dailyRoutes from './routes/daily.ts'
 import * as database from './routes/database.ts'
 import * as decks from './routes/decks.ts'
 import * as feedback from './routes/feedback.ts'
@@ -29,6 +30,7 @@ import * as play from './routes/play.ts'
 import * as profile from './routes/profile.ts'
 import * as push from './routes/push.ts'
 import * as safety from './routes/safety.ts'
+import * as training from './routes/training.ts'
 import { daily } from './services/backup.ts'
 
 export { Matchmaker } from './durable/matchmaker.ts'
@@ -43,6 +45,7 @@ const publicRoutes: Route<Ctx>[] = [
   ...feedback.publicRoutes,
   ...safety.publicRoutes,
   ...profile.publicRoutes,
+  ...dailyRoutes.publicRoutes,
   ...auth.publicRoutes,
   ...oauth.publicRoutes,
 ]
@@ -55,6 +58,8 @@ const authRoutes: Route<AuthCtx>[] = [
   ...safety.authRoutes,
   ...profile.authRoutes,
   ...goals.authRoutes,
+  ...dailyRoutes.authRoutes,
+  ...training.authRoutes,
   ...decks.authRoutes,
   ...database.authRoutes,
   ...collection.authRoutes,
