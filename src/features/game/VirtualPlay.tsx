@@ -251,6 +251,7 @@ export function LifeStack({ n, up, byId, onFlip }: { n: number; up?: (string | n
           </span>
         )
       })}
+      <b className={`life-n${n <= 1 ? ' low' : ''}`}>{n}</b>
     </div>
   )
 }
@@ -342,8 +343,10 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
     const fmt = getFormat()
     const fmtWarn = d && byId.size && !errs.length ? formatIssues(d, byId, fmt) : []
     return (
-      <div className="panel vplay">
-        <h2>Deck virtual</h2>
+      <div className="panel vplay vp-prep">
+        {d?.leader && <CardImg key={d.leader} id={d.leader} alt="" className="prep-leader" card={byId.get(d.leader)} />}
+        <div className="prep-main">
+        <h2>Seu deck virtual</h2>
         {decks.length === 0 ? (
           <p className="muted">Você ainda não tem decks. Monte um ou cole a lista de um deck.</p>
         ) : (
@@ -383,7 +386,8 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
             </ul>
           </div>
         )}
-        <button onClick={onOpenDecks}>Meus decks</button>
+        <button className="prep-decks" onClick={onOpenDecks}>Meus decks</button>
+        </div>
       </div>
     )
   }
@@ -1000,7 +1004,10 @@ export function OppBoardView({
   fxKey,
   who,
   fxOff,
+  mine,
 }: {
+  /** Desenha com o meu lado do tapete (quem está embaixo, ao assistir). */
+  mine?: boolean
   /** Efeitos visuais: muda quando o tabuleiro mostrado é de outro jogador (reinicia sem animar). */
   fxKey?: string | number
   /** Nome de quem joga este tabuleiro, para os destaques ("Oponente jogou …"). */
@@ -1038,7 +1045,7 @@ export function OppBoardView({
           ))}
         </div>
       </div>
-      <div className="mat theirs">
+      <div className={`mat ${mine ? 'mine' : 'theirs'}`}>
         <div className="area a-life">
           <span className="a-label">Vida · {b.lifeCount}</span>
           <LifeStack n={b.lifeCount} up={b.lifeUp} byId={byId} />

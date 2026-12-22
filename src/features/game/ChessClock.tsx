@@ -32,15 +32,18 @@ export function ChessClock({
   isHost,
   myName,
   oppName,
+  part,
   onLimit,
   onTimeout,
 }: {
+  /** faces: os tempos correndo (painel); limit: a escolha do tempo (nas opções da sala). */
+  part: 'faces' | 'limit'
   clock: ClockState
   isHost: boolean
   myName: string
   oppName: string
-  onLimit: (min: number) => void
-  onTimeout: (mine: boolean) => void
+  onLimit?: (min: number) => void
+  onTimeout?: (mine: boolean) => void
 }) {
   const [, tick] = useState(0)
   useEffect(() => {
@@ -53,25 +56,26 @@ export function ChessClock({
   // Avisa uma vez quando o tempo de alguém acaba.
   const [warned, setWarned] = useState<{ me: boolean; opp: boolean }>({ me: false, opp: false })
   useEffect(() => {
-    if (!clock.limitMin) return
+    if (!clock.limitMin || part !== 'faces') return
     if (mine <= 0 && !warned.me) {
       setWarned((w) => ({ ...w, me: true }))
-      onTimeout(true)
+      onTimeout?.(true)
     }
     if (theirs <= 0 && !warned.opp) {
       setWarned((w) => ({ ...w, opp: true }))
-      onTimeout(false)
+      onTimeout?.(false)
     }
   })
   useEffect(() => setWarned({ me: false, opp: false }), [clock.limitMin])
 
   const runMine = clock.runningHost === isHost && clock.since != null
   const runTheirs = clock.runningHost === !isHost && clock.since != null
+  if (part === 'faces' && !clock.limitMin) return null
   return (
     <div className="clock">
-      <label className="small">
-        ⏱ Relógio
-        <select value={clock.limitMin} onChange={(e) => onLimit(Number(e.target.value))}>
+      {part === 'limit' && <label className="small">
+        Relógio
+        <select value={clock.limitMin} onChange={(e) => onLimit?.(Number(e.target.value))}>
           <option value={0}>desligado</option>
           {[10, 15, 20, 25, 30, 40].map((m) => (
             <option key={m} value={m}>
@@ -79,8 +83,8 @@ export function ChessClock({
             </option>
           ))}
         </select>
-      </label>
-      {clock.limitMin > 0 && (
+      </label>}
+      {part === 'faces' && (
         <div className="clock-faces">
           <span className={`cf ${runMine ? 'run' : ''} ${mine < 60000 ? 'low' : ''}`} title={myName}>
             Você {fmt(mine)}

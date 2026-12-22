@@ -79,6 +79,8 @@ A partida em si o servidor não vê (vai direto entre os navegadores), então o 
 | `shared/` | peças usadas em todo lugar (`types`, `brand`, `fx`, `sfx`, `mouseDrag`, `longPress` (segurar o dedo no iPhone), `Movable`, `CardImg`, `Logo`...) |
 | `data/` | cartas, índice de reconhecimento, decks prontos, banlist |
 
+Layout da tela da partida (todos os modos): `features/game/match.css`, carregado depois do `index.css`. O tamanho das cartas (`--cw`) sai de uma conta com a altura e a largura da janela, para os dois tabuleiros e a mão caberem sem rolar; mudou a altura de alguma parte da mesa, ajuste a conta. O teste "mesa cabe na tela" do `e2e/regress.mjs` confere.
+
 Regras: arquivo novo vai na pasta da sua área; uma área pode usar `shared/` e outras áreas, mas `shared/` não importa de `features/`.
 Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scripts/reorg-src.mjs` (move o que sobrou e corrige os imports), depois `npm run check`.
 

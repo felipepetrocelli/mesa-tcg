@@ -1,3 +1,4 @@
+import { Icon } from '../../shared/Icon'
 import { useState } from 'react'
 import { KEYWORDS, RULES, keywordsIn } from '../../data/rules'
 
@@ -69,7 +70,7 @@ export function RulesButton() {
   return (
     <>
       <button onClick={() => setOpen(true)} title="Regras e palavras-chave do jogo">
-        📖
+        <Icon name="book" />
       </button>
       {open && <RulesView onClose={() => setOpen(false)} />}
     </>
