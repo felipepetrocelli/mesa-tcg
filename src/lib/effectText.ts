@@ -49,7 +49,7 @@ export const ifYouDo = (t: string, at: number) => {
 }
 
 const VERB =
-  /\s*(?:\bcards? )?(?:\bgains?\b|\bcannot\b|\bcan (?:also )?attack\b|\bcan be\b|\bwill not\b|\bto the (?:owner's|top|bottom)\b|\bat the (?:top|bottom|start|end)\b|\bas active\b|[−–-]\d|\bbase power becomes\b|'? base power becomes|\bbecomes?\b|\bfrom your\b|\buntil\b|\bduring\b|\bor rest\b|\bor return\b|\bor place\b|\binstead\b|\bto 0\b|\bto your hand\b|\bto your opponent's\b|\bto your Life\b|, and\b(?! a cost)|\band (?!(?:a |an )?(?:\d+ )?(?:base )?(?:cost|power|type)|the <|<|without|\{|\[|\d+ (?:base )?power|Character|Stage|that has|a \[))|[,;:]|\.(?=\s|$)|•/
+  /\s*(?:\bcards? )?(?:\bgains?\b|\bcannot\b|\bcan (?:also )?attack\b|\bcan be\b|\bwill not\b|\bto the (?:owner's|top|bottom)\b|\bat the (?:top|bottom|start|end)\b|\bas active\b|[−–-]\d|\bbase power becomes\b|'? base power becomes|\bbecomes?\b|\bfrom your\b|\buntil\b|\bduring\b|\bor rest\b|\bor return\b|\bor place\b|\binstead\b|\bto 0\b|\bto your hand\b|\bto your opponent's\b|\bto your Life\b|, and\b(?! a cost)|\band (?!your opponent's Life|(?:a |an )?(?:\d+ )?(?:base )?(?:cost|power|type)|the <|<|without|\{|\[|\d+ (?:base )?power|Character|Stage|that has|a \[))|[,;:]|\.(?=\s|$)|•/
 
 /** Descrição completa do alvo ("up to 1 of your opponent's rested Characters with a cost of 5 or less") e de quem é. */
 export function targetAt(t: string, at: number): { side: 'mine' | 'opp' | 'any'; sel: string; n?: number; upTo: boolean } | null {
@@ -72,12 +72,12 @@ export function targetAt(t: string, at: number): { side: 'mine' | 'opp' | 'any';
 const GLUE =
   /^(?:(?:Then, )?(?:place|trash|return|put) (?:the rest|them|it|the revealed card|the other card)\b|add (?:it|them)\b|set (?:it|them) as active|rest (?:it|them)\b|play the other card|Play \d+ card$|(?:Then, )?shuffle your deck|reveal (?:it|that card)|Reveal \d+ cards? from the top of (?:your|your opponent's) (?:deck|Life cards)$|If (?:you do|the revealed card|that card|you have|your|the number|it is|there)\b[^,]*$|up to \d+ of (?:your|your opponent's) [^,]*$|The selected|and$|your$|Choose one|choose one|by your opponent|Activate this card|O\.\] effect|you may play (?:that|this) card)/i
 
-/** Partes do texto que o app não faz sozinho (o jogador resolve na mão). `ats` = onde cada ação reconhecida começa. */
-export function manualParts(text: string, ats: number[]): string[] {
+/** Partes do texto que o app não faz sozinho (o jogador resolve na mão). `found` = trecho de cada ação reconhecida. */
+export function manualParts(text: string, found: { at: number; end: number }[]): string[] {
   const t = text.replace(/\([^)]*\)/g, (x) => ' '.repeat(x.length))
   const k = mask(t)
   const cuts = [0]
-  for (const m of k.matchAll(/\.(?=\s|$)|:\s|,? and (?=trash|rest\b|draw|play|place|return|add|x+ up|give|set|your opponent)|•/g)) cuts.push(m.index, m.index + m[0].length)
+  for (const m of k.matchAll(/\.(?=\s|$)|:\s|,? and (?=trash|rest\b|draw|play|place|return|add|x+ up|give|set|your opponent (?!have|has))|•/g)) cuts.push(m.index, m.index + m[0].length)
   cuts.push(k.length)
   const out: string[] = []
   for (let i = 0; i < cuts.length - 1; i += 2) {
@@ -86,7 +86,7 @@ export function manualParts(text: string, ats: number[]): string[] {
     // Tira etiquetas ([Once Per Turn], [DON!! x1]) e símbolos de custo do começo.
     const c = raw.replace(/^[\s\-•/]*(?:\[(?:Once Per Turn|DON!! x\d+|Your Turn|Opponent's Turn|Main|Counter|Blocker|Rush|Trigger|Double Attack|Banish|Unblockable)\]\s*\/?\s*)*/, '').trim()
     if (c.replace(/[^a-zA-Z]/g, '').length < 4 || GLUE.test(c)) continue
-    if (!ats.some((p) => p >= a && p < b)) out.push(c)
+    if (!found.some((f) => f.at < b && f.end > a + 3)) out.push(c)
   }
   return out
 }
