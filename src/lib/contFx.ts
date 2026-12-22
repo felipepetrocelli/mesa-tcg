@@ -276,8 +276,9 @@ export function tagDiscount(cd: Card, s: VState): { uid: string; text: string; n
 export function playCost(cd: Card, s: VState, byId: Map<string, Card>, effects: Map<string, string | null>): number {
   let cost = cd.cost ?? 0
   for (const src of [s.leader, s.stage, ...s.chars]) {
-    if (!src) continue
-    const m = /(?:If (.+?), )?the cost of playing ((?:\{[^}]+\}(?: or )?)+) type Character cards with a cost of (\d+) or more from your hand will be reduced by (\d+)/.exec(effects.get(src.id) ?? '')
+    const t = src && effects.get(src.id)
+    if (!t || !t.includes('the cost of playing')) continue
+    const m = /(?:If (.+?), )?the cost of playing ((?:\{[^}]+\}(?: or )?)+) type Character cards with a cost of (\d+) or more from your hand will be reduced by (\d+)/.exec(t)
     if (!m || cd.category !== 'Character' || cost < Number(m[3])) continue
     const types = [...m[2].matchAll(/\{([^}]+)\}/g)].map((x) => x[1])
     if (!cd.types.some((t) => types.includes(t))) continue

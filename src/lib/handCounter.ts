@@ -10,10 +10,14 @@ export function handCounter(c: VCard, s: VState, byId: Map<string, Card>, effect
   let v = cd.counter ?? 0
   for (const src of [s.leader, s.stage, ...s.chars]) {
     if (!src) continue
-    const m = /All (Stage|Event|Character) cards in your hand have a \+(\d+) Counter/.exec(effects.get(src.id) ?? '')
+    const t = effects.get(src.id)
+    if (!t?.includes('cards in your hand have a')) continue
+    const m = /All (Stage|Event|Character) cards in your hand have a \+(\d+) Counter/.exec(t)
     if (m && cd.category === m[1]) v += Number(m[2])
   }
-  const own = /(?:If ([^,]+), )?this card in your hand has a \+(\d+) Counter/.exec(effects.get(c.id) ?? '')
+  const mine = effects.get(c.id)
+  if (!mine?.includes('this card in your hand has a')) return v
+  const own = /(?:If ([^,]+), )?this card in your hand has a \+(\d+) Counter/.exec(mine)
   if (own) {
     const cond = own[1]
     const ok = !cond || (/you only have Characters without a Counter/.test(cond) ? s.chars.every((x) => !(byId.get(x.id)?.counter ?? 0)) : false)
