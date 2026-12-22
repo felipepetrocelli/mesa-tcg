@@ -1,3 +1,4 @@
+import { Dialog } from '../../shared/Dialog'
 import { useEffect, useRef, useState } from 'react'
 import { AVATARS, BACKS, MATS, type AvatarId, type BackId, type MatId } from '../../../shared/look'
 import { accountAvailable, type Session } from '../account/account'
@@ -48,12 +49,7 @@ export function LookView({ session, name, onClose }: { session: Session | null; 
   useEffect(() => () => void (img && URL.revokeObjectURL(img.src)), [img])
 
   return (
-    <div className="overlay" onClick={onClose}>
-      <div className="dialog lk-dialog" role="dialog" aria-label="Personalizar" onClick={(e) => e.stopPropagation()}>
-        <div className="dialog-head">
-          <strong>Personalizar</strong>
-          <button onClick={onClose}>Fechar</button>
-        </div>
+    <Dialog className="lk-dialog" icon="palette" title="Personalizar" onClose={onClose}>
         <p className="muted small">
           {session
             ? 'O oponente e quem assiste também veem o que você escolher. Fica salvo na sua conta.'
@@ -146,8 +142,7 @@ export function LookView({ session, name, onClose }: { session: Session | null; 
             }}
           />
         </section>
-      </div>
-    </div>
+    </Dialog>
   )
 }
 

@@ -1,3 +1,4 @@
+import { Dialog } from '../../shared/Dialog'
 import { Icon } from '../../shared/Icon'
 import { useState } from 'react'
 import { KEYWORDS, RULES, keywordsIn } from '../../data/rules'
@@ -25,13 +26,8 @@ export function RulesView({ onClose }: { onClose: () => void }) {
   const sections = RULES.map((r) => ({ ...r, items: r.items.filter((i) => hit(i) || hit(r.title)) })).filter((r) => r.items.length)
   const kws = KEYWORDS.filter((k) => hit(k.name) || hit(k.text) || hit(k.key))
   return (
-    <div className="overlay" onClick={onClose}>
-      <div className="dialog rules-view" onClick={(e) => e.stopPropagation()}>
-        <div className="row rv-head">
-          <h2>📖 Regras do One Piece Card Game</h2>
-          <button onClick={onClose}>Fechar</button>
-        </div>
-        <input className="rv-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar (ex.: blocker, counter, vida, DON)" autoFocus />
+    <Dialog className="rules-view" icon="book" title="Regras do One Piece Card Game" onClose={onClose}>
+        <input className="rv-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar (ex.: blocker, counter, vida, DON)" autoFocus={matchMedia('(pointer: fine)').matches} />
         <div className="rv-body">
           {sections.map((r) => (
             <section key={r.title}>
@@ -59,12 +55,11 @@ export function RulesView({ onClose }: { onClose: () => void }) {
           {!sections.length && !kws.length && <p className="muted">Nada encontrado.</p>}
           <p className="muted small">Resumo feito para jogar no app. Na dúvida, vale a regra oficial da Bandai.</p>
         </div>
-      </div>
-    </div>
+    </Dialog>
   )
 }
 
-/** Botão 📖 que abre o guia de regras (barra da partida e do treino). */
+/** Botão que abre o guia de regras (barra da partida e do treino). */
 export function RulesButton() {
   const [open, setOpen] = useState(false)
   return (

@@ -1,9 +1,12 @@
+import { Dialog } from '../../shared/Dialog'
+import { Icon } from '../../shared/Icon'
+import { Tabs } from '../../shared/Tabs'
 import { LOCALE } from '../../i18n'
 import { BASE } from '../account/account'
 import { StatsView } from '../profile/StatsView'
 import { useEffect, useMemo, useState } from 'react'
 import type { Card } from '../decks/cards'
-import { deleteMatch, loadHistory, type Match } from './history'
+import { deleteMatch, loadHistory, restoreMatch, type Match } from './history'
 import { analyze } from './analysis'
 import { MatchAnalysis } from './MatchAnalysis'
 import { ShareStory } from '../../app/lazy'
@@ -21,33 +24,56 @@ export function HistoryView({ byId, onClose }: { byId: Map<string, Card>; onClos
   const [open, setOpen] = useState<Match | null>(null)
   const [tab, setTab] = useState<'hist' | 'stats'>('hist')
   const [story, setStory] = useState<Story | null>(null)
+  /** Apagada há pouco: dá para desfazer por alguns segundos. */
+  const [gone, setGone] = useState<Match | null>(null)
+  useEffect(() => {
+    if (!gone) return
+    const t = setTimeout(() => setGone(null), 8000)
+    return () => clearTimeout(t)
+  }, [gone])
   if (open) return <Replay m={open} byId={byId} onBack={() => setOpen(null)} onClose={onClose} />
   const name = (id?: string) => (id ? (byId.get(id)?.name ?? id) : '?')
   return (
-    <div className="overlay" onClick={onClose}>
-      <div className="dialog history" onClick={(e) => e.stopPropagation()}>
-        <div className="dialog-head">
-          <strong>{tab === 'hist' ? '📜 Histórico de partidas' : '📊 Estatísticas'}</strong>
-          <div className="seg">
-            <button className={tab === 'hist' ? 'on' : ''} onClick={() => setTab('hist')}>
-              📜 Partidas
-            </button>
-            <button className={tab === 'stats' ? 'on' : ''} onClick={() => setTab('stats')}>
-              📊 Estatísticas
-            </button>
-          </div>
-          <button onClick={onClose}>Fechar</button>
-        </div>
+    <Dialog
+      className="history"
+      icon="history"
+      title={tab === 'hist' ? 'Histórico de partidas' : 'Estatísticas'}
+      onClose={onClose}
+      actions={
+        <Tabs
+          value={tab}
+          onChange={setTab}
+          items={[
+            { id: 'hist', label: 'Partidas', icon: 'history' },
+            { id: 'stats', label: 'Estatísticas', icon: 'chart' },
+          ]}
+        />
+      }
+    >
         {tab === 'stats' && <StatsView byId={byId} />}
         {tab === 'hist' && (
         <>
         <p className="muted small">As últimas {12} partidas ficam guardadas neste navegador. Clique numa para rever jogada a jogada.</p>
         {!list.length && <p className="muted">Nenhuma partida ainda. Jogue uma partida online, na Prática solo ou contra o robô.</p>}
+        {gone && (
+          <div className="undo-bar" role="status">
+            <span>Partida apagada do histórico.</span>
+            <button
+              onClick={() => {
+                restoreMatch(gone)
+                setList(loadHistory())
+                setGone(null)
+              }}
+            >
+              <Icon name="undo" size={16} /> Desfazer
+            </button>
+          </div>
+        )}
         <div className="hist-list">
           {list.map((m) => (
             <div key={m.id} className={`hist-item ${m.result ?? ''}`}>
               <button className="hist-open" onClick={() => setOpen(m)}>
-                <span className="hist-res">{m.result === 'win' ? '🏆 Vitória' : m.result === 'loss' ? 'Derrota' : 'Sem resultado'}</span>
+                <span className="hist-res">{m.result === 'win' ? 'Vitória' : m.result === 'loss' ? 'Derrota' : 'Sem resultado'}</span>
                 <span>
                   <b>{name(m.me.leader)}</b> <span className="muted">({m.me.name})</span> × <b>{name(m.opp.leader)}</b> <span className="muted">({m.opp.name})</span>
                 </span>
@@ -57,18 +83,20 @@ export function HistoryView({ byId, onClose }: { byId: Map<string, Card>; onClos
               </button>
               {m.result === 'win' && m.kind !== 'solo' && !m.watched && (
                 <button className="mini" title="Compartilhar vitória nos stories" aria-label="Compartilhar vitória nos stories" onClick={() => setStory(winStory(m, byId))}>
-                  📸
+                  <Icon name="image" size={18} />
                 </button>
               )}
               <button
                 className="mini"
                 title="Apagar do histórico"
+                aria-label="Apagar do histórico"
                 onClick={() => {
                   deleteMatch(m.id)
                   setList(loadHistory())
+                  setGone(m)
                 }}
               >
-                🗑
+                <Icon name="trash" size={18} />
               </button>
             </div>
           ))}
@@ -76,8 +104,7 @@ export function HistoryView({ byId, onClose }: { byId: Map<string, Card>; onClos
         </>
         )}
         {story && <ShareStory story={story} onClose={() => setStory(null)} />}
-      </div>
-    </div>
+    </Dialog>
   )
 }
 
@@ -97,15 +124,9 @@ export function SharedReplay({ id, byId, onClose }: { id: string; byId: Map<stri
   }, [id])
   if (m) return <Replay m={m} byId={byId} onBack={onClose} onClose={onClose} shared />
   return (
-    <div className="overlay" onClick={onClose}>
-      <div className="dialog" onClick={(e) => e.stopPropagation()}>
-        <div className="dialog-head">
-          <strong>🎬 Replay compartilhado</strong>
-          <button onClick={onClose}>Fechar</button>
-        </div>
-        <p>{err || 'Carregando…'}</p>
-      </div>
-    </div>
+    <Dialog icon="play" title="Replay compartilhado" onClose={onClose}>
+      <p>{err || 'Carregando…'}</p>
+    </Dialog>
   )
 }
 
@@ -130,7 +151,7 @@ function ShareButton({ m }: { m: Match }) {
   return (
     <span className="replay-share">
       <button onClick={() => void share()} title="Cria um link para qualquer pessoa assistir esta partida, sem conta">
-        🔗 Compartilhar
+        <Icon name="link" size={16} /> Compartilhar
       </button>
       {msg && (msg.startsWith('http') ? <input readOnly value={msg} onFocus={(e) => e.target.select()} title="Link da partida" /> : <span className="small muted">{msg}</span>)}
       {msg?.startsWith('http') && <span className="small muted">{copied ? 'Link copiado!' : 'Toque no link e copie.'}</span>}
@@ -153,16 +174,15 @@ export function Replay({ m, byId, onBack, onClose, shared, analysis }: { m: Matc
   useEffect(() => {
     // Antes de todos: com o replay aberto por cima de uma partida, as setas não podem mexer nela.
     const k = (e: KeyboardEvent) => {
-      if (!['ArrowLeft', 'ArrowRight', 'Escape'].includes(e.key)) return
+      if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return
       e.stopImmediatePropagation()
-      if ((e.target as HTMLElement | null)?.tagName === 'INPUT' && e.key !== 'Escape') return
+      if ((e.target as HTMLElement | null)?.tagName === 'INPUT') return
       if (e.key === 'ArrowLeft') setI((x) => Math.max(0, x - 1))
       if (e.key === 'ArrowRight') setI((x) => Math.min(last, x + 1))
-      if (e.key === 'Escape') (onBack ?? onClose)()
     }
     window.addEventListener('keydown', k, true)
     return () => window.removeEventListener('keydown', k, true)
-  }, [last, onBack, onClose])
+  }, [last])
   const f = m.frames[i]
   const names = useMemo(() => {
     const out = new Map<string, string>()
@@ -184,18 +204,25 @@ export function Replay({ m, byId, onBack, onClose, shared, analysis }: { m: Matc
     return out
   }, [m])
   return (
-    <div className="overlay replay-ov">
-      <div className="dialog replay-win">
-        <div className="dialog-head">
-          <strong>
-            📜 {m.me.name} × {m.opp.name} · {fmt(m.at)}
-          </strong>
-          <span className="row">
-            {!shared && <ShareButton m={m} />}
-            {!shared && onBack && <button onClick={onBack}>← Lista</button>}
-            <button onClick={onClose}>Fechar</button>
-          </span>
-        </div>
+    <Dialog
+      className="replay-win"
+      icon="history"
+      title={`${m.me.name} × ${m.opp.name} · ${fmt(m.at)}`}
+      onClose={onClose}
+      stay
+      actions={
+        !shared && (
+          <>
+            <ShareButton m={m} />
+            {onBack && (
+              <button onClick={onBack}>
+                <Icon name="back" size={16} /> Lista
+              </button>
+            )}
+          </>
+        )
+      }
+    >
         <div className="replay-body">
           <div className="replay-boards">
             {m.frames.every((fr) => !fr.a && !fr.b) && <p className="muted">Essa partida foi só com câmera: não há tabuleiro digital para rever, só o registro ao lado.</p>}
@@ -221,14 +248,15 @@ export function Replay({ m, byId, onBack, onClose, shared, analysis }: { m: Matc
             )}
           </div>
           <div className="replay-log panel log">
-            <div className="seg replay-tabs">
-              <button className={side === 'log' ? 'on' : ''} onClick={() => setSide('log')}>
-                📜 Registro
-              </button>
-              <button className={side === 'analise' ? 'on' : ''} onClick={() => setSide('analise')}>
-                📈 Análise
-              </button>
-            </div>
+            <Tabs
+              className="replay-tabs"
+              value={side}
+              onChange={setSide}
+              items={[
+                { id: 'log', label: 'Registro', icon: 'book' },
+                { id: 'analise', label: 'Análise', icon: 'trend' },
+              ]}
+            />
             {side === 'analise' && !byId.size && <p className="muted small">Carregando as cartas…</p>}
             {side === 'analise' && byId.size > 0 && <MatchAnalysis m={m} report={report} at={i} onGo={(k) => (setPlaying(false), setI(k))} />}
             {side === 'log' && <div className="log-list">
@@ -242,18 +270,18 @@ export function Replay({ m, byId, onBack, onClose, shared, analysis }: { m: Matc
         </div>
         {m.frames.length > 0 && (
           <div className="replay-ctl">
-            <button onClick={() => setI(0)} disabled={i === 0}>
-              ⏮
+            <button onClick={() => setI(0)} disabled={i === 0} title="Ir para o começo" aria-label="Ir para o começo">
+              <Icon name="first" />
             </button>
-            <button onClick={() => setI((x) => Math.max(0, x - 1))} disabled={i === 0}>
-              ◀
+            <button onClick={() => setI((x) => Math.max(0, x - 1))} disabled={i === 0} title="Voltar uma jogada" aria-label="Voltar uma jogada">
+              <Icon name="prev" />
             </button>
-            <button onClick={() => setPlaying((p) => !p)}>{playing ? '⏸' : '▶ Assistir'}</button>
-            <button onClick={() => setI((x) => Math.min(last, x + 1))} disabled={i === last}>
-              ▶
+            <button onClick={() => setPlaying((p) => !p)}>{playing ? <><Icon name="pause" size={17} /> Pausar</> : <><Icon name="play" size={17} /> Assistir</>}</button>
+            <button onClick={() => setI((x) => Math.min(last, x + 1))} disabled={i === last} title="Avançar uma jogada" aria-label="Avançar uma jogada">
+              <Icon name="next" />
             </button>
-            <button onClick={() => setI(last)} disabled={i === last}>
-              ⏭
+            <button onClick={() => setI(last)} disabled={i === last} title="Ir para o fim" aria-label="Ir para o fim">
+              <Icon name="last" />
             </button>
             <input type="range" min={0} max={last} value={i} onChange={(e) => setI(Number(e.target.value))} />
             <span className="replay-n">
@@ -268,7 +296,6 @@ export function Replay({ m, byId, onBack, onClose, shared, analysis }: { m: Matc
             </select>
           </div>
         )}
-      </div>
-    </div>
+    </Dialog>
   )
 }

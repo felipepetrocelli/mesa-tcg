@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource/bangers/latin-400.css'
+import './shared/dialog.css'
 import './index.css'
 import { startLang } from './i18n'
 import App from './App.tsx'

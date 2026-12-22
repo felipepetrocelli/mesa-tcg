@@ -1,3 +1,5 @@
+import { Dialog } from '../../shared/Dialog'
+import { Icon } from '../../shared/Icon'
 import { useEffect, useRef, useState } from 'react'
 import { VideoView } from './VideoView'
 import { setEmptyMat, type Tracked } from './useRecognition'
@@ -76,18 +78,11 @@ export function CameraWizard({ stream, onClose }: { stream: MediaStream | null; 
   const resOk = size ? Math.max(size.w, size.h) >= 1280 : false
 
   return (
-    <div className="overlay camwiz-ov">
-      <div className="dialog camwiz">
-        <div className="dialog-head">
-          <strong>🧭 Assistente de câmera</strong>
-          <button onClick={finish} title="Fechar (dá para abrir de novo em “Sua câmera”)">
-            ✕
-          </button>
-        </div>
+    <Dialog className="camwiz" icon="camera" title="Assistente de câmera" onClose={finish} stay>
         <div className="camwiz-steps">
           {STEPS.map((s, i) => (
             <button key={s} className={i === step ? 'on' : i < step ? 'done' : ''} onClick={() => setStep(i)}>
-              {i < step ? '✓' : i + 1}. {s}
+              {i < step ? <Icon name="check" size={14} /> : `${i + 1}.`} {s}
             </button>
           ))}
         </div>
@@ -126,7 +121,7 @@ export function CameraWizard({ stream, onClose }: { stream: MediaStream | null; 
                 </ul>
                 {upright && (
                   <p className="camwiz-warn">
-                    📱 A imagem está em pé. Vire o celular de lado para o playmat caber inteiro. Se ela não girar, desligue o bloqueio de rotação do celular.
+                    A imagem está em pé. Vire o celular de lado para o playmat caber inteiro. Se ela não girar, desligue o bloqueio de rotação do celular.
                   </p>
                 )}
                 <p className={resOk ? 'camwiz-ok' : 'camwiz-warn'}>
@@ -140,7 +135,7 @@ export function CameraWizard({ stream, onClose }: { stream: MediaStream | null; 
                 <h3>2. Luz</h3>
                 <p>Luz forte e espalhada é o melhor. Evite uma lâmpada refletindo direto nas cartas.</p>
                 <p className={lightMsg.ok ? 'camwiz-ok' : 'camwiz-warn'}>
-                  {lightMsg.ok ? '✅' : '⚠️'} {lightMsg.text}
+                  <Icon name={lightMsg.ok ? 'check' : 'report'} size={16} /> {lightMsg.text}
                 </p>
                 {light && (
                   <p className="small muted">
@@ -163,9 +158,9 @@ export function CameraWizard({ stream, onClose }: { stream: MediaStream | null; 
                     if (hidden.current) void setEmptyMat(hidden.current).then(() => setMatShot(true))
                   }}
                 >
-                  📸 Tirar foto do playmat vazio
+                  <Icon name="camera" size={17} /> Tirar foto do playmat vazio
                 </button>
-                {matShot && <p className="camwiz-ok">✅ Foto guardada. Pode colocar as cartas.</p>}
+                {matShot && <p className="camwiz-ok">Foto guardada. Pode colocar as cartas.</p>}
               </>
             )}
             {step === 3 && (
@@ -176,7 +171,7 @@ export function CameraWizard({ stream, onClose }: { stream: MediaStream | null; 
                   <ul className="camwiz-found">
                     {found.map((f, i) => (
                       <li key={i}>
-                        ✅ {f.name}
+                        <Icon name="check" size={16} /> {f.name}
                         {f.zone ? <span className="muted small"> · zona {f.zone === 'characters' ? 'Personagens' : f.zone === 'leader' ? 'Líder' : f.zone}</span> : null}
                       </li>
                     ))}
@@ -194,12 +189,12 @@ export function CameraWizard({ stream, onClose }: { stream: MediaStream | null; 
         </div>
         <div className="row camwiz-nav">
           <button disabled={step === 0} onClick={() => setStep((s) => s - 1)}>
-            ← Voltar
+            Voltar
           </button>
           <span className="spacer" />
           {step < STEPS.length - 1 ? (
             <button className="primary" onClick={() => setStep((s) => s + 1)}>
-              Próximo →
+              Próximo
             </button>
           ) : (
             <button className="primary" onClick={finish}>
@@ -207,7 +202,6 @@ export function CameraWizard({ stream, onClose }: { stream: MediaStream | null; 
             </button>
           )}
         </div>
-      </div>
-    </div>
+    </Dialog>
   )
 }

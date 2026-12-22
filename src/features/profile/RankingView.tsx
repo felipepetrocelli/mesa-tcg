@@ -1,3 +1,5 @@
+import { Dialog } from '../../shared/Dialog'
+import { Tabs } from '../../shared/Tabs'
 import { LOCALE, pick } from '../../i18n'
 import { useEffect, useState } from 'react'
 import { Icon } from '../../shared/Icon'
@@ -57,39 +59,40 @@ export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClos
   }, [tab])
   const name = (id: string) => (id ? (byId.get(id)?.name ?? id) : '?')
   return (
-    <div className="overlay" onClick={onClose}>
-      <div className="dialog history rank" onClick={(e) => e.stopPropagation()}>
-        <div className="dialog-head">
-          <strong>🏅 {tab === 'daily' ? 'Ranking do desafio do dia' : tab === 'rank' && !who ? 'Ranking da partida rápida' : 'Perfil'}</strong>
-          <div className="seg">
-            <button className={tab === 'rank' ? 'on' : ''} onClick={() => (setTab('rank'), setWho(null))}>
-              🏅 Ranking
-            </button>
-            <button className={tab === 'daily' ? 'on' : ''} onClick={() => (setTab('daily'), setWho(null))}>
-              🧩 Desafio
-            </button>
-            <button className={tab === 'me' ? 'on' : ''} onClick={() => setTab('me')}>
-              👤 Meu perfil
-            </button>
-          </div>
-          <button onClick={onClose}>Fechar</button>
-        </div>
+    <Dialog
+      className="history rank"
+      icon="medal"
+      title={tab === 'daily' ? 'Ranking do desafio do dia' : tab === 'rank' && !who ? 'Ranking da partida rápida' : 'Perfil'}
+      onClose={onClose}
+      actions={
+        <Tabs
+          value={tab}
+          onChange={(id) => (setTab(id), id !== 'me' && setWho(null))}
+          items={[
+            { id: 'rank', label: 'Ranking', icon: 'medal' },
+            { id: 'daily', label: 'Desafio', icon: 'puzzle' },
+            { id: 'me', label: 'Meu perfil', icon: 'user' },
+          ]}
+        />
+      }
+    >
         {tab === 'daily' && <DailyRank />}
         {!accountAvailable && tab !== 'daily' && <p className="muted">O ranking funciona no site publicado, com login.</p>}
         {err && <p className="tn-err">{err}</p>}
-        {accountAvailable && tab === 'me' && !session && <p className="muted">Entre na sua conta (na tela inicial) para ter um perfil. Partidas online com login entram no seu histórico, e as da ⚡ Partida rápida contam pontos no ranking.</p>}
+        {accountAvailable && tab === 'me' && !session && <p className="muted">Entre na sua conta (na tela inicial) para ter um perfil. Partidas online com login entram no seu histórico, e as da Partida rápida contam pontos no ranking.</p>}
         {accountAvailable && tab === 'rank' && !who && (
           <>
-            <div className="seg rank-mode">
-              <button className={mode === 'season' ? 'on' : ''} onClick={() => setMode('season')}>
-                📅 Temporada {cur ? `(${seasonName(cur)})` : ''}
-              </button>
-              <button className={mode === 'all' ? 'on' : ''} onClick={() => setMode('all')}>
-                🌐 Geral
-              </button>
-            </div>
+            <Tabs
+              className="rank-mode"
+              value={mode}
+              onChange={setMode}
+              items={[
+                { id: 'season', label: `Temporada ${cur ? `(${seasonName(cur)})` : ''}`, icon: 'calendar' },
+                { id: 'all', label: 'Geral', icon: 'globe' },
+              ]}
+            />
             <p className="muted small">
-              Só a ⚡ Partida rápida entre dois jogadores com login conta: vitória +3 pontos, derrota −1, quando os dois resultados batem. {mode === 'season' ? 'A temporada zera no dia 1º de cada mês; o top 3 vira campeão do mês.' : 'O geral soma tudo desde o começo.'} Clique num jogador para ver o perfil.
+              Só a Partida rápida entre dois jogadores com login conta: vitória +3 pontos, derrota −1, quando os dois resultados batem. {mode === 'season' ? 'A temporada zera no dia 1º de cada mês; o top 3 vira campeão do mês.' : 'O geral soma tudo desde o começo.'} Clique num jogador para ver o perfil.
             </p>
             {list && !list.length && <p className="muted">Ninguém no ranking ainda. Jogue uma Partida rápida com login para aparecer aqui.</p>}
             {list && list.length > 0 && (
@@ -125,7 +128,7 @@ export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClos
             {!list && !err && <p className="muted">Carregando…</p>}
             {champs.length > 0 && (
               <>
-                <h3>🏆 Campeões das temporadas</h3>
+                <h3>Campeões das temporadas</h3>
                 <div className="champs">
                   {champs.map((c) => (
                     <div key={c.season} className="champ-row">
@@ -147,7 +150,7 @@ export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClos
             {told && <p className="small" role="status">{told}</p>}
             {who && tab === 'rank' && (
               <button className="small-btn" onClick={() => setWho(null)}>
-                ← Ranking
+                <Icon name="back" size={15} /> Ranking
               </button>
             )}
             {!prof && <p className="muted">Carregando…</p>}
@@ -244,7 +247,7 @@ export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClos
                     <h3>Esperando confirmação</h3>
                     {mine.map((m) => (
                       <p key={m.id} className="muted small">
-                        ⏳ Partida rápida contra <b>{m.opp}</b> ({fmt(m.at)}): os pontos entram quando o resultado dos dois bater, em até 7 dias.
+                        Partida rápida contra <b>{m.opp}</b> ({fmt(m.at)}): os pontos entram quando o resultado dos dois bater, em até 7 dias.
                       </p>
                     ))}
                   </>
@@ -254,12 +257,12 @@ export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClos
                 <div className="hist-list">
                   {prof.recent.map((m, i) => (
                     <div key={i} className={`hist-item ${m.won ? 'win' : 'loss'}`}>
-                      <span className="hist-res">{m.won ? '🏆 Vitória' : 'Derrota'}</span>
+                      <span className="hist-res">{m.won ? 'Vitória' : 'Derrota'}</span>
                       <span>
                         {name(m.leader)} × {name(m.oppLeader)} {m.opp ? <span className="muted">contra {m.opp}</span> : null}
                       </span>
                       <span className="muted small">
-                        {m.quick ? '⚡ rápida · ' : ''}
+                        {m.quick ? 'rápida · ' : ''}
                         {m.turns ? `${m.turns} turnos · ` : ''}
                         {fmt(m.at)}
                       </span>
@@ -280,7 +283,6 @@ export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClos
             }}
           />
         )}
-      </div>
-    </div>
+    </Dialog>
   )
 }

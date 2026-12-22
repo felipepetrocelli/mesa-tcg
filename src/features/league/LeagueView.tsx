@@ -1,3 +1,5 @@
+import { Dialog } from '../../shared/Dialog'
+import { Icon } from '../../shared/Icon'
 import './league.css'
 import { useCallback, useEffect, useState } from 'react'
 import { LEAGUE_PER_PAIR, LEAGUE_WEEKS, leagueTable, LOSS_POINTS, pairGames, WIN_POINTS, type League, type LeagueSummary } from '../../../shared/league'
@@ -71,12 +73,7 @@ export function LeagueView({ session, initialCode, byId, onClose }: { session: S
   }
 
   return (
-    <div className="overlay" onClick={close}>
-      <div className="dialog league" role="dialog" aria-label="Liga entre amigos" onClick={(e) => e.stopPropagation()}>
-        <div className="dialog-head">
-          <strong>📅 {league ? league.name : 'Liga entre amigos'}</strong>
-          <button onClick={close}>Fechar</button>
-        </div>
+    <Dialog className="league" icon="calendar" title={league ? league.name : 'Liga entre amigos'} onClose={close}>
         {err && <p className="tn-err" role="alert">{err}</p>}
         {msg && <p className="small">{msg}</p>}
         {ask && (
@@ -194,8 +191,7 @@ export function LeagueView({ session, initialCode, byId, onClose }: { session: S
             </p>
           </>
         )}
-      </div>
-    </div>
+    </Dialog>
   )
 }
 
@@ -253,7 +249,7 @@ function LeagueTable({
     <>
       <div className="lg-meta">
         <button className="small-btn" disabled={busy} onClick={onBack}>
-          ← Minhas ligas
+          <Icon name="back" size={15} /> Minhas ligas
         </button>
         <span className="lg-chip">{endText(l.ends)}</span>
         <span className="lg-chip">Até {plural(l.perPair, 'partida', 'partidas')} por dupla</span>
@@ -263,7 +259,7 @@ function LeagueTable({
       </div>
       {over && champs.length > 0 && (
         <div className="lg-champ">
-          🏆 {champs.length > 1 ? 'Empate no primeiro lugar' : 'Quem venceu a liga'}: <strong>{champs.join(', ')}</strong>
+          <Icon name="trophy" size={18} /> {champs.length > 1 ? 'Empate no primeiro lugar' : 'Quem venceu a liga'}: <strong>{champs.join(', ')}</strong>
         </div>
       )}
       {!over && (
@@ -320,7 +316,7 @@ function LeagueTable({
                   )}{' '}
                   {owner && r.user !== me && (
                     <button className="mini" disabled={busy} title={`Tirar ${r.user} da liga`} aria-label={`Tirar ${r.user} da liga`} onClick={() => onKick(r.user)}>
-                      ✕
+                      <Icon name="close" size={15} />
                     </button>
                   )}
                 </td>
@@ -349,7 +345,7 @@ function LeagueTable({
             </span>
             {(owner || g.winner === me) && (
               <button className="mini" disabled={busy} title="Registrada por engano? Tirar da tabela" aria-label="Tirar esta partida da tabela" onClick={() => onRemoveGame(g)}>
-                ✕
+                <Icon name="close" size={15} />
               </button>
             )}
           </li>

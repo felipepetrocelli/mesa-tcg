@@ -1,5 +1,5 @@
+import { Dialog } from '../../shared/Dialog'
 import { useCallback, useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { REASONS, type Block, type Reason } from '../../../shared/reports'
 import { Icon } from '../../shared/Icon'
 import { BASE, type Session } from '../account/account'
@@ -32,15 +32,8 @@ export function SafetyDialog({ target, inGame, onClose, onDone }: { target: Targ
     }
   }
 
-  return createPortal(
-    <div className="overlay safety" onClick={onClose}>
-      <div className="dialog safety-dialog" role="dialog" aria-label="Denunciar ou bloquear" onClick={(e) => e.stopPropagation()}>
-        <div className="dialog-head">
-          <strong>🚩 Denunciar ou bloquear {target.name}</strong>
-          <button onClick={onClose} title="Fechar">
-            ✕
-          </button>
-        </div>
+  return (
+    <Dialog className="safety-dialog" overlayClass="safety" icon="report" title={`Denunciar ou bloquear ${target.name}`} onClose={onClose}>
         <fieldset className="safety-reasons" disabled={sent}>
           <legend>O que aconteceu?</legend>
           {(Object.keys(REASONS) as Reason[]).map((r) => (
@@ -67,13 +60,11 @@ export function SafetyDialog({ target, inGame, onClose, onDone }: { target: Targ
           </button>
           {canBlock && !sent && (
             <button disabled={busy} onClick={() => void run(false, true)}>
-              🚫 Só bloquear
+              Só bloquear
             </button>
           )}
         </div>
-      </div>
-    </div>,
-    document.body,
+    </Dialog>
   )
 }
 
@@ -118,7 +109,7 @@ export function BlockedPanel({ session }: { session: Session | null }) {
             Último oponente achado pelo app: <b>{last.name}</b>
           </span>
           <button className="mini" onClick={() => setTarget(last)}>
-            🚩 Denunciar ou bloquear
+            Denunciar ou bloquear
           </button>
         </div>
       )}
