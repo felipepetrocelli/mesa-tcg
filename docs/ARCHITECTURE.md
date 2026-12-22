@@ -25,7 +25,7 @@ Navegador (React + Vite)                       Cloudflare
 | `core/` | `env.ts` bindings, `http.ts` respostas, `router.ts`, `validate.ts`, `crypto.ts` | genérico, sem assunto do jogo |
 | `routes/` | `auth`, `oauth`, `profile`, `goals` (conquistas e missões), `friends`, `decks`, `collection`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
 | `../shared/` | `goals.ts`: conquistas e missões semanais (listas e contas), usado pelo site e pelo servidor | sem tela e sem banco; ids de missão e conquista ficam salvos, não mudam |
-| `db/` | `sql.ts` (Supabase), `open.ts` (qual banco vale), `migrate.ts` (cópia do KV), `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `feedback` | rotas não montam chave na mão |
+| `db/` | `sql.ts` (Supabase), `open.ts` (qual banco vale), `migrate.ts` (cópia do KV), `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `versus` (placar entre amigos), `feedback` | rotas não montam chave na mão |
 | `durable/` | `Matchmaker`, `Tournament`, `Stats` | classe nova ⇒ nova `migration` no `wrangler.jsonc` |
 | `services/` | `push.ts` (Web Push VAPID), `deckImport.ts` + `deckText.ts`, `oauth.ts` (Google) | integrações externas |
 | `test/` | `fakes.ts` (KV e DO em memória), `supabase.ts` (Postgres em memória com as migrações) + testes | rodam com `npm run test:worker` |
@@ -34,7 +34,7 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 
 ### Dados
 - **Supabase (Postgres)**: contas, perfis, partidas, ranking, decks, amigos, feedback. Tabelas e funções em `supabase/migrations/`; guia em `docs/supabase.md`.
-- **KV**: o que é temporário ou arquivo (sessões, limites por hora, login em andamento, avisos, replays, correções do reconhecimento) e, por enquanto, conquistas e missões (`goals`) e coleção (`collection`).
+- **KV**: o que é temporário ou arquivo (sessões, limites por hora, login em andamento, avisos, replays, correções do reconhecimento) e, por enquanto, conquistas e missões (`goals`), coleção (`collection`) e placar entre amigos (`versus`).
 - **Durable Objects**: o que é disputado ao vivo (fila, torneio, quem está online, contadores).
 - O navegador nunca fala com o Supabase: só o Worker, com a chave secreta.
 

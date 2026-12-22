@@ -1,9 +1,36 @@
-import { useCallback, useEffect, useState } from 'react'
-import { BASE, call, type Session } from '../account/account'
+import { Fragment, useCallback, useEffect, useState } from 'react'
+import { BASE, call, type Session, type Versus } from '../account/account'
 import { askNotif } from '../account/bgNotify'
+import type { Card } from '../decks/cards'
 
 type Friend = { user: string; seen: number }
 const ONLINE_MS = 6 * 60_000
+const fmt = (t: number) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+
+/** Placar da dupla e as últimas partidas. */
+function VersusBox({ opp, v, byId }: { opp: string; v: Versus; byId?: Map<string, Card> }) {
+  const name = (id: string) => (id ? (byId?.get(id)?.name ?? id) : 'Cartas físicas')
+  if (!v.recent.length) return <div className="fr-vs small muted">Nenhuma partida entre vocês ainda. Contam as partidas online terminadas com os dois logados.</div>
+  return (
+    <div className="fr-vs small">
+      <div className="fr-vs-sum">
+        Você <b>{v.wins}</b> × <b>{v.losses}</b> {opp}
+      </div>
+      <ul>
+        {v.recent.map((m, i) => (
+          <li key={i} className={m.won ? 'win' : 'loss'}>
+            <b>{m.won ? '🏆 Vitória' : 'Derrota'}</b> {(m.leader || m.oppLeader) && <>{name(m.leader)} × {name(m.oppLeader)} </>}
+            <span className="muted">
+              {m.turns ? `${m.turns} turno${m.turns === 1 ? '' : 's'} · ` : ''}
+              {fmt(m.at)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {v.wins + v.losses > v.recent.length && <span className="muted">Mostrando as últimas {v.recent.length} partidas.</span>}
+    </div>
+  )
+}
 
 /** Amigos da conta: adicionar pelo nome, ver quem está online e chamar para jogar (o amigo recebe um aviso no aparelho). */
 export function FriendsPanel({
@@ -13,6 +40,7 @@ export function FriendsPanel({
   onInvite,
   disabled,
   open: open0 = false,
+  byId,
 }: {
   session: Session | null
   /** Já está numa sala: o convite manda este código. */
@@ -22,8 +50,12 @@ export function FriendsPanel({
   onInvite?: () => Promise<string | null>
   disabled?: boolean
   open?: boolean
+  /** Nomes dos Líderes no placar entre amigos. */
+  byId?: Map<string, Card>
 }) {
   const [list, setList] = useState<Friend[] | null>(null)
+  const [versus, setVersus] = useState<Record<string, Versus>>({})
+  const [shown, setShown] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
   const [open, setOpen] = useState(open0)
@@ -33,6 +65,16 @@ export function FriendsPanel({
       .then((r) => setList(r.friends))
       .catch(() => setList([]))
   }, [session])
+  // O placar muda pouco: busca ao abrir a lista e quando ela muda, não a cada minuto.
+  const loadVersus = useCallback(() => {
+    if (!session) return
+    call<{ versus: Record<string, Versus> }>('/api/friends/versus', { token: session.token })
+      .then((r) => setVersus(r.versus))
+      .catch(() => {})
+  }, [session])
+  useEffect(() => {
+    if (open) loadVersus()
+  }, [open, loadVersus])
   useEffect(() => {
     if (!open) return
     load()
@@ -52,6 +94,7 @@ export function FriendsPanel({
       setName('')
       setMsg(`${n} adicionado.`)
       load()
+      loadVersus()
     } catch (e) {
       setMsg((e as Error).message)
     }
@@ -89,10 +132,17 @@ export function FriendsPanel({
       <ul className="fr-list">
         {sorted.map((f) => {
           const on = now - f.seen < ONLINE_MS
+          const v = versus[f.user]
           return (
-            <li key={f.user}>
+            <Fragment key={f.user}>
+            <li>
               <span className={`fr-dot ${on ? 'on' : ''}`} title={on ? 'Online agora' : f.seen ? `Visto ${new Date(f.seen).toLocaleString('pt-BR')}` : 'Offline'} />
               <span className="fr-name">{f.user}</span>
+              {v && (
+                <button className={`mini fr-score ${shown === f.user ? 'on' : ''}`} aria-expanded={shown === f.user} title={`Você ${v.wins} × ${v.losses} ${f.user}. Toque para ver as partidas`} onClick={() => setShown(shown === f.user ? null : f.user)}>
+                  ⚔ {v.wins} × {v.losses}
+                </button>
+              )}
               <button className="mini primary" disabled={disabled} title={disabled ? 'Escolha nome e deck antes' : 'Cria a sala e manda um aviso para o celular/PC dele'} onClick={() => void invite(f.user)}>
                 🎮 Chamar
               </button>
@@ -100,6 +150,8 @@ export function FriendsPanel({
                 ✕
               </button>
             </li>
+            {v && shown === f.user && <li className="fr-vs-row"><VersusBox opp={f.user} v={v} byId={byId} /></li>}
+            </Fragment>
           )
         })}
       </ul>

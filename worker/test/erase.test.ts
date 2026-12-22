@@ -22,6 +22,10 @@ test('apagar conta: some tudo o que é dela e o resto fica', async () => {
   await call('POST', '/api/decks/share', { to: 'admin1', deck: { name: 'x', cards: {} } }, auth(ana))
   await call('POST', '/api/result', { won: true, quick: true, opp: 'x', leader: 'OP01-001', turns: 5 }, auth(ana))
   await call('POST', '/api/result', { won: true, quick: true, opp: 'x', leader: 'OP01-001', turns: 5 }, auth(beto))
+  await call('POST', '/api/result', { won: false, vs: 'beto' }, auth(ana))
+  await call('POST', '/api/result', { won: false, vs: 'ana' }, auth(beto))
+  await call('POST', '/api/result', { won: false, vs: 'admin1' }, auth(beto))
+  assert.ok(DB.data.has('versus:ana:beto') && DB.data.has('versus:beto:ana'))
   await call('POST', '/api/goals', { matches: [{ id: 'sala-1', at: Date.now(), kind: 'online', won: true, leader: 'OP01-001', turns: 5 }] }, auth(ana))
   await call('POST', '/api/push/sub', { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', cid: 'c1' }, auth(ana))
   await call('POST', '/api/feedback', { kind: 'bug', text: 'a carta sumiu', contact: 'meu-contato' }, auth(ana))
@@ -44,6 +48,7 @@ test('apagar conta: some tudo o que é dela e o resto fica', async () => {
   assert.equal((await call('POST', '/api/login', { user: 'ana', pass: 'segredo1' })).status, 401)
   assert.equal((await call('GET', '/api/profile?u=ana')).status, 404)
 
+  assert.deepEqual([...DB.data.keys()].filter((k) => k.startsWith('versus:')), ['versus:beto:admin1'])
   // Os outros continuam iguais; a mensagem fica sem dono nem contato.
   assert.deepEqual((await call('GET', '/api/friends', undefined, auth(beto))).data.friends.map((f: { user: string }) => f.user), ['admin1'])
   assert.deepEqual((await call('GET', '/api/ranking')).data.list.map((r: { user: string }) => r.user), ['beto'])

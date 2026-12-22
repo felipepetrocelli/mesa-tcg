@@ -4,6 +4,7 @@ import { cleanCode, normUser } from '../core/validate.ts'
 import { K } from '../db/keys.ts'
 import { addFriend, areFriends, getFriends, removeFriend } from '../db/social.ts'
 import { rateLimit } from '../db/store.ts'
+import { getVersus } from '../db/versus.ts'
 import { userExists } from '../db/users.ts'
 import { lastSeen } from '../durable/stats.ts'
 import { sendPush } from '../services/push.ts'
@@ -17,6 +18,16 @@ export const authRoutes: Route<AuthCtx>[] = [
       const list = await getFriends(env.DB, user)
       const seen = await lastSeen(env, list)
       return json({ friends: list.map((u) => ({ user: u, seen: seen[u] ?? 0 })) })
+    },
+  },
+  {
+    // Placar contra cada amigo da lista (partidas online terminadas com os dois logados).
+    method: 'GET',
+    path: '/api/friends/versus',
+    handler: async ({ env, user }) => {
+      const list = await getFriends(env.DB, user)
+      const rows = await Promise.all(list.map(async (u) => [u, await getVersus(env.DB, user, u)] as const))
+      return json({ versus: Object.fromEntries(rows) })
     },
   },
   {
