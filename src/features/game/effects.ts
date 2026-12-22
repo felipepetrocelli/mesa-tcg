@@ -754,7 +754,7 @@ export function readActions(t: string, timing: Timing): { text: string; found: F
   scan(/[Aa]dd (\d+) cards? from the top(?: or bottom)? of your Life cards to your hand/, (m) => ({ kind: 'lifeToHand', n: Number(m[1]) }))
   // Desvirar Líder / esta carta
   scan(/[Ss]et (?:your (?:\[[^\]]+\] )?Leader|this Leader) as active/, () => ({ kind: 'setActive', who: 'leader' }))
-  scan(/K\.O\. this Character/, () => ({ kind: 'selfKo' }))
+  scan(/K\.O\. this Character(?! instead)/, () => ({ kind: 'selfKo' }))
   scan(/[Ss]et this (?:Character|card) as active/, () => ({ kind: 'setActive', who: 'self' }))
   // Todos os meus personagens ganham poder
   scan(/All of your ((?:\{[^}]+\} type )?Characters[^.]*?) gain \+(\d+) power/, (m) => ({ kind: 'powerAll', value: Number(m[2]), filter: m[1] }))

@@ -89,6 +89,34 @@ test('confirmação de passar o turno aparece inteira (17/12)', async (errs) => 
   await P.click('.end-confirm >> text=Não')
 })
 
+// A partida guiada tem que chegar à vitória só seguindo o destaque, ensinando cada assunto pelo caminho.
+for (const mobile of [false, true])
+  test(`primeira partida guiada até a vitória (22/12, ${mobile ? 'celular' : 'PC'})`, async (errs) => {
+    const P = await page(browser, { errs, mobile })
+    await P.addInitScript(() => localStorage.setItem('mesa.botFast', '1'))
+    await P.goto(APP)
+    await P.click('.lp-guided')
+    const titles = new Set()
+    const end = Date.now() + 120000
+    let won = false
+    while (!won && Date.now() < end) {
+      await P.waitForTimeout(220)
+      won = (await P.locator('.gameover').count()) > 0
+      const title = await P.locator('.gd-title').textContent({ timeout: 300 }).catch(() => null)
+      if (title) titles.add(title)
+      const next = P.locator('.gd-ok, [data-guided]').last()
+      if (!won && title && (await next.count())) await ((await P.locator('.gd-ok').count()) ? P.locator('.gd-ok') : next).click({ timeout: 1000 }).catch(() => {})
+    }
+    const seen = [...titles].join(' | ')
+    assert.ok(won, `não terminou; dicas: ${seen}`)
+    assert.match(await P.textContent('.gameover'), /Vitória/)
+    for (const t of ['DON!!', 'Jogue', 'Ataque com', 'Trigger', 'Efeito do Líder', 'Defesa: counter', 'Defesa: bloquear', 'Falta um ataque']) assert.ok(seen.includes(t), `faltou ensinar "${t}": ${seen}`)
+    // Depois da guiada: partida comum contra o robô no Fácil.
+    await P.click('.gameover >> text=Jogar sem dicas')
+    await P.waitForSelector('.solo-first')
+    assert.equal(await P.locator('.gd-coach').count(), 0)
+  })
+
 test('ataque arrastado até o vídeo da câmera; Concluído apaga a marca (17/12)', async (errs) => {
   const pre = JSON.parse(fs.readFileSync(`${ROOT}/src/data/presetDecks.json`, 'utf8')).decks[0]
   const cards = Object.fromEntries(pre.cards.split(' ').map((x) => { const [id, n] = x.split('x'); return [id, +n] }))
@@ -492,22 +520,53 @@ test('aba aberta avisa quando sai versão nova (21/12)', async (errs) => {
   }
 })
 
+test('botão "Perdi" encerra a partida e manda a conta do oponente para o placar entre amigos (22/12)', async (errs) => {
+  const A = await page(browser, { errs }), B = await page(browser, { errs })
+  const sent = {}
+  for (const [P, user] of [[A, 'ana'], [B, 'beto']]) {
+    await P.addInitScript((u) => localStorage.setItem('mesa.account.v1', JSON.stringify({ user: u, token: u })), user)
+    await P.route('**/api/**', (r) => {
+      const url = new URL(r.request().url())
+      if (url.pathname === '/api/result') sent[user] = r.request().postDataJSON()
+      return r.fulfill({ json: url.pathname === '/api/decks' ? { decks: [] } : {}, headers: { 'access-control-allow-origin': '*' } })
+    })
+  }
+  const web = await serveDist()
+  try {
+    await digitalRoom(A, B, web.url)
+    await A.click('button:has-text("Perdi")')
+    await A.click('.end-confirm >> text=Sim, perdi')
+    await B.waitForSelector('.gameover.won', { timeout: 5000 })
+    assert.equal(await A.locator('.gameover.lost').count(), 1)
+    await A.waitForTimeout(500)
+    assert.deepEqual([sent.ana?.won, sent.ana?.vs, sent.beto?.won, sent.beto?.vs], [false, 'beto', true, 'ana'])
+  } finally {
+    web.close()
+  }
+})
+
 test('coleção: marcar cartas, ver o que falta e guardar ao recarregar (22/12)', async (errs) => {
-  const P = await page(browser, { mobile: true, errs, decks: [{ name: 'Teste', leader: 'OP01-001', cards: { 'OP01-016': 4 }, updated: 1 }] })
-  await P.goto(APP)
-  await P.click('text=Minha coleção')
-  await P.fill('.col-q', 'OP01-016')
-  const card = P.locator('.col-card[data-card-id="OP01-016"]')
-  await card.locator('.col-img').click()
-  await card.locator('.col-ctl button').nth(1).click()
-  assert.equal(await card.locator('.col-ctl b').innerText(), '2')
-  await P.reload()
-  await P.click('text=Minha coleção')
-  await P.click('text=O que falta nos decks')
-  await P.locator('.col-dhead').first().click()
-  assert.match(await P.locator('.col-missing p').innerText(), /Você tem 2 de 5 .*Faltam 3/s)
-  await P.click('text=Tenho este deck inteiro')
-  assert.match(await P.locator('.col-done').innerText(), /todas as 5 cartas/)
+  // http e não file://: no file:// o Chromium de teste às vezes perde o localStorage ao recarregar.
+  const web = await serveDist()
+  try {
+    const P = await page(browser, { mobile: true, errs, decks: [{ name: 'Teste', leader: 'OP01-001', cards: { 'OP01-016': 4 }, updated: 1 }] })
+    await P.goto(web.url)
+    await P.click('text=Minha coleção')
+    await P.fill('.col-q', 'OP01-016')
+    const card = P.locator('.col-card[data-card-id="OP01-016"]')
+    await card.locator('.col-img').click()
+    await card.locator('.col-ctl button').nth(1).click()
+    assert.equal(await card.locator('.col-ctl b').innerText(), '2')
+    await P.reload()
+    await P.click('text=Minha coleção')
+    await P.click('text=O que falta nos decks')
+    await P.locator('.col-dhead').first().click()
+    assert.match(await P.locator('.col-missing p').innerText(), /Você tem 2 de 5 .*Faltam 3/s)
+    await P.click('text=Tenho este deck inteiro')
+    assert.match(await P.locator('.col-done').innerText(), /todas as 5 cartas/)
+  } finally {
+    web.close()
+  }
 })
 
 test('conquistas e missões: vitória contra o robô conta uma vez, assistir robô × robô não conta (22/12)', async (errs) => {
@@ -516,10 +575,10 @@ test('conquistas e missões: vitória contra o robô conta uma vez, assistir rob
     const R = await page(browser, { errs })
     const goals = () => R.evaluate(() => JSON.parse(localStorage.getItem('mesa.goals.v1')).queue)
     const s = await soloSave(R, web.url)
-    // Jogador 1 na vez e robô sem deck: quando o Jogador 1 passa, o robô não tem o que comprar e perde.
+    // Jogador 1 na vez e robô com 1 carta no deck: quando o Jogador 1 passa, o robô compra a última e perde na hora (regra oficial).
     s.bot = true
     Object.assign(s.g, { turn: 9, active: 0, side: 0 })
-    s.g.p[1].deck = []
+    s.g.p[1].deck = s.g.p[1].deck.slice(0, 1)
     await R.evaluate(() => { localStorage.setItem('mesa.soloBot', '1'); localStorage.setItem('mesa.botFast', '1') })
     await soloLoad(R, web.url, s)
     await R.locator('label:has-text("Assistir robô contra robô") input').check()

@@ -12,7 +12,7 @@ import { applyVact, cheapest, detectEffects, endOfTurnPrompts, promptFor, withCo
 import { EOT_BOTTOM, EOT_TRASH, isOptional, matchesFilter, NEGATED, parseEffect, revealedFilter, type Action, type Gain, type Segment } from './effects'
 import { handCounter } from './handCounter'
 import { counterEvent, extraPrompt, type CounterEvent } from './counterEvent'
-import { deckOut, noPlayByFx, settle, startOfTurnPrompts, turnStart } from './fieldRules'
+import { deckOut, noPlayByFx, settle, isTurnStart, startOfTurnPrompts, turnStart } from './fieldRules'
 import { attackEvents, battleEndEvents, battleEvents, diffMine, diffOpp, isOnce, reactionPrompts, type RxEvent } from './reactions'
 import { applyReplace, botPicksReplace, REPLACE_OPS, replaceOptions, replaceVact } from './replace'
 import { ATK_COST, costOf, hasKw, hasTag, MAX_CHARS, powerOf } from './rules'
@@ -29,6 +29,58 @@ export type SimBattle = { atk: string; atkId: string; power: number; doubleAttac
 /** O que a defesa usa: bloqueador e cartas da mão (counters e eventos). */
 export type Defense = { blocker: string | null; use: string[] }
 export type SimState = { p: [VState, VState]; active: Side; turn: number; winner: Side | null; tried: string[]; battle: SimBattle | null }
+
+/** Um ponto de decisão no meio de um efeito: onde ele parou e o que ainda está na fila. */
+export type FxPoint = { prompt: SidePrompt; segs: Segment[]; si: number; ai: number; done: string[]; failed: number[]; used: boolean; queue: SidePrompt[]; revealed?: VCard | null; last?: Picked }
+/** Cartas escolhidas por último ("that card"). */
+export type Picked = { uids: string[]; side: 'mine' | 'opp' }
+/** O que falta decidir. `base` = o que o robô de regras fixas faria. */
+export type FxAsk =
+  | { kind: 'use'; base: boolean }
+  | { kind: 'opt'; n: number }
+  | { kind: 'pick'; base: string[]; cands: { uid: string; name: string; cost: number }[]; max: number; exact: boolean; total?: number; distinct?: boolean; known: Known }
+export type FxChoice = { kind: 'use'; use: boolean } | { kind: 'opt'; i: number } | { kind: 'pick'; uids: string[] }
+/** O que quem decide já viu do próprio deck: as cartas de cima, ou o deck inteiro (procurando nele). */
+export type Known = { deckTop?: number; deckSet?: boolean }
+/** Cartas de [Trigger] que saíram da vida e esperam decisão. */
+export type TrigPoint = { side: Side; cards: VCard[]; queue: SidePrompt[] }
+/** Quem decide dentro dos efeitos numa partida de verdade sem tela (scripts/bot-lab.ts). */
+export type Decider = { effect: (sim: Sim, pt: FxPoint, ask: FxAsk) => FxChoice | null; trigger: (sim: Sim, pt: TrigPoint) => boolean }
+
+/** O que o robô já sabe do próprio deck ao escolher cartas para esta ação. */
+export const knownFor = (a: Action): Known => (a.kind === 'look' ? { deckTop: a.n } : a.kind === 'tutor' || a.kind === 'playMulti' || (a.kind === 'play' && a.from === 'deck') ? { deckSet: true } : {})
+/** Tem carta para descartar, DON!! para devolver…? Sem isso a parte não pode ser usada, mesmo querendo. */
+export function canPay(seg: Segment, st: VState, uid: string, fits: (c: VCard, filter?: string) => boolean): boolean {
+  return seg.actions.every((a) => {
+    if (a.kind === 'trashHand') return st.hand.filter((c) => fits(c, a.filter)).length >= a.n
+    if (a.kind === 'donMinus') return st.donActive + st.donRested >= a.n
+    if (a.kind === 'restDon') return st.donActive >= a.n
+    if (a.kind === 'restSelf') return !findField(st, uid)?.rested
+    if (a.kind === 'trashAllLife') return st.life.length > 0
+    // Trocar o poder: o motor não simula, então o robô não usa.
+    return a.kind !== 'swapBase'
+  })
+}
+
+/** Escolhas que o motor não faz: ficam com a regra fixa. */
+const NO_SIM_PICK = new Set<Action['kind']>(['swapBase', 'trashForPower', 'retarget', 'revealHand'])
+
+/** Pergunta "quais cartas?" para esta ação; null = o motor não simula essa escolha (ou não há o que escolher). */
+export function askPick(a: Action, base: string[], cands: VCard[], max: number, exact: boolean, { byId, effects }: Cards): FxAsk | null {
+  if (!cands.length || NO_SIM_PICK.has(a.kind) || (a.kind === 'target' && a.all)) return null
+  const filt = a.kind === 'look' || a.kind === 'trashHand' || a.kind === 'handToLife' ? a.filter : undefined
+  const ok = (c: VCard) => !filt || (!!byId.get(c.id) && matchesFilter(byId.get(c.id)!, effects.has(`trigger:${c.id}`), filt))
+  return {
+    kind: 'pick',
+    base,
+    cands: cands.filter(ok).map((c) => ({ uid: c.uid, name: byId.get(c.id)?.name ?? c.id, cost: costOf(c, byId.get(c.id)?.cost ?? 0) })),
+    max,
+    exact,
+    total: a.kind === 'target' || a.kind === 'play' ? a.totalCost : undefined,
+    distinct: a.kind === 'playMulti',
+    known: knownFor(a),
+  }
+}
 
 /** Sorteio com semente (mulberry32): a mesma semente repete a mesma partida. */
 export function seeded(seed: number): Rng {
@@ -49,7 +101,7 @@ export function shuffleWith<T>(a: T[], rng: Rng): T[] {
   return r
 }
 
-type SidePrompt = Prompt & { side: Side }
+export type SidePrompt = Prompt & { side: Side }
 type Cand = { c: VCard; side: 'mine' | 'opp'; where: 'field' | 'hand' | 'trash' | 'deck' | 'life' }
 type Choosing = { a: Action; cands: Cand[]; max: number; exact?: boolean; picked?: string[] }
 type TargetA = Extract<Action, { kind: 'target' }>
@@ -69,7 +121,10 @@ export class Sim {
   x: Cards
   rng: Rng
   level: [BotLevel, BotLevel]
-  private queue: SidePrompt[] = []
+  queue: SidePrompt[] = []
+  /** Decisão imposta à próxima escolha do efeito (é a opção que está sendo testada). */
+  force: FxChoice | null = null
+  decider: [Decider | null, Decider | null] = [null, null]
   private memo: { a: VState; b: VState; active: Side; v: [VState | null, VState | null] } | null = null
 
   constructor(x: Cards, s: SimState, rng: Rng, level: [BotLevel, BotLevel] = ['normal', 'normal']) {
@@ -394,9 +449,17 @@ export class Sim {
     this.p[D] = n
     this.checkDeck(D)
     this.drain()
-    for (const c of triggers) {
-      const pr = promptFor(c, 'trigger', effects)
+    this.triggers(D, triggers)
+  }
+
+  /** Cartas de [Trigger] que saíram da vida: ativa (ou guarda na mão). `first` impõe a decisão da primeira. */
+  triggers(D: Side, cards: VCard[], first?: boolean) {
+    const A = other(D)
+    for (const [i, c] of cards.entries()) {
+      const pr = promptFor(c, 'trigger', this.x.effects)
       if (!pr?.segs.some((g) => g.actions.length) || !this.p[D].hand.some((h) => h.uid === c.uid)) continue
+      const use = i === 0 && first != null ? first : (this.decider[D]?.trigger(this, { side: D, cards: cards.slice(i), queue: [...this.queue] }) ?? true)
+      if (!use) continue
       this.p[D] = noteEv(moveTo(this.p[D], c.uid, 'trash'), { op: 'trigger', by: 'mine', uid: c.uid, id: c.id })
       this.push(pr, D)
       this.fireRx(D, [{ kind: 'trigger', side: 'mine' }])
@@ -419,9 +482,9 @@ export class Sim {
     return { ...n, donActive: n.donActive - fa, donRested: n.donRested - fr, donDeck: n.donDeck + fa + fr }
   }
 
-  passTurn() {
+  passTurn(eotDone = false, sotDone = false) {
     // [End of Your Turn] do Líder, Estágio e Personagens, antes de o turno passar.
-    for (const f of endOfTurnPrompts(this.p[this.active], this.x.effects, this.turn)) this.queue.push({ ...f, side: this.active })
+    if (!eotDone) for (const f of endOfTurnPrompts(this.p[this.active], this.x.effects, this.turn)) this.queue.push({ ...f, side: this.active })
     this.drain()
     // OP15-022: com o deck vazio, perde no fim do turno.
     this.checkDeck(this.active, true)
@@ -441,11 +504,33 @@ export class Sim {
     this.turn = turn
     this.tried = new Set()
     // "at the start of your turn": antes de desvirar e comprar.
-    for (const f of startOfTurnPrompts(this.cont(next), view(this.p[other(next)]), this.x.byId, this.x.effects)) this.queue.push({ ...f, side: next })
+    if (!sotDone) for (const f of startOfTurnPrompts(this.cont(next), view(this.p[other(next)]), this.x.byId, this.x.effects)) this.queue.push({ ...f, side: next })
     this.drain()
     if (this.winner != null) return
+    this.beginTurn()
+  }
+
+  /** Desvira, compra e recebe DON!!. */
+  private beginTurn() {
+    const next = this.active
+    const { turn } = this
     this.p[next] = startTurn(this.p[next], { first: false, turn, ...turnStart(this.cont(next), this.cont(next).aura, this.cont(other(next)).aura, this.x.byId, this.x.effects) })
     this.checkDeck(next)
+  }
+
+  /** Continua um efeito parado numa decisão e depois a fila (e o fim do turno, se era um efeito dele). */
+  resume(pt: FxPoint, choice: FxChoice) {
+    this.queue = [...pt.queue]
+    this.force = choice
+    new EffectRunner(this, pt.prompt, pt).run()
+    this.force = null
+    this.drain()
+    if (pt.prompt.timing === 'endOfTurn' && this.winner == null) this.passTurn(true)
+    // "At the start of your turn": na tela o turno ainda é o anterior; no motor já é o novo, só falta desvirar e comprar.
+    if (this.winner == null && isTurnStart(pt.prompt)) {
+      if (this.active === pt.prompt.side) this.beginTurn()
+      else this.passTurn(true, true)
+    }
   }
 
   /** Próxima jogada do robô de regras fixas. */
@@ -473,11 +558,37 @@ class EffectRunner {
   private sd: Side
   private segs: Segment[]
   private failed = new Set<number>()
-  constructor(sim: Sim, pr: SidePrompt) {
+  private done = new Set<string>()
+  private used = false
+  private si = 0
+  private ai = 0
+  private resumed = false
+  constructor(sim: Sim, pr: SidePrompt, pt?: FxPoint) {
     this.sim = sim
     this.pr = pr
     this.sd = pr.side
-    this.segs = [...pr.segs]
+    this.segs = [...(pt?.segs ?? pr.segs)]
+    if (!pt) return
+    this.failed = new Set(pt.failed)
+    this.done = new Set(pt.done)
+    this.used = pt.used
+    this.si = pt.si
+    this.ai = pt.ai
+    this.revealed = pt.revealed ?? null
+    if (pt.last) this.lastPicked = pt.last
+    this.resumed = true
+  }
+  /** Decide aqui? Primeiro a opção em teste; depois quem joga de verdade; null = regras fixas. */
+  private decide(ask: FxAsk): FxChoice | null {
+    const { sim } = this
+    if (sim.force) {
+      const f = sim.force
+      sim.force = null
+      return f.kind === ask.kind ? f : null
+    }
+    const d = sim.decider[this.sd]
+    if (!d) return null
+    return d.effect(sim, { prompt: this.pr, segs: [...this.segs], si: this.si, ai: this.ai, done: [...this.done], failed: [...this.failed], used: this.used, queue: [...sim.queue], revealed: this.revealed, last: this.lastPicked }, ask)
   }
   private get s() {
     return this.sim.cont(this.sd)
@@ -495,42 +606,61 @@ class EffectRunner {
 
   run() {
     const { pr, sim } = this
-    const doneSegs = new Set<number>()
-    let used = false
-    pr.segs.forEach((seg, si) => {
-      if (isOptional(seg) || !seg.actions.length || !seg.actions.every((a) => AUTO.has(a.kind) && !(a.kind === 'selfPower' && a.asOppLeader))) return
-      for (const a of seg.actions) this.act(a, si)
-      doneSegs.add(si)
-      used = true
-    })
-    for (let si = 0; si < this.segs.length && si < 12; si++) {
-      if (doneSegs.has(si) || !this.segs[si].actions.length || this.skip(this.segs[si])) continue
-      for (const a of this.segs[si].actions) {
+    if (!this.resumed)
+      pr.segs.forEach((seg, si) => {
+        if (isOptional(seg) || !seg.actions.length || !seg.actions.every((a) => AUTO.has(a.kind) && !(a.kind === 'selfPower' && a.asOppLeader))) return
+        seg.actions.forEach((a, ai) => {
+          this.act(a, si)
+          this.done.add(`${si}:${ai}`)
+        })
+        this.used = true
+      })
+    for (; this.si < this.segs.length && this.si < 12; this.si++, this.ai = 0) {
+      const { si } = this
+      const seg = this.segs[si]
+      if (this.failed.has(si) || !seg.actions.length || seg.actions.every((_, ai) => this.done.has(`${si}:${ai}`))) continue
+      if (this.ai === 0 && !this.uses(seg)) continue
+      for (; this.ai < seg.actions.length; this.ai++) {
         if (this.failed.has(si) || sim.winner != null) break
-        if (this.actCond(a) === false) continue
-        this.act(a, si)
-        if (!this.failed.has(si)) used = true
+        if (this.actCond(seg.actions[this.ai]) === false) continue
+        this.act(seg.actions[this.ai], si)
+        this.done.add(`${si}:${this.ai}`)
+        if (!this.failed.has(si)) this.used = true
       }
     }
-    if (used && pr.segs.some((g) => isOnce(g.text))) sim.p[this.sd] = mapCard(sim.p[this.sd], pr.uid, (c) => ({ ...c, opt: sim.turn }))
+    if (this.used && pr.segs.some((g) => isOnce(g.text))) sim.p[this.sd] = mapCard(sim.p[this.sd], pr.uid, (c) => ({ ...c, opt: sim.turn }))
+  }
+
+  /** Usa esta parte? Obrigatória: a regra fixa. Opcional: quem decide pode mudar, se a condição vale e o custo dá. */
+  private uses(seg: Segment): boolean {
+    const base = !this.skip(seg)
+    if (!this.sim.force && !this.sim.decider[this.sd]) return base
+    // Retomando numa escolha (alvo ou opção) da 1ª ação: o "usar" já foi decidido.
+    if (this.sim.force && this.sim.force.kind !== 'use') return true
+    if (!isOptional(seg) || this.condFalse(seg) || !canPay(seg, this.s, this.pr.uid, (c, f) => this.fits(c, f))) return base
+    const c = this.decide({ kind: 'use', base })
+    return c?.kind === 'use' ? c.use : base
   }
 
   private skip(seg: Segment): boolean {
     const st = this.s
-    const { byId, effects } = this.sim.x
     if (seg.text.startsWith(EOT_TRASH) || seg.text.startsWith(EOT_BOTTOM) || seg.actions.some((a) => a.kind === 'donMatch')) return false
     if (seg.actions.some((a) => a.kind === 'donMinus' || a.kind === 'trashSelf' || a.kind === 'selfBounce' || a.kind === 'swapBase')) return true
     const th = seg.actions.find((a) => a.kind === 'trashHand')
     if (th && th.kind === 'trashHand' && (st.hand.length <= th.n || st.hand.filter((c) => this.fits(c, th.filter)).length < th.n)) return true
     if (seg.actions.some((a) => a.kind === 'restSelf') && findField(st, this.pr.uid)?.rested) return true
+    if (this.condFalse(seg)) return true
     const op = this.sim.p[other(this.sd)]
-    const m = /(?:^|: |\] )If ((?:\[[^\]]*\]|[^,.[])+),/.exec(seg.text)
-    if (m) {
-      const me = findField(st, this.pr.uid) ?? { uid: this.pr.uid, id: this.pr.id }
-      if (checkCond(m[1], me, byId.get(this.pr.id), { ...this.ctx(), s: st }) === false) return true
-    }
-    void effects
     return seg.actions.some((a) => a.kind === 'trashAllLife') && (st.life.length > 2 || op.chars.length < st.chars.length + 2)
+  }
+
+  /** A condição "If …" da parte não vale agora? */
+  private condFalse(seg: Segment): boolean {
+    const st = this.s
+    const m = /(?:^|: |\] )If ((?:\[[^\]]*\]|[^,.[])+),/.exec(seg.text)
+    if (!m) return false
+    const me = findField(st, this.pr.uid) ?? { uid: this.pr.uid, id: this.pr.id }
+    return checkCond(m[1], me, this.card(this.pr.id), { ...this.ctx(), s: st }) === false
   }
 
   /** Tabuleiros como as condições e os filtros veem agora (mesmo contexto da janela de efeitos). */
@@ -547,7 +677,7 @@ class EffectRunner {
   }
   /** Carta revelada do topo ("If the revealed card …") e cartas escolhidas por último ("that card"). */
   private revealed: VCard | null = null
-  private lastPicked: { uids: string[]; side: 'mine' | 'opp' } = { uids: [], side: 'mine' }
+  private lastPicked: Picked = { uids: [], side: 'mine' }
   /** Condição de uma ação: false = não usa. */
   private actCond(a: Action): boolean | null {
     if (!a.cond) return null
@@ -565,8 +695,17 @@ class EffectRunner {
     return v && u ? applyMod(n, u, { kind: 'power', value: v, battle }) : n
   }
 
-  /** Cartas que o robô escolhe (igual a autoPick da janela de efeitos). */
+  /** Cartas escolhidas: a opção em teste, quem decide, ou as regras fixas. */
   private pick(ch: Choosing): Cand[] {
+    const base = this.basePick(ch)
+    if (!this.sim.force && !this.sim.decider[this.sd]) return base
+    const ask = askPick(ch.a, base.map((x) => x.c.uid), ch.cands.map((x) => x.c), ch.max, !!ch.exact, this.sim.x)
+    const c = ask && this.decide(ask)
+    return c?.kind === 'pick' ? ch.cands.filter((x) => c.uids.includes(x.c.uid)) : base
+  }
+
+  /** Escolha das regras fixas (igual a autoPick da janela de efeitos). */
+  private basePick(ch: Choosing): Cand[] {
     const a = ch.a
     const st = this.s
     const cost = (x: Cand) => this.card(x.c.id)?.cost ?? 0
@@ -646,9 +785,12 @@ class EffectRunner {
     const all = (n: VState, l: VCard[], zone: Parameters<typeof moveTo>[2]) => l.reduce((m, c) => moveTo(m, c.uid, zone), n)
 
     switch (a.kind) {
-      case 'choose':
-        this.segs.push({ timing: this.pr.timing, text: a.opts[0].label, actions: a.opts[0].actions, src: { uid: self, id: this.pr.id } })
+      case 'choose': {
+        const c = this.decide({ kind: 'opt', n: a.opts.length })
+        const o = a.opts[c?.kind === 'opt' ? c.i : 0]
+        this.segs.push({ timing: this.pr.timing, text: o.label, actions: o.actions, src: { uid: self, id: this.pr.id } })
         return
+      }
       case 'discountNext':
         if (st.leader) this.set(applyMod(st, st.leader.uid, { kind: 'label', text: discountText(a.filter, a.minCost, a.n), fx: turn - 1 }))
         return

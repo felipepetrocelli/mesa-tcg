@@ -2,14 +2,14 @@
  * Laboratório do robô, sem navegador: mede um nível contra o outro em partidas inteiras (motor src/lib/sim.ts).
  * Uso: npx tsx scripts/bot-lab.ts <cards.json> <A> <B> <partidas por deck> [parte] [partes]
  *   cards.json = catálogo https://raw.githubusercontent.com/buhbbl/punk-records/HEAD/english/index/cards_by_id.json
- *   A e B = easy | normal | hard-regras | busca:<partidas simuladas por decisão>
+ *   A e B = easy | normal | hard-regras | busca:<partidas simuladas por decisão> | busca+:<idem, pensando também dentro dos efeitos>
  * Cada par de partidas usa o mesmo sorteio com os lados trocados, para a vantagem de começar não contar.
  */
 import fs from 'node:fs'
 import type { Card } from '../src/features/decks/cards'
 import { botWantsMulligan, type BotLevel } from '../src/features/game/bot'
-import { seeded, shuffleWith, Sim, type Cards, type Side } from '../src/features/game/sim'
-import { searchDefense, searchMove } from '../src/features/game/botSearch'
+import { other, seeded, shuffleWith, Sim, type Cards, type Side } from '../src/features/game/sim'
+import { searchDecider, searchDefense, searchMove } from '../src/features/game/botSearch'
 import { newGame, startGame, startTurn, type VState } from '../src/features/game/virtual'
 
 const [file, A = 'normal', B = 'normal', N = '10', part = '0', parts = '1'] = process.argv.slice(2)
@@ -45,7 +45,9 @@ let first = 0
 let turns = 0
 const t0 = Date.now()
 const kinds = [A, B]
-for (let k = 0; k < Number(N); k++)
+// K0 = primeiro sorteio, para somar partidas novas a uma medição anterior.
+const k0 = Number(process.env.K0 ?? 0)
+for (let k = k0; k < k0 + Number(N); k++)
   for (let di = 0; di < decks.length; di++) {
     if ((k * decks.length + di) % Number(parts) !== Number(part)) continue
     const seed = k * 1000 + di * 17 + 5
@@ -57,11 +59,16 @@ for (let k = 0; k < Number(N); k++)
       const p: [VState, VState] = [setup(decks[di], seed, lv[0]), setup(d2, seed + 7777, lv[1])]
       p[0] = startTurn(p[0], { first: true, turn: 1 })
       const g = new Sim(x, { p, active: 0, turn: 1, winner: null, tried: [], battle: null }, seeded(seed + 99), lv)
+      kinds.forEach((kd, j) => {
+        const [k0, v] = kd.split(':')
+        let c = 0
+        if (k0 === 'busca+') g.decider[j === 0 ? sideA : other(sideA)] = searchDecider(() => ({ ms: 60_000, sims: Math.ceil(Number(v) / 2), seed: seed * 17 + ++c }))
+      })
       for (let i = 0; g.winner == null && g.turn < 80 && i < 4000; i++) {
         const who = g.battle ? g.battle.defender : g.active
         const kind = kinds[who === sideA ? 0 : 1]
         const [k0, v] = kind.split(':')
-        if (k0 !== 'busca') g.step()
+        if (!k0.startsWith('busca')) g.step()
         else {
           const o = { ms: 60_000, sims: Number(v), seed: seed * 31 + i }
           if (g.battle) g.defend(searchDefense(x, g.snapshot(), o))

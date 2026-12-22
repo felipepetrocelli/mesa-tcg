@@ -81,6 +81,8 @@ export function turnStart(s: VState, myAura: Aura | undefined, oppAura: Aura | u
   return { ...(noUntap.length ? { noUntap } : {}), ...(donToLeader ? { donToLeader } : {}) }
 }
 
+export const isTurnStart = (p: Prompt) => p.segs.some((g) => g.text.includes(TURN_START))
+
 let sk = 0
 /** "This effect can be activated at the start of your turn." (OP11-040): resolve antes de desvirar e comprar. */
 export function startOfTurnPrompts(s: VState | null, opp: OppView | null, byId: Map<string, Card>, effects: Texts): Prompt[] {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { BASE, call, loadSession } from './account'
 import { loadCatalog } from '../decks/cards'
+import { AdminDatabase } from './AdminDatabase'
 import { AdminReset } from './AdminReset'
 
 type Row = { id: string; at: number; kind: 'bug' | 'ideia'; text: string; contact: string; info: string; user: string | null; done: boolean }
@@ -40,7 +41,7 @@ export function FeedbackButton({ where, compact }: { where: string; compact?: bo
 
 function FeedbackDialog({ where, onClose, startInbox }: { where: string; onClose: () => void; startInbox?: boolean }) {
   const session = loadSession()
-  const [tab, setTab] = useState<'send' | 'inbox' | 'usage' | 'reset'>(startInbox ? 'inbox' : 'send')
+  const [tab, setTab] = useState<'send' | 'inbox' | 'usage' | 'reset' | 'db'>(startInbox ? 'inbox' : 'send')
   const [admin, setAdmin] = useState(false)
   const [kind, setKind] = useState<'bug' | 'ideia'>('bug')
   const [text, setText] = useState('')
@@ -100,9 +101,14 @@ function FeedbackDialog({ where, onClose, startInbox }: { where: string; onClose
             <button className={tab === 'reset' ? 'primary' : ''} onClick={() => setTab('reset')}>
               🔑 Senhas
             </button>
+            <button className={tab === 'db' ? 'primary' : ''} onClick={() => setTab('db')}>
+              🗄 Banco de dados
+            </button>
           </div>
         )}
-        {tab === 'reset' && admin && session ? (
+        {tab === 'db' && admin && session ? (
+          <AdminDatabase token={session.token} />
+        ) : tab === 'reset' && admin && session ? (
           <AdminReset token={session.token} />
         ) : tab === 'usage' && admin && session ? (
           <Usage token={session.token} />

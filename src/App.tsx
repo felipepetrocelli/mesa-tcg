@@ -146,6 +146,8 @@ export default function App() {
   }, [])
   const [showDecks, setShowDecks] = useState(false)
   const [solo, setSolo] = useState(false)
+  /** Primeira partida guiada (Prática solo com o treinador). */
+  const [guided, setGuided] = useState(false)
   /** Partida do torneio contra um robô (Prática solo com o resultado indo para o torneio). */
   const [tmatch, setTmatch] = useState<BotMatch | null>(null)
   const [showHistory, setShowHistory] = useState(false)
@@ -238,12 +240,13 @@ export default function App() {
   const [oppBoard, setOppBoard] = useState<PublicBoard | null>(null)
   const [byId, setById] = useState<Map<string, Card>>(new Map())
   useEffect(() => {
-    if (mode !== 'virtual' && !oppBoard) return
+    // Os treinos usam sempre o deck virtual, mesmo com "Cartas físicas" marcado na tela inicial.
+    if (mode !== 'virtual' && !oppBoard && !solo && !guided && !tmatch) return
     if (byId.size) return
     loadCatalog()
       .then((all) => setById(new Map(all.map((c) => [c.id, c]))))
       .catch(() => {})
-  }, [mode, oppBoard, byId.size])
+  }, [mode, oppBoard, byId.size, solo, guided, tmatch])
   const oppRef = useRef<PlayerState | null>(null)
   /** Cartas que o oponente buscou para a mão (janela para eu ver qual foi). */
   const [battleHidden, setBattleHidden] = useState(false)
@@ -393,11 +396,15 @@ export default function App() {
   myTokensRef.current = myTokens
   const modeRef = useRef(mode)
   modeRef.current = mode
+  const sessionRef = useRef(session)
+  sessionRef.current = session
+  /** Conta do oponente (vazio se ele não está logado). */
+  const oppAccRef = useRef('')
   const turnRef = useRef(turn)
   turnRef.current = turn
   useEffect(() => {
     if (status !== 'conectado' || !room) return
-    room.send({ type: 'hello', name: meRef.current.name, v: BUILD })
+    room.send({ type: 'hello', name: meRef.current.name, v: BUILD, acc: sessionRef.current?.user })
     room.send({ type: 'state', state: meRef.current })
     if (room.isHost && turnRef.current) room.send({ type: 'turn', ...turnRef.current })
     room.send({ type: 'tokens', tokens: myTokensRef.current, on: 'sender' })
@@ -905,6 +912,8 @@ export default function App() {
         won: gameOver.won,
         quick,
         opp: oppNameRef.current,
+        // Só o primeiro fim de cada partida conta no placar entre amigos.
+        vs: ended ? undefined : oppAccRef.current,
         leader: vsRef.current?.leader?.id ?? '',
         oppLeader: oppBoard?.leader?.id ?? '',
         deck: vsRef.current?.deckName ?? '',
@@ -921,6 +930,16 @@ export default function App() {
         .catch(() => notify('Não consegui registrar o resultado no torneio. Marque na tela do torneio.'))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameOver])
+  // Encerrar por conta própria: com cartas físicas o app não vê o golpe final, então quem perdeu avisa.
+  const [confirmLoss, setConfirmLoss] = useState(false)
+  const concede = () => {
+    setConfirmLoss(false)
+    if (gameOver || ended) return
+    const reason = `${me.name} declarou derrota.`
+    setGameOver({ won: false, text: 'Você declarou derrota.' })
+    room?.send({ type: 'gameover', loser: me.name, reason })
+    addLog('sistema', `Fim de jogo: ${reason}`)
+  }
   /** Ataque contra quem joga com cartas físicas: pergunta o alvo (Líder ou um Personagem) numa caixa. */
   const [physAtk, setPhysAtk] = useState<VCard | null>(null)
   const physAtkRef = useRef<VCard | null>(null)
@@ -1316,7 +1335,7 @@ export default function App() {
 
   const deckDialog = showDecks && <DeckBuilder decks={decks} presets={PRESET_DECKS} onSave={setDecks} onClose={closeDecks} account={accountBox} session={session} />
 
-  msgCtx.current = { actRef, battleRef, byIdRef, cardsRef, effectsRef, fireRxRef, oppBoardRef, oppNameRef, oppRef, reqMsgRef, revealRef, roomRef, turnRef, vsRef, addLog, notify, setAsks, setBattle, setBattleHidden, setChooseAsk, setClock, setDice, setEmote, setFirst, setGameOver, setHandAsk, setHandPop, setMyTokens, setOpp, setOppBoard, setOppIds, setOppTokens, setRepAsk, setTurn, setVerWarn }
+  msgCtx.current = { actRef, battleRef, byIdRef, cardsRef, effectsRef, fireRxRef, oppAccRef, oppBoardRef, oppNameRef, oppRef, reqMsgRef, revealRef, roomRef, turnRef, vsRef, addLog, notify, setAsks, setBattle, setBattleHidden, setChooseAsk, setClock, setDice, setEmote, setFirst, setGameOver, setHandAsk, setHandPop, setMyTokens, setOpp, setOppBoard, setOppIds, setOppTokens, setRepAsk, setTurn, setVerWarn }
   const newVerEl = newVersion && <VersionWarning text={`Saiu uma versão nova do app. Seu app está numa versão mais antiga: recarregue para atualizar${room ? ' (a partida volta sozinha)' : ''}.`} onClose={() => setNewVersion(false)} />
   if (!room && watching) {
     return (
@@ -1330,7 +1349,7 @@ export default function App() {
     )
   }
 
-  if (!room && (solo || tmatch)) {
+  if (!room && (solo || guided || tmatch)) {
     const exit = () => {
       if (tmatch) {
         // Volta para o torneio.
@@ -1340,15 +1359,28 @@ export default function App() {
       }
       setTmatch(null)
       setSolo(false)
+      setGuided(false)
     }
     return (
       <>
         <SoloPractice
-          key={tmatch ? `t${tmatch.code}${tmatch.r}${tmatch.m}` : 'solo'}
+          key={tmatch ? `t${tmatch.code}${tmatch.r}${tmatch.m}` : guided ? 'guiada' : 'solo'}
           decks={playDecks}
           byId={byId}
           onOpenDecks={() => setShowDecks(true)}
           onExit={exit}
+          guided={
+            guided && !tmatch
+              ? {
+                  onNormal: () => {
+                    localStorage.setItem('mesa.soloBot', '1')
+                    localStorage.setItem('mesa.botLevel', 'easy')
+                    setGuided(false)
+                    setSolo(true)
+                  },
+                }
+              : undefined
+          }
           match={
             tmatch
               ? {
@@ -1428,6 +1460,7 @@ export default function App() {
         onOpenDecks={() => setShowDecks(true)}
         account={accountBox}
         onSolo={() => setSolo(true)}
+        onGuided={() => setGuided(true)}
         onTourneyBot={setTmatch}
         onHistory={() => setShowHistory(true)}
         byId={byId}
@@ -1562,7 +1595,24 @@ export default function App() {
               🔁 Revanche
             </button>
           )}
-          {session && status === 'aguardando' && <FriendsPanel session={session} roomCode={room.code} mode={mode} />}
+          {turn && !ended && !gameOver && status === 'conectado' && (
+            <button onClick={() => setConfirmLoss(true)} title="Encerra a partida: o oponente vence e o resultado fica registrado">
+              🏳 Perdi
+            </button>
+          )}
+          {confirmLoss && !gameOver && createPortal(
+            <span className="end-confirm floating" role="alertdialog">
+              <span>Encerrar a partida com vitória de {opp?.name ?? 'seu oponente'}?</span>
+              <span className="ec-btns">
+                <button className="primary" onClick={concede}>
+                  Sim, perdi
+                </button>
+                <button onClick={() => setConfirmLoss(false)}>Continuar jogando</button>
+              </span>
+            </span>,
+            document.body,
+          )}
+          {session && status === 'aguardando' && <FriendsPanel session={session} roomCode={room.code} mode={mode} byId={byId} />}
           {room.isHost && (
             <label className="small spec-allow" title="Quem tiver o código pode assistir pelo botão 👁 Assistir do lobby, sem jogar">
               <input type="checkbox" defaultChecked={room.allowSpectators} onChange={(e) => (room.allowSpectators = e.target.checked)} /> 👁 {spectators ? `${spectators} assistindo` : 'Espectadores'}

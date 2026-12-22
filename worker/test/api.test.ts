@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { forgetVersus } from '../db/versus.ts'
 import { makeEnv } from './fakes.ts'
 
 const auth = (token: string) => ({ authorization: `Bearer ${token}` })
@@ -96,6 +97,43 @@ test('resultado, perfil e ranking', async () => {
   assert.equal(cur.season, cur.current)
   assert.equal(cur.list[0].points, 2)
   assert.equal((await call('GET', '/api/profile?u=zzz')).status, 404)
+})
+
+test('placar entre amigos: só a derrota declarada conta, e os dois veem igual', async () => {
+  const { call, DB } = makeEnv()
+  const reg = async (user: string) => (await call('POST', '/api/register', { user, pass: 'segredo1' })).data.token
+  const [a, b, c] = [await reg('ana'), await reg('beto'), await reg('caio')]
+  const lose = (t: string, vs: string) => call('POST', '/api/result', { won: false, vs, leader: 'OP01-001', oppLeader: 'OP02-001', turns: 6 }, auth(t))
+  const versus = async (t: string) => (await call('GET', '/api/friends/versus', undefined, auth(t))).data.versus
+  // Passa o tempo entre uma partida e outra.
+  const later = () => {
+    for (const [k, v] of DB.data) if (k.startsWith('versus:')) DB.data.set(k, v.replace(/"at":(\d+)/g, (_, n) => `"at":${Number(n) - 60_000}`))
+  }
+
+  await lose(a, 'beto') // ainda não são amigos
+  await call('POST', '/api/friends', { name: 'beto' }, auth(a))
+  await call('POST', '/api/friends', { name: 'ana' }, auth(b))
+  assert.deepEqual(await versus(a), { beto: { wins: 0, losses: 0, recent: [] } })
+
+  await lose(a, 'Beto')
+  await lose(a, 'beto') // mesmo resultado mandado duas vezes
+  await call('POST', '/api/result', { won: true, vs: 'ana' }, auth(b)) // vitória declarada não soma de novo
+  later()
+  await lose(a, 'beto')
+  later()
+  await lose(b, 'ana')
+  await lose(c, 'ana') // não é amigo
+  await lose(a, 'ana')
+  const va = (await versus(a)).beto, vb = (await versus(b)).ana
+  assert.deepEqual([va.wins, va.losses], [1, 2])
+  assert.deepEqual([vb.wins, vb.losses], [2, 1])
+  assert.deepEqual(va.recent.map((r: { won: boolean }) => r.won), [true, false, false])
+  assert.deepEqual([va.recent[0].leader, va.recent[0].oppLeader], ['OP02-001', 'OP01-001'])
+  assert.deepEqual([vb.recent[0].leader, vb.recent[0].oppLeader], ['OP01-001', 'OP02-001'])
+  assert.equal((await call('GET', '/api/friends/versus')).status, 401)
+
+  await forgetVersus(DB, 'ana')
+  assert.deepEqual([...DB.data.keys()].filter((k) => k.startsWith('versus:')), [])
 })
 
 test('feedback: qualquer um manda, só admin lê', async () => {

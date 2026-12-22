@@ -908,7 +908,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
                     </button>,
                   )
                 else if (why && myTurn) hint = `Não pode atacar: ${why}`
-                if (myTurn && s.donActive) btns.push(<button key="d+" onClick={donOn}>+1 DON!!</button>)
+                if (myTurn && s.donActive) btns.push(<button key="d+" className="don-btn" onClick={donOn}>+1 DON!!</button>)
               }
             }
             return (
@@ -972,6 +972,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
             </button>
           )}
           <button
+            className="hand-new"
             onClick={() => {
               if (confirm('Encerrar esta partida virtual? O tabuleiro será limpo.')) {
                 reset(null)

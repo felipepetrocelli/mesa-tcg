@@ -15,6 +15,7 @@ Você cuida só dos **efeitos de carta** do Playmat Live. O objetivo: toda carta
 - `replace.ts` — "If this Character would be K.O.'d / removed from the field …, you may … instead" (ficar em campo). K.O. ≠ sair do campo: "would be K.O.'d" não vale para voltar à mão/fundo do deck.
 - `reactions.ts` — "When …" (reações a K.O., sair do campo, descansar, comprar, jogar evento…). Usa o registro de causas `VState.evs` (`leaveField`, `restByFx`, `discardByFx`, `noteEv` em `virtual.ts`): K.O. por efeito do oponente ≠ ir para o lixo por custo ou troca.
 - `effectRun.ts` — quando cada efeito dispara (`detectEffects`, `endOfTurnPrompts`, efeitos no tabuleiro do oponente `applyVact`).
+- `fieldRules.ts` — regras do jogo que uma carta muda: começo do jogo e do turno, fim do deck, jogar virada, vida virada para cima. `counterEvent.ts` — evento [Counter]: o valor vai no painel da batalha e o resto do texto resolve antes do dano.
 - `EffectQueue.tsx` — a janela "Efeitos" que executa as ações (e o modo robô `auto`). `BattlePanel.tsx` — batalha, counter, bloqueio. `rules.ts` — `playBan`/`attackBan` (proibições "You cannot …").
 - Robô difícil: `sim.ts` copia a execução das ações sem tela. **Ação nova precisa existir no `EffectQueue.tsx` e no `sim.ts`.**
 
@@ -23,7 +24,7 @@ Você cuida só dos **efeitos de carta** do Playmat Live. O objetivo: toda carta
 2. Reproduza com um teste em `tests/unit/cases.test.ts` (estado pequeno com `state([...])`, `computeCont`, `canTarget`, `replaceOptions`, `parseEffect`…). O teste falha antes da correção.
 3. Corrija no lugar certo (leitura → `effects.ts`; quem pode ser alvo → `targets.ts`; contínuo → `contFx.ts`; substituição → `replace.ts`; reação → `reactions.ts`; execução → `EffectQueue.tsx`).
 4. Rode a auditoria e os testes:
-   - `npx tsx scripts/audit-effects.ts` (`--all` lista tudo): partes sem ação, partes manuais, filtros desconhecidos, frases "would … instead" e "When …" não lidas, "If the revealed card" sem revelar. Os números só podem cair.
+   - `npx tsx scripts/audit-effects.ts` (`--all` lista tudo): partes sem ação, partes manuais, filtros desconhecidos, frases "would … instead" e "When …" não lidas, "If the revealed card" sem revelar, frase contínua que ninguém lê (`unreadContinuous`). Os números só podem cair.
    - `npm test` (inclui `tests/unit/audit.test.ts` e o snapshot `tests/fixtures/actions.snap.json`; mudou de propósito → `npm run test:update` e confira o `git diff`).
    - `npm run check`, e para regra de jogo `npm run build:e2e && npm run test:e2e` (campeonato de robôs).
 5. Relate ao jogador em português simples o que a carta faz agora.

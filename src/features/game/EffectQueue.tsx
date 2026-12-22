@@ -15,6 +15,7 @@ import { CardImg } from '../../shared/CardImg'
 import { Movable } from '../../shared/Movable'
 import { sfx } from '../../shared/sfx'
 import { botMs } from './bot'
+import { askPick, canPay, type FxAsk, type FxChoice, type FxPoint, type Picked } from './sim'
 
 type Act = (next: VState, log?: { text: string; public?: boolean }) => void
 
@@ -43,6 +44,8 @@ type Props = {
   onWin?: (reason: string) => void
   /** Muda o alvo do ataque do oponente para esta carta minha. */
   onRetarget?: (c: VCard) => void
+  /** Robô difícil: decide por simulação (null = fica com a regra fixa). */
+  think?: (pt: Omit<FxPoint, 'prompt' | 'queue'>, ask: FxAsk) => Promise<FxChoice | null>
 }
 
 type Cand = { c: VCard; side: 'mine' | 'opp'; where: 'field' | 'hand' | 'trash' | 'deck' | 'life' }
@@ -135,7 +138,7 @@ export function EffectQueue(p: Props) {
   const srcOf = { uid: prompt.uid, id: prompt.id }
   const okTarget = (a: Extract<Action, { kind: 'target' }>, c: VCard, mine: boolean) => canTarget(a, c, mine, srcOf, cx())
   /** Cartas escolhidas na última ação com alvo ("that card", "the selected Character", "It"). */
-  const lastPicked = useRef<{ uids: string[]; side: 'mine' | 'opp' }>({ uids: [], side: 'mine' })
+  const lastPicked = useRef<Picked>({ uids: [], side: 'mine' })
   /** Condição de uma ação ("Then, if you have 2 or less Life cards, …"): false = não pode usar agora. */
   const actCond = (a: Action): boolean | null => {
     if (!a.cond) return null
@@ -178,13 +181,13 @@ export function EffectQueue(p: Props) {
     act(sRef.current, { text: `escolheu: ${o.label}${tag}`, public: true })
     mark(k)
   }
-  const run = (idx: number, k: string, a: Action) => {
+  const run = (idx: number, k: string, a: Action, opt = 0) => {
     const st = sRef.current
     const fin = () => mark(k)
     switch (a.kind) {
       case 'choose':
-        // Robô: fica com a primeira opção.
-        if (p.auto) pickOpt(k, a.opts[0])
+        // Robô: a opção que ele escolheu (regra fixa: a primeira).
+        if (p.auto) pickOpt(k, a.opts[opt] ?? a.opts[0])
         return
       case 'drawPer': {
         const k = st.chars.filter((c) => fieldMatches(c, a.filter, cx(), true, prompt.uid) === true).length
@@ -1039,9 +1042,22 @@ export function EffectQueue(p: Props) {
     }
     return out
   }
+  const thinkAt = async (key: string, ask: FxAsk | null): Promise<FxChoice | null> => {
+    if (!p.think || !ask) return null
+    const [si, ai] = key.split(':').map(Number)
+    const c = await p.think({ segs: allSegs, si, ai, done, failed: [...failed.current], used: done.length > 0, revealed: revealed.current, last: lastPicked.current }, ask)
+    return c?.kind === ask.kind ? c : null
+  }
+  /** Parte opcional que o robô pode usar ou não: dá para pagar e a condição não é falsa. */
+  const mayUse = (seg: Segment) =>
+    isOptional(seg) &&
+    condOf(seg)?.ok !== false &&
+    canPay(seg, sRef.current, prompt.uid, (c, f) => !f || (!!byId.get(c.id) && matchesFilter(byId.get(c.id)!, effects.has(`trigger:${c.id}`), f)))
   useEffect(() => {
     if (!p.auto) return
-    const t = setTimeout(() => {
+    // Pensar demora: se a janela mudou enquanto isso, a resposta velha não vale.
+    let stale = false
+    const t = setTimeout(async () => {
       if (lifeEdit) {
         // Robô: olha a vida e deixa como está (com "1 para o deck", manda a de cima).
         const L = lifeEdit
@@ -1061,7 +1077,9 @@ export function EffectQueue(p: Props) {
       }
       if (choosing) {
         if (!choosing.auto) {
-          setChoosing({ ...choosing, picked: autoPick(choosing), auto: true })
+          const base = autoPick(choosing)
+          const c = await thinkAt(flat[choosing.idx].key, askPick(choosing.a, base, choosing.cands.map((x) => x.c), choosing.max, !!choosing.exact, { byId, effects }))
+          if (!stale) setChoosing({ ...choosing, picked: c?.kind === 'pick' ? c.uids : base, auto: true })
           return
         }
         if (choosing.exact && choosing.picked.length !== Math.min(choosing.max, choosing.cands.length)) {
@@ -1076,24 +1094,40 @@ export function EffectQueue(p: Props) {
         setWarn(null)
       }
       while (autoIdx.current < flat.length) {
-        const i = autoIdx.current++
+        const i = autoIdx.current
         const f = flat[i]
-        if (done.includes(f.key) || failed.current.has(f.si)) continue
+        if (done.includes(f.key) || failed.current.has(f.si)) {
+          autoIdx.current++
+          continue
+        }
         if (f.si !== autoSeg.current) {
+          const base = !skipSeg(f.seg)
+          const c = await thinkAt(f.key, mayUse(f.seg) ? { kind: 'use', base } : null)
+          if (stale) return
           autoSeg.current = f.si
-          if (skipSeg(f.seg)) {
+          if (!(c?.kind === 'use' ? c.use : base)) {
             failed.current.add(f.si)
+            autoIdx.current++
             continue
           }
         }
-        if (blockedWhy(f)) continue
-        run(i, f.key, f.a)
+        if (blockedWhy(f)) {
+          autoIdx.current++
+          continue
+        }
+        const c = await thinkAt(f.key, f.a.kind === 'choose' ? { kind: 'opt', n: f.a.opts.length } : null)
+        if (stale) return
+        autoIdx.current = i + 1
+        run(i, f.key, f.a, c?.kind === 'opt' ? c.i : 0)
         setTick((n) => n + 1)
         return
       }
       finish()
-    }, botMs(700))
-    return () => clearTimeout(t)
+    }, botMs(p.think && !choosing?.auto ? 300 : 700))
+    return () => {
+      stale = true
+      clearTimeout(t)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.auto, done, choosing, warn, tick, overflow, lifeEdit])
 
