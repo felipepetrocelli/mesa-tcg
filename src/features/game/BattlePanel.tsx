@@ -465,7 +465,7 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
             <span className="muted small">Outros efeitos do evento (ex.: comprar) resolva depois.</span>
           </div>
         )}
-        <div className="battle-col">
+        <div className="battle-col battle-extra">
           <span className="a-label">Outros efeitos (±poder)</span>
           <div className="row">
             <button className="mini" onClick={() => setExtra((x) => x - 1000)}>

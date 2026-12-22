@@ -1,3 +1,4 @@
+import '../features/game/guided.css'
 import { FriendsPanel } from '../features/online/FriendsPanel'
 import { GoalsPanel } from '../features/goals/Goals'
 import { RulesView } from '../features/game/RulesView'
@@ -51,6 +52,8 @@ type Props = {
   resume?: { text: string; onResume: () => void; onDismiss?: () => void }
   /** Abre a prática solo (você joga pelos dois lados). */
   onSolo?: () => void
+  /** Primeira partida guiada, para quem nunca jogou. */
+  onGuided?: () => void
   onHistory?: () => void
   /** Partida do torneio contra um robô. */
   onTourneyBot?: (m: import('../features/tourney/TourneyView').BotMatch) => void
@@ -301,6 +304,14 @@ export function Lobby(p: Props) {
             <section className="panel lp-train">
               <h2>🎯 Treinar</h2>
               <div className="lp-tiles">
+                {p.onGuided && (
+                  <button className={`lp-guided ${localStorage.getItem('mesa.guided') === '1' ? '' : 'new'}`} onClick={p.onGuided} title="Uma partida curta contra o robô, com dicas a cada jogada">
+                    <span>
+                      <strong>🎓 Primeira partida guiada</strong>
+                      <small>Nunca jogou One Piece TCG? Aprenda jogando, com dicas em cada passo</small>
+                    </span>
+                  </button>
+                )}
                 {p.onSolo && (
                   <button onClick={() => { hit('bot', ux()); solo('1') }} title="Jogue contra um robô que joga cartas, usa efeitos, ataca e defende sozinho">
                     <span>

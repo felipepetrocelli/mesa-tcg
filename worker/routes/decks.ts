@@ -2,7 +2,7 @@ import { randomB64 } from '../core/crypto.ts'
 import { body, fail, json, query } from '../core/http.ts'
 import type { AuthCtx, Route } from '../core/router.ts'
 import { normUser } from '../core/validate.ts'
-import { cleanDeck, getDecks, getDecksRaw, getInbox, MAX_DECKS_BYTES, saveDecks, saveInbox } from '../db/decks.ts'
+import { addToInbox, cleanDeck, getDecks, getInbox, MAX_DECKS_BYTES, removeFromInbox, saveDecks } from '../db/decks.ts'
 import { K } from '../db/keys.ts'
 import { areFriends } from '../db/social.ts'
 import { rateLimit } from '../db/store.ts'
@@ -20,9 +20,7 @@ export const authRoutes: Route<AuthCtx>[] = [
       if (!(await areFriends(env.DB, user, to))) return fail('Só dá para mandar deck para amigos.', 403)
       if (!(await rateLimit(env.DB, K.rate('dsrate', user), 30))) return fail('Muitos decks enviados seguidos. Espere um pouco.', 429)
       const deck = cleanDeck(b.deck)
-      const box = await getInbox(env.DB, to)
-      box.unshift({ id: randomB64(6), from: user, at: Date.now(), deck })
-      await saveInbox(env.DB, to, box.slice(0, 30))
+      await addToInbox(env.DB, to, { id: randomB64(6), from: user, at: Date.now(), deck })
       await sendPush(env.DB, [`user:${to}`], { title: 'Deck recebido', body: `${user} mandou o deck "${deck.name}" para você. Abra em Meus decks → Amigos.`, url: '/', tag: `deck-${user}` }, origin)
       return json({ ok: true })
     },
@@ -31,8 +29,7 @@ export const authRoutes: Route<AuthCtx>[] = [
     method: 'DELETE',
     path: '/api/decks/inbox',
     handler: async ({ req, env, user }) => {
-      const id = query(req, 'id')
-      await saveInbox(env.DB, user, (await getInbox(env.DB, user)).filter((x) => x.id !== id))
+      await removeFromInbox(env.DB, user, query(req, 'id') ?? '')
       return json({ ok: true })
     },
   },
@@ -49,10 +46,7 @@ export const authRoutes: Route<AuthCtx>[] = [
   {
     method: 'GET',
     path: '/api/decks',
-    handler: async ({ env, user }) => {
-      const raw = await getDecksRaw(env.DB, user)
-      return json({ decks: raw ? JSON.parse(raw) : [] })
-    },
+    handler: async ({ env, user }) => json({ decks: await getDecks(env.DB, user) }),
   },
   {
     method: 'PUT',

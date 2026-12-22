@@ -8,7 +8,7 @@ Navegador (React + Vite)                       Cloudflare
 │ src/features    telas+lógica  │──────────▶│ worker/  API (Worker)         │
 │ src/shared      peças comuns  │            │   routes/   rotas por assunto │
 │   jogo: rules, effects, bot   │            │   services/ push, OAuth, deck │
-│   câmera: vision, recog.worker│            │   db/       acesso ao KV ─────┼──▶ KV (DB)
+│   câmera: vision, recog.worker│            │   db/       acesso a dados ───┼──▶ Supabase + KV
 │   rede: room (PeerJS/WebRTC)  │◀─────────▶│   durable/  fila, torneio,    │──▶ Durable Objects
 └───────────────────────────────┘  P2P vídeo └──────────────────────────────┘
         ▲ e dados entre jogadores               dist/ servido como estático
@@ -25,12 +25,18 @@ Navegador (React + Vite)                       Cloudflare
 | `core/` | `env.ts` bindings, `http.ts` respostas, `router.ts`, `validate.ts`, `crypto.ts` | genérico, sem assunto do jogo |
 | `routes/` | `auth`, `oauth`, `profile`, `goals` (conquistas e missões), `friends`, `decks`, `collection`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
 | `../shared/` | `goals.ts`: conquistas e missões semanais (listas e contas), usado pelo site e pelo servidor | sem tela e sem banco; ids de missão e conquista ficam salvos, não mudam |
-| `db/` | `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `feedback` | rotas não montam chave na mão |
+| `db/` | `sql.ts` (Supabase), `open.ts` (qual banco vale), `migrate.ts` (cópia do KV), `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `feedback` | rotas não montam chave na mão |
 | `durable/` | `Matchmaker`, `Tournament`, `Stats` | classe nova ⇒ nova `migration` no `wrangler.jsonc` |
 | `services/` | `push.ts` (Web Push VAPID), `deckImport.ts` + `deckText.ts`, `oauth.ts` (Google) | integrações externas |
-| `test/` | `fakes.ts` (KV e DO em memória) + testes | rodam com `npm run test:worker` |
+| `test/` | `fakes.ts` (KV e DO em memória), `supabase.ts` (Postgres em memória com as migrações) + testes | rodam com `npm run test:worker` |
 
 Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a sessão (`Authorization: Bearer`) → rota com login → senão 404.
+
+### Dados
+- **Supabase (Postgres)**: contas, perfis, partidas, ranking, decks, amigos, feedback. Tabelas e funções em `supabase/migrations/`; guia em `docs/supabase.md`.
+- **KV**: o que é temporário ou arquivo (sessões, limites por hora, login em andamento, avisos, replays, correções do reconhecimento) e, por enquanto, conquistas e missões (`goals`) e coleção (`collection`).
+- **Durable Objects**: o que é disputado ao vivo (fila, torneio, quem está online, contadores).
+- O navegador nunca fala com o Supabase: só o Worker, com a chave secreta.
 
 ### Login
 - Usuário e senha: PBKDF2 (100 mil rodadas), sessão de 60 dias no KV, trava após 10 erros.
@@ -44,7 +50,7 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 | `main.tsx`, `App.tsx`, `index.css` | entrada do site e tela da partida online |
 | `app/` | `Lobby` (tela inicial), `Tutorial`, `lazy.tsx` (telas carregadas sob demanda) |
 | `features/game/` | motor do jogo (`rules`, `effects`, `effectRun`, `contFx`, `replace`, `reactions`, `virtual`, `bot`, `formats`, `history`, `analysis` (chance de vitória por turno na análise pós-partida; pesos calibrados por `scripts/analysis-fit.ts`), `savedGame`) e telas da partida (`VirtualPlay`, `BattlePanel`, `EffectQueue`, `SoloPractice`, `HistoryView`...) |
-| | robô difícil (`features/game/`): `sim` (a partida inteira sem tela, com as mesmas funções de regra), `botSearch` (testa cada jogada ou defesa em partidas simuladas até o fim), `bot.worker` + `botThink` (pensa fora da tela; sem worker, joga pelas regras fixas de `bot`). As escolhas dentro de um efeito ainda existem em dois lugares: `EffectQueue` (modo auto) e `sim`; mudou um, mude o outro |
+| | robô difícil (`features/game/`): `sim` (a partida inteira sem tela, com as mesmas funções de regra), `botSearch` (testa cada jogada ou defesa em partidas simuladas até o fim), `bot.worker` + `botThink` (pensa fora da tela; sem worker, joga pelas regras fixas de `bot`). Dentro de um efeito ele também simula: usar ou não, qual opção, quais cartas e o [Trigger] (`searchEffect` e `searchTrigger`, chamados por `EffectQueue` pela prop `think`). As regras fixas dessas escolhas existem em dois lugares: `EffectQueue` (modo auto) e `sim`; mudou um, mude o outro |
 | `features/camera/` | reconhecimento (`vision`, `edgeDetect`, `recog.worker`, `useRecognition`, `cardIndex`, `zones`), câmera (`media`, `VideoView`, `CameraWizard`, `TokenBox`, `VirtualBoard`) |
 | `features/online/` | sala e conexão (`room`, `roomMessages`, `matchmaking`, `version`), `GameDialogs`, `SpectatorView`, `FriendsPanel`, `Emotes` |
 | `features/account/` | conta (`account`, `AccountBox`, `RecoveryCode`, `AdminReset`), `Feedback`, avisos (`bgNotify`, `pwa`), `usage` |
@@ -62,9 +68,12 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 - Quantas cópias o jogador tem de cada carta, pelo código base (arte alternativa conta igual). Navegador: `mesa.collection.v1`; conta: `coll:<conta>`.
 - `src/features/decks/collection.ts` tem as regras (sem tela) e `useCollection.ts` guarda e sincroniza. O envio diz em qual versão se baseia; se outro aparelho salvou antes, o servidor devolve a versão atual e o app junta as duas.
 
+### Primeira partida guiada
+`guided.ts` tem os dois decks já em ordem e `nextTip`, que olha a mesa e devolve a próxima dica (por isso ela se adapta quando o jogador faz outra coisa). `GuidedCoach.tsx` mostra a dica e destaca onde clicar. Roda dentro do `SoloPractice` (prop `guided`), com o robô no Fácil, 3 vidas e fora do histórico. Mudou o robô Fácil ou os seletores da mesa? O teste "primeira partida guiada" do `e2e/regress.mjs` joga a partida inteira só seguindo o destaque.
+
 ## Próximos passos de organização (por etapas, sem parar o jogo)
 1. ~~Site em módulos por área~~ (feito em 22/12).
 2. **Quebrar o `App.tsx`** (≈2.200 linhas) em hooks (`useOnlineMatch`, `useCloudDecks`, `useRoom`) e telas.
 3. **Mais testes do motor de jogo**: `tests/unit` já cobre os efeitos de todas as cartas e `e2e/` o campeonato de robôs; falta cobrir telas principais.
-4. **D1 (SQL)** para estatísticas por deck/líder e busca de jogadores, quando o KV ficar limitado.
+4. **Tirar o caminho antigo do KV** em `worker/db/*.ts` (e as cópias antigas) depois que o Supabase estiver em uso sem problemas.
 5. **Monetização**: contas com plano (ex.: Premium sem anúncios, torneios com inscrição), pagamentos via Stripe no Worker — começar pelo agente `tech-lead`.

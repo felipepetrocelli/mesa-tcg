@@ -18,12 +18,12 @@ const check = process.argv.includes('--check')
 const AREAS = {
   'app': ['lazy.tsx', 'Lobby.tsx', 'Tutorial.tsx'],
   'features/game': [
-    'rules.ts', 'effects.ts', 'effectRun.ts', 'contFx.ts', 'replace.ts', 'reactions.ts', 'virtual.ts', 'history.ts', 'bot.ts', 'formats.ts', 'savedGame.ts', 'handCounter.ts', 'sim.ts', 'botThink.ts', 'botSearch.ts', 'bot.worker.ts',
+    'rules.ts', 'effects.ts', 'effectRun.ts', 'contFx.ts', 'replace.ts', 'reactions.ts', 'virtual.ts', 'history.ts', 'bot.ts', 'formats.ts', 'savedGame.ts', 'handCounter.ts', 'sim.ts', 'botThink.ts', 'botSearch.ts', 'bot.worker.ts', 'guided.ts', 'GuidedCoach.tsx', 'guided.css',
     'VirtualPlay.tsx', 'BattlePanel.tsx', 'EffectQueue.tsx', 'ChoicePrompt.tsx', 'CardChoice.tsx', 'ReplacePrompt.tsx', 'HandTrashPrompt.tsx', 'Counters.tsx', 'AttackArrow.tsx', 'DragArrow.tsx', 'DiceRoll.tsx', 'ChessClock.tsx', 'SoloPractice.tsx', 'HistoryView.tsx', 'FxLayer.tsx', 'RulesView.tsx',
   ],
   'features/camera': ['vision.ts', 'edgeDetect.ts', 'recog.worker.ts', 'useRecognition.ts', 'cardIndex.ts', 'zones.ts', 'media.ts', 'VideoView.tsx', 'CameraWizard.tsx', 'IdentifyDialog.tsx', 'TokenBox.tsx', 'VirtualBoard.tsx'],
   'features/online': ['room.ts', 'roomMessages.ts', 'matchmaking.ts', 'version.ts', 'SpectatorView.tsx', 'FriendsPanel.tsx', 'Emotes.tsx', 'GameDialogs.tsx'],
-  'features/account': ['account.ts', 'bgNotify.ts', 'pwa.ts', 'usage.ts', 'AccountBox.tsx', 'AdminReset.tsx', 'RecoveryCode.tsx', 'Feedback.tsx', 'DeleteAccount.tsx'],
+  'features/account': ['account.ts', 'bgNotify.ts', 'pwa.ts', 'usage.ts', 'AccountBox.tsx', 'AdminReset.tsx', 'AdminDatabase.tsx', 'RecoveryCode.tsx', 'Feedback.tsx', 'DeleteAccount.tsx'],
   'features/profile': ['stats.ts', 'RankingView.tsx', 'StatsView.tsx'],
   'features/decks': ['decks.ts', 'deckCode.ts', 'cards.ts', 'qr.ts', 'DeckBuilder.tsx', 'DeckOptions.tsx', 'DeckFriends.tsx', 'collection.ts', 'useCollection.ts', 'CollectionView.tsx', 'MissingCards.tsx'],
   'features/tourney': ['tourney.ts', 'TourneyView.tsx'],
