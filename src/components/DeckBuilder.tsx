@@ -8,6 +8,9 @@ import type React from 'react'
 import { loadCatalog, searchCards, type Card } from '../lib/cards'
 import { deckSize, deckToCode, deckToText, fetchDeckUrl, importDeck, isDeckPageUrl, type Deck } from '../lib/decks'
 import { readQrFromImage } from '../lib/qr'
+import { deckProgress, baseOf } from '../lib/collection'
+import { useCollection } from '../lib/useCollection'
+import { MissingCards } from './MissingCards'
 import { CardImg } from './CardImg'
 import { cardIssue, formatIssues, getFormat, setFormat, FORMAT_NAME, RULES_DATE, type Format } from '../lib/formats'
 
@@ -80,8 +83,9 @@ type Filters = {
   kw: string
   set: string
   legal: boolean
+  owned: boolean
 }
-const NO_FILTERS: Filters = { cat: '', colors: [], leaderColors: true, costs: [], counter: '', power: '', type: '', attr: '', kw: '', set: '', legal: false }
+const NO_FILTERS: Filters = { cat: '', colors: [], leaderColors: true, costs: [], counter: '', power: '', type: '', attr: '', kw: '', set: '', legal: false, owned: false }
 
 /** Tela de montar deck: busca com filtros à esquerda, deck agrupado com estatísticas à direita. */
 export function DeckBuilder({ decks, presets = [], onSave, onClose, account, session }: Props) {
@@ -93,7 +97,9 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account, ses
   const [f, setF] = useState<Filters>(() => ({ ...NO_FILTERS, cat: decks[0]?.leader ? '' : 'Leader' }))
   const [more, setMore] = useState(false)
   const [shown, setShown] = useState(80)
-  const [panel, setPanel] = useState<'io' | 'account' | 'friends' | null>(null)
+  const [panel, setPanel] = useState<'io' | 'account' | 'friends' | 'missing' | null>(null)
+  const { owned, change: setOwned } = useCollection(session ?? null)
+  const hasCollection = Object.keys(owned).length > 0
   const [format, setFormat_] = useState<Format>(getFormat)
   const [importText, setImportText] = useState('')
   const [importMsg, setImportMsg] = useState<string | null>(null)
@@ -132,6 +138,7 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account, ses
   }, [base])
 
   const passes = (c: Card) => {
+    if (f.owned && !owned[baseOf(c.id)]) return false
     if (f.legal && cardIssue(c.id, format)) return false
     if (f.cat && c.category !== f.cat) return false
     if (!f.cat && c.category === 'Leader' && leader) return false
@@ -163,7 +170,7 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account, ses
     if (!q.trim()) out.sort((a, b) => (a.cost ?? 0) - (b.cost ?? 0) || a.id.localeCompare(b.id, undefined, { numeric: true }))
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [all, base, q, f, leader])
+  }, [all, base, q, f, leader, owned, format])
   const activeFilters = [f.cat, f.colors.length, f.costs.length, f.counter, f.power, f.type, f.attr, f.kw, f.set].filter(Boolean).length
   const setFilter = (p: Partial<Filters>) => {
     setF((x) => ({ ...x, ...p }))
@@ -310,6 +317,8 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account, ses
   for (const e of entries) for (const t of e.c?.types ?? []) typeCount.set(t, (typeCount.get(t) ?? 0) + e.n)
   const topTypes = [...typeCount].sort((a, b) => b[1] - a[1]).slice(0, 4)
 
+  const progress = deckProgress(draft, owned)
+
   // Checagem do deck.
   const problems: string[] = []
   if (!leader) problems.push('Falta o líder')
@@ -387,6 +396,11 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account, ses
             Salvar como novo
           </button>
         )}
+        {progress.total > 0 && (
+          <button className={panel === 'missing' ? 'on' : ''} title="Compara este deck com a sua coleção" onClick={() => setPanel(panel === 'missing' ? null : 'missing')}>
+            📚 {!hasCollection ? 'O que falta?' : progress.missing.length ? `Você tem ${progress.have}/${progress.total}` : 'Você tem todas'}
+          </button>
+        )}
         <button className={panel === 'io' ? 'on' : ''} onClick={() => setPanel(panel === 'io' ? null : 'io')}>
           ⇅ Importar / Exportar
         </button>
@@ -415,6 +429,8 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account, ses
         <div className="db-pop">
           {panel === 'account' ? (
             account
+          ) : panel === 'missing' ? (
+            <MissingCards deck={draft} owned={owned} byId={byId} onChange={setOwned} />
           ) : panel === 'friends' ? (
             <DeckFriends
               session={session ?? null}
@@ -536,7 +552,7 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account, ses
                 >
                   Usar a lista toda
                 </button>
-                <span className="muted small">Números: você tem / o meta usa.</span>
+                <span className="muted small">Números: no seu deck / o meta usa.</span>
               </div>
             </details>
           )}
@@ -564,6 +580,11 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account, ses
               {leader && (
                 <label className="chip check" title="Mostrar só cartas que combinam com as cores do líder">
                   <input type="checkbox" checked={f.leaderColors} onChange={(e) => setFilter({ leaderColors: e.target.checked })} /> Só cores do líder
+                </label>
+              )}
+              {hasCollection && (
+                <label className="chip check" title="Mostrar só cartas marcadas na sua coleção">
+                  <input type="checkbox" checked={f.owned} onChange={(e) => setFilter({ owned: e.target.checked })} /> Só as que tenho
                 </label>
               )}
               {format !== 'livre' && (

@@ -468,6 +468,24 @@ test('aba aberta avisa quando sai versão nova (21/12)', async (errs) => {
   }
 })
 
+test('coleção: marcar cartas, ver o que falta e guardar ao recarregar (22/12)', async (errs) => {
+  const P = await page(browser, { mobile: true, errs, decks: [{ name: 'Teste', leader: 'OP01-001', cards: { 'OP01-016': 4 }, updated: 1 }] })
+  await P.goto(APP)
+  await P.click('text=Minha coleção')
+  await P.fill('.col-q', 'OP01-016')
+  const card = P.locator('.col-card[data-card-id="OP01-016"]')
+  await card.locator('.col-img').click()
+  await card.locator('.col-ctl button').nth(1).click()
+  assert.equal(await card.locator('.col-ctl b').innerText(), '2')
+  await P.reload()
+  await P.click('text=Minha coleção')
+  await P.click('text=O que falta nos decks')
+  await P.locator('.col-dhead').first().click()
+  assert.match(await P.locator('.col-missing p').innerText(), /Você tem 2 de 5 .*Faltam 3/s)
+  await P.click('text=Tenho este deck inteiro')
+  assert.match(await P.locator('.col-done').innerText(), /todas as 5 cartas/)
+})
+
 let fail = 0
 for (const c of cases) {
   if (only && !c.name.includes(only)) continue

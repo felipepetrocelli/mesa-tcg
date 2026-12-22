@@ -14,6 +14,7 @@ function later<T extends ComponentType<any>>(load: () => Promise<T>) {
 }
 
 export const DeckBuilder = later(() => import('./DeckBuilder').then((m) => m.DeckBuilder))
+export const CollectionView = later(() => import('./CollectionView').then((m) => m.CollectionView))
 export const SoloPractice = later(() => import('./SoloPractice').then((m) => m.SoloPractice))
 export const TourneyView = later(() => import('./TourneyView').then((m) => m.TourneyView))
 export const RankingView = later(() => import('./RankingView').then((m) => m.RankingView))
