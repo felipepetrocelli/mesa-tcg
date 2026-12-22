@@ -1,7 +1,7 @@
 /** Robô da Prática solo: decide a próxima jogada do turno dele (jogar cartas, ativar efeitos, dar DON!!, atacar, passar). */
 import type { Card } from '../decks/cards'
 import { parseEffect, type Segment } from './effects'
-import { attackBan, hasKw, hasTag, MAX_CHARS, playBan, powerOf } from './rules'
+import { attackBan, cantAttack, hasKw, MAX_CHARS, playBan, powerOf } from './rules'
 import type { VCard, VState } from './virtual'
 import { playCost } from './contFx'
 
@@ -49,7 +49,7 @@ function activatable(c: VCard, x: Ctx, withRest: boolean): Segment[] {
 
 /** Pode atacar agora? (mesmas regras da tela de ações). */
 export function botCanAttack(c: VCard, isLeader: boolean, x: Ctx): boolean {
-  if (x.turn <= 2 || c.rested || hasTag(c, 'Não ataca')) return false
+  if (x.turn <= 2 || c.rested || cantAttack(c)) return false
   if (!isLeader && c.playedTurn === x.turn && !hasKw(c, x.effects.get(c.id), 'Rush', 'Rush: Character')) return false
   return true
 }

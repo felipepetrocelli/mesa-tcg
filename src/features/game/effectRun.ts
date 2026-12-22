@@ -3,9 +3,10 @@
  * detecta quando um efeito acontece, aplica efeitos no tabuleiro do oponente e calcula bônus contínuos.
  */
 import type { Card } from '../decks/cards'
-import { EOT_BOTTOM, EOT_TRASH, NEGATED, parseEffect, type Segment, type Timing } from './effects'
+import { EOT_BOTTOM, EOT_LATER, EOT_TRASH, NEGATED, parseEffect, type Segment, type Timing } from './effects'
 import { computeCont, KW, type OppView } from './contFx'
-import { applyMod, discardByFx, leaveField, mapCard, newEvs, restByFx, setLifeUp, takeLife, type Aura, type VCard, type VState } from './virtual'
+import { fieldMatches } from './conditions'
+import { applyMod, discardByFx, leaveField, mapCard, newEvs, noteEv, restByFx, setLifeUp, takeLife, type Aura, type VCard, type VState } from './virtual'
 
 /** Um efeito esperando o jogador decidir (fila de efeitos). */
 export type Prompt = { key: string; uid: string; id: string; timing: Timing; segs: Segment[] }
@@ -16,6 +17,8 @@ export type VAct = {
   uids?: string[]
   value?: number
   label?: string
+  /** Poder ou etiqueta que vale só nesta batalha. */
+  battle?: boolean
   /** toLife: entra na vida virada para cima. */
   up?: boolean
   /** Nome da carta que causou o efeito (para o registro). */
@@ -38,6 +41,8 @@ export type VAct = {
 export const isNegated = (c: VCard) => !!c.tags?.some((t) => t.t === NEGATED) || !!c.ck?.includes(NEGATED)
 
 let pk = 0
+/** "can't attack unless your opponent trashes 2 cards from their hand whenever they attack" (OP08-043): quem ataca descarta. */
+export const atkCostPrompt = (a: VCard): Prompt => ({ key: `p${++pk}`, uid: a.uid, id: a.id, timing: 'whenAttacking', segs: [{ timing: 'whenAttacking', text: 'Descarte 2 cartas da mão para atacar (efeito do oponente).', actions: [{ kind: 'trashHand', n: 2 }] }] })
 /** Partes do efeito da carta para um momento ([On Play], [On K.O.]…). Só as que têm algo para fazer. */
 export function promptFor(c: VCard, timing: Timing | Timing[], effects: Map<string, string | null>, turn?: number, myTurn?: boolean): Prompt | null {
   const ts = Array.isArray(timing) ? timing : [timing]
@@ -54,6 +59,11 @@ export function endOfTurnPrompts(st: VState | null, effects: Map<string, string 
   for (const c of [st.leader, st.stage, ...st.chars]) {
     const p = c && promptFor(c, 'endOfTurn', effects, turn, true)
     if (p) out.push(p)
+  }
+  // Efeito marcado no Líder para o fim do turno (OP06-006, OP08-074). [...tags]: o mesmo efeito pode ter sido usado duas vezes.
+  for (const x of st.leader?.tags ?? []) {
+    const actions = x.t ? EOT_LATER[x.t] : undefined
+    if (st.leader && actions) out.push({ key: `p${++pk}`, uid: st.leader.uid, id: st.leader.id, timing: 'endOfTurn', segs: [{ timing: 'endOfTurn', text: `${x.t}.`, actions, src: { uid: st.leader.uid, id: st.leader.id } }] })
   }
   // "Trash this Character at the end of this turn" / "… at the bottom of the owner's deck at the end of this turn":
   // a etiqueta posta pelo efeito vira uma parte do fim do turno.
@@ -121,10 +131,10 @@ export function applyVact(s: VState, a: VAct, byId: Map<string, Card>): { next: 
       for (const u of a.uids ?? []) n = leaveField(n, u, 'bottom', 'opp', a.srcId)
       return { next: n, text: `mandou ${names} para o fundo do seu deck${src}.` }
     case 'power':
-      for (const u of a.uids ?? []) n = applyMod(n, u, { kind: 'power', value: a.value, until: a.until != null && a.turn != null && a.until > a.turn ? a.until : undefined })
+      for (const u of a.uids ?? []) n = applyMod(n, u, { kind: 'power', value: a.value, battle: a.battle, until: a.until != null && a.turn != null && a.until > a.turn ? a.until : undefined })
       return { next: n, text: `${(a.value ?? 0) > 0 ? '+' : '−'}${Math.abs(a.value ?? 0)} de poder em ${names}${src}.` }
     case 'label':
-      for (const u of a.uids ?? []) n = applyMod(n, u, { kind: 'label', text: a.label, fx: a.label === NEGATED && a.turn != null ? a.turn - 1 : a.turn })
+      for (const u of a.uids ?? []) n = applyMod(n, u, { kind: 'label', text: a.label, battle: a.battle, fx: a.label === NEGATED && a.turn != null ? a.turn - 1 : a.turn })
       return { next: n, text: `"${a.label}" em ${names}${src}.` }
     case 'restAll':
       for (const c of s.chars) if (!c.ck?.includes(KW.noRestFx)) n = restByFx(n, c.uid, 'opp', a.srcId)
@@ -184,15 +194,19 @@ export function applyVact(s: VState, a: VAct, byId: Map<string, Card>): { next: 
       const fromA = Math.min(k, n.donActive)
       k -= fromA
       const fromR = Math.min(k, n.donRested)
-      return { next: { ...n, donActive: n.donActive - fromA, donRested: n.donRested - fromR, donDeck: n.donDeck + fromA + fromR }, text: `devolveu ${fromA + fromR} DON!! seu ao deck de DON!!${src}.` }
+      const back = { ...n, donActive: n.donActive - fromA, donRested: n.donRested - fromR, donDeck: n.donDeck + fromA + fromR }
+      // Anota a causa: "returned … by your effect" não vale para efeito do oponente.
+      return { next: fromA + fromR ? noteEv(back, { op: 'don', by: 'opp', uid: '', id: '', ...(a.srcId ? { src: a.srcId } : {}) }) : back, text: `devolveu ${fromA + fromR} DON!! seu ao deck de DON!!${src}.` }
     }
   }
 }
 
 /** Calcula os efeitos contínuos de cada carta em campo: poder (cb), custo (cc) e palavras-chave (ck). Sobrescreve sempre, para não ficar valor velho. */
 export function withCont(s: VState, effects: Map<string, string | null>, byId: Map<string, Card>, myTurn: boolean, opp: (OppView & { aura?: Aura }) | null = null, turn?: number): VState {
-  const { mine, oppPower, oppCost } = computeCont({ s, opp, myTurn, byId, effects, turn })
+  const { mine, oppPower, oppCost, noAtk, noRefresh } = computeCont({ s, opp, myTurn, byId, effects, turn })
   const inc = opp?.aura
+  /** "all Characters with a cost of 3 or 4 cannot attack": da minha carta ou da dele. */
+  const bans = [...noAtk, ...(inc?.noAtk ?? [])]
   let changed = false
   const same = (a: string[] | undefined, b: string[]) => (a ?? []).join('|') === b.join('|')
   const set = (c: VCard | null, isChar: boolean) => {
@@ -200,12 +214,13 @@ export function withCont(s: VState, effects: Map<string, string | null>, byId: M
     const o = mine.get(c.uid) ?? { power: 0, cost: 0, kw: [] }
     const cb = o.power + (isChar && inc ? inc.power : 0)
     const cc = o.cost + (isChar && inc ? inc.cost : 0)
-    if ((c.cb ?? 0) === cb && (c.cc ?? 0) === cc && same(c.ck, o.kw)) return c
+    const kw = isChar && bans.some((f) => fieldMatches({ ...c, cc }, f, { s: { ...s, chars: [] }, opp, myTurn, byId, effects }, true) === true) && !o.kw.includes(KW.noAttack) ? [...o.kw, KW.noAttack] : o.kw
+    if ((c.cb ?? 0) === cb && (c.cc ?? 0) === cc && same(c.ck, kw)) return c
     changed = true
-    return { ...c, cb: cb || undefined, cc: cc || undefined, ck: o.kw.length ? o.kw : undefined }
+    return { ...c, cb: cb || undefined, cc: cc || undefined, ck: kw.length ? kw : undefined }
   }
-  const aura = oppPower || oppCost ? { power: oppPower, cost: oppCost } : undefined
-  if ((s.aura?.power ?? 0) !== (aura?.power ?? 0) || (s.aura?.cost ?? 0) !== (aura?.cost ?? 0)) changed = true
+  const aura: Aura | undefined = oppPower || oppCost || noAtk.length || noRefresh != null ? { power: oppPower, cost: oppCost, ...(noAtk.length ? { noAtk } : {}), ...(noRefresh != null ? { noRefresh } : {}) } : undefined
+  if (JSON.stringify(s.aura) !== JSON.stringify(aura)) changed = true
   const next = { ...s, leader: set(s.leader, false), stage: set(s.stage, false), chars: s.chars.map((c) => set(c, true)!), aura }
   return changed ? next : s
 }

@@ -36,6 +36,12 @@ export const NO_BLOCK = 'Não bloqueia'
 export const DON_HOLD = 'DON!! não desviram: '
 export const EOT_TRASH = 'Vai para o lixo no fim do turno'
 export const EOT_BOTTOM = 'Vai para o fundo do deck no fim do turno'
+/** Efeitos marcados para o fim do turno: a etiqueta fica no Líder e vira estas ações quando o turno acaba. */
+export const EOT_LATER: Record<string, Action[]> = {
+  'No fim do turno: 1 Personagem {FILM} seu vai para o lixo': [{ kind: 'target', op: 'trash', who: 'mine', n: 1, exact: true, sel: '{FILM} type Characters' }],
+  'No fim do turno: devolva DON!! até ter o mesmo número que o oponente': [{ kind: 'donMatch' }],
+}
+const [EOT_FILM, EOT_DON] = Object.keys(EOT_LATER)
 
 /** O que vale para qualquer ação, conforme a frase em que ela está. */
 export type ActionMeta = {
@@ -45,6 +51,8 @@ export type ActionMeta = {
   need?: number[]
   /** É custo (vem antes de ":"). */
   pay?: true
+  /** "during this battle": o poder ou a etiqueta some quando a batalha acaba. */
+  battle?: true
 }
 /** +value de poder a cada `every` cartas, no Líder, nesta carta ou em 1 carta minha escolhida. */
 export type Gain = { value: number; every?: number; who: 'leader' | 'self' | 'any' }
@@ -81,6 +89,8 @@ type BaseAction =
       all?: boolean
       /** Vale até o fim do próximo turno do oponente (custo). */
       long?: boolean
+      /** Só estas cartas (uid): "the opponent's Character you battled with". */
+      only?: string[]
       /** Poder vira 0. */
       zero?: boolean
       /** Só se o custo for igual ao número de DON!! dados a ela (OP15-031). */
@@ -111,6 +121,8 @@ type BaseAction =
   | { kind: 'revealHand'; n: number; filter: string }
   /** Esta carta vai para o fundo do deck. */
   | { kind: 'selfBottom' }
+  /** Esta carta é nocauteada pelo próprio efeito. */
+  | { kind: 'selfKo' }
   /** Revela a vida de cima: +N de poder nesta carta por custo da carta revelada. */
   | { kind: 'powerByLife'; per: number }
   /** Revela a vida de cima; se servir, pode jogar. */
@@ -128,6 +140,8 @@ type BaseAction =
   | { kind: 'donActive'; n: number }
   | { kind: 'donAdd'; n?: number; rested?: boolean }
   | { kind: 'donMinus'; n: number }
+  /** Devolve DON!! até ter o mesmo número que o oponente (OP08-074). */
+  | { kind: 'donMatch' }
   | { kind: 'restDon'; n: number }
   | { kind: 'playSelf' }
   | { kind: 'fromTrash'; n: number; filter: string }
@@ -413,6 +427,8 @@ export function readActions(t: string, timing: Timing): { text: string; found: F
   claim(/[Nn]one of your Characters can be K\.O\.'d by effects until the start of your next turn/, () => ({ kind: 'target', op: 'label', who: 'mine', n: 5, all: true, label: IMMUNE_KO, sel: 'Characters' }))
   claim(/Select up to 1 of your (.+?)\. (?:Your opponent cannot activate \[Blocker\] if that Leader or Character attacks during this turn|If the selected Character attacks during this turn, your opponent cannot activate \[Blocker\])/, (m) => ({ kind: 'target', op: 'label', who: 'mine', n: 1, label: 'Unblockable', sel: m[1], ...(/Leader/.test(m[1]) ? { leader: true } : {}) }))
   claim(/This Character can also attack your opponent's active Characters during this turn/, () => ({ kind: 'selfLabel', label: 'Ataca ativos' }))
+  claim(/trash 1 of your \{FILM\} type Characters at the end of this turn/, () => ({ kind: 'leaderLabel', label: EOT_FILM }))
+  claim(/at the end of this turn, return DON!! cards from your field to your DON!! deck until you have the same number of DON!! cards on your field as your opponent/, () => ({ kind: 'leaderLabel', label: EOT_DON }))
   claim(/[Tt]rash this Character at the end of this turn/, () => ({ kind: 'selfLabel', label: EOT_TRASH }))
   claim(/place the 1 Character played by this effect at the bottom of the owner's deck at the end of this turn/, () => ({ kind: 'target', op: 'label', who: 'mine', n: 1, label: EOT_BOTTOM, same: true }))
   claim(/The Character played with this effect gains \[Rush\] during this turn/, () => ({ kind: 'target', op: 'label', who: 'mine', n: 1, label: 'Rush', same: true }))
@@ -437,7 +453,7 @@ export function readActions(t: string, timing: Timing): { text: string; found: F
   claim(/this Leader cannot attack your opponent's Characters with a base cost of (\d+) or less during this turn/, (m) => ({ kind: 'leaderLabel', label: `Não ataca Personagens de custo base ≤ ${m[1]}` }))
   claim(/[Yy]our opponent chooses one: • [Dd]raw (\d+) cards?\. • [Yy]our opponent trashes (\d+) cards? from their hand\.?/, (m) => ({ kind: 'oppChoice', draw: Number(m[1]), trash: Number(m[2]) }))
   claim(/Select 2 of your ((?:\{[^}]+\}|[^.{])*?)Characters\. Swap the base power of the selected Characters with each other[^.]*\./, (m) => ({ kind: 'swapBase', filter: m[1].trim() }))
-  claim(/Select your Leader and 1 Character\. Swap the base power of the selected cards with each other[^.]*\./, () => ({ kind: 'swapBase', leader: true }))
+  claim(/Select your Leader and 1 Character\. Swap the base power of the selected cards with each other[^.]*\./, () => ({ kind: 'swapBase', leader: true, battle: true }))
   claim(/Select up to 1 of your opponent's Characters\. This Character's base power becomes the same as the selected Character's power[^.]*\./, () => ({ kind: 'copyPower' }))
   claim(/Place all of your Characters except this Character at the bottom of your deck[^.]*\./, () => ({ kind: 'bottomAllMine' }))
   claim(/take an extra turn after this one\.?/, () => ({ kind: 'extraTurn' }))
@@ -738,7 +754,8 @@ export function readActions(t: string, timing: Timing): { text: string; found: F
   scan(/[Aa]dd (\d+) cards? from the top(?: or bottom)? of your Life cards to your hand/, (m) => ({ kind: 'lifeToHand', n: Number(m[1]) }))
   // Desvirar Líder / esta carta
   scan(/[Ss]et (?:your (?:\[[^\]]+\] )?Leader|this Leader) as active/, () => ({ kind: 'setActive', who: 'leader' }))
-  scan(/[Ss]et this Character as active/, () => ({ kind: 'setActive', who: 'self' }))
+  scan(/K\.O\. this Character/, () => ({ kind: 'selfKo' }))
+  scan(/[Ss]et this (?:Character|card) as active/, () => ({ kind: 'setActive', who: 'self' }))
   // Todos os meus personagens ganham poder
   scan(/All of your ((?:\{[^}]+\} type )?Characters[^.]*?) gain \+(\d+) power/, (m) => ({ kind: 'powerAll', value: Number(m[2]), filter: m[1] }))
   // Jogar esta carta do lixo / escolher no lixo e jogar
@@ -792,7 +809,7 @@ export function readActions(t: string, timing: Timing): { text: string; found: F
   scan(/[Uu]p to (\d+) of your ((?:\[[^\]]*\]|[^.[])*?)(?:Leader or Character cards|Leader or Characters?|Leader|Characters?) can (?:also )?attack active Characters/, (m) => ({ kind: 'target', op: 'label', who: 'mine', n: Number(m[1]), leader: true, label: 'Ataca ativos', filter: m[2] }))
   scan(/[Uu]p to (\d+) of your ((?:\[[^\]]*\]|[^.[])*?)Characters? can attack Characters on the turn in which it is played/, (m) => ({ kind: 'target', op: 'label', who: 'mine', n: Number(m[1]), label: 'Rush: Character', filter: m[2] }))
   // Não desvira / não pode ser descansado / não ataca (outras formas).
-  scan(/[Uu]p to (?:a total of )?(\d+) of your opponent's rested ((?:\[[^\]]*\]|[^.[])*?)(?:cards|Leader and Character cards|Characters?(?: or DON!! cards)?)((?: with [^.]*?)?) will not become active/, (m) => ({ kind: 'target', op: 'label', who: 'opp', n: Number(m[1]), rested: true, leader: !/Character/.test(m[0]) || /Leader/.test(m[0]), label: 'Não desvira', filter: m[2] + m[3], ...lim(m[3]) }))
+  scan(/[Uu]p to (?:a total of )?(\d+) of your opponent's rested ((?:\[[^\]]*\]|[^.[])*?)(?:cards|Leader and Character cards|Characters?(?: or (?:DON!! cards|Stages))?)((?: with [^.]*?)?) will not become active/, (m) => ({ kind: 'target', op: 'label', who: 'opp', n: Number(m[1]), rested: true, leader: !/Character/.test(m[0]) || /Leader/.test(m[0]), label: 'Não desvira', filter: m[2] + m[3], ...lim(m[3]) }))
   scan(/[Uu]p to (\d+) of your opponent's Characters?((?: with [^.]*?)?)(?: other than \[[^\]]+\])? cannot be rested/, (m) => ({ kind: 'target', op: 'label', who: 'opp', n: Number(m[1]), label: 'Não pode descansar', ...lim(m[2]) }))
   scan(/[Uu]p to (\d+) of your opponent's (Leader or )?Character(?: card)?s?((?: with [^.]*?)?)(?: other than \[[^\]]+\])? cannot attack/, (m) => ({ kind: 'target', op: 'label', who: 'opp', n: Number(m[1]), leader: !!m[2], label: 'Não ataca', ...lim(m[3]) }))
   scan(/select up to (\d+) of your opponent's Characters((?: with [^.]*?)?)\. The selected Character cannot attack/i, (m) => ({ kind: 'target', op: 'label', who: 'opp', n: Number(m[1]), label: 'Não ataca', ...lim(m[2]) }))
@@ -864,6 +881,18 @@ export function readActions(t: string, timing: Timing): { text: string; found: F
 }
 
 type Found = { at: number; end: number; a: Action }
+/** A frase da ação diz "during this battle"? Só vale para poder e etiquetas. */
+function inBattle(text: string, f: Found): boolean {
+  const a = f.a
+  const ok = a.kind === 'selfPower' || a.kind === 'selfLabel' || a.kind === 'powerAll' || a.kind === 'trashForPower' || a.kind === 'leaderBase' || (a.kind === 'target' && (a.op === 'power' || a.op === 'label' || !!a.gain))
+  if (!ok) return false
+  const dot = /\.(?=\s|$)/g
+  dot.lastIndex = Math.max(f.at, f.end - 1)
+  const end = dot.exec(text)?.index ?? text.length
+  const start = Math.max(text.lastIndexOf('. ', f.at - 1) + 1, 0)
+  return /during this battle/.test(text.slice(start, end))
+}
+
 /** Completa cada ação com o que a frase dela diz: alvo exato, condição, custo. */
 function annotate(text: string, list: Found[]): Found[] {
   const colon = costEnd(text)
@@ -883,6 +912,7 @@ function annotate(text: string, list: Found[]): Found[] {
         if (!x.upTo && !a.all && x.n != null && a.n === x.n && (a.who === 'mine' || f.at < colon)) a.exact = true
       }
     }
+    if (inBattle(text, f)) a.battle = true
     const cond = condAt(text, f.at)
     if (cond && !/^(?:you do|they do)/i.test(cond)) a.cond = cond
     out.push({ at: f.at, end: f.end, a })
@@ -1020,6 +1050,10 @@ export function actionLabel(a: Action): string {
       return `Ativar ${a.n} DON!!`
     case 'donAdd':
       return `+${a.n ?? 1} DON!!${a.rested ? ' descansado' : ''} do deck de DON!!`
+    case 'selfKo':
+      return 'Nocautear esta carta'
+    case 'donMatch':
+      return 'Devolver DON!! até igualar o oponente'
     case 'donMinus':
       return `Devolver ${a.n} DON!! (custo)`
     case 'restDon':

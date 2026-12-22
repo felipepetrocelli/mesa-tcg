@@ -6,7 +6,7 @@ import { showDefense } from '../game/FxLayer'
 import type { Act } from '../game/VirtualPlay'
 import type { Card } from '../decks/cards'
 import { applyVact, type VAct } from '../game/effectRun'
-import { diffOpp, type RxEvent } from '../game/reactions'
+import { attackEvents, battleEndEvents, diffOpp, type RxEvent } from '../game/reactions'
 import { boardView } from '../game/contFx'
 import { nextReplace, type RepAsk } from '../game/replace'
 import type { Room } from './room'
@@ -15,7 +15,7 @@ import type { Turn } from '../game/savedGame'
 import type { Msg, PlayerState, Token, LogEntry } from '../../shared/types'
 import { setPreferredCards } from '../camera/useRecognition'
 import { BUILD, versionNote } from './version'
-import { applyMod, findField, removeTag, type CardMod, type PublicBoard, type VState } from '../game/virtual'
+import { applyMod, endBattle, findField, mapCard, removeTag, type CardMod, type PublicBoard, type VState } from '../game/virtual'
 
 type Set<T> = Dispatch<SetStateAction<T>>
 type Ref<T> = { current: T }
@@ -28,7 +28,7 @@ export type MsgCtx = {
   byIdRef: Ref<Map<string, Card>>
   cardsRef: Ref<Map<string, Card>>
   effectsRef: Ref<Map<string, string | null>>
-  fireRxRef: Ref<(events: RxEvent[], st?: VState | null) => void>
+  fireRxRef: Ref<(events: RxEvent[], st?: VState | null) => number>
   oppBoardRef: Ref<PublicBoard | null>
   oppNameRef: Ref<string>
   oppRef: Ref<PlayerState | null>
@@ -191,7 +191,11 @@ export function handleRoomMessage(m: Msg, x: MsgCtx) {
       // Mesmo ataque reenviado depois de uma queda: ignora.
       if (x.battleRef.current?.attack.attackerUid === m.attack.attackerUid && x.battleRef.current.role === 'defender') break
       x.setBattle({ role: 'defender', attack: m.attack })
-      if (m.attack.target.kind === 'leader' && x.vsRef.current?.leader) x.fireRxRef.current([{ kind: 'attacked', uid: x.vsRef.current.leader.uid }])
+      {
+        const me = x.vsRef.current
+        const tgt = me && [me.leader, ...me.chars].find((c) => c?.uid === m.attack.target.uid)
+        if (tgt) x.fireRxRef.current(attackEvents({ uid: m.attack.attackerUid, id: m.attack.attackerId }, tgt, m.attack.target.kind).def)
+      }
       x.setBattleHidden(false)
       x.notify('Você está sendo atacado!')
       x.addLog('oponente', `ataca ${m.attack.target.kind === 'leader' ? 'seu Líder' : m.attack.target.name} com ${m.attack.attackerName} (${m.attack.power}).`)
@@ -206,6 +210,18 @@ export function handleRoomMessage(m: Msg, x: MsgCtx) {
         if (m.result.hit && atk.target.kind === 'leader') ev.push({ kind: 'damage', side: 'opp', attackerUid: atk.attackerUid })
         if (/bloqueou com/.test(m.result.text)) ev.push({ kind: 'blocker', side: 'opp' })
         if (/foi nocauteado/.test(m.result.text)) ev.push({ kind: 'battleKo', attackerUid: atk.attackerUid })
+        // Batalhei com um Personagem: o alvo ou quem bloqueou.
+        const foeUid = m.result.blockerUid ?? (atk.target.kind === 'char' ? atk.target.uid : null)
+        const st = x.vsRef.current
+        const me = st && [st.leader, ...st.chars].find((c) => c?.uid === atk.attackerUid)
+        // O tabuleiro novo do oponente pode chegar antes ou depois deste aviso: usa a carta como foi vista por último.
+        const seen = foeUid ? x.oppBoardRef.current?.chars.find((c) => c.uid === foeUid) : undefined
+        const foe = foeUid ? (seen ?? { uid: foeUid, id: m.result.blockerId ?? atk.target.id }) : null
+        if (st) {
+          const n = endBattle(foe && me ? mapCard(st, me.uid, (c) => ({ ...c, bt: x.turnRef.current?.turn })) : st)
+          if (n !== st) x.actRef.current?.(n)
+        }
+        if (me && foe) ev.push(...battleEndEvents(me, foe, !seen || /foi nocauteado/.test(m.result.text), false).atk)
         x.fireRxRef.current(ev)
       }
       x.setBattle(null)

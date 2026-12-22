@@ -3,18 +3,19 @@ import { DeckOptions } from '../decks/DeckOptions'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { loadDetail, type Card } from '../decks/cards'
 import type { Deck } from '../decks/decks'
-import { attackBan, hasKw, powerOf, type AttackMsg, type BattleResult } from './rules'
+import { ATK_COST, attackBan, hasKw, hasTag, powerOf, type AttackMsg, type BattleResult } from './rules'
 import { pushFrame, saveMatch, type Frame, type Match } from './history'
 import { BOT_LEVEL_NAME, botChoosesTrash, botMove, botMs, botWantsMulligan, THINK_MS, type BotLevel, type BotMove } from './bot'
-import { diffMine, diffOpp, reactionPrompts, type RxEvent } from './reactions'
-import { expireTags, mapCard, moveTo, noteEv, mulligan, newGame, startGame, startTurn, toPublic, type Aura, type VCard, type VState } from './virtual'
+import { deckOut, gameStartPrompt, settle, startOfTurnPrompts, turnStart } from './fieldRules'
+import { attackEvents, battleEndEvents, battleEvents, diffMine, diffOpp, reactionPrompts, type RxEvent } from './reactions'
+import { endBattle, expireTags, findField, mapCard, moveTo, noteEv, mulligan, newGame, startGame, startTurn, toPublic, type Aura, type VCard, type VState } from './virtual'
 import { AttackArrow } from './AttackArrow'
 import { BattlePanel } from './BattlePanel'
 import { EffectQueue } from './EffectQueue'
 import type { OppView } from './contFx'
 import { thinkDefense, thinkMove } from './botThink'
 import type { SimBattle } from './sim'
-import { applyVact, detectEffects, endOfTurnPrompts, promptFor, withCont, type Prompt, type VAct } from './effectRun'
+import { applyVact, atkCostPrompt, detectEffects, endOfTurnPrompts, promptFor, withCont, type Prompt, type VAct } from './effectRun'
 import { FeedbackButton } from '../account/Feedback'
 import { SfxToggle, showDefense } from './FxLayer'
 import { GAME_STEPS, Tutorial, tutSeen } from '../../app/Tutorial'
@@ -201,8 +202,9 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
     const found = reactionPrompts(st, events, byId, effects, cur.active === sd, cur.turn)
     if (found.length) setPrompts((l) => [...l, ...found.map((f) => ({ ...f, side: sd }))])
   }
-  const actSide = (sd: Side) => (next: VState, log?: { text: string; public?: boolean }) => {
+  const actSide = (sd: Side) => (next0: VState, log?: { text: string; public?: boolean }) => {
     const prev = gRef.current.p[sd]
+    const next = settle(prev, next0, effects)
     const found = detectEffects(prev, next, log?.text, byId, effects, gRef.current.turn > 0 && gRef.current.active === sd)
     if (found.length) setPrompts((l) => [...l, ...found.map((f) => ({ ...f, side: sd }))])
     fireRx(sd, diffMine(prev, next), next)
@@ -324,7 +326,12 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
   // 1º passo da partida: escolher quem começa (antes de embaralhar e da mão inicial).
   const chooseFirst = (f: Side) => commit((cur) => ({ ...cur, first: f, log: [...cur.log, { side: null, text: `${NAMES[f]} começa (decidido antes da mão inicial).` }] }))
   // Quem começa: mantém as mãos que faltam, aplica o 1º turno.
-  const begin = (first: Side) =>
+  const begin = (first: Side) => {
+    // "At the start of the game, play up to 1 … Stage card from your deck" (OP13-079).
+    for (const sd of [first, first === 0 ? 1 : 0] as Side[]) {
+      const st = gRef.current.p[sd]
+      if (st) pushP(gameStartPrompt(st, effects), sd)
+    }
     commit((cur) => {
       const p: Snap['p'] = [...cur.p]
       const log = [...cur.log]
@@ -340,9 +347,11 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
       log.push({ side: null, text: `Turno 1: ${NAMES[first]} começa (+1 DON!!, sem compra).` })
       return { ...cur, p, active: first, side: bot ? 0 : first, turn: 1, log }
     })
+  }
 
   // [End of Your Turn]: ao passar, primeiro abrem os efeitos de fim de turno; o turno passa quando todos terminarem.
   const eotDone = useRef(-1)
+  const sotDone = useRef(-1)
   const [pendingPass, setPendingPass] = useState(-1)
   const endTurnSolo = () => {
     const cur = gRef.current
@@ -355,11 +364,26 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
         return
       }
     }
+    // "This effect can be activated at the start of your turn.": abre antes de o próximo jogador desvirar e comprar.
+    const nx: Side = cur.p[cur.active]?.extraTurn ? cur.active : cur.active === 0 ? 1 : 0
+    if (sotDone.current !== cur.turn) {
+      sotDone.current = cur.turn
+      const foe = cur.p[nx === 0 ? 1 : 0]
+      const found = startOfTurnPrompts(cur.p[nx], foe && boardView(toPublic(foe)), byId, effects)
+      if (found.length) {
+        setPrompts((l) => [...l, ...found.map((f) => ({ ...f, side: nx }))])
+        setPendingPass(cur.turn)
+        return
+      }
+    }
     setPendingPass(-1)
     passTurn()
   }
   const passTurn = () =>
     commit((cur) => {
+      // "You lose at the end of the turn in which your deck becomes 0 cards" (OP15-022).
+      for (const sd of [cur.active, cur.active === 0 ? 1 : 0] as Side[])
+        if (deckOut(cur.p[sd], effects) === 'later') return { ...cur, winner: sd === 0 ? 1 : 0, log: [...cur.log, { side: null, text: `Fim do turno com o deck vazio: ${NAMES[sd]} perdeu.` }] }
       const extra = !!cur.p[cur.active]?.extraTurn
       const nextSide: Side = extra ? cur.active : cur.active === 0 ? 1 : 0
       const turn = cur.turn + 1
@@ -372,11 +396,12 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
       const p: Snap['p'] = [clear(cur.p[0]), clear(cur.p[1])]
       if (extra) p[cur.active] = { ...p[cur.active]!, extraTurn: undefined }
       const st = p[nextSide]!
-      if (st.deck.length === 0) {
-        return { ...cur, p, winner: cur.active, log: [...cur.log, { side: null, text: `${NAMES[nextSide]} não tinha cartas para comprar: ${NAMES[cur.active]} venceu.` }] }
-      }
       const add = Math.min(st.donDeck, 2)
-      p[nextSide] = startTurn(st, { first: false, turn })
+      const view = (x: VState): OppView => boardView(toPublic(x))!
+      const foe = p[nextSide === 0 ? 1 : 0]
+      const mine = withCont(st, effects, byId, true, foe && view(foe))
+      const oppAura = foe ? withCont(foe, effects, byId, false, view(st)).aura : undefined
+      p[nextSide] = startTurn(st, { first: false, turn, ...turnStart(mine, mine.aura, oppAura, byId, effects) })
       return {
         ...cur,
         p,
@@ -423,34 +448,55 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
     }
     commit((c) => {
       const p: Snap['p'] = [...c.p]
-      p[sd] = mapCard(p[sd]!, a.uid, (x) => ({ ...x, rested: true }))
+      p[sd] = mapCard(p[sd]!, a.uid, (x) => ({ ...x, rested: true, ...(kind === 'char' ? { bt: c.turn } : {}) }))
       return { ...c, p, log: [...c.log, { side: sd, text: `atacou ${kind === 'leader' ? 'o Líder' : attack.target.name} com ${attack.attackerName} (${attack.power}).` }] }
     })
     setBattle({ attack, defender: sd === 0 ? 1 : 0, n: ++battleN.current })
+    if (hasTag(a, ATK_COST)) pushP(atkCostPrompt(a), sd)
     pushP(promptFor(a, 'whenAttacking', effects, cur.turn), sd)
-    fireRx(sd, [{ kind: 'attack', uid: a.uid, targetLeader: kind === 'leader' }, { kind: 'rested', uid: a.uid }])
-    if (kind === 'leader') fireRx(sd === 0 ? 1 : 0, [{ kind: 'attacked', uid: t.uid }])
+    const ev = attackEvents(a, t, kind)
+    fireRx(sd, [...ev.atk, { kind: 'rested', uid: a.uid }])
+    fireRx(sd === 0 ? 1 : 0, ev.def)
   }
-  const resolveDefense = (next: VState, result: BattleResult, trig: VCard[]) => {
+  /** Um bloqueador entrou no lugar do alvo: [On Block] e "when this Character battles …" dos dois lados. */
+  const onBlock = (c: VCard) => {
+    const b = battle
+    if (!b) return
+    const atkSide: Side = b.defender === 0 ? 1 : 0
+    pushP(promptFor(c, 'onBlock', effects, gRef.current.turn), b.defender)
+    const ev = battleEvents({ uid: b.attack.attackerUid, id: b.attack.attackerId }, c)
+    fireRx(b.defender, ev.def)
+    fireRx(atkSide, ev.atk)
+  }
+  const resolveDefense = (next0: VState, result: BattleResult, trig0: VCard[]) => {
     const b = battle
     if (!b) return
     setBattle(null)
     // Quem atacou vê o que o defensor usou (no modo robô, só quando o robô defende).
     if (!bot || isBot(b.defender)) showDefense(result, NAMES[b.defender])
     const prevDef = gRef.current.p[b.defender]
+    const next = endBattle(settle(prevDef, next0, effects))
+    // [Trigger] só da vida que foi mesmo para a mão.
+    const trig = trig0.filter((c) => next.hand.some((h) => h.uid === c.uid))
     const found = detectEffects(prevDef, next, undefined, byId, effects, gRef.current.active === b.defender)
     if (found.length) setPrompts((l) => [...l, ...found.map((f) => ({ ...f, side: b.defender }))])
     const atkSide: Side = b.defender === 0 ? 1 : 0
     const leaderHit = result.hit && b.attack.target.kind === 'leader'
-    fireRx(b.defender, [...diffMine(prevDef, next), ...(leaderHit ? [{ kind: 'damage', side: 'mine' } as RxEvent] : [])], next)
+    // Fim da batalha com um Personagem (o alvo ou quem bloqueou).
+    const atkSt = gRef.current.p[atkSide]
+    const foe = result.blockerUid ?? (b.attack.target.kind === 'char' ? b.attack.target.uid : null)
+    const foeCard = foe ? prevDef?.chars.find((c) => c.uid === foe) : null
+    const ends = battleEndEvents(atkSt && findField(atkSt, b.attack.attackerUid), foeCard, !!foe && !next.chars.some((c) => c.uid === foe), atkSt?.leader?.uid === b.attack.attackerUid)
+    fireRx(b.defender, [...diffMine(prevDef, next), ...ends.def, ...(leaderHit ? [{ kind: 'damage', side: 'mine' } as RxEvent] : [])], next)
     const atkEv: RxEvent[] = prevDef ? diffOpp(toPublic(prevDef), toPublic(next), byId) : []
     if (leaderHit) atkEv.push({ kind: 'damage', side: 'opp', attackerUid: b.attack.attackerUid })
     if (/bloqueou com/.test(result.text)) atkEv.push({ kind: 'blocker', side: 'opp' })
     if (/foi nocauteado/.test(result.text)) atkEv.push({ kind: 'battleKo', attackerUid: b.attack.attackerUid })
-    fireRx(atkSide, atkEv)
+    fireRx(atkSide, [...atkEv, ...ends.atk])
     commit((cur) => {
       const p: Snap['p'] = [...cur.p]
       p[b.defender] = next
+      if (p[atkSide]) p[atkSide] = endBattle(foeCard ? mapCard(p[atkSide]!, b.attack.attackerUid, (x) => ({ ...x, bt: cur.turn })) : p[atkSide]!)
       const log = [...cur.log, { side: b.defender, text: result.text }]
       if (result.defeated) log.push({ side: null, text: `${NAMES[b.defender === 0 ? 1 : 0]} venceu a partida!` })
       return { ...cur, p, log, winner: result.defeated ? (b.defender === 0 ? 1 : 0) : cur.winner }
@@ -473,6 +519,19 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
     }
     setTriggers(t.cards.length > 1 ? { ...t, cards: t.cards.slice(1) } : null)
   }
+
+  // Deck vazio: perde na hora (ou vence, com OP03-040 e P-117).
+  useEffect(() => {
+    if (!g.turn || g.winner != null) return
+    for (const sd of [g.active, g.active === 0 ? 1 : 0] as Side[]) {
+      const r = deckOut(g.p[sd], effects)
+      if (r !== 'lose' && r !== 'win') continue
+      const w: Side = r === 'win' ? sd : sd === 0 ? 1 : 0
+      commit((cur) => ({ ...cur, winner: w, log: [...cur.log, { side: null, text: r === 'win' ? `${NAMES[sd]} ficou sem cartas no deck e venceu (regra do Líder).` : `${NAMES[sd]} ficou sem cartas no deck: ${NAMES[w]} venceu.` }] }))
+      return
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [g, effects])
 
   // Atalhos: ← → voltam e avançam jogadas.
   useEffect(() => {
@@ -726,7 +785,20 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
                   botLevel={levelOf(battle.defender)}
                   think={levelOf(battle.defender) === 'hard' ? thinkDef : undefined}
                   turnNo={g.turn}
-                  onBlockFx={(c) => pushP(promptFor(c, 'onBlock', effects, g.turn), battle.defender)}
+                  onBlockFx={onBlock}
+                  onEvents={(next, text, list) => {
+                    actSide(battle.defender)(next, { text, public: true })
+                    list.forEach((x) => pushP(x, battle.defender))
+                  }}
+                  busy={prompts.length > 0}
+                  opp={(() => {
+                    const at = contOf(battle.defender === 0 ? 1 : 0)
+                    return at ? boardView(toPublic(at)) : null
+                  })()}
+                  attackerGone={(() => {
+                    const at = g.p[battle.defender === 0 ? 1 : 0]
+                    return !!at && !findField(at, battle.attack.attackerUid)
+                  })()}
                   attack={battle.attack}
                   state={defender}
                   byId={byId}
@@ -771,7 +843,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match }: { deck
                   turnNo={g.turn}
                   myTurn={g.active === prompts[0].side}
                   oppBoard={(() => {
-                    const ot = g.p[prompts[0].side === 0 ? 1 : 0]
+                    const ot = contOf(prompts[0].side === 0 ? 1 : 0)
                     return ot ? toPublic(ot) : null
                   })()}
                   applyOpp={applyOppFrom(prompts[0].side)}

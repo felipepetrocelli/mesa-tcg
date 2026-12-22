@@ -8,11 +8,20 @@ import type { Deck } from '../decks/decks'
 /** up: carta da vida virada para cima (o oponente vê). */
 /** cm: mudança de custo por efeito (−4 custo…), vale até o fim do turno cmUntil. */
 /** lb: poder que dura mais de um turno ("until the end of your opponent's next turn"), até o turno lbUntil. opt: turno em que usou o efeito [Once Per Turn]. */
-export type CardTag = { t?: string; c?: string; fx?: number }
-export type VCard = { uid: string; id: string; rested?: boolean; don?: number; playedTurn?: number; boost?: number; tags?: CardTag[]; cnt?: number; cb?: number; cm?: number; cmUntil?: number; cc?: number; ck?: string[]; lb?: number; lbUntil?: number; opt?: number; ropt?: number; up?: boolean }
+/** bb: poder que vale só nesta batalha. bt: turno em que batalhou com um Personagem do oponente. */
+/** b (etiqueta): vale só nesta batalha. */
+export type CardTag = { t?: string; c?: string; fx?: number; b?: true }
+export type VCard = { uid: string; id: string; rested?: boolean; don?: number; playedTurn?: number; boost?: number; tags?: CardTag[]; cnt?: number; cb?: number; cm?: number; cmUntil?: number; cc?: number; ck?: string[]; lb?: number; lbUntil?: number; bb?: number; bt?: number; opt?: number; ropt?: number; up?: boolean }
 
 /** Efeito contínuo que um jogador aplica nos Personagens do outro ("give all of your opponent's Characters −1 cost"). */
-export type Aura = { power: number; cost: number }
+export type Aura = {
+  power: number
+  cost: number
+  /** "all Characters with a cost of 3 or 4 cannot attack" (P-084): descrição das cartas, dos dois lados. */
+  noAtk?: string[]
+  /** "all Characters with a cost of 5 or less do not become active in your and your opponent's Refresh Phases" (OP05-040). */
+  noRefresh?: number
+}
 
 /**
  * Registro do que efeitos e batalhas fizeram com as cartas de um jogador, para as reações saberem a causa
@@ -51,6 +60,8 @@ export type VState = {
   extraTurn?: boolean
   /** Seus [On Play] ficam negados até o fim deste turno (efeito do oponente, Teach). */
   noOnPlay?: number
+  /** Último turno meu (lastTurnDone) em que um efeito descartou carta da minha mão (custo do ST33-004). */
+  discardTurn?: number
 }
 
 /** O que o oponente pode ver. */
@@ -130,15 +141,15 @@ export function draw(s: VState, n = 1): VState {
   return { ...s, hand: [...s.hand, ...take], deck: s.deck.slice(n) }
 }
 
-/** Fases automáticas do início do turno: desvirar, comprar, DON!!. */
-export function startTurn(s: VState, opts: { first: boolean; turn: number }): VState {
+/** Fases automáticas do início do turno: desvirar, comprar, DON!!. noUntap: cartas que um efeito contínuo não deixa desvirar; donToLeader: OP13-003. */
+export function startTurn(s: VState, opts: { first: boolean; turn: number; noUntap?: string[]; donToLeader?: boolean }): VState {
   let attached = 0
   const untap = (c: VCard | null) => {
     if (!c) return c
     attached += c.don ?? 0
     // Efeito "will not become active in the next Refresh Phase": continua descansada.
-    const hold = !!c.rested && !!c.tags?.some((t) => t.t === 'Não desvira')
-    return { ...c, rested: hold, don: 0, tags: hold ? c.tags!.filter((t) => t.t !== 'Não desvira') : c.tags }
+    const hold = !!c.rested && (!!c.tags?.some((t) => t.t === 'Não desvira') || !!opts.noUntap?.includes(c.uid))
+    return { ...c, rested: hold, don: 0, tags: hold ? c.tags?.filter((t) => t.t !== 'Não desvira') : c.tags }
   }
   // "Up to N of your opponent's rested DON!! cards will not become active" (OP10-033): etiqueta no Líder.
   const holdTag = s.leader?.tags?.find((t) => t.t?.startsWith('DON!! não desviram: '))
@@ -157,7 +168,10 @@ export function startTurn(s: VState, opts: { first: boolean; turn: number }): VS
   if (!opts.first) n = draw(n, 1)
   const add = Math.min(n.donDeck, opts.first ? 1 : 2)
   n.donDeck -= add
-  n.donActive += add
+  // "If you have any DON!! cards on your field, 1 DON!! card placed during your DON!! Phase is given to your Leader."
+  const toLeader = opts.donToLeader && add > 0 && n.leader && n.donActive + n.donRested > 0 ? 1 : 0
+  n.donActive += add - toLeader
+  if (toLeader) n.leader = { ...n.leader!, don: 1 }
   return n
 }
 
@@ -269,7 +283,7 @@ export function restByFx(s: VState, uidv: string, by: CardEv['by'], src?: string
 /** Efeito descarta uma carta da mão. */
 export function discardByFx(s: VState, uidv: string, by: CardEv['by'], src?: string): VState {
   const c = s.hand.find((x) => x.uid === uidv)
-  return c ? noteEv(moveTo(s, uidv, 'trash'), { op: 'handTrash', by, uid: c.uid, id: c.id, ...(src ? { src } : {}) }) : s
+  return c ? noteEv({ ...moveTo(s, uidv, 'trash'), discardTurn: s.lastTurnDone }, { op: 'handTrash', by, uid: c.uid, id: c.id, ...(src ? { src } : {}) }) : s
 }
 
 export function mapCard(s: VState, uidv: string, f: (c: VCard) => VCard): VState {
@@ -312,23 +326,36 @@ export function flipLife(s: VState, up: boolean, n: number | 'all'): [VState, nu
 }
 
 /** Marcador da caixa lateral aplicado a uma carta digital: poder muda o valor, texto e fichas viram etiqueta. */
-export type CardMod = { kind: 'power' | 'count' | 'label' | 'chip' | 'cost'; value?: number; text?: string; color?: string; fx?: number; until?: number }
+export type CardMod = { kind: 'power' | 'count' | 'label' | 'chip' | 'cost'; value?: number; text?: string; color?: string; fx?: number; until?: number; battle?: boolean }
 export function applyMod(s: VState, uidv: string, m: CardMod): VState {
   return mapCard(s, uidv, (c) => {
+    if (m.kind === 'power' && m.battle) return { ...c, bb: (c.bb ?? 0) + (m.value ?? 0) }
     if (m.kind === 'power' && m.until != null) return { ...c, lb: (c.lb ?? 0) + (m.value ?? 0), lbUntil: Math.max(c.lbUntil ?? 0, m.until) }
     if (m.kind === 'power') return { ...c, boost: (c.boost ?? 0) + (m.value ?? 0) }
     if (m.kind === 'count') return { ...c, cnt: (c.cnt ?? 0) + 1 }
     if (m.kind === 'cost') return { ...c, cm: (c.cm ?? 0) + (m.value ?? 0), cmUntil: Math.max(c.cmUntil ?? 0, m.fx ?? 0) }
     if (m.kind === 'chip') return { ...c, tags: [...(c.tags ?? []), { c: m.color }] }
-    return { ...c, tags: [...(c.tags ?? []), m.fx != null ? { t: m.text, fx: m.fx } : { t: m.text }] }
+    return { ...c, tags: [...(c.tags ?? []), { t: m.text, ...(m.fx != null ? { fx: m.fx } : {}), ...(m.battle ? { b: true as const } : {}) }] }
   })
 }
 /** Tira a etiqueta i (ou, com i = -1, diminui o contador). */
 export function removeTag(s: VState, uidv: string, i: number): VState {
   return mapCard(s, uidv, (c) => (i < 0 ? { ...c, cnt: Math.max(0, (c.cnt ?? 0) - 1) } : { ...c, tags: (c.tags ?? []).filter((_, k) => k !== i) }))
 }
+/** Fim da batalha: some o que valia só "during this battle". */
+export function endBattle(s: VState): VState {
+  const f = <T extends VCard | null>(c: T): T => {
+    if (!c || (!c.bb && !c.tags?.some((t) => t.b))) return c
+    const n = { ...c, tags: c.tags?.filter((t) => !t.b) }
+    delete n.bb
+    return n
+  }
+  const n = { ...s, leader: f(s.leader), stage: f(s.stage), chars: s.chars.map(f) }
+  return n.leader === s.leader && n.stage === s.stage && n.chars.every((c, i) => c === s.chars[i]) ? s : n
+}
 /** Etiquetas postas por efeitos expiram: "neste turno" e "até o fim do próximo turno do oponente". */
-export function expireTags(s: VState, turn: number): VState {
+export function expireTags(s0: VState, turn: number): VState {
+  const s = endBattle(s0)
   let changed = false
   const f = (c: VCard | null) => {
     if (!c) return c

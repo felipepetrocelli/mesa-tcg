@@ -10,9 +10,10 @@
  */
 import type { Card } from '../decks/cards'
 import { matchFilter, parseFilter } from './cardFilter'
-import { hasKeyword } from './rules'
+import { costOf, hasKeyword } from './rules'
 import { contSentences, RX } from './contFx'
-import { parseActions, type Segment } from './effects'
+import { manualParts } from './effectText'
+import { parseActions, readActions, type Segment } from './effects'
 import { isNegated, type Prompt } from './effectRun'
 import { LEAVE_ZONE, newEvs, type CardEv, type PublicBoard, type VCard, type VState } from './virtual'
 
@@ -40,6 +41,8 @@ export type RxEvent =
   | { kind: 'attacked'; uid: string; attackerId?: string }
   /** Minha carta batalha com um Personagem/Líder do oponente. */
   | { kind: 'battle'; uid: string; foeId: string }
+  /** A batalha de uma carta minha com um Personagem do oponente acabou. gone: ele saiu do campo. */
+  | { kind: 'battleEnd'; uid: string; foe: VCard; gone?: boolean }
   | { kind: 'trigger'; side: Side }
   | { kind: 'battleKo'; attackerUid: string }
   | { kind: 'draw' }
@@ -117,6 +120,11 @@ function matcher(w: string): Match | null {
     return (e, self, x) => e.kind === 'rested' && subjOk(s, e, self, x) && (!by || (!!e.by && byOk(by, e.by))) && (!charFx || !e.src || x.byId.get(e.src)?.category === 'Character')
   }
   if (/^this Character battles and K\.O\.'s your opponent's Character$/.test(w)) return (e, s) => e.kind === 'battleKo' && e.attackerUid === s.uid
+  if ((m = /^at the end, this Character battles your opponent's (.+)$/.exec(w))) {
+    const max = /^Character with a cost of (\d+) or less$/.exec(m[1])?.[1]
+    if (!max && m[1] !== 'Character') return null
+    return (e, s, x) => e.kind === 'battleEnd' && e.uid === s.uid && (!max || costOf(e.foe, x.byId.get(e.foe.id)?.cost ?? 0) <= Number(max))
+  }
   if ((m = /^this Character battles (.+)$/.exec(w)) && !parseFilter(m[1]).unknown) {
     const f = m[1]
     return (e, s, x) => e.kind === 'battle' && e.uid === s.uid && fits(e.foeId, f, x)
@@ -191,6 +199,8 @@ function pieces(body: string): { cost: string; when: string; then: string } | nu
   if ((m = /^When (.+?), (.+)$/.exec(body))) return { cost, when: m[1], then: m[2] }
   if ((m = /^This effect can be activated when (.+?[^.O'])\. (.+)$/.exec(body)) || (m = /^This effect can be activated when (.+?K\.O\.'d)\. (.+)$/.exec(body))) return { cost, when: m[1], then: m[2] }
   if ((m = /^If (a Character is rested by your effect), (.+)$/.exec(body))) return { cost, when: m[1], then: m[2] }
+  // "If this Character battles your opponent's Character, …" e "At the end of a battle in which this Character battles …, …": depois da batalha.
+  if ((m = /^(?:If|At the end of a battle in which) (this Character battles your opponent's Character(?: with a cost of \d+ or less)?), (.+)$/.exec(body))) return { cost, when: `at the end, ${m[1]}`, then: m[2] }
   if ((m = /^([A-Z][^.]*?) when (your opponent activates .+?)\.?$/.exec(body))) return { cost, when: m[2], then: `${m[1]}.` }
   return null
 }
@@ -213,6 +223,9 @@ function read(effect: string): { list: Rx[]; missed: string[] } {
       missed.push(s)
       continue
     }
+    // Pedaço do efeito que nenhum botão faz: a auditoria reclama.
+    const x = readActions(bodyText(p.cost, p.then, 1), 'main')
+    if (manualParts(x.text, x.found).length) missed.push(s)
     const don = /\[DON!! x(\d+)\]/.exec(s)
     list.push({ text: s, when: p.when, match, cost: p.cost, body: p.then, ...(don ? { don: Number(don[1]) } : {}) })
   }
@@ -232,8 +245,29 @@ function bodyText(cost: string, body: string, n: number): string {
     body
       .replace(/draw cards equal to the number of cards trashed/, `draw ${n} card${n === 1 ? '' : 's'}`)
       .replace(/^you may trash 1 card from your hand to activate this effect\. /, 'You may trash 1 card from your hand: ')
+      .replace(/^you may K\.O\. the opponent['’]s Character you battled with/, "K.O. up to 1 of your opponent's Characters")
+      .replace(/^place the opponent['’]s Character you battled with at/, "Place up to 1 of your opponent's Characters at")
+      .replace(/^If that Character has the [＜<]\w+[＞>] attribute, (\w)/, (_m, l: string) => l.toUpperCase())
       .replace(/\b[Tt]hat Character gains/, 'this Character gains')
   )
+}
+
+/** Só uma vez por turno: a etiqueta ou "haven't drawn a card using this Leader's effect during this turn" (OP01-062). */
+export const isOnce = (text: string) => /\[Once Per Turn\]|haven't drawn a card using this Leader's effect during this turn/.test(text)
+
+/** Um ataque foi declarado: o que cada lado percebe. */
+export function attackEvents(a: { uid: string; id: string }, t: { uid: string; id: string }, kind: 'leader' | 'char'): { atk: RxEvent[]; def: RxEvent[] } {
+  const b = kind === 'char' ? battleEvents(a, t) : { atk: [], def: [] }
+  return { atk: [{ kind: 'attack', uid: a.uid, targetLeader: kind === 'leader' }, ...b.atk], def: [{ kind: 'attacked', uid: t.uid, attackerId: a.id }, ...b.def] }
+}
+/** Duas cartas vão batalhar (alvo Personagem, ou um bloqueador entrou no lugar). */
+export function battleEvents(a: { uid: string; id: string }, t: { uid: string; id: string }): { atk: RxEvent[]; def: RxEvent[] } {
+  return { atk: [{ kind: 'battle', uid: a.uid, foeId: t.id }], def: [{ kind: 'battle', uid: t.uid, foeId: a.id }] }
+}
+/** A batalha acabou. a: atacante; t: Personagem que defendeu (alvo ou bloqueador); gone: ele saiu do campo. aLeader: o Líder atacou. */
+export function battleEndEvents(a: VCard | null | undefined, t: VCard | null | undefined, gone: boolean, aLeader: boolean): { atk: RxEvent[]; def: RxEvent[] } {
+  if (!a || !t) return { atk: [], def: [] }
+  return { atk: [{ kind: 'battleEnd', uid: a.uid, foe: t, ...(gone ? { gone } : {}) }], def: gone || aLeader ? [] : [{ kind: 'battleEnd', uid: t.uid, foe: a }] }
 }
 
 let rk = 0
@@ -253,17 +287,20 @@ export function reactionPrompts(st: VState, events: RxEvent[], byId: Map<string,
       if (/\[Your Turn\]/.test(r.text) && !myTurn) continue
       if (/\[Opponent's Turn\]/.test(r.text) && myTurn) continue
       if (r.don && (c.don ?? 0) < r.don) continue
-      if (turn != null && c.opt === turn && /\[Once Per Turn\]/.test(r.text)) continue
-      const hits = events.filter((e) => r.match(e, c, x))
+      if (turn != null && c.opt === turn && isOnce(r.text)) continue
+      // "If that Character has the <Slash> attribute, …": o Personagem que atacou.
+      const att = /^If that Character has the ([＜<]\w+[＞>]) attribute, /.exec(r.body)?.[1].replace('＜', '<').replace('＞', '>')
+      const hits = events.filter((e) => r.match(e, c, x) && (!att || (e.kind === 'attacked' && fits(e.attackerId, `${att} attribute Character`, x))) && !(e.kind === 'battleEnd' && e.gone && /you battled with/.test(r.body)))
       if (!hits.length) continue
       const e = hits[0]
       // "that Character gains [Rush]": o efeito vai na carta do acontecimento.
       const to = /^that Character gains/.test(r.body) && 'uid' in e && 'id' in e ? { uid: e.uid, id: e.id } : { uid: c.uid, id: c.id }
       const text = bodyText(r.cost, r.body, e.kind === 'handTrash' ? e.n : 1)
+      const only = e.kind === 'battleEnd' && /you battled with/.test(r.body) ? [e.foe.uid] : null
       const seg: Segment = {
         timing: 'reaction',
         text: r.text,
-        actions: parseActions(text, 'main'),
+        actions: parseActions(text, 'main').map((a) => (only && a.kind === 'target' && a.who === 'opp' ? { ...a, only } : a)),
         ...(r.don ? { don: r.don } : {}),
       }
       out.push({ key: `rx${++rk}`, ...to, timing: 'reaction', segs: [seg] })

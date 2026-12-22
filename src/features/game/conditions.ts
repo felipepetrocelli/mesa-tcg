@@ -96,6 +96,8 @@ function one(t: string, me: VCard, card: Card | undefined, c: ContCtx2): Tri {
   if (/^this (?:Character|Stage|card|Leader) is active$/.test(t)) return !me.rested
   if ((m = /^this (?:Character|Leader) has (\d+) power or (more|less)$/.exec(t))) return card ? cmp(powerOf(me, card, c.myTurn), m[2], Number(m[1])) : null
   if (/^this Character was played on this turn$/.test(t)) return c.turn == null || me.playedTurn == null ? null : me.playedTurn === c.turn
+  // "If this Leader battles your opponent's Character during this turn" (Zoro OP12-020): já batalhou neste turno?
+  if (/^this Leader battles your opponent's Character during this turn$/.test(t)) return c.turn == null ? null : me.bt === c.turn
   if (/^it is your opponent's turn$/.test(t)) return !c.myTurn
   if (/^it is your turn$/.test(t)) return c.myTurn
   if (/^it is your second turn or later$/.test(t)) return c.turn == null ? null : c.turn >= 3

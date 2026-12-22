@@ -46,7 +46,7 @@ const TIMING = /^\[(On Play|When Attacking|On K\.O\.|Activate: ?Main|Main|Counte
 
 /** Frases contínuas do texto (fora dos blocos de momento). */
 /** Frase que espera um acontecimento ("When …", "This effect can be activated when …"): lida por reactions.ts. */
-export const RX = /^(?:You may [^.:]*: )?(?:When |This effect can be activated when |If a Character is rested by your effect, )|^[A-Z][^.]*? when your opponent activates /
+export const RX = /^(?:You may [^.:]*: )?(?:When |This effect can be activated when |If a Character is rested by your effect, |If this Character battles |At the end of a battle in which )|^[A-Z][^.]*? when your opponent activates /
 const untag = (s: string) => s.replace(/^(\[(?:DON!! x\d+|Your Turn|Opponent's Turn|Once Per Turn)\]\s*)+/, '')
 
 export function contSentences(effect: string | null | undefined): string[] {
@@ -99,7 +99,7 @@ export const KW = {
 } as const
 
 /** Quem recebe: esta carta, o Líder, o time, ou as cartas do meu campo (all: dos dois) que combinam com o filtro. */
-type Eff = { who: 'self' | 'leader' | 'team' | 'match' | 'opp'; power?: number; cost?: number; base?: number; asLeader?: boolean; kw?: string[]; filter?: string }
+type Eff = { who: 'self' | 'leader' | 'team' | 'match' | 'opp'; noAtk?: string; noRefresh?: number; power?: number; cost?: number; base?: number; asLeader?: boolean; kw?: string[]; filter?: string }
 
 const PROTECT: [RegExp, string][] = [
   [/^cannot be removed from the field by your opponent's effects/, KW.noRemoveOpp],
@@ -198,7 +198,9 @@ function parseEff(t: string): Eff[] | null {
     const g = gains(m[1])
     return g ? [{ who: 'leader', ...g }] : null
   }
-  // "all Characters with a cost of 3 or 4 cannot attack" (dos dois lados): cada jogador confere no seu tabuleiro.
+  // "all Characters … cannot attack" e "… do not become active in your and your opponent's Refresh Phases": valem nos dois lados (vão na aura).
+  if ((m = /^all (Characters with a cost of [^.]+?) cannot attack\.?$/.exec(t)) && !parseFilter(m[1]).unknown) return [{ who: 'opp', noAtk: m[1] }]
+  if ((m = /^all Characters with a cost of (\d+) or less do not become active in your and your opponent's Refresh Phases\.?$/.exec(t))) return [{ who: 'opp', noRefresh: n(m[1]) }]
   // Grupos: "all of your {X} type Characters …", "your [Blugori] …", "{Kurozumi Clan} type Characters other than your […] …".
   if ((m = /^(?:all of your |your |(?=\{))((?:\[[^\]]*\]|\{[^}]*\}|"[^"]*"|(?! gains? | cannot )[^.])+?) (gains? .+|cannot .+)$/.exec(t))) {
     const e = predicate(m[2])
@@ -285,7 +287,7 @@ export function contRules(effect: string | null | undefined): Rule[] {
 }
 
 /** Calcula os efeitos contínuos de todas as cartas do meu campo. Chave: uid da carta. */
-export function computeCont(c: ContCtx2): { mine: Map<string, ContOut>; oppPower: number; oppCost: number } {
+export function computeCont(c: ContCtx2): { mine: Map<string, ContOut>; oppPower: number; oppCost: number; noAtk: string[]; noRefresh?: number } {
   // Duas passadas: a 1ª acha os custos extras (ex.: Ripley +12), a 2ª confere condições "custo 12 ou mais" com eles.
   if (!c.costMap) {
     const first = computeCont({ ...c, costMap: new Map() })
@@ -302,6 +304,8 @@ export function computeCont(c: ContCtx2): { mine: Map<string, ContOut>; oppPower
   }
   let oppPower = 0
   let oppCost = 0
+  const noAtk: string[] = []
+  let noRefresh: number | undefined
   for (const src of field) {
     // Efeito negado (P-100, OP10-098): a carta não dá efeitos contínuos neste turno.
     if (src.tags?.some((t) => t.t === NEGATED)) continue
@@ -332,12 +336,14 @@ export function computeCont(c: ContCtx2): { mine: Map<string, ContOut>; oppPower
         } else if (e.who === 'opp') {
           oppPower += e.power ?? 0
           oppCost += e.cost ?? 0
+          if (e.noAtk) noAtk.push(e.noAtk)
+          if (e.noRefresh != null) noRefresh = Math.max(noRefresh ?? 0, e.noRefresh)
         }
       }
     }
   }
   for (const o of mine.values()) if (o.base != null) o.power += o.base
-  return { mine, oppPower, oppCost }
+  return { mine, oppPower, oppCost, noAtk, noRefresh }
 }
 
 /** O que o tabuleiro público do oponente mostra, no formato das condições. */
@@ -368,6 +374,9 @@ export function playCost(cd: Card, s: VState, byId: Map<string, Card>, effects: 
   // Na própria carta: "If …, give this card in your hand −3 cost."
   const own = /If (.+?), give this card in your hand [−-](\d+) cost/.exec((effects.get(cd.id) ?? cd.effect ?? '').replace(/\([^)]*\)/g, ''))
   if (own && checkCond(own[1].replace(/^.*\. If /, '').replace(/, (?=you have|your opponent has)/g, ' and '), { uid: '', id: cd.id }, cd, c) === true) less(Number(own[2]))
+  // "During the turn in which a card in your hand is trashed by an effect, give this card in your hand −3 cost." (ST33-004)
+  const dis = /During the turn in which a card in your hand is trashed by an effect, give this card in your hand [−-](\d+) cost/.exec(effects.get(cd.id) ?? cd.effect ?? '')
+  if (dis && myTurn && s.discardTurn != null && s.discardTurn === s.lastTurnDone) less(Number(dis[1]))
   for (const src of [s.leader, s.stage, ...s.chars]) {
     if (!src || src.tags?.some((t) => t.t === NEGATED)) continue
     const text = effects.get(src.id) ?? ''

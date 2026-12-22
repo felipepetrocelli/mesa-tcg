@@ -123,16 +123,27 @@ function costLabel(c: RepCost, src: string): string {
 
 /** Quando vale: o que aconteceria (K.O., sair do campo, descansar) e por quem. */
 type Cause = { op: 'ko' | 'any' | 'rest'; by: 'any' | 'effect' | 'battle'; char?: boolean }
-export type RepRule = { don: number; turn: 'mine' | 'opp' | null; once: boolean; cond?: string; self: boolean; filter?: string; causes: Cause[]; costs: RepCost[]; must: boolean }
+export type RepRule = { don: number; turn: 'mine' | 'opp' | null; once: boolean; cond?: string; self: boolean; filter?: string; causes: Cause[]; costs: RepCost[]; must: boolean; unless?: string }
 
 const cache = new Map<string, RepRule[]>()
 /** Frases "… would … instead" de uma carta. `missed` junta as que o app não entendeu. */
 export function replaceRules(effect: string | null | undefined, missed?: string[]): RepRule[] {
-  if (!effect || !/instead/.test(effect)) return []
+  if (!effect || !/instead|Once per turn, this Character cannot be K\.O\.'d/.test(effect)) return []
   const hit = cache.get(effect)
   if (hit && !missed) return hit
   const out: RepRule[] = []
   for (const s of contSentences(effect)) {
+    // "Once per turn, this Character cannot be K.O.'d by your opponent's effects." (OP10-118): fica em campo sem pagar nada.
+    if (/^Once per turn, this Character cannot be K\.O\.'d by your opponent's effects\.?$/.test(s)) {
+      out.push({ don: 0, turn: null, once: true, self: true, causes: [{ op: 'ko', by: 'effect' }], costs: [], must: true })
+      continue
+    }
+    // "If there is a [Monkey.D.Luffy] Character, this effect is negated." (OP05-100): vale para a frase anterior.
+    const neg = /^If there is a (\[[^\]]+\]) Character, this effect is negated\.?$/.exec(s)
+    if (neg && out.length) {
+      out[out.length - 1].unless = `there is a ${neg[1]} Character`
+      continue
+    }
     if (!/\bwould\b.*\binstead\b/.test(s) || /^If you would take damage/.test(s)) continue
     const r: RepRule = { don: 0, turn: null, once: false, self: false, causes: [], costs: [], must: false }
     let t = s
@@ -267,9 +278,10 @@ export function replaceOptions(
       if (!ok) continue
       if (r.self ? src.uid !== target : fieldMatches(tc, r.filter!, c, true, src.uid) !== true) continue
       if (r.cond && checkCond(r.cond, src, byId.get(src.id), c) !== true) continue
+      if (r.unless && checkCond(r.unless, src, byId.get(src.id), c) === true) continue
       const pick = payable(s, r, src, tc, c)
       if (pick === false) continue
-      out.push({ src: src.uid, srcName, target, costs: r.costs, opt: r.once, label: `${srcName}: ${r.costs.map((k) => costLabel(k, srcName)).join(' e ')}`, ...(r.must ? { must: true } : {}), ...(pick ? { pick } : {}) })
+      out.push({ src: src.uid, srcName, target, costs: r.costs, opt: r.once, label: `${srcName}: ${r.costs.map((k) => costLabel(k, srcName)).join(' e ') || 'não pode ser nocauteado (1 vez por turno)'}`, ...(r.must ? { must: true } : {}), ...(pick ? { pick } : {}) })
     }
   }
   return out

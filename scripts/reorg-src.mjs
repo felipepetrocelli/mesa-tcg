@@ -18,7 +18,7 @@ const check = process.argv.includes('--check')
 const AREAS = {
   'app': ['lazy.tsx', 'Lobby.tsx', 'Tutorial.tsx'],
   'features/game': [
-    'rules.ts', 'effects.ts', 'effectText.ts', 'effectRun.ts', 'cardFilter.ts', 'conditions.ts', 'targets.ts', 'contFx.ts', 'replace.ts', 'reactions.ts', 'virtual.ts', 'history.ts', 'bot.ts', 'formats.ts', 'savedGame.ts', 'handCounter.ts', 'sim.ts', 'botThink.ts', 'botSearch.ts', 'bot.worker.ts',
+    'rules.ts', 'effects.ts', 'effectText.ts', 'effectRun.ts', 'cardFilter.ts', 'conditions.ts', 'targets.ts', 'contFx.ts', 'replace.ts', 'reactions.ts', 'virtual.ts', 'history.ts', 'bot.ts', 'formats.ts', 'savedGame.ts', 'handCounter.ts', 'counterEvent.ts', 'fieldRules.ts', 'sim.ts', 'botThink.ts', 'botSearch.ts', 'bot.worker.ts',
     'VirtualPlay.tsx', 'BattlePanel.tsx', 'EffectQueue.tsx', 'ChoicePrompt.tsx', 'CardChoice.tsx', 'ReplacePrompt.tsx', 'HandTrashPrompt.tsx', 'Counters.tsx', 'AttackArrow.tsx', 'DragArrow.tsx', 'DiceRoll.tsx', 'ChessClock.tsx', 'SoloPractice.tsx', 'HistoryView.tsx', 'FxLayer.tsx', 'RulesView.tsx',
   ],
   'features/camera': ['vision.ts', 'edgeDetect.ts', 'recog.worker.ts', 'useRecognition.ts', 'cardIndex.ts', 'zones.ts', 'media.ts', 'VideoView.tsx', 'CameraWizard.tsx', 'IdentifyDialog.tsx', 'TokenBox.tsx', 'VirtualBoard.tsx'],

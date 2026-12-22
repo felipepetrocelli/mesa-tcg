@@ -6,11 +6,13 @@ import type { Card } from '../decks/cards'
 import { matchFilter, parseFilter } from './cardFilter'
 import { fieldMatches } from './conditions'
 import { checkCond, KW, type ContCtx2 } from './contFx'
+import { isNegated } from './effectRun'
 import type { Action } from './effects'
 import { REMOVE_OPS } from './replace'
 import { hasKw, powerOf } from './rules'
 import type { VCard } from './virtual'
 
+const NO_REMOVE = "All of your opponent's Characters cannot be removed from the field by your effects."
 export type TargetAction = Extract<Action, { kind: 'target' }>
 /** Quem está usando o efeito: a carta (uid no campo e id de catálogo). */
 export type FxSource = { uid: string; id: string }
@@ -47,6 +49,9 @@ export function canTarget(a: TargetAction, v: VCard, mine: boolean, src: FxSourc
   const cd = c.byId.get(v.id)
   if (!cd) return false
   if (isProtected(v, a.op, !mine, c.byId.get(src.id))) return false
+  if (a.only && !a.only.includes(v.uid)) return false
+  // "All of your opponent's Characters cannot be removed from the field by your effects." (Líder OP14-079).
+  if (!mine && REMOVE_OPS.includes(a.op) && c.s.chars.concat(c.s.leader ?? []).some((x) => c.effects.get(x.id)?.includes(NO_REMOVE) && !isNegated(x)) && cd.category === 'Character') return false
   if (a.minDon && (v.don ?? 0) < a.minDon) return false
   // Só cartas em que o efeito faz algo: desvirar só as viradas, descansar só as ativas.
   if (a.op === 'active' && !v.rested) return false

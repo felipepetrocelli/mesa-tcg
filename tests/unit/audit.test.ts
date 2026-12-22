@@ -15,6 +15,5 @@ test('todo filtro de carta é entendido', () => assert.deepEqual(a.unknownFilter
 test('toda frase "would … instead" vira regra de ficar em campo', () => assert.deepEqual(a.missedReplace, []))
 test('toda frase "When …" vira reação', () => assert.deepEqual(a.missedReactions, []))
 test('"If the revealed card …" sempre tem a carta revelada antes', () => assert.deepEqual(a.revealNoSource, []))
-test('só as partes conhecidas ficam para o jogador fazer à mão', () =>
-  // OP06-006 e OP08-074: "no fim deste turno" com escolha/contagem que o app ainda não agenda (aparece "✋ Faça à mão").
-  assert.deepEqual(a.manual.map((x) => x.split(' ')[0]).sort(), ['OP06-006', 'OP08-074']))
+test('toda frase contínua é lida por alguma parte do jogo', () => assert.deepEqual(a.unreadContinuous, []))
+test('nenhuma parte fica para o jogador fazer à mão', () => assert.deepEqual(a.manual, []))

@@ -26,7 +26,7 @@ import { CardImg } from '../../shared/CardImg'
 import { Movable } from '../../shared/Movable'
 import { fxFromPublic, fxFromState, useBoardFx } from '../../shared/fx'
 import { formatIssues, getFormat, FORMAT_NAME } from './formats'
-import { MAX_CHARS, hasKeyword, hasKw, hasTag, playBan, powerOf, validateDeck } from './rules'
+import { cantAttack, MAX_CHARS, hasKeyword, hasKw, playBan, powerOf, validateDeck } from './rules'
 
 type Where = 'hand' | 'chars' | 'stage' | 'leader' | 'trash' | 'deck' | 'life'
 
@@ -556,7 +556,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
     if (!myTurn) return 'Só no seu turno.'
     if (firstTurns) return 'Ninguém ataca no primeiro turno de cada jogador.'
     if (c.rested) return 'A carta está descansada.'
-    if (hasTag(c, 'Não ataca')) return 'Um efeito impede esta carta de atacar.'
+    if (cantAttack(c)) return 'Um efeito impede esta carta de atacar.'
     if (zone === 'chars' && c.playedTurn === turnNo && !hasKw(c, effects.get(c.id), 'Rush', 'Rush: Character')) return 'Entrou neste turno (só ataca com [Rush]).'
     return null
   }
