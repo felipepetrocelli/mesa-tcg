@@ -48,6 +48,7 @@ import { CardChoice, frontOf, Queued } from './components/CardChoice'
 import { reportFromRoom, setResult, updateRemote } from './lib/tourney'
 import type { BotMatch } from './components/TourneyView'
 import { hasKw, powerOf, type AttackMsg } from './lib/rules'
+import { useWakeLock } from './lib/wakeLock'
 import { listCameras, openCamera, stopStream, voiceOnlyStream, type CamDevice } from './lib/media'
 import { Room, newRoomCode, normalizeCode, type RoomStatus } from './lib/room'
 import { DiceRoll, rollDice } from './components/DiceRoll'
@@ -309,6 +310,8 @@ export default function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cameraId])
+
+  useWakeLock(!!room)
 
   useEffect(() => {
     if (room && local) void room.replaceStream(local)

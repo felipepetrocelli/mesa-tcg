@@ -1,5 +1,7 @@
 /** Histórico de partidas: cada mudança do tabuleiro vira um quadro, para rever a partida jogada a jogada. */
 import type { PublicBoard } from './virtual'
+import type { BotLevel } from '../../shared/goals'
+import { recordGoal } from './goals'
 import { recordResult } from './stats'
 
 /** Um momento da partida: meu tabuleiro (com a mão), o do oponente e quantas linhas do registro já existiam. */
@@ -16,6 +18,10 @@ export type Match = {
   me: { name: string; deck: string; leader?: string }
   opp: { name: string; deck: string; leader?: string }
   result: 'win' | 'loss' | null
+  /** Contra o robô: nível dele. */
+  level?: BotLevel
+  /** Robô contra robô (só assistindo): não conta para conquistas e missões. */
+  watched?: boolean
   turns: number
   frames: Frame[]
   log: LogLine[]
@@ -36,6 +42,7 @@ export function loadHistory(): Match[] {
 /** Grava (ou atualiza) uma partida. Sem espaço, apaga as mais antigas até caber. */
 export function saveMatch(m: Match) {
   recordResult(m)
+  recordGoal(m)
   const trimmed: Match = { ...m, upd: Date.now(), frames: m.frames.slice(-MAX_FRAMES), log: m.log.slice(-600) }
   let list = [trimmed, ...loadHistory().filter((x) => x.id !== m.id)].slice(0, MAX_MATCHES)
   for (;;) {

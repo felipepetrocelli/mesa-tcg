@@ -1237,6 +1237,8 @@ body:has(.lobby) {
 @media (max-width: 600px) { .usage-tiles { grid-template-columns: repeat(2, 1fr); } }
 /* Assistente de câmera */
 .camwiz { width: min(1080px, 100%); max-height: 94vh; overflow-y: auto; }
+/* Na tela baixa (celular deitado) a janela rola; as partes não podem encolher umas sobre as outras. */
+.camwiz > * { flex-shrink: 0; }
 .camwiz-steps { display: flex; gap: 6px; flex-wrap: wrap; }
 .camwiz-steps button { padding: 4px 10px; font-size: .85rem; }
 .camwiz-steps button.on { background: #e5483e; color: #fff; }
