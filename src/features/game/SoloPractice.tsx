@@ -5,15 +5,15 @@ import { loadDetail, type Card } from '../decks/cards'
 import type { Deck } from '../decks/decks'
 import { hasKw, powerOf, type AttackMsg, type BattleResult } from './rules'
 import { pushFrame, saveMatch, type Frame, type Match } from './history'
-import { BOT_LEVEL_NAME, botChoosesTrash, botMove, botMs, botWantsMulligan, THINK_MS, type BotLevel, type BotMove } from './bot'
+import { BOT_LEVEL_NAME, botChoosesTrash, botMove, botMs, botWantsMulligan, THINK_FX_MS, THINK_MS, type BotLevel, type BotMove } from './bot'
 import { diffMine, diffOpp, reactionPrompts, type RxEvent } from './reactions'
 import { expireTags, mapCard, moveTo, mulligan, newGame, startGame, startTurn, toPublic, type Aura, type VCard, type VState } from './virtual'
 import { AttackArrow } from './AttackArrow'
 import { BattlePanel } from './BattlePanel'
 import { EffectQueue } from './EffectQueue'
 import type { OppView } from './contFx'
-import { thinkDefense, thinkMove } from './botThink'
-import type { SimBattle } from './sim'
+import { thinkDefense, thinkEffect, thinkMove, thinkTrigger } from './botThink'
+import type { FxAsk, FxPoint, SimBattle, SimState } from './sim'
 import { applyVact, detectEffects, endOfTurnPrompts, promptFor, withCont, type Prompt, type VAct } from './effectRun'
 import { FeedbackButton } from '../account/Feedback'
 import { SfxToggle, showDefense } from './FxLayer'
@@ -510,14 +510,24 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided }
 
   const atkHalf = battle && battle.defender === side ? '.opp-half' : '.my-half'
   const defHalf = atkHalf === '.my-half' ? '.opp-half' : '.my-half'
-  /** Defesa do robô difícil, escolhida por simulação. */
-  const thinkDef = () => {
+  /** Cópia da partida como está agora, para o robô difícil simular. */
+  const simState = (): SimState | null => {
     const cur = gRef.current
-    if (!battle || !cur.p[0] || !cur.p[1]) return Promise.resolve(null)
-    const a = battle.attack
-    const b: SimBattle = { atk: a.attackerUid, atkId: a.attackerId, power: a.power, doubleAttack: a.doubleAttack, banish: a.banish, unblockable: !!a.unblockable, target: { kind: a.target.kind, uid: a.target.uid }, defender: battle.defender }
+    if (!cur.p[0] || !cur.p[1]) return null
+    const a = battle?.attack
+    const b: SimBattle | null = battle && a ? { atk: a.attackerUid, atkId: a.attackerId, power: a.power, doubleAttack: a.doubleAttack, banish: a.banish, unblockable: !!a.unblockable, target: { kind: a.target.kind, uid: a.target.uid }, defender: battle.defender } : null
     const tried = isBot(cur.active) && botTried.current.turn === cur.turn ? [...botTried.current.set] : []
-    return thinkDefense({ byId, effects }, { p: [cur.p[0], cur.p[1]], active: cur.active, turn: cur.turn, winner: null, tried, battle: b }, botMs(THINK_MS))
+    return { p: [cur.p[0], cur.p[1]], active: cur.active, turn: cur.turn, winner: null, tried, battle: b }
+  }
+  /** Defesa do robô difícil, escolhida por simulação. */
+  const thinkDef = async () => {
+    const s = simState()
+    return s?.battle ? thinkDefense({ byId, effects }, s, botMs(THINK_MS)) : null
+  }
+  /** Escolha do robô difícil dentro do efeito da vez: alvo, usar ou não, qual opção. */
+  const thinkFx = async (pt: Omit<FxPoint, 'prompt' | 'queue'>, ask: FxAsk) => {
+    const s = simState()
+    return s && prompts[0] ? thinkEffect({ byId, effects }, s, { ...pt, prompt: prompts[0], queue: prompts.slice(1) }, ask, botMs(THINK_FX_MS)) : null
   }
   const arrow = battle ? { from: `${atkHalf} [data-uid="${battle.attack.attackerUid}"]`, to: `${defHalf} [data-uid="${battle.attack.target.uid}"]` } : null
   const defender = battle ? g.p[battle.defender] : null
@@ -646,11 +656,20 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided }
   // Robô com [Trigger] na vida: ativa quando o efeito tem algo para fazer.
   useEffect(() => {
     if (!bot || !triggers || !isBot(triggers.side)) return
-    const t = setTimeout(() => {
+    let stale = false
+    const hard = levelOf(triggers.side) === 'hard'
+    const t = setTimeout(async () => {
       const c = triggers.cards[0]
-      resolveTrigger(!!promptFor(c, 'trigger', effects)?.segs.some((x) => x.actions.length))
-    }, botMs(1000))
-    return () => clearTimeout(t)
+      let use = !!promptFor(c, 'trigger', effects)?.segs.some((x) => x.actions.length)
+      const s = hard && use ? simState() : null
+      // Difícil: às vezes a carta vale mais na mão.
+      if (s) use = (await thinkTrigger({ byId, effects }, s, { side: triggers.side, cards: triggers.cards, queue: prompts }, botMs(THINK_FX_MS))) ?? true
+      if (!stale) resolveTrigger(use)
+    }, botMs(hard ? 500 : 1000))
+    return () => {
+      stale = true
+      clearTimeout(t)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bot, triggers])
   // Torneio: o robô embaralha o deck dele sozinho (o escolhido no torneio, ou um deck pronto sorteado).
@@ -819,6 +838,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided }
                   applyOpp={applyOppFrom(prompts[0].side)}
                   who={NAMES[prompts[0].side]}
                   auto={isBot(prompts[0].side)}
+                  think={isBot(prompts[0].side) && levelOf(prompts[0].side) === 'hard' ? thinkFx : undefined}
                   onDone={() => setPrompts((l) => l.slice(1))}
                 />
               )}

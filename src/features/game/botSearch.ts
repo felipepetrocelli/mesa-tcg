@@ -8,7 +8,7 @@ import { MAX_CHARS, hasKw, powerOf } from './rules'
 import { botCanAttack, type BotMove } from './bot'
 import { playCost } from './contFx'
 import { parseEffect } from './effects'
-import { other, seeded, shuffleWith, Sim, type Cards, type Defense, type Rng, type Side, type SimState } from './sim'
+import { other, seeded, shuffleWith, Sim, type Cards, type Decider, type Defense, type FxAsk, type FxChoice, type FxPoint, type Known, type Rng, type Side, type SimState, type TrigPoint } from './sim'
 import type { VCard, VState } from './virtual'
 
 export type SearchOpts = {
@@ -21,15 +21,22 @@ export type SearchOpts = {
 
 const byCard = (a: VCard, b: VCard) => (a.id < b.id ? -1 : a.id > b.id ? 1 : a.uid < b.uid ? -1 : 1)
 /** Embaralha o que `me` não vê: a ordem do deck e da vida dele; mão, vida e deck do oponente. */
-export function hideFrom(s: SimState, me: Side, rng: Rng): SimState {
+/** `known`: o que ele viu agora do próprio deck (olhando o topo, ou procurando no deck inteiro). */
+export function hideFrom(s: SimState, me: Side, rng: Rng, known: Known = {}): SimState {
+  const mix = (l: VCard[]) => shuffleWith(l.map(({ uid, id }) => ({ uid, id })).sort(byCard), rng)
   const deal = (st: VState, handToo: boolean): VState => {
     const down = st.life.filter((c) => !c.up)
     // Ordem fixa antes de embaralhar: o resultado não depende de onde as cartas escondidas estão de verdade.
-    const pool = shuffleWith([...st.deck, ...down, ...(handToo ? st.hand : [])].map(({ uid, id }) => ({ uid, id })).sort(byCard), rng)
+    const top = handToo ? [] : st.deck.slice(0, known.deckTop ?? 0)
+    if (!handToo && known.deckSet) {
+      const lf = mix(down)
+      return { ...st, life: st.life.map((c) => (c.up ? c : lf.pop()!)), deck: mix(st.deck) }
+    }
+    const pool = mix([...st.deck.slice(top.length), ...down, ...(handToo ? st.hand : [])])
     let i = 0
     const life = st.life.map((c) => (c.up ? c : pool[i++]))
     const hand = handToo ? st.hand.map(() => pool[i++]) : st.hand
-    return { ...st, life, hand, deck: pool.slice(i) }
+    return { ...st, life, hand, deck: [...top, ...pool.slice(i)] }
   }
   const p: [VState, VState] = [s.p[0], s.p[1]]
   p[me] = deal(p[me], false)
@@ -47,7 +54,7 @@ function score(sim: Sim, me: Side): number {
  * Compara as opções por eliminação: todas jogam as mesmas partidas embaralhadas; a cada rodada sai a metade pior.
  * A opção 0 é a do robô de regras fixas e só perde o lugar para uma claramente melhor.
  */
-function best<T>(x: Cards, root: SimState, me: Side, options: T[], start: (sim: Sim, o: T) => void, o: SearchOpts): T {
+function best<T>(x: Cards, root: SimState, me: Side, options: T[], start: (sim: Sim, o: T) => void, o: SearchOpts, known?: Known): T {
   if (options.length <= 1) return options[0]
   const t0 = performance.now()
   const seed = o.seed ?? Math.floor(Math.random() * 2 ** 31)
@@ -63,7 +70,7 @@ function best<T>(x: Cards, root: SimState, me: Side, options: T[], start: (sim: 
     // Cada rodada gasta a mesma parte do tempo, com cada vez menos opções.
     while (used < maxSims * share && performance.now() - t0 < o.ms * share) {
       const k = res[alive[0]].length
-      const world = hideFrom(root, me, seeded(seed + k * 7919))
+      const world = hideFrom(root, me, seeded(seed + k * 7919), known)
       for (const i of alive) {
         const sim = new Sim(x, world, seeded(seed + k * 104729 + 1))
         start(sim, options[i])
@@ -132,7 +139,7 @@ export function candidates(sim: Sim): BotMove[] {
         g.actions.length > 0 &&
         (!g.don || (c.don ?? 0) >= g.don) &&
         !(c.opt === sim.turn && /\[Once Per Turn\]/.test(g.text)) &&
-        !g.actions.some((a) => a.kind === 'donMinus' || a.kind === 'trashSelf' || (a.kind === 'restSelf' && c.rested)),
+        !g.actions.some((a) => (a.kind === 'donMinus' && me.donActive + me.donRested < a.n) || (a.kind === 'restSelf' && c.rested)),
     )
     if (ok) add({ kind: 'activate', c })
   }
@@ -166,7 +173,12 @@ export function candidates(sim: Sim): BotMove[] {
 /** Jogada do turno escolhida por simulação. */
 export function searchMove(x: Cards, s: SimState, o: SearchOpts): BotMove {
   const sim = new Sim(x, s, seeded(1))
-  return best(x, s, s.active, candidates(sim), (g, mv) => g.apply(mv), o)
+  return best(x, s, s.active, candidates(sim), (g, mv) => {
+    // Ativar vale pelo efeito usado (as regras fixas pulariam custos como DON!! −1).
+    if (mv.kind === 'activate') g.force = { kind: 'use', use: true }
+    g.apply(mv)
+    g.force = null
+  }, o)
 }
 
 /** Defesas que valem a pena testar: nada, cada bloqueador, e os menores conjuntos de counters que seguram. */
@@ -209,3 +221,54 @@ export function searchDefense(x: Cards, s: SimState, o: SearchOpts): Defense {
   const sim = new Sim(x, s, seeded(1))
   return best(x, s, s.battle.defender, defenses(sim), (g, v) => g.defend(v), o)
 }
+
+/** Opções de uma decisão dentro de um efeito. A primeira é a das regras fixas. */
+export function effectOptions(ask: FxAsk): FxChoice[] {
+  if (ask.kind === 'use') return [ask.base, !ask.base].map((use) => ({ kind: 'use', use }))
+  if (ask.kind === 'opt') return Array.from({ length: ask.n }, (_, i) => ({ kind: 'opt', i }))
+  const { base, cands, max, exact } = ask
+  const at = new Map(cands.map((c) => [c.uid, c]))
+  const out: FxChoice[] = [{ kind: 'pick', uids: base }]
+  const seen = new Set([[...base].sort().join()])
+  const add = (uids: string[]) => {
+    const l = uids.map((u) => at.get(u)!)
+    const k = [...uids].sort().join()
+    if (seen.has(k) || uids.length > max || (exact && uids.length !== Math.min(max, cands.length))) return
+    if (ask.total != null && l.reduce((t, c) => t + c.cost, 0) > ask.total) return
+    if (ask.distinct && new Set(l.map((c) => c.name)).size !== l.length) return
+    seen.add(k)
+    out.push({ kind: 'pick', uids })
+  }
+  add([])
+  const rest = cands.filter((c) => !base.includes(c.uid))
+  if (max === 1) for (const c of cands) add([c.uid])
+  else {
+    // Trocar uma das escolhidas por outra, acrescentar uma, ou ficar só com uma.
+    for (const c of rest) {
+      add([...base, c.uid])
+      for (const b of base) add([...base.filter((u) => u !== b), c.uid])
+    }
+    for (const c of cands) add([c.uid])
+  }
+  return out.slice(0, 24)
+}
+
+/** Decisão dentro de um efeito (usar ou não, qual opção, quais cartas), escolhida por simulação. */
+export function searchEffect(x: Cards, s: SimState, pt: FxPoint, ask: FxAsk, o: SearchOpts): FxChoice {
+  return best(x, s, pt.prompt.side, effectOptions(ask), (g, c) => g.resume(pt, c), o, ask.kind === 'pick' ? ask.known : undefined)
+}
+
+/** Ativa o [Trigger] que saiu da vida ou guarda a carta na mão? */
+export function searchTrigger(x: Cards, s: SimState, pt: TrigPoint, o: SearchOpts): boolean {
+  return best(x, s, pt.side, [true, false], (g, use) => {
+    g.queue = [...pt.queue]
+    g.triggers(pt.side, pt.cards, use)
+    g.drain()
+  }, o)
+}
+
+/** Robô difícil completo para partidas sem tela. */
+export const searchDecider = (o: () => SearchOpts): Decider => ({
+  effect: (sim, pt, ask) => searchEffect(sim.x, sim.snapshot(), pt, ask, o()),
+  trigger: (sim, pt) => searchTrigger(sim.x, sim.snapshot(), pt, o()),
+})
