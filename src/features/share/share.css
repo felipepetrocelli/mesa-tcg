@@ -1,0 +1,12 @@
+/* Imagem para os stories: abre por cima do fim de partida e do aviso de conquista */
+.overlay.share-overlay { z-index: 370; }
+.dialog.share-story { width: min(420px, 100%); max-height: 94dvh; }
+.share-prev { display: grid; place-items: center; min-height: 200px; }
+.share-prev img { display: block; max-width: 100%; height: min(56dvh, 640px); border-radius: 10px; border: 1px solid var(--border); }
+.share-acts { justify-content: center; }
+.share-acts > * { flex: 1; text-align: center; padding: 11px 14px; }
+.share-dl { color: var(--text); text-decoration: none; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; white-space: nowrap; }
+.share-dl.primary { background: var(--accent); border-color: var(--accent); font-weight: 600; }
+.share-story p { margin: 0; }
+.share-link { display: flex; align-items: center; gap: 10px; }
+.share-link button { flex: none; }

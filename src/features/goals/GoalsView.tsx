@@ -1,4 +1,7 @@
+import { useState } from 'react'
 import { ACHIEVEMENTS, liveStreak, weekState } from '../../../shared/goals'
+import { ShareStory } from '../../app/lazy'
+import { medalStory, type Story } from '../share/story'
 import { endsIn, MissionList, Progress, useGoals } from './Goals'
 
 const fmt = (t: number) => new Date(t).toLocaleDateString('pt-BR')
@@ -6,6 +9,7 @@ const fmt = (t: number) => new Date(t).toLocaleDateString('pt-BR')
 /** Janela com as missões da semana e todas as conquistas. */
 export function GoalsView({ onClose }: { onClose: () => void }) {
   const { state: s, error } = useGoals()
+  const [story, setStory] = useState<Story | null>(null)
   const now = Date.now()
   const got = s ? ACHIEVEMENTS.filter((a) => s.got[a.id]).length : 0
   return (
@@ -44,12 +48,18 @@ export function GoalsView({ onClose }: { onClose: () => void }) {
                       <small>{a.text}</small>
                       {at ? <small className="medal-at">Ganha em {fmt(at)}</small> : a.goal > 1 && <Progress value={a.value(s)} goal={a.goal} label={a.name} />}
                     </span>
+                    {at && (
+                      <button className="mini" title="Compartilhar nos stories" aria-label={`Compartilhar a conquista ${a.name} nos stories`} onClick={() => setStory(medalStory(a, at))}>
+                        📸
+                      </button>
+                    )}
                   </li>
                 )
               })}
             </ul>
           </div>
         )}
+        {story && <ShareStory story={story} onClose={() => setStory(null)} />}
       </div>
     </div>
   )
