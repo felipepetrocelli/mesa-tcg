@@ -1250,6 +1250,65 @@ test('coleção: marcar cartas, ver o que falta e guardar ao recarregar (22/12)'
   }
 })
 
+test('versões do deck: salvar guarda a lista anterior, a vitória conta na versão jogada e dá para voltar (23/12)', async (errs) => {
+  const web = await serveDist()
+  try {
+    const cards = { 'OP01-006': 4, 'OP01-013': 4, 'OP01-016': 4, 'OP01-017': 4, 'OP01-024': 4, 'OP01-025': 4, 'OP01-005': 4, 'OP01-007': 4, 'OP01-008': 4, 'OP01-009': 4, 'OP01-010': 4, 'OP01-011': 4, 'OP01-012': 2 }
+    // Sem o initScript de `decks`: ele desfaria o que foi salvo a cada recarga.
+    const P = await page(browser, { errs })
+    await P.goto(web.url)
+    await P.evaluate((c) => localStorage.setItem('mesa.decks.v1', JSON.stringify([{ name: 'Teste', leader: 'OP01-001', cards: c, updated: 1 }])), cards)
+    const saved = () => P.evaluate(() => JSON.parse(localStorage.getItem('mesa.decks.v1'))[0])
+    const openDecks = async () => {
+      await P.goto(web.url)
+      await P.click('text=Meus decks')
+      await P.waitForSelector('.db-dcard[data-card-id="OP01-016"]')
+    }
+    await openDecks()
+    // Os botões da carta aparecem ao passar o mouse.
+    for (let i = 0; i < 2; i++) {
+      const card = P.locator('.db-dcard[data-card-id="OP01-012"]')
+      await card.hover()
+      await card.locator('.db-ctl button').first().click()
+    }
+    await P.fill('.db-q', 'OP01-014')
+    await P.click('.db-card[data-card-id="OP01-014"]')
+    await P.click('.db-card[data-card-id="OP01-014"]')
+    await P.click('.db-head button.primary')
+    const d = await saved()
+    assert.equal(d.versions.length, 2)
+    assert.deepEqual(d.versions[0].cards, cards)
+    // Vitória contra o robô com a versão 2: ele compra a última carta e perde.
+    const s = await soloSave(P, web.url)
+    s.bot = true
+    Object.assign(s.g, { turn: 9, active: 0, side: 0 })
+    s.g.p[0].list = d.versions[1].id
+    s.g.p[1].deck = s.g.p[1].deck.slice(0, 1)
+    await P.evaluate(() => { localStorage.setItem('mesa.soloBot', '1'); localStorage.setItem('mesa.botFast', '1') })
+    await soloLoad(P, web.url, s)
+    await soloPass(P)
+    await P.waitForSelector('.gameover', { timeout: 30000 })
+    await P.waitForTimeout(500)
+    const v = (await saved()).versions
+    assert.equal(v[0].res, undefined)
+    assert.deepEqual(Object.values(v[1].res), [[0, 0, 1, 0]])
+    await openDecks()
+    await P.click('.db-head button:has-text("Versões")')
+    assert.match(await P.locator('.dv-row').first().innerText(), /Versão 2.*Em uso.*100%.*Venceu 1 de 1/s)
+    await P.locator('.dv-head').first().click()
+    assert.equal(await P.locator('.dv-side.in [data-card-id="OP01-014"] .db-n').innerText(), '+2')
+    assert.equal(await P.locator('.dv-side.out [data-card-id="OP01-012"] .db-n').innerText(), '−2')
+    await P.locator('.dv-head').nth(1).click()
+    await P.click('text=Voltar para esta versão')
+    await P.click('.db-head button.primary')
+    const back = await saved()
+    assert.deepEqual(back.cards, cards)
+    assert.equal(back.versions.length, 2, 'voltar para uma versão criou outra igual')
+  } finally {
+    web.close()
+  }
+})
+
 test('testar mão inicial: compra 5, mulligan uma vez, chance das cartas marcadas (22/12)', async (errs) => {
   const web = await serveDist()
   try {

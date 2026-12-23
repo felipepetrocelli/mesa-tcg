@@ -1,8 +1,9 @@
 import type { Card } from './cards'
 import { decodeDeckCode, encodeDeckCode } from './deckCode'
 import { BASE } from '../account/account'
+import type { Version } from './versions'
 
-export type Deck = { name: string; leader: string | null; cards: Record<string, number>; updated: number; preset?: boolean; /** Amigos podem ver e copiar. */ public?: boolean }
+export type Deck = { name: string; leader: string | null; cards: Record<string, number>; updated: number; preset?: boolean; /** Amigos podem ver e copiar. */ public?: boolean; /** Listas que o deck já teve, com o placar de cada uma (`versions.ts`). */ versions?: Version[] }
 
 const KEY = 'mesa.decks.v1'
 
@@ -15,7 +16,12 @@ export function loadDecks(): Deck[] {
 }
 
 export function saveDecks(decks: Deck[]) {
-  localStorage.setItem(KEY, JSON.stringify(decks))
+  try {
+    localStorage.setItem(KEY, JSON.stringify(decks))
+  } catch {
+    // Navegador cheio: o deck vale mais que as versões antigas dele.
+    localStorage.setItem(KEY, JSON.stringify(decks.map((d) => ({ ...d, versions: undefined }))))
+  }
 }
 
 const ID_RE = '((?:OP|ST|EB|PRB|P)\\d{0,2}-\\d{3}(?:_[A-Za-z0-9]+)?)'
