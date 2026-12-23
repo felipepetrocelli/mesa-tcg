@@ -23,6 +23,8 @@ type Props = {
   className?: string
   /** Liga o reconhecimento automático das cartas neste vídeo. */
   recognize?: boolean
+  /** Espera (ms) antes de ligar o reconhecimento. */
+  recognizeWait?: number
   /** Clique numa área sem carta reconhecida: recorte (dataURL) da região clicada e função para ensinar o app. */
   onPick?: (crop: string, teach: Teach) => void
   /** Mostra as zonas do playmat por cima do vídeo (valor inicial). */
@@ -95,7 +97,7 @@ export function VideoView(p: Props) {
   const [hover, setHover] = useState<{ t: Tracked; x: number; y: number } | null>(null)
   const [showZones, setShowZones] = useState(!!p.zones)
   const recognizing = !!p.recognize && auto && !!stream
-  const { tracks, busyMs, teachAt } = useRecognition(ref, recognizing)
+  const { tracks, busyMs, teachAt } = useRecognition(ref, recognizing, p.recognizeWait)
 
   useEffect(() => {
     const v = ref.current

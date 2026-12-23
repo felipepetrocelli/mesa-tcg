@@ -4,7 +4,7 @@
  * Não espia: a mão, a vida e o deck que ele não pode ver são embaralhados de novo em cada cópia.
  * (Ele sabe quais cartas o deck do oponente ainda tem, mas não onde estão.)
  */
-import { MAX_CHARS, hasKw, powerOf } from './rules'
+import { attackBan, MAX_CHARS, hasKw, playBan, powerOf } from './rules'
 import { botCanAttack, type BotMove } from './bot'
 import { playCost } from './contFx'
 import { parseEffect } from './effects'
@@ -55,7 +55,12 @@ function score(sim: Sim, me: Side): number {
  * A opção 0 é a do robô de regras fixas e só perde o lugar para uma claramente melhor.
  */
 function best<T>(x: Cards, root: SimState, me: Side, options: T[], start: (sim: Sim, o: T) => void, o: SearchOpts, known?: Known): T {
-  if (options.length <= 1) return options[0]
+  return rankOptions(x, root, me, options, start, o, known)[0]
+}
+
+/** As opções que chegaram ao fim da eliminação, a escolhida primeiro. */
+export function rankOptions<T>(x: Cards, root: SimState, me: Side, options: T[], start: (sim: Sim, o: T) => void, o: SearchOpts, known?: Known): T[] {
+  if (options.length <= 1) return options
   const t0 = performance.now()
   const seed = o.seed ?? Math.floor(Math.random() * 2 ** 31)
   const maxSims = o.sims ?? Infinity
@@ -84,8 +89,10 @@ function best<T>(x: Cards, root: SimState, me: Side, options: T[], start: (sim: 
     if (!alive.includes(0)) alive.push(0)
     if (!left()) break
   }
-  const top = [...alive].sort((a, b) => mean(b) - mean(a))[0]
-  if (top === 0) return options[0]
+  const order = [...alive].sort((a, b) => mean(b) - mean(a))
+  const top = order[0]
+  const first = (i: number) => [i, ...order.filter((j) => j !== i)].map((j) => options[j])
+  if (top === 0) return first(0)
   // Diferença nas mesmas partidas: precisa passar do ruído.
   const n = Math.min(res[top].length, res[0].length)
   let sum = 0
@@ -97,7 +104,7 @@ function best<T>(x: Cards, root: SimState, me: Side, options: T[], start: (sim: 
   }
   const avg = sum / Math.max(1, n)
   const err = Math.sqrt(Math.max(0, sq / Math.max(1, n) - avg * avg) / Math.max(1, n))
-  return avg > err * 0.5 ? options[top] : options[0]
+  return first(avg > err * 0.5 ? top : 0)
 }
 
 const keyOf = (mv: BotMove) =>
@@ -122,7 +129,7 @@ export function candidates(sim: Sim): BotMove[] {
   const ids = new Set(base.kind === 'play' ? [base.c.id] : [])
   for (const c of me.hand) {
     const cd = card(c)
-    if (!cd || ids.has(c.id)) continue
+    if (!cd || ids.has(c.id) || playBan(me, cd)) continue
     const cost = playCost(cd, me, byId, effects)
     if (cost > me.donActive) continue
     ids.add(c.id)
@@ -151,7 +158,7 @@ export function candidates(sim: Sim): BotMove[] {
       const eff = effects.get(a.id)
       const active = hasKw(a, eff, 'Ataca ativos')
       const charsOnly = a !== me.leader && a.playedTurn === sim.turn && !hasKw(a, eff, 'Rush')
-      const targets = taunt ? [taunt] : [...(opp.leader && !charsOnly ? [opp.leader] : []), ...opp.chars.filter((c) => c.rested || active)]
+      const targets = taunt ? [taunt] : [...(opp.leader && !charsOnly ? [opp.leader] : []), ...opp.chars.filter((c) => c.rested || active)].filter((t) => !attackBan(me, a, t === opp.leader ? 'leader' : 'char', card(t)))
       let need = 0
       for (const t of targets) {
         const tp = powerOf(t, card(t), false)
@@ -173,12 +180,13 @@ export function candidates(sim: Sim): BotMove[] {
 /** Jogada do turno escolhida por simulação. */
 export function searchMove(x: Cards, s: SimState, o: SearchOpts): BotMove {
   const sim = new Sim(x, s, seeded(1))
-  return best(x, s, s.active, candidates(sim), (g, mv) => {
-    // Ativar vale pelo efeito usado (as regras fixas pulariam custos como DON!! −1).
-    if (mv.kind === 'activate') g.force = { kind: 'use', use: true }
-    g.apply(mv)
-    g.force = null
-  }, o)
+  return best(x, s, s.active, candidates(sim), startMove, o)
+}
+export function startMove(g: Sim, mv: BotMove) {
+  // Ativar vale pelo efeito usado (as regras fixas pulariam custos como DON!! −1).
+  if (mv.kind === 'activate') g.force = { kind: 'use', use: true }
+  g.apply(mv)
+  g.force = null
 }
 
 /** Defesas que valem a pena testar: nada, cada bloqueador, e os menores conjuntos de counters que seguram. */
@@ -263,11 +271,12 @@ export function searchEffect(x: Cards, s: SimState, pt: FxPoint, ask: FxAsk, o: 
 
 /** Ativa o [Trigger] que saiu da vida ou guarda a carta na mão? */
 export function searchTrigger(x: Cards, s: SimState, pt: TrigPoint, o: SearchOpts): boolean {
-  return best(x, s, pt.side, [true, false], (g, use) => {
-    g.queue = [...pt.queue]
-    g.triggers(pt.side, pt.cards, use)
-    g.drain()
-  }, o)
+  return best(x, s, pt.side, [true, false], startTrigger(pt), o)
+}
+export const startTrigger = (pt: TrigPoint) => (g: Sim, use: boolean) => {
+  g.queue = [...pt.queue]
+  g.triggers(pt.side, pt.cards, use)
+  g.drain()
 }
 
 /** Robô difícil completo para partidas sem tela. */

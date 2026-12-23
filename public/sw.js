@@ -1,23 +1,103 @@
-// Playmat Live: service worker simples. Páginas e arquivos do app: rede primeiro, cópia em cache para abrir sem internet.
-// Imagens de cartas e chamadas da API não passam por aqui (vão direto para a rede).
-const CACHE = 'playmat-live-v1'
+// Playmat Live: service worker. O que ele guarda no aparelho:
+// - arquivos de /assets/ (o nome muda quando o conteúdo muda): da cópia, sem perguntar ao servidor;
+// - página inicial: rede primeiro, para pegar versão nova; sem internet ou com a rede travada, a cópia;
+// - fotos das cartas (~240 KB cada): da cópia, para não baixar de novo a cada partida;
+// - catálogo e textos das cartas: da cópia na hora, e atualiza por trás para a próxima vez.
+// Chamadas da API e /version.json não passam por aqui.
+const APP = 'playmat-live-v2'
+const CARDS = 'playmat-live-cards'
+const DATA = 'playmat-live-data'
+// Quantos itens cada cópia guarda; passou disso, saem os mais antigos. 250 fotos são uns 60 MB.
+const MAX = { [APP]: 150, [CARDS]: 250, [DATA]: 1500 }
+const CARD_IMG = 'https://static.dotgg.gg/onepiece/card/'
+const CARD_DATA = 'https://raw.githubusercontent.com/buhbbl/punk-records/'
+const PAGE_WAIT = 3000
+
 self.addEventListener('install', () => self.skipWaiting())
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()))
+self.addEventListener('activate', (e) => e.waitUntil(Promise.all([self.clients.claim(), caches.delete('playmat-live-v1')])))
+
+const puts = {}
+async function keep(name, key, res) {
+  try {
+    const c = await caches.open(name)
+    await c.put(key, res)
+    // Conferir o tamanho a cada gravação custaria caro: confere de vez em quando.
+    puts[name] = (puts[name] || 0) + 1
+    if (puts[name] % 20 !== 1) return
+    const all = await c.keys()
+    await Promise.all(all.slice(0, Math.max(0, all.length - MAX[name])).map((k) => c.delete(k)))
+  } catch {
+    /* sem espaço: segue sem guardar */
+  }
+}
+const kept = async (name, key) => (await caches.open(name)).match(key)
+
+// Arquivo de uma versão antiga que já saiu do servidor volta como a página inicial (200, HTML): isso não pode ser guardado como se fosse o arquivo.
+const isFile = (res) => res.ok && !(res.headers.get('content-type') || '').includes('text/html')
+
+async function asset(e, url) {
+  const hit = await kept(APP, url)
+  if (hit) return hit
+  const res = await fetch(e.request)
+  if (isFile(res)) e.waitUntil(keep(APP, url, res.clone()))
+  return res
+}
+
+async function page(e, key) {
+  const net = fetch(e.request).then((res) => {
+    if (res.ok) e.waitUntil(keep(APP, key, res.clone()))
+    return res
+  })
+  const slow = new Promise((ok) => setTimeout(ok, PAGE_WAIT))
+  const first = await Promise.race([net.catch(() => null), slow])
+  return first || (await kept(APP, key)) || net
+}
+
+async function photo(e, url) {
+  const hit = await kept(CARDS, url)
+  if (hit) return hit
+  // Com CORS dá para saber se deu certo; sem CORS o navegador esconde a resposta e reserva vários MB por foto.
+  const res = await fetch(url, { mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer' })
+  if (res.ok) e.waitUntil(keep(CARDS, url, res.clone()))
+  return res
+}
+
+async function data(e, url) {
+  const net = fetch(e.request).then((res) => {
+    if (res.ok) e.waitUntil(keep(DATA, url, res.clone()))
+    return res
+  })
+  const hit = await kept(DATA, url)
+  if (!hit) return net
+  e.waitUntil(net.catch(() => {}))
+  return hit
+}
+
 self.addEventListener('fetch', (e) => {
   const req = e.request
   if (req.method !== 'GET') return
   const url = new URL(req.url)
-  if (url.origin !== location.origin || url.pathname.startsWith('/api/')) return
-  e.respondWith(
-    fetch(req)
-      .then((res) => {
-        if (res.ok) {
-          const copy = res.clone()
-          caches.open(CACHE).then((c) => c.put(req, copy))
-        }
-        return res
-      })
-      .catch(() => caches.match(req).then((r) => r || caches.match('/'))),
+  if (url.origin === location.origin) {
+    if (url.pathname.startsWith('/api/') || url.pathname === '/version.json') return
+    if (url.pathname.startsWith('/assets/')) return e.respondWith(asset(e, url.href))
+    // Convite, torneio e desafio (/?sala=…) são a mesma página inicial.
+    return e.respondWith(page(e, url.origin + url.pathname))
+  }
+  if (req.destination === 'image' && req.url.startsWith(CARD_IMG)) return e.respondWith(photo(e, req.url))
+  if (req.url.startsWith(CARD_DATA)) e.respondWith(data(e, req.url))
+})
+// O app manda a lista do que já baixou antes de o service worker existir (src/features/account/pwa.ts).
+self.addEventListener('message', (e) => {
+  if (!e.data || e.data.type !== 'warm') return
+  const urls = [`${location.origin}/`, ...(e.data.urls || [])].filter((u) => typeof u === 'string' && u.startsWith(`${location.origin}/`))
+  e.waitUntil(
+    Promise.all(
+      urls.map(async (u) => {
+        if (await kept(APP, u)) return
+        const res = await fetch(u).catch(() => null)
+        if (res && (u.endsWith('/') ? res.ok : isFile(res))) await keep(APP, u, res)
+      }),
+    ),
   )
 })
 // Clicar no aviso (sua vez, ataque…) volta para o app.

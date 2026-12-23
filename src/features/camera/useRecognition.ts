@@ -3,6 +3,7 @@ import type { RecogResult } from './recog.worker.ts'
 import type { Quad, Pt } from './vision'
 import { loadCatalog, englishImg, type Card } from '../decks/cards'
 import { BASE } from '../account/account'
+import { sendWorkerError } from '../account/errorReport'
 
 /** Carrega o worker de reconhecimento (com o índice de ~1,8 MB) só quando a câmera precisa dele.
  *  No arquivo único ele vem embutido; no site é um arquivo separado baixado sob demanda. */
@@ -14,6 +15,7 @@ class LazyWorker {
     const load = import.meta.env.MODE === 'arquivo' ? import('./recog.worker.ts?worker&inline') : import('./recog.worker.ts?worker')
     load.then(({ default: W }) => {
       const w = new W()
+      w.addEventListener('error', sendWorkerError)
       this.ls.forEach((l) => w.addEventListener('message', l))
       this.q.forEach(([m, t]) => w.postMessage(m, t))
       this.q = []
@@ -78,12 +80,15 @@ let sharedLearned: Learned[] = []
 const allLearned = () => [...readLearned(), ...sharedLearned.map((x) => ({ ...x, s: true }))]
 const fromB64 = (b: string) => Array.from(atob(b), (ch) => ((ch.charCodeAt(0) << 24) >> 24))
 
+/** Cartas do deck do oponente. Ficam guardadas aqui: a lista também chega em partida só digital, que não usa a câmera. */
+let preferred: string[] = []
 let shared: LazyWorker | null = null
 const getWorker = () => {
   if (!shared) {
     const w = new LazyWorker()
     shared = w
     w.postMessage({ type: 'learned', entries: allLearned() })
+    w.postMessage({ type: 'prefer', ids: preferred })
     if (BASE !== null)
       fetch(`${BASE}/api/learned`)
         .then((r) => (r.ok ? r.json() : { entries: [] }))
@@ -134,17 +139,20 @@ export async function setEmptyMat(video: HTMLVideoElement | null) {
   getWorker().postMessage({ type: 'bgref', bmp }, [bmp])
 }
 
-/** Dá prioridade às cartas do deck do oponente (lista enviada por ele). Lista vazia = sem prioridade. */
+/** Dá prioridade às cartas do deck do oponente (lista enviada por ele). Lista vazia = sem prioridade.
+ *  Não liga o reconhecimento: ele baixa vários MB, e só a câmera precisa dele. */
 export function setPreferredCards(ids: string[]) {
-  getWorker().postMessage({ type: 'prefer', ids })
+  preferred = ids
+  shared?.postMessage({ type: 'prefer', ids })
 }
 
 export function learnedCount() {
   return readLearned().length
 }
 
-/** Procura e reconhece cartas no vídeo periodicamente, num worker para não travar a tela. */
-export function useRecognition(video: React.RefObject<HTMLVideoElement | null>, enabled: boolean) {
+/** Procura e reconhece cartas no vídeo periodicamente, num worker para não travar a tela.
+ *  `wait`: quanto esperar (ms) antes de baixar e ligar o reconhecimento. */
+export function useRecognition(video: React.RefObject<HTMLVideoElement | null>, enabled: boolean, wait = 0) {
   const [tracks, setTracks] = useState<Tracked[]>([])
   const [busyMs, setBusyMs] = useState(0)
   const state = useRef<{ tracks: Tracked[]; key: number; byId: Map<string, Card>; last: RecogResult[] }>({
@@ -166,7 +174,6 @@ export function useRecognition(video: React.RefObject<HTMLVideoElement | null>, 
       state.current.tracks = []
       return
     }
-    const worker = getWorker()
     let stop = false
     let reqId = 0
     let timer: number | undefined
@@ -178,6 +185,7 @@ export function useRecognition(video: React.RefObject<HTMLVideoElement | null>, 
         timer = window.setTimeout(tick, 500)
         return
       }
+      const worker = getWorker()
       const t0 = performance.now()
       const id = ++reqId
       try {
@@ -239,12 +247,12 @@ export function useRecognition(video: React.RefObject<HTMLVideoElement | null>, 
       publish()
     }
 
-    tick()
+    timer = window.setTimeout(tick, wait)
     return () => {
       stop = true
       window.clearTimeout(timer)
     }
-  }, [enabled, video])
+  }, [enabled, video, wait])
 
   /** Ensina ao app que a carta nesta posição (coordenadas do vídeo) é `card`. */
   const teachAt = useCallback((pt: Pt, card: Card): boolean => {

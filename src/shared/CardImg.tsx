@@ -30,6 +30,7 @@ export function CardImg({ id, alt, className, card }: Props) {
       src={urls[n]}
       alt={alt}
       loading="lazy"
+      decoding="async"
       referrerPolicy="no-referrer"
       draggable={false}
       onContextMenu={(e) => e.preventDefault()}
