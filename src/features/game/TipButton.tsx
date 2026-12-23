@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { EN } from '../../i18n'
 import { Icon } from '../../shared/Icon'
+import { SMOOTH } from '../../shared/motion'
 import type { Tip } from './advise'
 import './tip.css'
 
@@ -14,9 +15,6 @@ type Props = {
   float?: boolean
   disabled?: boolean
 }
-
-/** Dentro de uma janela que rola, a dica pode abrir abaixo do que se vê: rola até ela. */
-const reveal = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' })
 
 /** Botão "Dica" do treino: mostra o que o robô difícil faria agora, e por quê. */
 export function TipButton({ ask, at, float, disabled }: Props) {
@@ -53,8 +51,15 @@ export function TipButton({ ask, at, float, disabled }: Props) {
     }
   }, [tip])
 
+  // Janela de defesa ou de efeito cheia: a dica nasce abaixo do que aparece, então rola até ela.
+  const boxRef = useRef<HTMLDivElement>(null)
+  const shown = now !== undefined && !wait
+  useEffect(() => {
+    if (shown && !float) boxRef.current?.scrollIntoView({ block: 'nearest', behavior: SMOOTH })
+  }, [shown, float])
+
   const box = now !== undefined && !wait && (
-    <div ref={float ? undefined : reveal} className={`tip-box ${float ? 'float' : ''}`} role="status">
+    <div ref={boxRef} className={`tip-box ${float ? 'float' : ''}`} role="status">
       <div className="tip-head">
         <Icon name="bulb" size={18} />
         <strong>{tip ? tip.text : 'Não consegui calcular desta vez.'}</strong>

@@ -560,6 +560,7 @@ test('iPhone: segurar a carta abre a carta grande; câmera que cai volta sozinha
   await P.route(/dotgg|optcgapi|digitaloceanspaces|limitless/, (r) => r.abort())
   await P.addInitScript(() => {
     for (const k of ['mesa.tut.lobby', 'mesa.tut.game', 'mesa.camwiz', 'mesa.guided']) localStorage.setItem(k, '1')
+    localStorage.setItem('mesa.news.v1', '{"seen":[],"at":9e15}')
     localStorage.setItem('mesa.sfx', '0')
     delete window.Notification // como no Safari do iPhone fora do app instalado
     window.__cams = []
@@ -1489,6 +1490,65 @@ test('coleção: marcar cartas, ver o que falta e guardar ao recarregar (22/12)'
   }
 })
 
+test('versões do deck: salvar guarda a lista anterior, a vitória conta na versão jogada e dá para voltar (23/12)', async (errs) => {
+  const web = await serveDist()
+  try {
+    const cards = { 'OP01-006': 4, 'OP01-013': 4, 'OP01-016': 4, 'OP01-017': 4, 'OP01-024': 4, 'OP01-025': 4, 'OP01-005': 4, 'OP01-007': 4, 'OP01-008': 4, 'OP01-009': 4, 'OP01-010': 4, 'OP01-011': 4, 'OP01-012': 2 }
+    // Sem o initScript de `decks`: ele desfaria o que foi salvo a cada recarga.
+    const P = await page(browser, { errs })
+    await P.goto(web.url)
+    await P.evaluate((c) => localStorage.setItem('mesa.decks.v1', JSON.stringify([{ name: 'Teste', leader: 'OP01-001', cards: c, updated: 1 }])), cards)
+    const saved = () => P.evaluate(() => JSON.parse(localStorage.getItem('mesa.decks.v1'))[0])
+    const openDecks = async () => {
+      await P.goto(web.url)
+      await P.click('text=Meus decks')
+      await P.waitForSelector('.db-dcard[data-card-id="OP01-016"]')
+    }
+    await openDecks()
+    // Os botões da carta aparecem ao passar o mouse.
+    for (let i = 0; i < 2; i++) {
+      const card = P.locator('.db-dcard[data-card-id="OP01-012"]')
+      await card.hover()
+      await card.locator('.db-ctl button').first().click()
+    }
+    await P.fill('.db-q', 'OP01-014')
+    await P.click('.db-card[data-card-id="OP01-014"]')
+    await P.click('.db-card[data-card-id="OP01-014"]')
+    await P.click('.db-head button.primary')
+    const d = await saved()
+    assert.equal(d.versions.length, 2)
+    assert.deepEqual(d.versions[0].cards, cards)
+    // Vitória contra o robô com a versão 2: ele compra a última carta e perde.
+    const s = await soloSave(P, web.url)
+    s.bot = true
+    Object.assign(s.g, { turn: 9, active: 0, side: 0 })
+    s.g.p[0].list = d.versions[1].id
+    s.g.p[1].deck = s.g.p[1].deck.slice(0, 1)
+    await P.evaluate(() => { localStorage.setItem('mesa.soloBot', '1'); localStorage.setItem('mesa.botFast', '1') })
+    await soloLoad(P, web.url, s)
+    await soloPass(P)
+    await P.waitForSelector('.gameover', { timeout: 30000 })
+    await P.waitForTimeout(500)
+    const v = (await saved()).versions
+    assert.equal(v[0].res, undefined)
+    assert.deepEqual(Object.values(v[1].res), [[0, 0, 1, 0]])
+    await openDecks()
+    await P.click('.db-head button:has-text("Versões")')
+    assert.match(await P.locator('.dv-row').first().innerText(), /Versão 2.*Em uso.*100%.*Venceu 1 de 1/s)
+    await P.locator('.dv-head').first().click()
+    assert.equal(await P.locator('.dv-side.in [data-card-id="OP01-014"] .db-n').innerText(), '+2')
+    assert.equal(await P.locator('.dv-side.out [data-card-id="OP01-012"] .db-n').innerText(), '−2')
+    await P.locator('.dv-head').nth(1).click()
+    await P.click('text=Voltar para esta versão')
+    await P.click('.db-head button.primary')
+    const back = await saved()
+    assert.deepEqual(back.cards, cards)
+    assert.equal(back.versions.length, 2, 'voltar para uma versão criou outra igual')
+  } finally {
+    web.close()
+  }
+})
+
 test('testar mão inicial: compra 5, mulligan uma vez, chance das cartas marcadas (22/12)', async (errs) => {
   const web = await serveDist()
   try {
@@ -1579,6 +1639,7 @@ test('app em inglês para navegador em inglês, com botão para voltar ao portug
   try {
     const c = await browser.newContext({ locale: 'en-US' })
     await c.addInitScript(() => ['mesa.tut.lobby', 'mesa.camwiz'].forEach((k) => localStorage.setItem(k, '1')))
+    await c.addInitScript(() => localStorage.setItem('mesa.news.v1', '{"seen":[],"at":9e15}'))
     const P = await c.newPage()
     P.on('pageerror', (e) => errs.push(String(e)))
     await P.goto(web.url)
@@ -1937,6 +1998,73 @@ test('histórico: partida apagada volta com Desfazer (22/12)', async (errs) => {
   }
 })
 
+// Agenda: marcar pelo PC, aceitar no celular; quem foi convidado chega antes e a sala abre quando o outro entra.
+test('agenda: marcar partida com amigo, aceitar e os dois entrarem na sala (23/12)', async (errs) => {
+  const srv = spawn(process.execPath, [`${ROOT}/e2e/api-server.mjs`], { stdio: ['ignore', 'pipe', 'inherit'] })
+  try {
+    const url = await new Promise((ok, no) => (srv.stdout.once('data', (d) => ok(String(d).trim())), srv.once('exit', () => no(new Error('a API não subiu')))))
+    const post = async (path, body, token) => (await fetch(`${url}api/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) })).json()
+    const [ana, beto] = [await post('register', { user: 'ana', pass: 'segredo1' }), await post('register', { user: 'beto', pass: 'segredo1' })]
+    await post('friends', { name: 'beto' }, ana.token)
+    const shot = async (P, name) => process.env.SHOTS && P.screenshot({ path: `${process.env.SHOTS}/${name}.png` })
+    const device = async (acc, mobile) => {
+      const P = await page(browser, { errs, mobile })
+      await P.addInitScript((s) => {
+        localStorage.setItem('mesa.account.v1', JSON.stringify(s))
+        localStorage.setItem('mesa.name', s.user)
+      }, { user: acc.user, token: acc.token })
+      await P.goto(url)
+      await P.click('.mode-pick >> text=Deck virtual')
+      return P
+    }
+    const A = await device(ana, false)
+    await A.click('.mt-panel >> text=Marcar')
+    await A.waitForSelector('.meetup option:text-is("beto")', { state: 'attached' })
+    const two = (n) => String(n).padStart(2, '0')
+    const fill = async (P, d) => {
+      await P.fill('.meetup input[type=date]', `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`)
+      await P.fill('.meetup input[type=time]', `${two(d.getHours())}:${two(d.getMinutes())}`)
+      await P.click('.meetup button.primary')
+    }
+    await fill(A, new Date(Date.now() - 3600_000 * 24))
+    // O próprio campo de data recusa dia que já passou.
+    assert.equal(await A.locator('.meetup >> text=Pedido enviado').count(), 0)
+    await shot(A, 'marcar-pc')
+    await fill(A, new Date(Date.now() + 3 * 3600_000))
+    await A.waitForSelector('.meetup >> text=A pessoa não tem avisos ligados')
+    await A.click('.meetup >> text=Pronto')
+    await A.waitForSelector('.mt-row >> text=Esperando beto responder')
+
+    // No celular o pedido aparece no alto; propõe outro horário, daqui a pouco.
+    const B = await device(beto, true)
+    await B.waitForSelector('.mt-ask >> text=quer jogar com você')
+    await shot(B, 'pedido-celular')
+    await B.click('.mt-ask >> text=Outro horário')
+    await shot(B, 'outro-horario-celular')
+    await fill(B, new Date(Date.now() + 12 * 60_000))
+    await B.click('.meetup >> text=Pronto')
+    await A.reload()
+    await A.click('.mt-ask >> text=Aceitar')
+    await A.waitForSelector('.mt-open')
+    await A.waitForSelector('.mt-row >> text=Confirmada')
+    await shot(A, 'agenda-pc')
+
+    // beto (convidado) chega primeiro e espera, sem erro de "sala não encontrada".
+    await B.reload()
+    await B.waitForSelector('.mt-open')
+    await B.locator('.mt-panel').scrollIntoViewIfNeeded()
+    await shot(B, 'agenda-celular')
+    await B.click('.mt-open >> text=Entrar na sala')
+    await B.waitForFunction(() => /seu oponente ainda não chegou/.test(document.body.textContent))
+    await shot(B, 'espera-celular')
+    await A.click('.mt-open >> text=Entrar na sala')
+    await A.waitForSelector('.status.conectado', { state: 'attached', timeout: 30000 })
+    await B.waitForSelector('.status.conectado', { state: 'attached', timeout: 30000 })
+  } finally {
+    srv.kill()
+  }
+})
+
 test('app trava: tela de aviso no lugar da página em branco, e o erro chega sozinho ao admin (22/12)', async (errs) => {
   const srv = spawn(process.execPath, [`${ROOT}/e2e/api-server.mjs`], { stdio: ['ignore', 'pipe', 'inherit'] })
   try {
@@ -2005,6 +2133,7 @@ for (const mobile of [false, true])
       const hint = async (root) => {
         await R.click(`${root} .tip-btn`)
         await R.waitForSelector('.tip-box', { timeout: 20000 })
+        await R.waitForTimeout(600) // a janela rola até a dica
         const b = await R.locator('.tip-box').boundingBox()
         const v = R.viewportSize()
         assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.width <= v.width && b.y + b.height <= v.height, 'dica fora da tela')
@@ -2032,6 +2161,52 @@ for (const mobile of [false, true])
       assert.match(d, /^(Bloquear com|Usar|Deixar o ataque passar)/)
       assert.ok(await R.locator('.tip-box li').count(), 'defesa sem motivo')
       await shot(R, 'defesa')
+    } finally {
+      web.close()
+    }
+  })
+
+for (const mobile of [false, true])
+  test(`novidades: abre sozinha uma vez para quem já conhece o app, não na primeira visita nem com link (23/12, ${mobile ? 'celular' : 'PC'})`, async (errs) => {
+    const web = await serveDist()
+    const shot = async (P, n) => process.env.SHOTS && (await P.waitForTimeout(400), await P.screenshot({ path: `${process.env.SHOTS}/${mobile ? 'celular' : 'pc'}-${n}.png` }))
+    try {
+      const R = await page(browser, { errs, mobile })
+      await R.addInitScript(() => sessionStorage.ok || localStorage.removeItem('mesa.news.v1'))
+      // Veio por um link de sala: a janela espera a próxima visita.
+      await R.goto(`${web.url}?sala=ABCD`)
+      await R.waitForSelector('.news-dot')
+      assert.equal(await R.locator('.dialog.news').count(), 0, 'abriu por cima do link da sala')
+      await R.goto(web.url)
+      await R.waitForSelector('.dialog.news')
+      assert.equal(await R.locator('.news-list li').count(), 5)
+      const b = await R.locator('.dialog.news').boundingBox(), v = R.viewportSize()
+      assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.width <= v.width && b.y + b.height <= v.height, 'janela fora da tela')
+      await shot(R, 'janela')
+      await R.click('.news-foot >> text=Ver todas')
+      assert.ok((await R.locator('.news-list li').count()) > 5)
+      assert.ok(await R.locator('.news-foot .primary').isVisible())
+      await R.locator('.news-list li', { hasText: 'Missões e conquistas' }).locator('button').click()
+      await R.waitForSelector('.lp-goals')
+      assert.equal(await R.locator('.dialog.news').count(), 0)
+      // Já viu: não abre de novo, a bolinha some e o botão continua lá.
+      await R.evaluate(() => (sessionStorage.ok = '1'))
+      await R.reload()
+      await homeTab(R, 'Jogar')
+      await R.waitForSelector('.news-open')
+      assert.equal(await R.locator('.dialog.news, .news-dot').count(), 0, 'abriu de novo')
+      await shot(R, 'inicio')
+      await R.click('.news-open')
+      await R.click('.news-foot >> text=Ver todas')
+      await R.locator('.news-list li', { hasText: 'Meta do app' }).locator('button').click()
+      await R.waitForSelector('.dialog.meta')
+
+      // Primeira visita: só o passo a passo; nada conta como novidade depois.
+      const N = await page(browser, { errs, mobile })
+      await N.addInitScript(() => sessionStorage.ok || ['mesa.news.v1', 'mesa.tut.lobby'].forEach((k) => localStorage.removeItem(k)))
+      await N.goto(web.url)
+      await N.waitForSelector('.tut')
+      assert.equal(await N.locator('.dialog.news, .news-dot').count(), 0, 'novidades na primeira visita')
     } finally {
       web.close()
     }
