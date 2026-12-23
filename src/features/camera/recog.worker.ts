@@ -262,8 +262,9 @@ async function indexOne(item: { id: string; url: string }) {
     ;(self as unknown as Worker).postMessage({ type: 'extended', id: item.id, feat: null })
   }
 }
+// Uma imagem por vez (~240 KB cada), para não disputar a internet com o vídeo da partida.
 function pump() {
-  while (running < 4 && queue.length) {
+  while (running < 1 && queue.length) {
     running++
     indexOne(queue.shift()!).finally(() => {
       running--

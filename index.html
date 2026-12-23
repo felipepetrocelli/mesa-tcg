@@ -10,6 +10,9 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Playmat Live" />
     <title>Playmat Live</title>
+    <!-- Fotos e catálogo das cartas: a conexão começa antes de o app terminar de baixar. -->
+    <link rel="preconnect" href="https://static.dotgg.gg" />
+    <link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin />
     <meta name="description" content="Jogue One Piece Card Game à distância, com suas cartas físicas na câmera ou com deck virtual. Grátis, direto no navegador." />
     <!-- Prévia do link no WhatsApp, Discord etc. O endereço da imagem precisa ser completo. Sem og:url de propósito: os convites usam ?sala=CÓDIGO.
          Ao trocar a imagem, mude o nome do arquivo, porque os apps guardam a antiga. -->
@@ -26,7 +29,8 @@
     <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Aparece enquanto o app baixa; o React troca pela tela inicial. Sem texto, porque o idioma ainda não foi escolhido. -->
+    <div id="root"><div style="position: fixed; inset: 0; display: grid; place-items: center; background: #0f1420"><img src="/favicon.svg" alt="" width="96" height="96" /></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

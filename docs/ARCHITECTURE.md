@@ -104,6 +104,13 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 - **Textos de toque**: escreva "clique"; em tela de toque o app troca sozinho por "toque" e "segure" (`i18n/touch.ts`).
 - **Movimento**: animação nova não precisa de regra própria para quem pediu menos movimento; o fim do `index.css` desliga todas. Rolagem por código usa `SMOOTH` de `shared/motion.ts`.
 
+### Velocidade no celular
+- `public/sw.js` guarda no aparelho os arquivos de `/assets/`, a página inicial, as fotos das cartas (até 250, uns 60 MB) e o catálogo. A lista do que vai de onde está no começo do arquivo. Fonte de imagem ou de dados nova ⇒ confira se ela passa por ali.
+- Arquivo de `/assets/` que não existe mais volta da Cloudflare como a página inicial, com status 200. Por isso o `sw.js` confere o tipo antes de guardar, e não há `Cache-Control: immutable` no servidor.
+- **Animação que não para** (brilho, pulso): só `opacity` e `transform`. Animar `box-shadow` redesenha a tela a cada quadro; o modelo é o `glow-in` do `index.css`.
+- O reconhecimento (`recog.worker`, 2 MB) só liga com a câmera. Carta fora do índice é baixada e indexada no aparelho (~240 KB cada): saiu coleção nova, rode `scripts/add-to-index.ts`.
+- `preloadCards.ts` baixa antes as fotos do deck do jogador, só no Wi-Fi.
+
 ### Coleção
 - Quantas cópias o jogador tem de cada carta, pelo código base (arte alternativa conta igual). Navegador: `mesa.collection.v1`; conta: `coll:<conta>`.
 - `src/features/decks/collection.ts` tem as regras (sem tela) e `useCollection.ts` guarda e sincroniza. O envio diz em qual versão se baseia; se outro aparelho salvou antes, o servidor devolve a versão atual e o app junta as duas.
