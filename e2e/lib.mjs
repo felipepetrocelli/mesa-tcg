@@ -66,12 +66,17 @@ export const center = async (loc) => {
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
 }
 
+/** Na tela inicial: deck virtual pronto da Nico Robin. */
+export async function pickDeck(P) {
+  await P.click('.mode-pick >> text=Deck virtual')
+  await P.locator('select').filter({ has: P.locator('option', { hasText: 'Nico Robin' }) }).first().selectOption({ label: 'Nico Robin (50 cartas)' })
+}
+
 /** Sala online entre duas páginas com deck virtual (Nico Robin), as duas mantêm a mão; A começa. `onWait`: na tela de espera, antes de B entrar. */
 export async function digitalRoom(A, B, app = APP, onWait = null) {
   for (const [P, name] of [[A, 'Felipe'], [B, 'Rival']]) {
     await P.goto(app)
-    await P.click('.mode-pick >> text=Deck virtual')
-    await P.locator('select').filter({ has: P.locator('option', { hasText: 'Nico Robin' }) }).first().selectOption({ label: 'Nico Robin (50 cartas)' })
+    await pickDeck(P)
     await P.fill('input[placeholder="Ex.: Felipe"]', name)
     if (P === A) {
       await A.click('text=Criar sala')
@@ -82,8 +87,12 @@ export async function digitalRoom(A, B, app = APP, onWait = null) {
   const code = (await A.textContent('.room code')).trim()
   await B.fill('input[placeholder="Código da sala"]', code)
   await B.click('.join button:text-is("Entrar")')
-  await A.waitForSelector('.status.conectado', { timeout: 30000 })
-  // 1º os dados (rolam sozinhos entre dois decks digitais), A escolhe começar; 2º a mão inicial.
+  await startGame(A, B)
+}
+
+/** Começo da partida na sala: 1º os dados (rolam sozinhos entre dois decks digitais), A começa se puder escolher; 2º a mão inicial. */
+export async function startGame(A, B) {
+  for (const P of [A, B]) await P.waitForSelector('.status.conectado', { state: 'attached', timeout: 30000 })
   for (let i = 0; i < 60 && !(await A.locator('.dice-btns').count()) && !(await B.locator('.dice-btns').count()); i++) await A.waitForTimeout(250)
   await A.waitForTimeout(1500)
   if (await A.locator('.dice-btns button:text-is("Eu começo")').count()) await A.click('.dice-btns button:text-is("Eu começo")')
