@@ -3,7 +3,7 @@
  * ou, no arquivo local, neste navegador. E a partida do torneio que está sendo jogada nesta aba.
  */
 import { seriesDone, type Series } from '../../../shared/series'
-import { BASE } from '../account/account'
+import { BASE, loadSession } from '../account/account'
 import { clientId, reportGames, setResult, type Tourney } from './tourney'
 
 // ---------- Armazenamento ----------
@@ -31,7 +31,8 @@ export function forgetTourney(code: string) {
 }
 
 async function call(path: string, init?: RequestInit): Promise<Response> {
-  return fetch(`${BASE}${path}`, { ...init, headers: { 'content-type': 'application/json', 'x-cid': clientId() } })
+  const token = loadSession()?.token
+  return fetch(`${BASE}${path}`, { ...init, headers: { 'content-type': 'application/json', 'x-cid': clientId(), ...(token && { authorization: `Bearer ${token}` }) } })
 }
 
 export async function createRemote(t: Tourney): Promise<string> {

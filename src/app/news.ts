@@ -17,6 +17,7 @@ export type NewsItem = {
  * Função nova ⇒ uma entrada no começo, no mesmo envio que publica a função. Passou de umas 20? Tire as últimas.
  */
 export const NEWS: NewsItem[] = [
+  { id: 'torneio-aparelhos', icon: 'trophy', title: 'Torneio em qualquer aparelho', text: 'Quem cria um torneio com login pode começar e jogar em qualquer aparelho. Na loja, a equipe também pode começar.', go: 'grupos' },
   { id: 'aulas-lider', icon: 'book', title: 'Aulas por líder', text: 'Plano de jogo, cartas principais e situações para treinar com cada Líder dos decks prontos.', go: 'aulas' },
   { id: 'transmissao', icon: 'live', title: 'Transmitir a partida', text: 'Uma tela limpa para gravar ou mostrar ao vivo, no OBS ou em outra janela. Na partida, abra “Sala e opções”.', go: 'online' },
   { id: 'contra-cada-lider', icon: 'chart', title: 'Contra cada Líder', text: 'Veja no seu perfil contra quais Líderes você mais ganha e mais perde, online e contra o robô.', go: 'confrontos' },

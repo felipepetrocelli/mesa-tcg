@@ -193,9 +193,11 @@ export function Lobby(p: Props) {
   }, [token, groupOpen])
   /** Criando um torneio pela página do grupo. */
   const [tourneyGroup, setTourneyGroup] = useState<TourneyGroup>()
+  const [tourneyStaff, setTourneyStaff] = useState(false)
   const closeTourney = () => {
     setTourney(null)
     setTourneyGroup(undefined)
+    setTourneyStaff(false)
   }
   const [highlights, setHighlights] = useState(() => new URLSearchParams(location.search).has('destaques'))
   const [meta, setMeta] = useState(false)
@@ -655,8 +657,9 @@ export function Lobby(p: Props) {
           initialCode={group}
           byId={p.byId}
           covered={tourney !== null}
-          onTourney={(code, g) => {
+          onTourney={(code, g, staff) => {
             setTourneyGroup(g)
+            setTourneyStaff(!!staff)
             setTourney(code)
           }}
           onClose={() => setGroup(null)}
@@ -667,6 +670,8 @@ export function Lobby(p: Props) {
           myName={p.name}
           initialCode={tourney}
           group={tourneyGroup}
+          staff={tourneyStaff}
+          user={p.session?.user}
           ready={ready}
           notReadyText={notReady.replace(' para continuar.', ' na tela inicial.')}
           onPlay={(room, host) => {

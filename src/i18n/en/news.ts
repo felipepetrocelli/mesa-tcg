@@ -1,5 +1,7 @@
 /** Novidades do app (src/app/news.ts). */
 export default {
+  'Torneio em qualquer aparelho': 'Tournaments on any device',
+  'Quem cria um torneio com login pode começar e jogar em qualquer aparelho. Na loja, a equipe também pode começar': 'Create a tournament while logged in, then start it and play on any device. In a store, the staff can start it too',
   'Novidades': 'What\'s new',
   'Novidades do app': 'What\'s new in the app',
   'O que mudou no app': 'What changed in the app',

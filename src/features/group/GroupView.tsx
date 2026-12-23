@@ -38,7 +38,7 @@ type Props = {
   /** O torneio está aberto por cima: ao fechar, a lista se atualiza. */
   covered: boolean
   /** Abre um torneio pelo código, ou ('' com `group`) a criação de um torneio do grupo. */
-  onTourney: (code: string, group?: TourneyGroup) => void
+  onTourney: (code: string, group?: TourneyGroup, staff?: boolean) => void
   onClose: () => void
 }
 
@@ -223,7 +223,7 @@ export function GroupView({ session, initialCode, byId, covered, onTourney, onCl
                   me={session!.user}
                   covered={covered}
                   busy={busy}
-                  onOpen={onTourney}
+                  onOpen={(t) => onTourney(t, undefined, isStaff(g.me))}
                   onCreate={() => onTourney('', addTourney(g))}
                   onRemove={(t) => setAsk({ text: `Tirar o torneio "${t.name}" da página? Ele continua existindo pelo código ${t.code}.`, yes: 'Tirar da página', run: () => change(`/tourneys/${t.code}`, 'DELETE') })}
                 />
