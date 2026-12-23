@@ -14,6 +14,7 @@ import { GoalsPanel } from '../features/goals/Goals'
 import { readDaily, streakOf } from '../features/game/daily'
 import { refreshDaily } from '../features/game/dailySync'
 import { RulesView } from '../features/game/RulesView'
+import type { Meetup } from '../../shared/meetups'
 import type { Session } from '../features/account/account'
 import { askNotif, bgNotify, notifOn, notifSupported, setNotif } from '../features/account/bgNotify'
 import { CameraWizard, CAMWIZ_KEY } from '../features/camera/CameraWizard'
@@ -32,11 +33,13 @@ import { deckSize, type Deck } from '../features/decks/decks'
 import type { CamDevice } from '../features/camera/media'
 import { normalizeCode } from '../features/online/room'
 import { OpenRooms } from '../features/online/OpenRooms'
+import { AgendaPanel, MeetupBar } from '../features/online/Agenda'
+import { useMeetups } from '../features/online/meetups'
 import { VideoView } from '../features/camera/VideoView'
 import { PendingResults } from '../features/profile/PendingResults'
 import { HighlightAsks } from '../features/highlights/HighlightAsks'
 import { NewSetBar } from '../features/decks/NewSetBar'
-import { CollectionView, HighlightsView, MetaView, NewCardsView, GroupView, LeagueView, TourneyView, RankingView } from './lazy'
+import { CollectionView, HighlightsView, MeetupDialog, MetaView, NewCardsView, GroupView, LeagueView, TourneyView, RankingView } from './lazy'
 import type { TourneyGroup } from '../features/tourney/TourneyView'
 
 type Props = {
@@ -58,6 +61,8 @@ type Props = {
   onJoin: (code: string) => void
   /** Partida rápida: cria a sala com o código combinado pela fila. */
   onHost?: (code: string) => void
+  /** Partida marcada com um amigo: quem marcou cria a sala, o outro espera ele chegar. */
+  onMeetup?: (code: string, host: boolean) => void
   /** Assistir a uma partida (espectador). */
   onWatch?: (code: string) => void
   mode: 'fisico' | 'virtual'
@@ -119,6 +124,29 @@ export function Lobby(p: Props) {
   }
   const show = (t: HomeTab) => !phone || tab === t
   const [newcomer, knowsHow] = useNewcomer(!p.session && !p.decks.some((d) => !d.preset))
+  const agenda = useMeetups(p.session ?? null)
+  /** Janela de marcar partida: com quem, ou a partida que muda de horário. */
+  const [meet, setMeet] = useState<{ to?: string; move?: Meetup } | null>(null)
+  const [meetMsg, setMeetMsg] = useState('')
+  const enterMeetup = (m: Meetup) => {
+    if (p.mode !== m.mode) {
+      // Cada modo pede coisas diferentes (câmera, deck): troca e deixa a pessoa conferir antes de entrar.
+      p.setMode(m.mode)
+      setTab('jogar')
+      return setMeetMsg(m.mode === 'fisico' ? 'Mudei para cartas físicas, como vocês combinaram. Confira a câmera e o deck e entre de novo.' : 'Mudei para deck virtual, como vocês combinaram. Confira o deck e entre de novo.')
+    }
+    if (!ready) {
+      setTab('jogar')
+      return setMeetMsg(notReady)
+    }
+    setMeetMsg('')
+    void askNotif()
+    void agenda.enter(m).then((r) => {
+      if (!r) return
+      hit(r.host ? 'room' : 'join', ux())
+      p.onMeetup?.(r.code, r.host)
+    })
+  }
   const [rank, setRank] = useState(false)
   const [collection, setCollection] = useState(false)
   /** Cartas novas: a coleção aberta ('' = a mais nova). */
@@ -279,6 +307,7 @@ export function Lobby(p: Props) {
           )}
         </div>
       )}
+      <MeetupBar agenda={agenda} msg={meetMsg} onEnter={enterMeetup} onMove={(m) => setMeet({ move: m })} />
       <PendingResults session={p.session ?? null} />
       {!highlights && <HighlightAsks session={p.session ?? null} byId={p.byId} />}
       <NewSetBar onOpen={setNewSet} />
@@ -446,7 +475,8 @@ export function Lobby(p: Props) {
             )}
           </div>
           <div className="lp-social">
-            <FriendsPanel byId={p.byId} session={p.session ?? null} mode={p.mode} disabled={!ready} onInvite={p.onCreateCode} open={new URLSearchParams(location.search).has('amigos')} />
+            {p.session && <AgendaPanel agenda={agenda} onNew={() => setMeet({})} onMove={(m) => setMeet({ move: m })} onEnter={enterMeetup} />}
+            <FriendsPanel onSchedule={(to) => setMeet({ to })} byId={p.byId} session={p.session ?? null} mode={p.mode} disabled={!ready} onInvite={p.onCreateCode} open={new URLSearchParams(location.search).has('amigos')} />
           </div>
         </section>
       </div>}
@@ -517,6 +547,7 @@ export function Lobby(p: Props) {
         />
       )}
 
+      {meet && p.session && <MeetupDialog session={p.session} to={meet.to} move={meet.move} mode={p.mode} onDone={agenda.reload} onClose={() => setMeet(null)} />}
       {camWiz && <CameraWizard stream={p.preview} onClose={() => setCamWiz(false)} />}
       {collection && <CollectionView decks={p.decks} session={p.session ?? null} onClose={() => setCollection(false)} />}
       {newSet !== null && (

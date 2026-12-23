@@ -1908,6 +1908,73 @@ test('histórico: partida apagada volta com Desfazer (22/12)', async (errs) => {
   }
 })
 
+// Agenda: marcar pelo PC, aceitar no celular; quem foi convidado chega antes e a sala abre quando o outro entra.
+test('agenda: marcar partida com amigo, aceitar e os dois entrarem na sala (23/12)', async (errs) => {
+  const srv = spawn(process.execPath, [`${ROOT}/e2e/api-server.mjs`], { stdio: ['ignore', 'pipe', 'inherit'] })
+  try {
+    const url = await new Promise((ok, no) => (srv.stdout.once('data', (d) => ok(String(d).trim())), srv.once('exit', () => no(new Error('a API não subiu')))))
+    const post = async (path, body, token) => (await fetch(`${url}api/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) })).json()
+    const [ana, beto] = [await post('register', { user: 'ana', pass: 'segredo1' }), await post('register', { user: 'beto', pass: 'segredo1' })]
+    await post('friends', { name: 'beto' }, ana.token)
+    const shot = async (P, name) => process.env.SHOTS && P.screenshot({ path: `${process.env.SHOTS}/${name}.png` })
+    const device = async (acc, mobile) => {
+      const P = await page(browser, { errs, mobile })
+      await P.addInitScript((s) => {
+        localStorage.setItem('mesa.account.v1', JSON.stringify(s))
+        localStorage.setItem('mesa.name', s.user)
+      }, { user: acc.user, token: acc.token })
+      await P.goto(url)
+      await P.click('.mode-pick >> text=Deck virtual')
+      return P
+    }
+    const A = await device(ana, false)
+    await A.click('.mt-panel >> text=Marcar')
+    await A.waitForSelector('.meetup option:text-is("beto")', { state: 'attached' })
+    const two = (n) => String(n).padStart(2, '0')
+    const fill = async (P, d) => {
+      await P.fill('.meetup input[type=date]', `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`)
+      await P.fill('.meetup input[type=time]', `${two(d.getHours())}:${two(d.getMinutes())}`)
+      await P.click('.meetup button.primary')
+    }
+    await fill(A, new Date(Date.now() - 3600_000 * 24))
+    // O próprio campo de data recusa dia que já passou.
+    assert.equal(await A.locator('.meetup >> text=Pedido enviado').count(), 0)
+    await shot(A, 'marcar-pc')
+    await fill(A, new Date(Date.now() + 3 * 3600_000))
+    await A.waitForSelector('.meetup >> text=A pessoa não tem avisos ligados')
+    await A.click('.meetup >> text=Pronto')
+    await A.waitForSelector('.mt-row >> text=Esperando beto responder')
+
+    // No celular o pedido aparece no alto; propõe outro horário, daqui a pouco.
+    const B = await device(beto, true)
+    await B.waitForSelector('.mt-ask >> text=quer jogar com você')
+    await shot(B, 'pedido-celular')
+    await B.click('.mt-ask >> text=Outro horário')
+    await shot(B, 'outro-horario-celular')
+    await fill(B, new Date(Date.now() + 12 * 60_000))
+    await B.click('.meetup >> text=Pronto')
+    await A.reload()
+    await A.click('.mt-ask >> text=Aceitar')
+    await A.waitForSelector('.mt-open')
+    await A.waitForSelector('.mt-row >> text=Confirmada')
+    await shot(A, 'agenda-pc')
+
+    // beto (convidado) chega primeiro e espera, sem erro de "sala não encontrada".
+    await B.reload()
+    await B.waitForSelector('.mt-open')
+    await B.locator('.mt-panel').scrollIntoViewIfNeeded()
+    await shot(B, 'agenda-celular')
+    await B.click('.mt-open >> text=Entrar na sala')
+    await B.waitForFunction(() => /seu oponente ainda não chegou/.test(document.body.textContent))
+    await shot(B, 'espera-celular')
+    await A.click('.mt-open >> text=Entrar na sala')
+    await A.waitForSelector('.status.conectado', { state: 'attached', timeout: 30000 })
+    await B.waitForSelector('.status.conectado', { state: 'attached', timeout: 30000 })
+  } finally {
+    srv.kill()
+  }
+})
+
 test('app trava: tela de aviso no lugar da página em branco, e o erro chega sozinho ao admin (22/12)', async (errs) => {
   const srv = spawn(process.execPath, [`${ROOT}/e2e/api-server.mjs`], { stdio: ['ignore', 'pipe', 'inherit'] })
   try {

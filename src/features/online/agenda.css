@@ -1,0 +1,20 @@
+/* Agenda de partidas com amigos */
+.lp-social .mt-panel { margin: 0 0 12px; }
+.lobby .lp-rooms .mt-row { flex-wrap: wrap; gap: 8px 10px; }
+.mt-row .lp-room-who { flex: 1 1 150px; }
+.mt-row .lp-room-who small { white-space: normal; }
+.lp-room-who .mt-ok { color: #9df0c4; }
+.lp-room-who .mt-wait, .mt-err { color: #ffd98a; }
+.mt-acts { display: flex; gap: 6px; margin-left: auto; }
+.lobby .mt-panel .mt-acts button { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; padding: 8px 12px; }
+.mt-open { border-color: var(--ok-2); background: #16302a; }
+.dialog.meetup { width: min(440px, 100%); }
+.meetup form { display: flex; flex-direction: column; gap: 12px; }
+.meetup p { margin: 0; line-height: 1.45; }
+.meetup label { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
+.mt-when { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; }
+.mt-when input { width: 100%; min-width: 0; }
+@media (max-width: 700px) {
+  .mt-ask .pending-btns { width: 100%; flex-wrap: wrap; }
+  .lobby .mt-ask .pending-btns button { flex: 1 1 auto; }
+}
