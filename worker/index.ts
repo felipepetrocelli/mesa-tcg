@@ -16,6 +16,7 @@ import { Frozen, openDb } from './db/open.ts'
 import { cleanMatches } from './durable/matchmaker.ts'
 import { sessionUser } from './db/users.ts'
 import * as auth from './routes/auth.ts'
+import * as challenges from './routes/challenges.ts'
 import * as collection from './routes/collection.ts'
 import * as content from './routes/content.ts'
 import * as dailyRoutes from './routes/daily.ts'
@@ -50,6 +51,7 @@ const publicRoutes: Route<Ctx>[] = [
   ...looks.publicRoutes,
   ...profile.publicRoutes,
   ...dailyRoutes.publicRoutes,
+  ...challenges.publicRoutes,
   ...auth.publicRoutes,
   ...oauth.publicRoutes,
 ]
@@ -65,6 +67,7 @@ const authRoutes: Route<AuthCtx>[] = [
   ...profile.authRoutes,
   ...goals.authRoutes,
   ...dailyRoutes.authRoutes,
+  ...challenges.authRoutes,
   ...training.authRoutes,
   ...decks.authRoutes,
   ...database.authRoutes,
