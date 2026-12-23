@@ -115,6 +115,11 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 - **Textos de toque**: escreva "clique"; em tela de toque o app troca sozinho por "toque" e "segure" (`i18n/touch.ts`).
 - **Movimento**: animação nova não precisa de regra própria para quem pediu menos movimento; o fim do `index.css` desliga todas. Rolagem por código usa `SMOOTH` de `shared/motion.ts`.
 
+### Novidades do app
+- A lista fica em `src/app/news.ts` (`NewsView` mostra). **Função nova que o jogador usa ⇒ uma entrada no começo da lista, no mesmo PR**, com título, uma frase e para onde o botão "Abrir" leva; e o inglês em `src/i18n/en/news.ts`.
+- Abre sozinha só para quem já conhece o app, ao abrir a página, no máximo uma vez a cada 3 dias, e nunca por cima de link (sala, torneio, desafio…), partida em andamento ou assistente da câmera. Fora disso, a bolinha no botão "Novidades" avisa.
+- O que já foi visto fica no navegador (`mesa.news.v1`), pelos ids. Na primeira visita tudo conta como visto.
+
 ### Velocidade no celular
 - `public/sw.js` guarda no aparelho os arquivos de `/assets/`, a página inicial, as fotos das cartas (até 250, uns 60 MB) e o catálogo. A lista do que vai de onde está no começo do arquivo. Fonte de imagem ou de dados nova ⇒ confira se ela passa por ali.
 - Arquivo de `/assets/` que não existe mais volta da Cloudflare como a página inicial, com status 200. Por isso o `sw.js` confere o tipo antes de guardar, e não há `Cache-Control: immutable` no servidor.

@@ -24,4 +24,5 @@ Site: https://mesa-tcg.favpetrocelli.workers.dev (deploy automático da Cloudfla
 - Dados permanentes ficam no Supabase: mudança de tabela ou função só com arquivo novo em `supabase/migrations/` (nunca edite um já aplicado). Veja `docs/supabase.md`.
 - Não mude o formato de dado salvo em produção (chaves em `worker/db/keys.ts`) sem migração.
 - Segredos só em segredos do Worker (painel da Cloudflare ou `wrangler secret put`), nunca no código.
+- Função nova que o jogador usa ⇒ uma entrada no começo de `src/app/news.ts` (janela "Novidades").
 - Rota nova ou alterada na API ⇒ teste em `worker/test/`.
