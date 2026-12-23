@@ -1,11 +1,13 @@
 import { Dialog } from '../../shared/Dialog'
 import { Icon } from '../../shared/Icon'
 import { tr } from '../../i18n'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { CardImg } from '../../shared/CardImg'
 import { CopyButton } from '../../shared/CopyButton'
 import type { Card } from '../decks/cards'
-import { LEVEL_NAME, shareText, streakOf, type Daily, type DailyLog } from './daily'
+import { LEVEL_NAME, readDaily, shareText, streakOf, writeDaily, type Daily, type DailyLog } from './daily'
+import { syncDaily, tellDaily } from './dailySync'
+import type { DailyEvent } from '../../../shared/daily'
 import { DailyRank, RankNote } from './DailyRank'
 import type { VCard, VState } from './virtual'
 import './daily.css'
@@ -42,7 +44,30 @@ export function OppOpen({ opp, byId }: { opp: VState; byId: Map<string, Card> })
   )
 }
 
-export function DailyIntro({ d, log, opp, byId, onStart }: { d: Daily; log: DailyLog; opp: VState; byId: Map<string, Card>; onStart: () => void }) {
+export type IntroProps = { d: Daily; log: DailyLog; opp: VState; byId: Map<string, Card>; onStart: () => void }
+export type EndProps = { won: boolean; demo: boolean; log: DailyLog; onRestart: () => void; onSolution: () => void; onExit: () => void }
+type Update = Promise<((l: DailyLog) => DailyLog) | null>
+/** O que muda entre o desafio do dia e o de um amigo; a mesa, a dica e a solução são as mesmas. */
+export type PuzzleKit = {
+  name: string
+  /** Onde fica o registro: neste navegador (read/write) e na conta (tell avisa o que aconteceu; sync traz o que já havia). */
+  book: { read: () => DailyLog; write: (l: DailyLog) => void; tell: (kind: DailyEvent, l: DailyLog) => Update; sync: () => Update }
+  title: (l: DailyLog) => string
+  sub: (l: DailyLog) => string
+  intro: (p: IntroProps) => ReactNode
+  end: (p: EndProps) => ReactNode
+}
+const streakText = (n: number) => (n ? ` · ${n} ${n === 1 ? 'dia' : 'dias'} em seguida` : '')
+export const DAILY_KIT: PuzzleKit = {
+  name: 'Desafio do dia',
+  book: { read: readDaily, write: writeDaily, tell: tellDaily, sync: syncDaily },
+  title: (l) => `Desafio do dia nº ${l.n}`,
+  sub: (l) => `Tentativas: ${l.tries}${streakText(streakOf(l))}`,
+  intro: (p) => <DailyIntro {...p} />,
+  end: (p) => <DailyEnd key={p.log.tries} {...p} />,
+}
+
+function DailyIntro({ d, log, opp, byId, onStart }: IntroProps) {
   return (
     <Dialog className="dy-dialog" icon="puzzle" title={`Desafio do dia nº ${log.n}`} onClose={onStart} stay>
         <span className={`dy-level l${d.level}`}>{LEVEL_NAME[d.level]}</span>
@@ -83,7 +108,7 @@ export function DailyPanel({ d, opp, byId, hint, busy, demo, canSee, onHint, onR
   )
 }
 
-export function DailyEnd({ won, demo, log, onRestart, onSolution, onExit }: { won: boolean; demo: boolean; log: DailyLog; onRestart: () => void; onSolution: () => void; onExit: () => void }) {
+function DailyEnd({ won, demo, log, onRestart, onSolution, onExit }: EndProps) {
   const streak = streakOf(log)
   const [rank, setRank] = useState(false)
   const [text] = useState(() => shareText(log, link()).split('\n').map(tr).join('\n'))

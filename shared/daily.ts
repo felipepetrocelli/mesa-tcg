@@ -19,3 +19,20 @@ export type DailyEvent = (typeof DAILY_EVENTS)[number]
 export type DailyRankRow = { user: string; pos: number; tries: number; hint: boolean }
 /** me = a minha linha, mesmo fora das primeiras. total = quantos entraram no ranking. */
 export type DailyRanking = { n: number; list: DailyRankRow[]; me: DailyRankRow | null; total: number }
+
+/** Um lado da mesa, compacto. Cartas em campo: "OP01-001", com "*" se descansada. Pilhas: "OP01-001x3 OP01-002". */
+export type PuzzleSide = {
+  leader: string
+  chars?: string[]
+  stage?: string
+  hand: string[]
+  /** Da carta de cima para a de baixo (a de cima é a primeira a sair). */
+  life: string[]
+  trash?: string
+  deck: string
+  don: number
+  donRested?: number
+}
+export type PuzzleLevel = 1 | 2 | 3
+/** Mesa pronta em que dá para vencer neste turno: a do desafio do dia e a dos desafios entre amigos. */
+export type Puzzle = { level: PuzzleLevel; turn: number; me: PuzzleSide; opp: PuzzleSide }

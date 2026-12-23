@@ -47,7 +47,7 @@
         Video, voice and moves travel encrypted from your device to your opponent's. When a direct connection isn't possible, they may go through
         an intermediary server, which only relays the data. As in any direct connection over the internet, the other player's device learns
         your IP address. Your deck list also goes to them, to help with card recognition,
-        and, if you are logged in, so does your account name, for the friends score.
+        and, if you are logged in, so does your account name, for the friends score, leagues and groups.
       </p>
       <p>
         Anyone with the room code can watch the match, with the players' video and voice. Whoever created the room can turn this off in the “Spectators” option. We have no way to stop another person from recording their own screen, so
@@ -116,6 +116,11 @@
             <td>Until 1 year after the league ends. If you leave it or delete your account, your matches are removed from the standings.</td>
           </tr>
           <tr>
+            <th scope="row">Groups and stores</th>
+            <td>The page's name, description, address and link, which anyone with the link or code can see. Members, who helps run it, who was removed, scheduled tournaments and ranking matches, with date, Leaders and turns: only members can see them, and only the people who run the page see who was removed.</td>
+            <td>The page, until it is deleted or has no members. Matches, for 1 year. If you leave or delete your account, your matches are removed from the ranking.</td>
+          </tr>
+          <tr>
             <th scope="row">App meta</th>
             <td>How many matches each Leader won and lost against each other Leader, added up by day. It is public and doesn't say who played.</td>
             <td>No set period. As it doesn't contain your name, it stays in the totals after you delete your account.</td>
@@ -129,6 +134,11 @@
             <th scope="row">Daily challenge</th>
             <td>Which challenges you solved, in how many tries, and whether you used a hint or saw the solution. Your name, tries and hint use appear in the challenge ranking, which is public.</td>
             <td>Until you delete your account.</td>
+          </tr>
+          <tr>
+            <th scope="row">Friend challenges</th>
+            <td>The challenges you create (name, board and date) and, for the ones you receive or play while logged in, your tries, whether you used a hint or saw the solution, and whether you solved it. Anyone with the link can see the board, the challenge name and the name of its creator. Results are only shown to the creator and to those who received or played it.</td>
+            <td>1 year after it is created, or until the creator deletes the challenge or their account. If you remove the challenge from your list or delete your account, you leave the results.</td>
           </tr>
           <tr>
             <th scope="row">Matchup practice</th>
@@ -246,7 +256,7 @@
       <p>These services receive your IP address and technical browser data when they are used. They have their own policies, and some of them are outside Brazil.</p>
       <ul>
         <li><strong>Cloudflare:</strong> hosts the site and stores what is temporary (open logins, notifications and usage limits), tournaments, last time online, usage counts, Quick match encounters, shared matches, profile photos and a daily backup of the database, deleted after 14 days.</li>
-        <li><strong>Supabase:</strong> stores accounts, profiles, rankings, decks, friends, blocks, reports, suspensions, friends scores, leagues, card collections, table looks, the status of profile photos, achievements and missions, daily challenge, practice matches, card corrections, bugs and suggestions and app errors, in a database in São Paulo.</li>
+        <li><strong>Supabase:</strong> stores accounts, profiles, rankings, decks, friends, blocks, reports, suspensions, friends scores, leagues, groups and stores, card collections, table looks, the status of profile photos, achievements and missions, daily challenge, friend challenges, practice matches, card corrections, bugs and suggestions and app errors, in a database in São Paulo.</li>
         <li><strong>PeerJS and Google:</strong> help the two devices find each other for the match. PeerJS may also relay the encrypted video and voice.</li>
         <li><strong>GitHub, DotGG, OPTCG API and Limitless TCG:</strong> provide card texts and images.</li>
         <li><strong>Google, Mozilla, Apple or Microsoft:</strong> deliver notifications, depending on your browser.</li>
