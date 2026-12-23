@@ -65,7 +65,7 @@ test('vigia da publicação: entrou no ar, deu erro ou demorou', async (t) => {
   const at = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`
   const run = (limit: number) =>
     new Promise<number>((r) => {
-      const env = { ...process.env, SHA: 'novo', TITLE: 'Chat\n\ndetalhe', REPO: 'a/b', SITE: at, API: at, EVERY_MS: '20', LIMIT_MS: String(limit), ACTIONS_ID_TOKEN_REQUEST_URL: `${at}/id?x=1` }
+      const env = { ...process.env, SHA: 'novo', TITLE: 'Chat\n\ndetalhe', REPO: 'a/b', SITE: at, API: at, EVERY_MS: '20', LIMIT_MS: String(limit), GRACE_MS: '300', ACTIONS_ID_TOKEN_REQUEST_URL: `${at}/id?x=1` }
       execFile(process.execPath, ['scripts/watch-deploy.mjs'], { env }, (e) => r(e ? Number(e.code) : 0))
     })
   const cf = (id: number, status: string, conclusion: string | null) => ({ id, status, conclusion, app: { slug: 'cloudflare-workers-and-pages' } })
@@ -79,6 +79,13 @@ test('vigia da publicação: entrou no ar, deu erro ou demorou', async (t) => {
   checks = [cf(1, 'completed', 'failure')]
   assert.equal(await run(60_000), 1)
   assert.deepEqual(alerts, [{ title: 'Chat', failed: true }])
+
+  // Falhou só a prévia de um branch no mesmo commit: a publicação entra logo depois.
+  alerts = []
+  setTimeout(() => (commit = 'novo'), 100)
+  assert.equal(await run(60_000), 0)
+  assert.deepEqual(alerts, [])
+  commit = 'velho'
 
   // Falhou, mas tentaram de novo: vale a tentativa mais nova.
   alerts = []

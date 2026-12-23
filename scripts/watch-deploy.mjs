@@ -7,6 +7,8 @@ const SITE = process.env.SITE ?? 'https://mesa-tcg.favpetrocelli.workers.dev'
 const API = process.env.API ?? 'https://api.github.com'
 const EVERY = Number(process.env.EVERY_MS ?? 30_000)
 const LIMIT = Number(process.env.LIMIT_MS ?? 40 * 60_000)
+/** A prévia de um branch parado neste mesmo commit aparece com o mesmo nome: espera a publicação de verdade antes de dizer que deu erro. */
+const GRACE = Number(process.env.GRACE_MS ?? 10 * 60_000)
 
 const getJson = async (url, headers = {}) => {
   // Falha de rede não é falha de publicação: tenta de novo na próxima volta.
@@ -33,7 +35,8 @@ async function alert(failed) {
 }
 
 const end = Date.now() + LIMIT
-let failed
+let failed = false
+let failedAt = 0
 for (;;) {
   if (await isLive()) {
     console.log(`No ar: ${SHA}`)
@@ -41,7 +44,8 @@ for (;;) {
   }
   const b = await build()
   failed = b?.status === 'completed' && !['success', 'skipped', 'neutral'].includes(b.conclusion)
-  if (failed || Date.now() > end) {
+  failedAt = failed ? failedAt || Date.now() : 0
+  if ((failed && Date.now() - failedAt >= GRACE) || Date.now() > end) {
     console.log(`::error::Esta versão não entrou no ar: ${failed ? 'a Cloudflare deu erro' : 'passou do tempo'}. ${b?.details_url ?? ''}`)
     break
   }
