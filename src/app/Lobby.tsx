@@ -14,7 +14,8 @@ import { GoalsPanel } from '../features/goals/Goals'
 import { readDaily, streakOf } from '../features/game/daily'
 import { refreshDaily } from '../features/game/dailySync'
 import { RulesView } from '../features/game/RulesView'
-import type { Session } from '../features/account/account'
+import { accountAvailable, call, type Session } from '../features/account/account'
+import type { GroupSummary } from '../../shared/group'
 import { askNotif, bgNotify, notifOn, notifSupported, setNotif } from '../features/account/bgNotify'
 import { CameraWizard, CAMWIZ_KEY } from '../features/camera/CameraWizard'
 import { hit } from '../features/account/usage'
@@ -122,6 +123,19 @@ export function Lobby(p: Props) {
   const [tourney, setTourney] = useState<string | null>(() => new URLSearchParams(location.search).get('torneio'))
   const [league, setLeague] = useState<string | null>(() => new URLSearchParams(location.search).get('liga'))
   const [group, setGroup] = useState<string | null>(() => new URLSearchParams(location.search).get('grupo'))
+  /** Recados novos nos grupos da conta: confere ao abrir a tela e ao fechar a janela dos grupos. */
+  const [groupNews, setGroupNews] = useState(0)
+  const groupOpen = group !== null
+  const token = p.session?.token
+  useEffect(() => {
+    if (!accountAvailable || groupOpen) return
+    let gone = false
+    const get = token ? call<{ groups: GroupSummary[] }>('/api/groups', { token }).then((r) => r.groups) : Promise.resolve([])
+    get.then((l) => !gone && setGroupNews(l.reduce((n, x) => n + x.unread, 0)), () => {})
+    return () => {
+      gone = true
+    }
+  }, [token, groupOpen])
   /** Criando um torneio pela página do grupo. */
   const [tourneyGroup, setTourneyGroup] = useState<TourneyGroup>()
   const closeTourney = () => {
@@ -491,7 +505,7 @@ export function Lobby(p: Props) {
           <div className="lp-tiles">
             <Tile icon="trophy" tone="blue" title="Torneio entre amigos" text="Suíço, todos contra todos ou mata-mata" hint="Monte um torneio com seus amigos: rodadas, resultados e classificação" onClick={() => setTourney('')} />
             <Tile icon="calendar" tone="blue" title="Liga entre amigos" text="Tabela que dura semanas; joguem quando der" hint="Um grupo de amigos com tabela própria, que dura semanas" onClick={() => setLeague('')} />
-            <Tile icon="friends" tone="blue" title="Grupos e lojas" text="Página com membros, ranking do mês e torneios" hint="Crie a página do seu grupo ou da sua loja, ou entre em uma com o código" onClick={() => setGroup('')} />
+            <Tile icon="friends" tone="blue" title="Grupos e lojas" text="Página com membros, recados, ranking do mês e torneios" badge={groupNews} hint="Crie a página do seu grupo ou da sua loja, ou entre em uma com o código" onClick={() => setGroup('')} />
             {p.byId && <Tile icon="medal" tone="blue" title="Ranking e perfil" text="Pontos da partida rápida, desafio do dia e suas partidas" hint="Ranking da partida rápida, ranking do desafio do dia e o seu perfil" onClick={() => setRank(true)} />}
             <Tile icon="trend" tone="blue" title="Meta do app" text="Líderes que mais vencem aqui e contra quem perdem" hint="Taxa de vitória de cada Líder nas partidas online do app" onClick={() => setMeta(true)} />
             {p.byId && <Tile icon="star" tone="blue" title="Partidas em destaque" text="Assista às melhores da semana e vote" hint="Replays autorizados pelos dois jogadores" onClick={() => setHighlights(true)} />}
@@ -505,6 +519,7 @@ export function Lobby(p: Props) {
         <HomeNav
           tab={tab}
           busy={!!quick}
+          news={groupNews > 0}
           onTab={(t) => {
             setTab(t)
             window.scrollTo({ top: 0 })
