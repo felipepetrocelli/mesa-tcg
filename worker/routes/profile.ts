@@ -35,14 +35,18 @@ export const publicRoutes: Route<Ctx>[] = [
   },
 ]
 
+/** O placar entre amigos conta cada jogo, sem saber de séries. */
+const lossOnly = ({ at, leader, oppLeader, turns }: LossRow | MatchRow): LossRow => ({ at, leader, oppLeader, turns })
+
 /** Quem perdeu admitiu a derrota: ponto único do que soma por confronto entre duas contas (placar entre amigos e ligas).
  * Devolve os nomes das ligas em que contou. */
 export async function onLoss(env: Env, loser: string, winner: string, row: LossRow): Promise<string[]> {
   // Vale a hora em que a derrota foi admitida: o placar ignora uma derrota mais velha que a última da dupla.
-  if (await areFriends(env.DB, loser, winner)) await addLoss(env.DB, loser, winner, { ...row, at: Date.now() })
+  if (await areFriends(env.DB, loser, winner)) await addLoss(env.DB, loser, winner, { ...lossOnly(row), at: Date.now() })
   return addLeagueLoss(env.DB, loser, winner, row)
 }
-const lossRow = ({ at, leader, oppLeader, turns }: MatchRow): LossRow => ({ at, leader, oppLeader, turns })
+/** Jogos que o perdedor venceu numa melhor de 3 (2 × 0 ou 2 × 1); outra coisa não é fim de série. */
+export const readBo3 = (x: unknown) => (x === 0 || x === 1 ? x : undefined)
 
 /**
  * Fim de partida online. Se a sala (`code`) veio da fila com as duas contas logadas, o resultado espera o do oponente
@@ -50,7 +54,7 @@ const lossRow = ({ at, leader, oppLeader, turns }: MatchRow): LossRow => ({ at, 
  * `vs` = conta do oponente, para o placar entre amigos e as ligas.
  */
 async function result({ req, env, user }: AuthCtx) {
-  const b = await body<MatchRow & { vs: string; code: string }>(req)
+  const b = await body<MatchRow & { vs: string; code: string; bo3: number }>(req)
   const row: MatchRow = {
     at: Date.now(),
     won: !!b.won,
@@ -65,7 +69,7 @@ async function result({ req, env, user }: AuthCtx) {
   const r = code ? await reportRanked(env, user, code, row) : { state: null }
   const prof = r.state ? await profileOf(env.DB, user) : await recordMatch(env.DB, user, row)
   const vs = normUser(b.vs)
-  const leagues = !row.won && vs !== user && USER_RE.test(vs) ? await onLoss(env, user, vs, lossRow(row)) : undefined
+  const leagues = !row.won && vs !== user && USER_RE.test(vs) ? await onLoss(env, user, vs, { ...lossOnly(row), bo3: readBo3(b.bo3) }) : undefined
   return json({ ...prof, ...(r.state && { ranked: r }), leagues })
 }
 
@@ -86,7 +90,7 @@ export const authRoutes: Route<AuthCtx>[] = [
       if (typeof b.lost !== 'boolean') return fail('Resposta inválida.')
       try {
         const { winner, row } = await confirmRanked(env, user, String(b.id ?? ''), b.lost)
-        if (b.lost) await onLoss(env, user, winner, lossRow(row))
+        if (b.lost) await onLoss(env, user, winner, lossOnly(row))
       } catch (e) {
         if (e instanceof RankedError) return fail(e.message, e.status)
         throw e

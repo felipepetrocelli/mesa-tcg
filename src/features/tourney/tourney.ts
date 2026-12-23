@@ -1,13 +1,11 @@
 /**
- * Torneio entre amigos: chaves, rodadas e classificação.
- * O estado inteiro fica num JSON pequeno guardado no servidor (Durable Object com controle de versão)
- * ou, no arquivo local, neste navegador. Toda a lógica roda aqui no app.
+ * Torneio entre amigos: chaves, rodadas e classificação. Toda a lógica roda aqui no app, sem tela e sem rede;
+ * guardar e carregar fica em `tourneyStore.ts`.
  */
-import { BASE } from '../account/account'
 
 export type TFormat = 'swiss' | 'rr' | 'ko'
-/** Partida: índices dos jogadores; b = null é folga (a vence sozinho); w = índice do vencedor. */
-export type TMatch = { a: number; b: number | null; w: number | null }
+/** Partida: índices dos jogadores; b = null é folga (a vence sozinho); w = índice do vencedor; g = jogos de cada um na melhor de 3. */
+export type TMatch = { a: number; b: number | null; w: number | null; g?: [number, number] }
 export type Tourney = {
   name: string
   format: TFormat
@@ -15,6 +13,8 @@ export type Tourney = {
   rounds: TMatch[][]
   maxRounds: number
   created: number
+  /** Cada confronto é uma melhor de 3 (sem o campo = partida única). */
+  best?: 3
   /** 'lobby': esperando os amigos entrarem (sem rodadas ainda). Sem campo = já começou (torneios antigos). */
   status?: 'lobby' | 'running'
   /** Navegador de quem criou (só ele começa o torneio e tira jogadores da sala). */
@@ -67,7 +67,12 @@ function autoBots(t: Tourney): Tourney {
     if (!hit) return cur
     const pa = w(botOf(cur, hit.a)!)
     const pb = w(botOf(cur, hit.b)!)
-    cur = setResultRaw(cur, hit.r, hit.m, Math.random() * (pa + pb) < pa ? hit.a : hit.b)
+    const game = () => Math.random() * (pa + pb) < pa
+    if (cur.best === 3) {
+      const g: [number, number] = [0, 0]
+      while (Math.max(...g) < 2) g[game() ? 0 : 1]++
+      cur = setGamesRaw(cur, hit.r, hit.m, g)
+    } else cur = setResultRaw(cur, hit.r, hit.m, game() ? hit.a : hit.b)
   }
   return cur
 }
@@ -144,9 +149,9 @@ export function clientId(): string {
 }
 
 /** Sala de espera: quem cria entra primeiro; os outros entram pelo link ou código. */
-export function newLobby(name: string, format: TFormat, ownerName: string, roundMin = 0): Tourney {
+export function newLobby(name: string, format: TFormat, ownerName: string, roundMin = 0, best: 1 | 3 = 1): Tourney {
   const cid = clientId()
-  return { roundMin, name, format, players: [ownerName], pids: [cid], owner: cid, rounds: [], maxRounds: 0, created: Date.now(), status: 'lobby' }
+  return { roundMin, ...(best === 3 && { best }), name, format, players: [ownerName], pids: [cid], owner: cid, rounds: [], maxRounds: 0, created: Date.now(), status: 'lobby' }
 }
 
 /** Entra na sala de espera (ou só atualiza o nome, se já estava). */
@@ -179,11 +184,11 @@ export function startTourney(t: Tourney): Tourney {
   return autoBots({ ...t, rounds: made.rounds, maxRounds: made.maxRounds, status: 'running', roundStart: [now] })
 }
 
-export type Standing = { i: number; name: string; wins: number; losses: number; byes: number; played: number; tb: number; out: boolean }
+export type Standing = { i: number; name: string; wins: number; losses: number; byes: number; played: number; tb: number; /** Jogos vencidos e perdidos (melhor de 3). */ games: [number, number]; out: boolean }
 
-/** Classificação: vitórias (folga conta como vitória), depois soma das vitórias dos adversários. */
+/** Classificação: vitórias (folga conta como vitória), depois soma das vitórias dos adversários e, na melhor de 3, saldo de jogos. */
 export function standings(t: Tourney): Standing[] {
-  const s: Standing[] = t.players.map((name, i) => ({ i, name, wins: 0, losses: 0, byes: 0, played: 0, tb: 0, out: false }))
+  const s: Standing[] = t.players.map((name, i) => ({ i, name, wins: 0, losses: 0, byes: 0, played: 0, tb: 0, games: [0, 0], out: false }))
   const opps: number[][] = t.players.map(() => [])
   for (const r of t.rounds)
     for (const m of r) {
@@ -195,6 +200,10 @@ export function standings(t: Tourney): Standing[] {
       }
       opps[m.a].push(m.b)
       opps[m.b].push(m.a)
+      if (m.g) {
+        s[m.a].games = [s[m.a].games[0] + m.g[0], s[m.a].games[1] + m.g[1]]
+        s[m.b].games = [s[m.b].games[0] + m.g[1], s[m.b].games[1] + m.g[0]]
+      }
       if (m.w === null) continue
       const l = m.w === m.a ? m.b : m.a
       s[m.w].wins++
@@ -204,7 +213,8 @@ export function standings(t: Tourney): Standing[] {
       if (t.format === 'ko') s[l].out = true
     }
   for (const x of s) x.tb = opps[x.i].reduce((a, o) => a + s[o].wins, 0)
-  return [...s].sort((a, b) => b.wins - a.wins || b.tb - a.tb || a.losses - b.losses || a.name.localeCompare(b.name))
+  const diff = (x: Standing) => x.games[0] - x.games[1]
+  return [...s].sort((a, b) => b.wins - a.wins || b.tb - a.tb || diff(b) - diff(a) || a.losses - b.losses || a.name.localeCompare(b.name))
 }
 
 export const roundDone = (r: TMatch[]) => r.every((m) => m.w !== null)
@@ -268,6 +278,18 @@ export function setResult(t: Tourney, r: number, m: number, w: number | null): T
   return autoBots(setResultRaw(t, r, m, w))
 }
 
+/** Melhor de 3: jogos já vencidos por cada um. Os dois apps mandam o mesmo placar, então um repetido ou atrasado não muda nada. */
+export function reportGames(t: Tourney, r: number, m: number, g: [number, number]): Tourney {
+  const cur = t.rounds[r]?.[m]
+  if (!cur || cur.b === null || cur.w !== null || g[0] + g[1] <= (cur.g?.[0] ?? 0) + (cur.g?.[1] ?? 0)) return t
+  return autoBots(setGamesRaw(t, r, m, g))
+}
+function setGamesRaw(t: Tourney, r: number, m: number, g: [number, number]): Tourney {
+  const cur = t.rounds[r][m]
+  const nt = { ...t, rounds: t.rounds.map((round, i) => (i === r ? round.map((x, k) => (k === m ? { ...x, g } : x)) : round)) }
+  return Math.max(...g) < 2 ? nt : setResultRaw(nt, r, m, g[0] > g[1] ? cur.a : cur.b)
+}
+
 function setResultRaw(t: Tourney, r: number, m: number, w: number | null): Tourney {
   const rounds = t.rounds.map((round) => round.map((x) => ({ ...x })))
   const match = rounds[r]?.[m]
@@ -275,6 +297,7 @@ function setResultRaw(t: Tourney, r: number, m: number, w: number | null): Tourn
   // Mudar um resultado de uma rodada que já tem a seguinte só vale para todos contra todos.
   if (t.format !== 'rr' && r < rounds.length - 1) return t
   match.w = w
+  if (w === null) delete match.g
   let nt = { ...t, rounds }
   const nr = nextRound(nt)
   if (nr) nt = { ...nt, rounds: [...nt.rounds, nr], roundStart: [...(nt.roundStart ?? []), Date.now()] }
@@ -285,101 +308,3 @@ function setResultRaw(t: Tourney, r: number, m: number, w: number | null): Tourn
 
 /** Código da sala de uma partida do torneio: igual para os dois jogadores. */
 export const matchRoom = (code: string, r: number, m: number) => `T${code}${String.fromCharCode(65 + (r % 26))}${(m % 36).toString(36).toUpperCase()}`
-
-// ---------- Armazenamento ----------
-
-export const tourneyOnline = BASE !== null
-const LOCAL_KEY = 'mesa.tourney.local.'
-const LIST_KEY = 'mesa.tourneys'
-
-export type Stored = { v: number; data: Tourney }
-
-export function myTourneys(): { code: string; name: string }[] {
-  try {
-    return JSON.parse(localStorage.getItem(LIST_KEY) ?? '[]')
-  } catch {
-    return []
-  }
-}
-export function rememberTourney(code: string, name: string) {
-  const list = myTourneys().filter((x) => x.code !== code)
-  list.unshift({ code, name })
-  localStorage.setItem(LIST_KEY, JSON.stringify(list.slice(0, 20)))
-}
-export function forgetTourney(code: string) {
-  localStorage.setItem(LIST_KEY, JSON.stringify(myTourneys().filter((x) => x.code !== code)))
-}
-
-async function call(path: string, init?: RequestInit): Promise<Response> {
-  return fetch(`${BASE}${path}`, { ...init, headers: { 'content-type': 'application/json', 'x-cid': clientId() } })
-}
-
-export async function createRemote(t: Tourney): Promise<string> {
-  if (BASE === null) {
-    const code = 'L' + Math.random().toString(36).slice(2, 6).toUpperCase().padEnd(4, '0')
-    localStorage.setItem(LOCAL_KEY + code, JSON.stringify({ v: 1, data: t }))
-    return code
-  }
-  const r = await call('/api/tourney', { method: 'POST', body: JSON.stringify(t) })
-  const d = (await r.json().catch(() => ({}))) as { code?: string; error?: string }
-  if (!r.ok || !d.code) throw new Error(d.error ?? `erro ${r.status}`)
-  return d.code
-}
-
-export async function loadRemote(code: string): Promise<Stored> {
-  if (code.startsWith('L') || BASE === null) {
-    const raw = localStorage.getItem(LOCAL_KEY + code)
-    if (!raw) throw new Error(BASE === null ? 'Esse torneio não está neste navegador. Torneios com amigos funcionam no site publicado.' : 'Torneio não encontrado.')
-    return JSON.parse(raw)
-  }
-  const r = await call(`/api/tourney/${encodeURIComponent(code)}`)
-  const d = (await r.json().catch(() => ({}))) as Stored & { error?: string }
-  if (!r.ok) throw new Error(d.error ?? `erro ${r.status}`)
-  return d
-}
-
-/** Aplica uma mudança com controle de versão (tenta de novo se outro jogador mudou antes). */
-export async function updateRemote(code: string, fn: (t: Tourney) => Tourney): Promise<Stored> {
-  for (let i = 0; i < 4; i++) {
-    const cur = await loadRemote(code)
-    const data = fn(cur.data)
-    const next = { v: cur.v + 1, data }
-    if (code.startsWith('L') || BASE === null) {
-      localStorage.setItem(LOCAL_KEY + code, JSON.stringify(next))
-      return next
-    }
-    const r = await call(`/api/tourney/${encodeURIComponent(code)}`, { method: 'PUT', body: JSON.stringify({ v: cur.v, data }) })
-    if (r.status === 409) continue
-    const d = (await r.json().catch(() => ({}))) as Stored & { error?: string }
-    if (!r.ok) throw new Error(d.error ?? `erro ${r.status}`)
-    return d
-  }
-  throw new Error('Muitas mudanças ao mesmo tempo. Tente de novo.')
-}
-
-// ---------- Partida do torneio em andamento (para mandar o resultado sozinho no fim) ----------
-
-const CUR_KEY = 'mesa.tmatch'
-export type CurMatch = { code: string; r: number; m: number; room: string; me: number }
-export const setCurMatch = (c: CurMatch | null) => (c ? sessionStorage.setItem(CUR_KEY, JSON.stringify(c)) : sessionStorage.removeItem(CUR_KEY))
-export function curMatch(): CurMatch | null {
-  try {
-    return JSON.parse(sessionStorage.getItem(CUR_KEY) ?? 'null')
-  } catch {
-    return null
-  }
-}
-
-/** No fim de uma partida online, registra o resultado no torneio (se a sala for de um torneio). */
-export async function reportFromRoom(roomCode: string, won: boolean) {
-  const c = curMatch()
-  if (!c || c.room !== roomCode) return null
-  const st = await updateRemote(c.code, (t) => {
-    const m = t.rounds[c.r]?.[c.m]
-    if (!m || m.b === null || m.w !== null) return t
-    const other = m.a === c.me ? m.b : m.a
-    return setResult(t, c.r, c.m, won ? c.me : other)
-  })
-  setCurMatch(null)
-  return st.data
-}

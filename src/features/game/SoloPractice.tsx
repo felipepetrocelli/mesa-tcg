@@ -74,7 +74,10 @@ const BOT: Side = 1
 
 /** Prática solo: você controla os dois lados, um de cada vez, e pode voltar qualquer jogada. */
 /** Partida de torneio contra um robô: deck e nível do robô vêm do torneio; o resultado é mandado no fim. */
-export type SoloMatch = { bot: { deck: string | null; level: BotLevel }; botName: string; myName: string; onResult: (won: boolean) => void }
+export type SoloMatch = { bot: { deck: string | null; level: BotLevel }; botName: string; myName: string; onResult: (won: boolean) => void; best3?: SoloBest3 }
+/** Melhor de 3 contra o robô do torneio: jogos antes deste (meus, do robô), quem começa (nulo = eu escolho; sem valor = sorteio)
+ * e os decks do jogo 1. onNext abre o próximo jogo. */
+export type SoloBest3 = { score: [number, number]; first?: Side | null; decks?: [string, string]; onNext: (first: Side | null, decks: [string, string]) => void }
 
 /** Treino de confronto: decks, nível e quem começa já escolhidos. resume: volta à partida guardada. */
 export type SoloTrain = { setup: TrainSetup; resume?: boolean; onNext: () => void }
@@ -88,7 +91,11 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
   const [demo, setDemo] = useState(false)
   useWakeLock(true)
   // Histórico completo: cada ação vira um passo. "at" é o passo que está na tela.
-  const [hist, setHist] = useState<{ steps: Snap[]; at: number }>({ steps: [START], at: 0 })
+  const [hist, setHist] = useState<{ steps: Snap[]; at: number }>(() => {
+    // Melhor de 3 do torneio, robô perdeu o jogo anterior: ele escolhe começar.
+    const first = match?.best3?.first
+    return { steps: [first == null ? START : { ...START, first, log: [{ side: null, text: `${match!.botName} perdeu o jogo anterior e escolheu começar.` }] }], at: 0 }
+  })
   // Contra o robô: você fica sempre embaixo (Jogador 1) e o robô joga o lado de cima.
   /** Tapete e verso escolhidos: valem para o meu lado (0). */
   const { look } = useMyLook()
@@ -122,7 +129,13 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
     setHist((h) => ({ ...h, at: Math.max(0, Math.min(h.steps.length - 1, i)) }))
   }
 
-  const [deckIdx, setDeckIdx] = useState<[number, number]>([0, 0])
+  const best3 = match?.best3
+  const [deckIdx, setDeckIdx] = useState<[number, number]>(() => [Math.max(0, decks.findIndex((d) => d.name === best3?.decks?.[0])), 0])
+  /** Placar da melhor de 3 contando o jogo da mesa, se ele já acabou. */
+  const games: [number, number] = best3 ? [best3.score[0] + (g.winner === 0 ? 1 : 0), best3.score[1] + (g.winner === 1 ? 1 : 0)] : [0, 0]
+  const gameNo = best3 ? best3.score[0] + best3.score[1] + 1 : 1
+  /** Perdi o jogo anterior: eu escolho quem começa. */
+  const iPick = !!best3 && best3.first === null
   // Guarda a partida em andamento; a que acabou é apagada.
   const [saved, setSaved] = useState<SoloSave | null>(() => (match || staged || train ? null : loadSolo(SOLO_SAVE)))
   const trainSetup = train?.setup
@@ -192,7 +205,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const score = useMemo(() => (trainSetup ? summarize(rowsOf(loadTrain(), setupMatchup(trainSetup))) : null), [trainSetup, savedN])
   const giveUp = () => {
-    if (!confirm('Desistir desta partida? Ela conta como derrota no confronto.')) return
+    if (!confirm(match ? 'Desistir desta partida? Ela conta como derrota.' : 'Desistir desta partida? Ela conta como derrota no confronto.')) return
     setPicking(null)
     setBattle(null)
     setTriggers(null)
@@ -909,11 +922,14 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
     if (!match || g.p[1] || !decks.length || hist.at !== 0) return
     if (!matchDeck.current) {
       const presets = decks.filter((d) => d.preset)
-      matchDeck.current = (match.bot.deck && decks.find((d) => d.name === match.bot.deck)) || presets[Math.floor(Math.random() * presets.length)] || decks[0]
+      const same = best3?.decks?.[1] ?? match.bot.deck
+      matchDeck.current = (same && decks.find((d) => d.name === same)) || presets[Math.floor(Math.random() * presets.length)] || decks[0]
     }
     setupSide(1, matchDeck.current)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [match, g.p[1], decks.length])
+  const moreGames = !!best3 && g.winner != null && Math.max(...games) < 2
+  const nextMatchGame = () => best3?.onNext(g.winner === 0 ? 1 : null, [g.p[0]?.deckName ?? '', matchDeck.current?.name ?? ''])
   const reported = useRef(false)
   useEffect(() => {
     if (!match || g.winner == null || reported.current) return
@@ -1183,7 +1199,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
               ) : (
               <>
                 <span>Quem começa?</span>
-                {match ? (
+                {match && !iPick ? (
                   <button className="primary" onClick={() => chooseFirst(Math.random() < 0.5 ? 0 : 1)}>
                     <Icon name="dice" size={16} /> Sortear
                   </button>
@@ -1237,7 +1253,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
                 {needFirst && (
                   <div className="solo-first">
                     <span>1º passo: quem começa?</span>
-                    {match ? (
+                    {match && !iPick ? (
                       <button className="primary" onClick={() => chooseFirst(Math.random() < 0.5 ? 0 : 1)}>
                         <Icon name="dice" size={16} /> Sortear
                       </button>
@@ -1300,7 +1316,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
                 <TrainScore sum={score} compact />
               </>
             )}
-            {match && <span className="small"><Icon name="trophy" size={16} /> Partida do torneio contra {match.botName}</span>}
+            {match && <span className="small"><Icon name="trophy" size={16} /> Partida do torneio contra {match.botName}{best3 ? ` · Melhor de 3, jogo ${gameNo} (${games[0]} × ${games[1]})` : ''}</span>}
             {!match && !staged && !train && (
               <details className="mp-more" key={g.turn > 0 ? 'jogo' : 'inicio'} open={g.turn === 0}>
                 <summary>
@@ -1359,8 +1375,8 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
                   <Icon name="help" />
                 </button>
               )}
-              {train && g.turn > 0 && g.winner == null && (
-                <button onClick={giveUp} title="Encerra a partida e conta como derrota no confronto">
+              {(train || match) && g.turn > 0 && g.winner == null && (
+                <button onClick={giveUp} title={match ? 'Encerra a partida e conta como derrota' : 'Encerra a partida e conta como derrota no confronto'}>
                   <Icon name="flag" size={17} /> Desistir
                 </button>
               )}
@@ -1434,8 +1450,18 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
                   </>
                 ) : match ? (
                   <div className="row">
-                    <span className="muted small">O resultado foi para o torneio.</span>
-                    <button className="primary" onClick={onExit}>
+                    {best3 && (
+                      <strong className="tn-score">
+                        Melhor de 3: {games[0]} × {games[1]}
+                      </strong>
+                    )}
+                    <span className="muted small">{!moreGames ? 'O resultado foi para o torneio.' : g.winner === 0 ? 'O robô começa o próximo jogo.' : 'Você escolhe quem começa o próximo jogo.'}</span>
+                    {moreGames && (
+                      <button className="primary" onClick={nextMatchGame}>
+                        <Icon name="next" size={16} /> Jogar o jogo {gameNo + 1}
+                      </button>
+                    )}
+                    <button className={moreGames ? '' : 'primary'} onClick={onExit}>
                       <Icon name="trophy" size={16} /> Voltar ao torneio
                     </button>
                     {shareBtn}
@@ -1457,8 +1483,8 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
             </Dialog>
           )}
           {g.winner != null && !staged && endClosed === hist.at && (
-            <button className="primary solo-rematch" onClick={match ? onExit : train ? train.onNext : rematch}>
-              {match ? 'Voltar ao torneio' : train ? 'Próxima partida' : 'Nova partida'}
+            <button className="primary solo-rematch" onClick={moreGames ? nextMatchGame : match ? onExit : train ? train.onNext : rematch}>
+              {moreGames ? `Jogar o jogo ${gameNo + 1}` : match ? 'Voltar ao torneio' : train ? 'Próxima partida' : 'Nova partida'}
             </button>
           )}
           {story && <ShareStory story={story} onClose={() => setStory(null)} />}
