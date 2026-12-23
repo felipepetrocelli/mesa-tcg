@@ -1,24 +1,12 @@
 /** Desafio do dia: uma mesa pronta, igual para todos, em que dá para vencer neste turno contra qualquer defesa. */
-import { dailyNumber, type DailyAccount } from '../../../shared/daily'
+import { dailyNumber, type DailyAccount, type Puzzle, type PuzzleLevel, type PuzzleSide } from '../../../shared/daily'
 import { donDeckSize } from './handCounter'
 import type { VCard, VState } from './virtual'
 
-/** Um lado da mesa, compacto. Cartas em campo: "OP01-001", com "*" se descansada. Pilhas: "OP01-001x3 OP01-002". */
-export type DailySide = {
-  leader: string
-  chars?: string[]
-  stage?: string
-  hand: string[]
-  /** Da carta de cima para a de baixo (a de cima é a primeira a sair). */
-  life: string[]
-  trash?: string
-  deck: string
-  don: number
-  donRested?: number
-}
-export type Level = 1 | 2 | 3
+export type DailySide = PuzzleSide
+export type Level = PuzzleLevel
 export const LEVEL_NAME: Record<Level, string> = { 1: 'Fácil', 2: 'Médio', 3: 'Difícil' }
-export type Daily = { level: Level; turn: number; me: DailySide; opp: DailySide }
+export type Daily = Puzzle
 
 export { dailyNumber }
 export const dailyOf = (list: Daily[], n: number): Daily => list[(n - 1) % list.length]
@@ -58,7 +46,7 @@ function side(d: DailySide, tag: string, name: string, turn: number): VState {
   }
 }
 /** A mesa do desafio: [você, oponente]. As cartas têm sempre os mesmos uids. */
-export const dailyStart = (d: Daily): [VState, VState] => [side(d.me, 'm', 'Desafio do dia', d.turn), side(d.opp, 'o', 'Oponente do desafio', d.turn)]
+export const dailyStart = (d: Daily, name = 'Desafio do dia'): [VState, VState] => [side(d.me, 'm', name, d.turn), side(d.opp, 'o', 'Oponente do desafio', d.turn)]
 
 // ---- Progresso (neste navegador; com login, dailySync.ts junta com o da conta) ----
 const KEY = 'mesa.daily.v1'

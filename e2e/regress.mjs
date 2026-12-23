@@ -178,6 +178,106 @@ for (const mobile of [false, true])
     }
   })
 
+// Desafio entre amigos: montar no PC, conferir, testar, mandar; o amigo resolve no celular e o placar chega em quem criou.
+test('desafio entre amigos: montar, mandar, resolver no celular e ver o placar (23/12)', async (errs) => {
+  const srv = spawn(process.execPath, [`${ROOT}/e2e/api-server.mjs`], { stdio: ['ignore', 'pipe', 'inherit'] })
+  const shot = (P, name) => process.env.SHOTS && P.waitForTimeout(1500).then(() => P.screenshot({ path: `${process.env.SHOTS}/${name}.png` }))
+  try {
+    const url = await new Promise((ok, no) => (srv.stdout.once('data', (d) => ok(String(d).trim())), srv.once('exit', () => no(new Error('a API não subiu')))))
+    const post = async (path, body, token) => (await fetch(`${url}api/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) })).json()
+    const users = {}
+    for (const u of ['ana', 'beto']) users[u] = await post('register', { user: u, pass: 'segredo1' })
+    await post('friends', { name: 'beto' }, users.ana.token)
+    const device = async (u, mobile, path = '') => {
+      const P = await page(browser, { errs, mobile })
+      await P.addInitScript((s) => {
+        localStorage.setItem('mesa.botFast', '1')
+        if (s) localStorage.setItem('mesa.account.v1', JSON.stringify(s))
+      }, u && { user: users[u].user, token: users[u].token })
+      await P.goto(url + path)
+      return P
+    }
+    const A = await device('ana', false)
+    await A.click('button:has-text("Desafios entre amigos")')
+    await A.click('.ch-dialog >> text=Montar um desafio')
+    const put = async (side, zone, ...ids) => {
+      await A.click(`.ch-side.s-${side} .z-${zone} .ch-add`)
+      for (const id of ids) {
+        await A.fill('.ch-picker input', id)
+        await A.click(`.ch-picker .ch-grid [data-card-id="${id}"]`)
+      }
+      if (await A.locator('.ch-picker >> text=Pronto').count()) await A.click('.ch-picker >> text=Pronto')
+    }
+    const check = async (re) => {
+      await A.click('text=Conferir se tem solução')
+      await A.waitForFunction((r) => new RegExp(r).test(document.querySelector('.ch-verdict')?.textContent ?? ''), re, { timeout: 60000 })
+    }
+    await A.waitForSelector('text=Escolha o seu Líder.')
+    await put('me', 'leader', 'OP01-001')
+    await put('opp', 'leader', 'OP01-002')
+    await put('opp', 'life', 'EB02-001')
+    await put('opp', 'hand', 'OP01-006')
+    await check('não dá para vencer neste turno')
+    await put('me', 'chars', 'EB02-001', 'EB02-001')
+    // Mudou a mesa: precisa conferir de novo.
+    assert.equal(await A.locator('.ch-verdict').count(), 0)
+    // Descansada não ataca; o rascunho sobrevive a recarregar a página.
+    await A.click('.s-me .z-chars .ch-card >> nth=0')
+    await A.click('.ch-acts >> text=Descansar')
+    assert.equal(await A.locator('.s-me .ch-card.rested').count(), 1)
+    await A.reload()
+    await A.click('button:has-text("Desafios entre amigos")')
+    await A.click('text=Continuar montando')
+    await A.click('.s-me .ch-card.rested')
+    await A.click('text=Deixar ativa')
+    await A.fill('.ch-title input', 'Ache a letal')
+    await check('Tem solução')
+    await shot(A, 'montar-pc')
+    // Testar não cria nada e volta para a montagem.
+    await A.click('text=Jogar para testar')
+    await A.click('.dy-dialog .primary')
+    await A.click('button:has-text("Encerrar turno")')
+    await A.click('.dy-end >> text=Voltar a montar')
+    await check('Tem solução')
+    await A.click('text=Criar desafio')
+    await A.click('.ch-send >> text=Mandar (1)')
+    await A.waitForSelector('text=Mandado para 1 amigo')
+    assert.match(await A.textContent('.ch-dialog table'), /beto.*Ainda não jogou/)
+    await shot(A, 'placar-antes')
+    const code = (await (await fetch(`${url}api/challenges`, { headers: { authorization: `Bearer ${users.ana.token}` } })).json()).challenges[0].code
+
+    const B = await device('beto', true)
+    await homeTab(B, 'Competir')
+    await B.click('button:has-text("Desafios entre amigos")')
+    await B.waitForSelector('text=Para você resolver')
+    await shot(B, 'lista-celular')
+    await B.click('.ch-list button')
+    await B.click('text=Resolver')
+    await shot(B, 'comeco-celular')
+    await B.click('.dy-dialog .primary')
+    await B.click('button:has-text("Encerrar turno")')
+    await B.click('.dy-end.lost >> text=Tentar de novo')
+    await solveByHints(B, true)
+    assert.match(await B.textContent('.dy-end.won'), /em 2 tentativas, com dica/)
+    await shot(B, 'resolvido-celular')
+    await B.click('.dy-end >> text=Ver o placar')
+    await B.waitForSelector('text=Você resolveu em 2 tentativas, com dica')
+    await shot(B, 'placar-celular')
+
+    await A.goto(`${url}?desafio=${code}`)
+    await A.waitForSelector('text=Resolveu em 2 tentativas, com dica')
+    await shot(A, 'placar-pc')
+    // Pelo link, sem conta: dá para jogar, sem ver o placar.
+    const V = await device(null, false, `?desafio=${code.toLowerCase()}`)
+    await V.waitForSelector('text=Sem entrar na conta você joga')
+    assert.equal(await V.locator('.ch-dialog table').count(), 0)
+    await V.click('text=Resolver')
+    await V.waitForSelector('.dy-dialog >> text=Desafio criado por ana.')
+  } finally {
+    srv.kill()
+  }
+})
+
 // Com a API de verdade: a conta leva o desafio e o treino de um aparelho para o outro, e o ranking conta todas as tentativas.
 test('desafio e treino na conta, em dois aparelhos, e ranking (22/12)', async (errs) => {
   const srv = spawn(process.execPath, [`${ROOT}/e2e/api-server.mjs`, '2027-02-14T15:00:00Z'], { stdio: ['ignore', 'pipe', 'inherit'] })

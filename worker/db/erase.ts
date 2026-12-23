@@ -17,7 +17,7 @@ import { forgetVersus } from './versus.ts'
 const MAX_FRIEND_LISTS = 400
 
 /** Tudo o que é guardado só para a conta, uma chave por conta. Dado novo da conta ⇒ acrescente aqui (no Supabase, `on delete cascade` já resolve). */
-const accountKeys = (u: string) => [K.decks(u), K.collection(u), K.deckInbox(u), K.friends(u), K.blocks(u), K.profile(u), K.goals(u), K.feedbackSeen(u), K.loginFails(u), K.resetCode(u), K.pushUser(u), K.rate('invrate', u), K.rate('dsrate', u), K.rate('lgrate', u), K.rate('phrate', u), K.rate('hlrate', u)]
+const accountKeys = (u: string) => [K.decks(u), K.collection(u), K.deckInbox(u), K.friends(u), K.blocks(u), K.profile(u), K.goals(u), K.feedbackSeen(u), K.loginFails(u), K.resetCode(u), K.pushUser(u), K.rate('invrate', u), K.rate('dsrate', u), K.rate('lgrate', u), K.rate('phrate', u), K.rate('hlrate', u), K.rate('chrate', u)]
 
 async function keysWith(db: KV, prefix: string, max: number) {
   const out: string[] = []
