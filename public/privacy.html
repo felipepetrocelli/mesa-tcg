@@ -27,7 +27,7 @@
           <li>Match video and voice are not recorded by Playmat Live and are not kept on our servers.</li>
           <li>You can play without creating an account. An account with username and password doesn't ask for an email.</li>
           <li>We don't sell your data and we don't show ads.</li>
-          <li>Your username, your profile picture or photo, your ranking results, your achievements and your latest online matches are public. The photo is optional.</li>
+          <li>Your username, your profile picture or photo, your ranking results, your achievements and your latest online matches are public, and so are the decks you choose to show on your profile. The photo is optional.</li>
         </ul>
       </div>
 
@@ -77,7 +77,7 @@
           </tr>
           <tr>
             <th scope="row">Decks and friends</th>
-            <td>Your decks, your friends list and the decks friends sent you.</td>
+            <td>Your decks, your friends list and the decks friends sent you. Other people only see a deck if you choose to show it: to friends or on your public profile.</td>
             <td>Until you delete the item or the account. Received decks disappear within 30 days without new ones being sent.</td>
           </tr>
           <tr>
@@ -97,7 +97,7 @@
           </tr>
           <tr>
             <th scope="row">Profile and ranking</th>
-            <td>Points, wins, losses and your last 30 online matches, with opponent, Leaders, deck name and turns.</td>
+            <td>Points, wins, losses and your last 30 online matches, with opponent, Leaders, deck name and turns. Each account has a page that opens from its link, without logging in, with name, picture, stats, Leaders used, achievements and the decks you choose. It doesn't show opponents or matches, and it asks search engines not to list it. Anyone who copies a deck keeps the copy.</td>
             <td>Until you delete your account.</td>
           </tr>
           <tr>
@@ -114,6 +114,11 @@
             <th scope="row">Friends leagues</th>
             <td>League name, members and the matches that count in the standings, with date, Leaders and turns. Only members can see them.</td>
             <td>Until 1 year after the league ends. If you leave it or delete your account, your matches are removed from the standings.</td>
+          </tr>
+          <tr>
+            <th scope="row">Matches scheduled with friends</th>
+            <td>Both accounts, the day and time, how you'll play, who suggested it, whether it was accepted and when each of you opened the room. Only the two of you see it.</td>
+            <td>Until 1 day after the scheduled time, or until one of you cancels it or deletes their account.</td>
           </tr>
           <tr>
             <th scope="row">Groups and stores</th>
@@ -256,7 +261,7 @@
       <p>These services receive your IP address and technical browser data when they are used. They have their own policies, and some of them are outside Brazil.</p>
       <ul>
         <li><strong>Cloudflare:</strong> hosts the site and stores what is temporary (open logins, notifications and usage limits), tournaments, last time online, usage counts, Quick match encounters, shared matches, profile photos and a daily backup of the database, deleted after 14 days.</li>
-        <li><strong>Supabase:</strong> stores accounts, profiles, rankings, decks, friends, blocks, reports, suspensions, friends scores, leagues, groups and stores, card collections, table looks, the status of profile photos, achievements and missions, daily challenge, friend challenges, practice matches, card corrections, bugs and suggestions and app errors, in a database in São Paulo.</li>
+        <li><strong>Supabase:</strong> stores accounts, profiles, rankings, decks, friends, blocks, reports, suspensions, friends scores, leagues, scheduled matches, groups and stores, card collections, table looks, the status of profile photos, achievements and missions, daily challenge, friend challenges, practice matches, card corrections, bugs and suggestions and app errors, in a database in São Paulo.</li>
         <li><strong>PeerJS and Google:</strong> help the two devices find each other for the match. PeerJS may also relay the encrypted video and voice.</li>
         <li><strong>GitHub, DotGG, OPTCG API and Limitless TCG:</strong> provide card texts and images.</li>
         <li><strong>Google, Mozilla, Apple or Microsoft:</strong> deliver notifications, depending on your browser.</li>

@@ -10,7 +10,7 @@ import { applyReplace, nextReplace, replaceVact, type RepAsk, type RepOpt } from
 import { boardView } from './features/game/contFx'
 import { useMemo, useCallback, useEffect, useRef, useState } from 'react'
 import { Lobby } from './app/Lobby'
-import { ChallengesView, DailyChallenge, DeckBuilder, FriendPuzzle, LessonPuzzle, LessonsView, LookView, SoloPractice, TrainView, HistoryView, SpectatorView, SharedReplay, ShareStory, Replay, NominateDialog } from './app/lazy'
+import { ChallengesView, DailyChallenge, DeckBuilder, FriendPuzzle, LessonPuzzle, LessonsView, LookView, ShareProfile, SoloPractice, TrainView, HistoryView, SpectatorView, SharedReplay, ShareStory, Replay, NominateDialog } from './app/lazy'
 import type { TrainSetup } from './features/game/training'
 import type { ChallengesAt } from './features/challenges/ChallengesView'
 import type { PuzzlePlay } from './features/challenges/FriendPuzzle'
@@ -281,6 +281,15 @@ export default function App() {
     return () => clearTimeout(t)
   }, [decks, session, onAuthLost])
   const [showLook, setShowLook] = useState(false)
+  /** Janela do perfil público (o link ?perfil abre direto, vindo da própria página). */
+  const [showShare, setShowShare] = useState(() => new URLSearchParams(location.search).has('perfil'))
+  const closeShare = () => {
+    setShowShare(false)
+    const url = new URL(location.href)
+    if (!url.searchParams.has('perfil')) return
+    url.searchParams.delete('perfil')
+    history.replaceState(null, '', url)
+  }
   const accountBox = (
     <AccountBox
       session={session}
@@ -288,6 +297,8 @@ export default function App() {
       syncError={syncError}
       onSession={setSession}
       onLook={() => setShowLook(true)}
+      // Dentro do montador não: salvar o deck aberto desfaria a escolha feita na outra janela.
+      onShare={showDecks ? undefined : () => setShowShare(true)}
       onSignOut={() => {
         if (session) void signOut(session)
         setSession(null)
@@ -423,7 +434,7 @@ export default function App() {
     if (msgCtx.current) handleRoomMessage(m, msgCtx.current)
   }, [])
 
-  const startRoom = async (isHost: boolean, code: string) => {
+  const startRoom = async (isHost: boolean, code: string, waitHost = false) => {
     let stream = local
     if (!stream) {
       if (mode !== 'virtual') return
@@ -460,6 +471,7 @@ export default function App() {
     const r = new Room({
       isHost,
       code,
+      waitHost,
       localStream: stream,
       events: {
         onStatus: (s, d) => {
@@ -1776,6 +1788,10 @@ export default function App() {
         }}
         onJoin={(code) => void startRoom(false, code)}
         onHost={(code) => void startRoom(true, code)}
+        onMeetup={(code, host) => {
+          setOpenRoom(false)
+          void startRoom(host, code, !host)
+        }}
         mode={mode}
         setMode={setMode}
         decks={playDecks}
@@ -1785,6 +1801,7 @@ export default function App() {
         onSaveDecks={setDecks}
         account={accountBox}
         onLook={() => setShowLook(true)}
+        onShare={() => setShowShare(true)}
         onSolo={() => setSolo(true)}
         onGuided={() => setGuided(true)}
         onDaily={() => setDaily(true)}
@@ -1798,6 +1815,7 @@ export default function App() {
       />
       {deckDialog}
       {showLook && <LookView session={session} name={name} onClose={() => setShowLook(false)} />}
+      {showShare && session && <ShareProfile user={session.user} decks={decks} sync={sync} onDecks={setDecks} onClose={closeShare} />}
       {challenges && (
         <ChallengesView
           session={session}

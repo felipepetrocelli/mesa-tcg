@@ -339,9 +339,11 @@ test('desafio e treino na conta, em dois aparelhos, e ranking (22/12)', async (e
     await PC.goto(url)
     await PC.click('button:has-text("Ranking e perfil"):not(.quick-btn)')
     await PC.click('.rank .seg >> text=Desafio')
+    const general = PC.waitForResponse((r) => /api\/daily\/rank/.test(r.url()) && !/friends=1/.test(r.url()))
     await PC.click('.dy-rank >> text=Geral')
-    await PC.waitForSelector('.dy-rank tbody tr')
-    assert.equal((await table(PC)).length, 2)
+    // A lista de "Amigos" ainda aparece por um instante: espera a resposta da geral, não qualquer linha.
+    await general
+    await PC.waitForFunction(() => document.querySelectorAll('.dy-rank tbody tr').length === 2)
     if (process.env.SHOTS) await PC.screenshot({ path: `${process.env.SHOTS}/pc.png` })
   } finally {
     srv.kill()
@@ -662,6 +664,57 @@ test('personalizar: tapete, verso e figura aparecem para o oponente e ficam salv
     assert.equal(await A.locator('.opp-half .half-head .ava').textContent(), 'R')
   } finally {
     web.close()
+  }
+})
+
+test('perfil público: marcar um deck, mandar o link, e quem recebe vê e copia sem login (23/12)', async (errs) => {
+  const srv = spawn(process.execPath, [`${ROOT}/e2e/api-server.mjs`], { stdio: ['ignore', 'pipe', 'inherit'] })
+  try {
+    const url = await new Promise((ok, no) => (srv.stdout.once('data', (d) => ok(String(d).trim())), srv.once('exit', () => no(new Error('a API não subiu')))))
+    const post = async (path, body, token) => (await fetch(`${url}api/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) })).json()
+    const ana = await post('register', { user: 'ana', pass: 'segredo1' })
+    for (let i = 0; i < 3; i++) await post('result', { won: i < 2, opp: 'Rival Secreto', leader: 'OP01-001', oppLeader: 'OP01-002', turns: 9 }, ana.token)
+    await post('goals', { matches: [0, 1, 2].map((i) => ({ id: `sala-${i}`, at: Date.now(), kind: 'online', won: i < 2, leader: 'OP01-001', turns: 9 })) }, ana.token)
+    const decks = [
+      { name: 'Zoro agressivo', leader: 'OP01-001', cards: { 'OP01-016': 4, 'OP01-025': 4 }, updated: 2 },
+      { name: 'Segredo do torneio', leader: 'OP01-060', cards: { 'OP01-016': 4 }, updated: 1 },
+    ]
+    const A = await page(browser, { errs, decks })
+    await A.addInitScript((s) => localStorage.setItem('mesa.account.v1', JSON.stringify(s)), { user: ana.user, token: ana.token })
+    await A.goto(url)
+    await A.click('.account-open')
+    await A.click('text=Compartilhar meu perfil')
+    await A.waitForSelector('text=Nenhum deck aparece no perfil por enquanto.')
+    const sent = A.waitForResponse((r) => r.url().endsWith('/api/decks') && r.request().method() === 'PUT' && r.request().postData().includes('"page":true'))
+    await A.click('.pp-pick label:has-text("Zoro agressivo")')
+    await sent
+    await A.waitForSelector('text=Escolha salva.')
+    assert.match(await A.textContent('.pp-link code'), /\/j\/ana$/)
+    if (process.env.SHOTS) await A.screenshot({ path: `${process.env.SHOTS}/janela.png` })
+
+    // Quem recebe o link não tem conta e abre no celular.
+    const B = await page(browser, { errs, mobile: true })
+    await B.goto(`${url}j/ana`)
+    await B.waitForSelector('.pp-hero h1:text-is("ana")')
+    assert.equal(await B.title(), 'ana no Playmat Live')
+    const text = await B.textContent('.pp')
+    assert.match(text, /3 partidas online, 67% de vitórias/)
+    assert.doesNotMatch(text, /Segredo do torneio|Rival Secreto/)
+    assert.ok(await B.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'a página passou da largura do celular')
+    if (process.env.SHOTS) await B.screenshot({ path: `${process.env.SHOTS}/celular.png`, fullPage: true })
+    await B.click('.pp-deck')
+    await B.waitForSelector('.pp-card')
+    assert.equal(await B.locator('.pp-card').count(), 3)
+    await B.click('text=Copiar para os meus decks')
+    await B.click('.pp-dialog a:text-is("Abrir o Playmat Live")')
+    await homeTab(B, 'Jogar')
+    assert.match(await B.locator('select[aria-label="Deck"] option:checked').textContent(), /Zoro agressivo \(de ana\)/)
+    assert.equal(await B.evaluate(() => JSON.parse(localStorage.getItem('mesa.decks.v1'))[0].page), undefined, 'a cópia não pode nascer pública')
+
+    await B.goto(`${url}j/ninguem`)
+    await B.waitForSelector('text=Não achamos esse jogador')
+  } finally {
+    srv.kill()
   }
 })
 
@@ -1852,6 +1905,73 @@ test('histórico: partida apagada volta com Desfazer (22/12)', async (errs) => {
     assert.equal(await R.locator('.hist-open').count(), 1, 'a partida não voltou de verdade')
   } finally {
     web.close()
+  }
+})
+
+// Agenda: marcar pelo PC, aceitar no celular; quem foi convidado chega antes e a sala abre quando o outro entra.
+test('agenda: marcar partida com amigo, aceitar e os dois entrarem na sala (23/12)', async (errs) => {
+  const srv = spawn(process.execPath, [`${ROOT}/e2e/api-server.mjs`], { stdio: ['ignore', 'pipe', 'inherit'] })
+  try {
+    const url = await new Promise((ok, no) => (srv.stdout.once('data', (d) => ok(String(d).trim())), srv.once('exit', () => no(new Error('a API não subiu')))))
+    const post = async (path, body, token) => (await fetch(`${url}api/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) })).json()
+    const [ana, beto] = [await post('register', { user: 'ana', pass: 'segredo1' }), await post('register', { user: 'beto', pass: 'segredo1' })]
+    await post('friends', { name: 'beto' }, ana.token)
+    const shot = async (P, name) => process.env.SHOTS && P.screenshot({ path: `${process.env.SHOTS}/${name}.png` })
+    const device = async (acc, mobile) => {
+      const P = await page(browser, { errs, mobile })
+      await P.addInitScript((s) => {
+        localStorage.setItem('mesa.account.v1', JSON.stringify(s))
+        localStorage.setItem('mesa.name', s.user)
+      }, { user: acc.user, token: acc.token })
+      await P.goto(url)
+      await P.click('.mode-pick >> text=Deck virtual')
+      return P
+    }
+    const A = await device(ana, false)
+    await A.click('.mt-panel >> text=Marcar')
+    await A.waitForSelector('.meetup option:text-is("beto")', { state: 'attached' })
+    const two = (n) => String(n).padStart(2, '0')
+    const fill = async (P, d) => {
+      await P.fill('.meetup input[type=date]', `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`)
+      await P.fill('.meetup input[type=time]', `${two(d.getHours())}:${two(d.getMinutes())}`)
+      await P.click('.meetup button.primary')
+    }
+    await fill(A, new Date(Date.now() - 3600_000 * 24))
+    // O próprio campo de data recusa dia que já passou.
+    assert.equal(await A.locator('.meetup >> text=Pedido enviado').count(), 0)
+    await shot(A, 'marcar-pc')
+    await fill(A, new Date(Date.now() + 3 * 3600_000))
+    await A.waitForSelector('.meetup >> text=A pessoa não tem avisos ligados')
+    await A.click('.meetup >> text=Pronto')
+    await A.waitForSelector('.mt-row >> text=Esperando beto responder')
+
+    // No celular o pedido aparece no alto; propõe outro horário, daqui a pouco.
+    const B = await device(beto, true)
+    await B.waitForSelector('.mt-ask >> text=quer jogar com você')
+    await shot(B, 'pedido-celular')
+    await B.click('.mt-ask >> text=Outro horário')
+    await shot(B, 'outro-horario-celular')
+    await fill(B, new Date(Date.now() + 12 * 60_000))
+    await B.click('.meetup >> text=Pronto')
+    await A.reload()
+    await A.click('.mt-ask >> text=Aceitar')
+    await A.waitForSelector('.mt-open')
+    await A.waitForSelector('.mt-row >> text=Confirmada')
+    await shot(A, 'agenda-pc')
+
+    // beto (convidado) chega primeiro e espera, sem erro de "sala não encontrada".
+    await B.reload()
+    await B.waitForSelector('.mt-open')
+    await B.locator('.mt-panel').scrollIntoViewIfNeeded()
+    await shot(B, 'agenda-celular')
+    await B.click('.mt-open >> text=Entrar na sala')
+    await B.waitForFunction(() => /seu oponente ainda não chegou/.test(document.body.textContent))
+    await shot(B, 'espera-celular')
+    await A.click('.mt-open >> text=Entrar na sala')
+    await A.waitForSelector('.status.conectado', { state: 'attached', timeout: 30000 })
+    await B.waitForSelector('.status.conectado', { state: 'attached', timeout: 30000 })
+  } finally {
+    srv.kill()
   }
 })
 
