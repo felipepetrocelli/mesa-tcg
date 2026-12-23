@@ -120,7 +120,7 @@ export function mergeDecks(local: Deck[], cloud: Deck[]): Deck[] {
 }
 
 export type MatchRow = { at: number; won: boolean; quick: boolean; opp: string; leader: string; oppLeader: string; deck: string; turns: number }
-export type Profile = { user: string; points: number; wins: number; losses: number; rankedWins: number; rankedLosses: number; recent: MatchRow[]; season?: string; sPoints?: number; sWins?: number; sLosses?: number; leaders?: Record<string, { w: number; l: number }>; medals?: string[]; /** Ligas em que a derrota acabou de contar (só na resposta de quem perdeu). */ leagues?: string[] }
+export type Profile = { user: string; points: number; wins: number; losses: number; rankedWins: number; rankedLosses: number; recent: MatchRow[]; season?: string; sPoints?: number; sWins?: number; sLosses?: number; leaders?: Record<string, { w: number; l: number }>; medals?: string[]; /** Ligas em que a derrota acabou de contar (só na resposta de quem perdeu). */ leagues?: string[]; /** O mesmo para os grupos. */ groups?: string[] }
 export type Champ = { season: string; top: RankRow[] }
 export type RankResp = { list: RankRow[]; season: string; current: string; champions: Champ[] }
 export type RankRow = { user: string; points: number; wins: number; losses: number }
