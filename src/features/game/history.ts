@@ -16,7 +16,8 @@ export type Match = {
   /** Última atualização. */
   upd: number
   kind: 'online' | 'solo' | 'robo'
-  me: { name: string; deck: string; leader?: string }
+  /** list: a lista jogada (`listId`), para o placar das versões do deck. */
+  me: { name: string; deck: string; leader?: string; list?: string }
   opp: { name: string; deck: string; leader?: string }
   result: 'win' | 'loss' | null
   /** Contra o robô: nível dele. */

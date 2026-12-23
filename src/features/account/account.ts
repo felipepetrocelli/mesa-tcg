@@ -1,5 +1,7 @@
+import type { PlayerPage } from '../../../shared/player'
 import type { Suspension } from '../../../shared/reports'
 import type { Deck } from '../decks/decks'
+import { joinVersions } from '../decks/versions'
 
 /**
  * Conta para guardar os decks na nuvem (API do próprio site, em worker/index.ts).
@@ -107,13 +109,13 @@ export async function pushCloudDecks(s: Session, decks: Deck[]) {
   await call('/api/decks', { method: 'PUT', token: s.token, body: JSON.stringify({ decks }) })
 }
 
-/** Junta decks locais e da nuvem: mesmo nome fica a versão mais nova. */
+/** Junta decks locais e da nuvem: mesmo nome fica o mais novo, com as versões e os placares dos dois. */
 export function mergeDecks(local: Deck[], cloud: Deck[]): Deck[] {
   const by = new Map<string, Deck>()
   for (const d of [...cloud, ...local]) {
     const k = d.name.trim().toLowerCase()
     const cur = by.get(k)
-    if (!cur || d.updated > cur.updated) by.set(k, d)
+    by.set(k, !cur ? d : d.updated > cur.updated ? joinVersions(d, cur) : joinVersions(cur, d))
   }
   return [...by.values()].sort((a, b) => b.updated - a.updated)
 }
@@ -150,6 +152,7 @@ export async function fetchRanking(season?: string): Promise<RankResp> {
   const r = await call<Partial<RankResp> & { list: RankRow[] }>(`/api/ranking${season ? `?season=${encodeURIComponent(season)}` : ''}`)
   return { list: r.list, season: r.season ?? 'all', current: r.current ?? '', champions: r.champions ?? [] }
 }
+export const fetchPlayer = (user: string) => call<PlayerPage>(`/api/player?u=${encodeURIComponent(user)}`)
 export async function fetchProfile(user: string): Promise<Profile> {
   return call<Profile>(`/api/profile?u=${encodeURIComponent(user)}`)
 }

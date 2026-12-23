@@ -10,7 +10,7 @@ import { applyReplace, nextReplace, replaceVact, type RepAsk, type RepOpt } from
 import { boardView } from './features/game/contFx'
 import { useMemo, useCallback, useEffect, useRef, useState } from 'react'
 import { Lobby } from './app/Lobby'
-import { ChallengesView, DailyChallenge, DeckBuilder, FriendPuzzle, LookView, SoloPractice, TrainView, HistoryView, SpectatorView, SharedReplay, ShareStory, Replay, NominateDialog } from './app/lazy'
+import { ChallengesView, DailyChallenge, DeckBuilder, FriendPuzzle, LookView, ShareProfile, SoloPractice, TrainView, HistoryView, SpectatorView, SharedReplay, ShareStory, Replay, NominateDialog } from './app/lazy'
 import type { TrainSetup } from './features/game/training'
 import type { ChallengesAt } from './features/challenges/ChallengesView'
 import type { PuzzlePlay } from './features/challenges/FriendPuzzle'
@@ -49,6 +49,8 @@ import { syncLook, useMyLook } from './features/profile/look'
 import type { OppLook } from './features/online/roomMessages'
 import { OppBoardView, VirtualPlay, type Act } from './features/game/VirtualPlay'
 import { loadDecks, saveDecks, type Deck } from './features/decks/decks'
+import { addResult, deviceId, keepVersions, listId } from './features/decks/versions'
+import { watchPlayed } from './features/profile/stats'
 import { PRESET_DECKS } from './data/presetDecks'
 import { applyMod, emptyBoard, endBattle, expireTags, findField, mapCard, moveTo, noteEv, removeTag, type CardMod, startGame, startTurn, toPublic, type PublicBoard, type VCard, type VState } from './features/game/virtual'
 import { setPreferredCards, type Tracked } from './features/camera/useRecognition'
@@ -168,14 +170,17 @@ export default function App() {
     setModeRaw(m)
     localStorage.setItem('mesa.mode', m)
   }
-  const [decks, setDecksRaw] = useState<Deck[]>(loadDecks)
+  const [decks, setDecksRaw] = useState<Deck[]>(() => keepVersions(loadDecks()))
+  const decksRef = useRef(decks)
+  decksRef.current = decks
   // Deck que vou usar (físico ou virtual): o oponente recebe a lista para identificar melhor minhas cartas.
   const [deckIdx, setDeckIdxRaw] = useState(() => Number(localStorage.getItem('mesa.activeDeck') ?? -1) || 0)
   const setDeckIdx = (i: number) => {
     setDeckIdxRaw(i)
     localStorage.setItem('mesa.activeDeck', String(i))
   }
-  const setDecks = useCallback((d: Deck[]) => {
+  const setDecks = useCallback((next: Deck[]) => {
+    const d = keepVersions(next)
     setDecksRaw((old) => {
       // Deck novo entra no topo da lista: passa a ser o deck em uso.
       if (d.length > old.length) {
@@ -186,6 +191,18 @@ export default function App() {
     })
     saveDecks(d)
   }, [])
+  // Partida terminada: soma na versão do deck que foi jogada.
+  useEffect(
+    () =>
+      watchPlayed((p) => {
+        const d = addResult(decksRef.current, p, deviceId())
+        if (d === decksRef.current) return
+        decksRef.current = d
+        setDecksRaw(d)
+        saveDecks(d)
+      }),
+    [],
+  )
   const [showDecks, setShowDecks] = useState(false)
   const [solo, setSolo] = useState(false)
   /** Primeira partida guiada (Prática solo com o treinador). */
@@ -215,8 +232,6 @@ export default function App() {
   const [sync, setSync] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
   const [syncError, setSyncError] = useState<string | null>(null)
   const cloudReady = useRef(false)
-  const decksRef = useRef(decks)
-  decksRef.current = decks
   const onAuthLost = useCallback((e: unknown) => {
     if (e instanceof AuthError) {
       forgetSession()
@@ -249,7 +264,7 @@ export default function App() {
     fetchCloudDecks(session)
       .then((cloud) => {
         if (cancel) return
-        const merged = mergeDecks(decksRef.current, cloud)
+        const merged = keepVersions(mergeDecks(decksRef.current, cloud))
         setDecksRaw(merged)
         saveDecks(merged)
         cloudReady.current = true
@@ -276,6 +291,15 @@ export default function App() {
     return () => clearTimeout(t)
   }, [decks, session, onAuthLost])
   const [showLook, setShowLook] = useState(false)
+  /** Janela do perfil público (o link ?perfil abre direto, vindo da própria página). */
+  const [showShare, setShowShare] = useState(() => new URLSearchParams(location.search).has('perfil'))
+  const closeShare = () => {
+    setShowShare(false)
+    const url = new URL(location.href)
+    if (!url.searchParams.has('perfil')) return
+    url.searchParams.delete('perfil')
+    history.replaceState(null, '', url)
+  }
   const accountBox = (
     <AccountBox
       session={session}
@@ -283,6 +307,8 @@ export default function App() {
       syncError={syncError}
       onSession={setSession}
       onLook={() => setShowLook(true)}
+      // Dentro do montador não: salvar o deck aberto desfaria a escolha feita na outra janela.
+      onShare={showDecks ? undefined : () => setShowShare(true)}
       onSignOut={() => {
         if (session) void signOut(session)
         setSession(null)
@@ -418,7 +444,7 @@ export default function App() {
     if (msgCtx.current) handleRoomMessage(m, msgCtx.current)
   }, [])
 
-  const startRoom = async (isHost: boolean, code: string) => {
+  const startRoom = async (isHost: boolean, code: string, waitHost = false) => {
     let stream = local
     if (!stream) {
       if (mode !== 'virtual') return
@@ -455,6 +481,7 @@ export default function App() {
     const r = new Room({
       isHost,
       code,
+      waitHost,
       localStream: stream,
       events: {
         onStatus: (s, d) => {
@@ -1382,11 +1409,13 @@ export default function App() {
     if (log.length) matchLogId.current = log[log.length - 1].id
     const mlog = fresh.length ? [...m.log, ...fresh.map((e) => ({ from: e.from, text: e.text, ...(e.said && { said: true }) }))] : m.log
     const frame = { t: turn.turn, a: vs ? toPublic(vs) : null, h: vs ? vs.hand.map((c) => c.id) : [], b: oppBoard, n: mlog.length, w: turn.activeIsHost === room.isHost ? ('a' as const) : ('b' as const) }
+    // Cartas físicas: vale a lista de quando a partida começou, mesmo que o deck seja editado no meio.
+    const physList = m.me.list && m.me.deck === activeDeck?.name ? m.me.list : activeDeck ? listId(activeDeck) : undefined
     m = {
       ...m,
       turns: Math.max(m.turns, turn.turn),
       accs: session && oppAccRef.current ? [session.user, oppAccRef.current] : m.accs,
-      me: { name: me.name, deck: vs?.deckName ?? activeDeck?.name ?? '', leader: vs?.leader?.id ?? m.me.leader },
+      me: { name: me.name, deck: vs?.deckName ?? activeDeck?.name ?? '', leader: vs?.leader?.id ?? m.me.leader, list: vs ? vs.list : physList },
       opp: { name: oppNameRef.current, deck: oppBoard?.deckName ?? m.opp.deck, leader: oppBoard?.leader?.id ?? m.opp.leader },
       result: gameOver ? (gameOver.won ? 'win' : 'loss') : m.result,
       frames: pushFrame(m.frames, frame),
@@ -1758,6 +1787,10 @@ export default function App() {
         }}
         onJoin={(code) => void startRoom(false, code)}
         onHost={(code) => void startRoom(true, code)}
+        onMeetup={(code, host) => {
+          setOpenRoom(false)
+          void startRoom(host, code, !host)
+        }}
         mode={mode}
         setMode={setMode}
         decks={playDecks}
@@ -1767,6 +1800,7 @@ export default function App() {
         onSaveDecks={setDecks}
         account={accountBox}
         onLook={() => setShowLook(true)}
+        onShare={() => setShowShare(true)}
         onSolo={() => setSolo(true)}
         onGuided={() => setGuided(true)}
         onDaily={() => setDaily(true)}
@@ -1779,6 +1813,7 @@ export default function App() {
       />
       {deckDialog}
       {showLook && <LookView session={session} name={name} onClose={() => setShowLook(false)} />}
+      {showShare && session && <ShareProfile user={session.user} decks={decks} sync={sync} onDecks={setDecks} onClose={closeShare} />}
       {challenges && (
         <ChallengesView
           session={session}

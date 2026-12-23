@@ -106,15 +106,17 @@ export async function active(A, B) {
   return (await A.locator('.turnbar button.primary:enabled').count()) ? [A, B] : [B, A]
 }
 
-/** Serve dist-e2e por http (localhost), como o site de verdade. Alguns testes precisam: no file:// o Chromium de teste às vezes perde o localStorage. Com `api`, responde /api/* com o servidor de verdade, em memória (`env`: outro ambiente, como o do api-server.mjs, com banco). */
+/** Serve dist-e2e por http (localhost), como o site de verdade. Alguns testes precisam: no file:// o Chromium de teste às vezes perde o localStorage. Com `api`, responde /api/* e /j/* com o servidor de verdade, em memória (`env`: outro ambiente, como o do api-server.mjs, com banco). */
 export async function serveDist({ api = false, env = null } = {}) {
   const worker = api ? (await import('../worker/index.ts')).default : null
   if (api) env ??= (await import('../worker/test/fakes.ts')).makeEnv().env
   const http = await import('node:http')
   const dir = path.join(ROOT, 'dist-e2e')
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
+  // Página pública do jogador: o servidor devolve o site com a prévia do link.
+  if (api) env.ASSETS = { fetch: async () => new Response(fs.readFileSync(path.join(dir, 'index.html'))) }
   const srv = http.createServer(async (req, res) => {
-    if (worker && req.url.startsWith('/api/')) {
+    if (worker && /^\/(api|j)\//.test(req.url)) {
       const chunks = []
       for await (const c of req) chunks.push(c)
       const r = await worker.fetch(new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers: req.headers, body: chunks.length ? Buffer.concat(chunks) : undefined }), env)

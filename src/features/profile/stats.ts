@@ -1,5 +1,6 @@
 /** Estatísticas: um registro leve de cada partida terminada (deck, líderes, resultado), separado do histórico com replay. */
 import type { BotLevel } from '../../../shared/goals'
+import type { Played } from '../decks/versions'
 import type { Match } from '../game/history'
 
 export type StatRow = {
@@ -8,6 +9,8 @@ export type StatRow = {
   kind: Match['kind']
   deck: string
   leader?: string
+  /** A lista jogada (`listId` em decks/versions.ts); partidas antigas não têm. */
+  list?: string
   oppDeck: string
   oppLeader?: string
   result: 'win' | 'loss'
@@ -38,13 +41,28 @@ export function saveStats(list: StatRow[]) {
   }
 }
 
+let onPlayed: ((p: Played) => void) | null = null
+/** Avisa quando uma partida entra na conta de uma versão do deck. Um ouvinte: o App, dono dos decks. */
+export function watchPlayed(f: (p: Played) => void) {
+  onPlayed = f
+  return () => {
+    if (onPlayed === f) onPlayed = null
+  }
+}
+
 /** Grava o resultado (uma vez por partida; atualiza se a mesma partida for salva de novo). */
 export function recordResult(m: Match) {
   if (!m.result) return
-  const row: StatRow = { id: m.id, at: m.at, kind: m.kind, deck: m.me.deck, leader: m.me.leader, oppDeck: m.opp.deck, oppLeader: m.opp.leader, result: m.result, turns: m.turns, ...(m.train ? { train: true, level: m.level, first: m.first } : {}) }
+  const row: StatRow = { id: m.id, at: m.at, kind: m.kind, deck: m.me.deck, leader: m.me.leader, ...(m.me.list ? { list: m.me.list } : {}), oppDeck: m.opp.deck, oppLeader: m.opp.leader, result: m.result, turns: m.turns, ...(m.train ? { train: true, level: m.level, first: m.first } : {}) }
   const list = loadStats()
-  const acc = list.find((r) => r.id === m.id)?.acc
+  const old = list.find((r) => r.id === m.id)
+  const acc = old?.acc
   saveStats([acc ? { ...row, acc } : row, ...list.filter((r) => r.id !== m.id)])
+  // Prática solo (você joga os dois lados) e robô contra robô não dizem nada sobre o deck.
+  if (m.kind === 'solo' || m.watched || !row.list) return
+  if (old?.list === row.list && old.result === row.result) return
+  if (old?.list) onPlayed?.({ list: old.list, kind: m.kind, won: old.result === 'win', n: -1 })
+  onPlayed?.({ list: row.list, kind: m.kind, won: row.result === 'win', n: 1 })
 }
 
 /** Zera a contagem de um confronto treinado; as partidas continuam nas estatísticas gerais. */
