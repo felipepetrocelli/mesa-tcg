@@ -27,7 +27,7 @@ Navegador (React + Vite)                       Cloudflare
 | `../shared/` | `goals.ts`: conquistas e missões semanais (listas e contas), usado pelo site e pelo servidor; `league.ts`: pontos e classificação da liga; `group.ts`: funções, permissões e ranking dos grupos; `series.ts`: placar da melhor de 3 | sem tela e sem banco; ids de missão e conquista ficam salvos, não mudam. `meta.ts`: contas do meta do app. `challenge.ts`: formato e limites da mesa de um desafio entre amigos. `daily.ts` e `training.ts`: número do desafio e formatos do desafio e do treino na conta. `highlights.ts`: ordem das partidas em destaque. `reports.ts`: motivos de denúncia, formato do bloqueio e da suspensão |
 | `db/` | `sql.ts` (Supabase), `open.ts` (qual banco vale), `migrate.ts` (cópia do KV), `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `versus` (placar entre amigos), `leagues` e `groups` (ligas e grupos; só Supabase), `highlights` (destaques; só Supabase, replay no KV), `blocks` (bloqueados), `suspensions` (suspensos; só Supabase), `daily`, `training` e `challenges` (só Supabase), `goals`, `learned` (correções do reconhecimento), `feedback`, `errors` (erros automáticos; só Supabase) | rotas não montam chave na mão |
 | `durable/` | `Matchmaker` (com `openRooms`: salas abertas), `Ranked`, `Tournament`, `Stats` | classe nova ⇒ nova `migration` no `wrangler.jsonc` |
-| `services/` | `push.ts` (Web Push VAPID), `deckImport.ts` + `deckText.ts`, `oauth.ts` (Google), `github.ts` (confere pedido do GitHub Actions) | integrações externas |
+| `services/` | `push.ts` (Web Push VAPID), `playerPage.ts` (perfil público e prévia do link), `deckImport.ts` + `deckText.ts`, `oauth.ts` (Google) | integrações externas |
 | `test/` | `fakes.ts` (KV e DO em memória), `supabase.ts` (Postgres em memória com as migrações) + testes | rodam com `npm run test:worker` |
 
 Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a sessão (`Authorization: Bearer`) → rota com login → senão 404.
@@ -56,7 +56,7 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 ### Publicação do site
 - A Cloudflare publica cada push no `main`, uma compilação por vez: `npm run build` (com os testes) e depois o envio. Com vários pushes seguidos ela pode pular os do meio e publicar só o último.
 - `.github/workflows/publicacao.yml` roda `scripts/watch-deploy.mjs` a cada push no `main`: espera o commit aparecer em `/version.json`. Se a Cloudflare der erro ou passar de 40 minutos, o app avisa os admins no aparelho (`POST /api/deploy/alert`) e a execução fica vermelha, o que faz o GitHub mandar e-mail.
-- As prévias dos PRs usam a mesma fila e o mesmo nome de verificação no GitHub. Cada prévia cria um espaço por Durable Object (hoje 4), e o plano gratuito permite 100 na conta, somando os de produção: passou disso, a prévia falha, e uma classe nova de Durable Object também não publicaria. Prévia que falha não derruba o site.
+- As prévias dos PRs estão desligadas na Cloudflare desde 23/12/2026 (Settings → Builds → Previews Base). Cada uma criava um espaço por Durable Object (4), e o plano gratuito permite 100 na conta: elas esgotaram o limite, falhavam e ocupavam a fila do site. Se religar, apague cada prévia quando o PR fechar (`npx wrangler preview delete --name <branch>`).
 - Um push novo cancela a espera do anterior: só importa se a versão mais nova entrou.
 - O Worker confere a assinatura do GitHub (`services/github.ts`), sem segredo guardado. Mudou o nome do repositório ⇒ mude `REPO` lá.
 
@@ -92,7 +92,7 @@ A partida em si o servidor não vê (vai direto entre os navegadores), então o 
 | `features/camera/` | reconhecimento (`vision`, `edgeDetect`, `recog.worker`, `useRecognition`, `cardIndex`, `zones`), câmera (`media`, `VideoView`, `CameraWizard`, `TokenBox`, `VirtualBoard`) |
 | `features/online/` | sala e conexão (`room`, `roomMessages`, `matchmaking`, `version`), salas abertas (`openRooms`, `OpenRooms`), `GameDialogs`, `SpectatorView`, `FriendsPanel`, `Emotes`, denunciar e bloquear (`safety`, `PlayerSafety`) |
 | `features/account/` | conta (`account`, `AccountBox`, `RecoveryCode`, `AdminReset`), `Feedback`, erros automáticos (`CrashGuard`, `errorReport`), avisos (`bgNotify`, `pwa`), `usage` |
-| `features/profile/` | `RankingView`, `PendingResults` (confirmar partida rápida), `StatsView`, `stats` |
+| `features/profile/` | `PlayerView` (perfil público, `/j/<nome>`), `ShareProfile` (link e decks que aparecem), `RankingView`, `PendingResults` (confirmar partida rápida), `StatsView`, `stats` |
 | `features/decks/` | cartas e decks (`cards`, `decks`, `deckCode`, `qr`, `DeckBuilder`, `DeckOptions`, `DeckFriends`), mão inicial (`handOdds` faz as contas, `HandTest` mostra) e coleção (`collection`, `useCollection`, `CollectionView`, `MissingCards`) |
 | | personalizar (`features/profile/`): `look` (escolha, conta e figuras dos outros), `LookView` (janela), `Avatar`, `lookArt` e `look.css`; ids em `/shared/look.ts` |
 | `features/tourney/` | `tourney` (chaves e classificação, sem rede), `tourneyStore` (guardar, carregar e a partida em andamento), `TourneyView` |
@@ -170,6 +170,11 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 - Arte própria (nada da Bandai), gerada por `scripts/look-art.ts` em `src/assets/look/`. Os ids (`shared/look.ts`) ficam salvos: não mude nem reaproveite. A mesa recebe `data-mat` e `data-back`, e `look.css` troca as imagens.
 - Escolha em `mesa.look.v1` e, com login, na tabela `looks`. Na partida vai pela mensagem `look`; app antigo ignora.
 - Foto: o app recorta para 192 × 192 (JPEG, o que também tira os metadados). A imagem fica no KV (`photo:<id>`), fora do banco e do backup; `looks` guarda o id e a situação. **Só aparece para os outros depois que o admin aprova** em "Bugs e sugestões → Fotos", e a aprovação vale para aquele id: foto trocada espera de novo. A imagem nunca vem do outro jogador, só do servidor.
+
+### Perfil público (`/j/<nome>`)
+- Link que o jogador manda aos amigos. O Worker atende `/j/*` (`run_worker_first`) e devolve o mesmo site com o nome e os números na prévia do WhatsApp e do Discord (`services/playerPage.ts`); o `main.tsx` vê o endereço e abre só `PlayerView`, sem o resto do app.
+- Os dados vêm de `GET /api/player`, que mostra só o que já era público (números, líderes, conquistas, figura aprovada), **sem oponentes nem partidas**, e os decks com `page: true`, marcados um a um em `ShareProfile`. É outra permissão, separada do `public` (só amigos). Cópia de deck nasce sem as duas.
+- Conta suspensa não mostra decks (o nome é texto livre). A página leva `noindex`.
 
 ### Texto da carta em português
 - `features/decks/cardText.ts` traduz o texto oficial (inglês) na hora de mostrar, por padrões de frase. O jogo nunca lê a tradução: `effects.ts` e companhia continuam no inglês.

@@ -7,7 +7,8 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
+    // /j/<nome>: página pública do jogador; o Worker põe o nome dele na prévia do link.
+    "run_worker_first": ["/api/*", "/j/*"]
   },
   // Contas que leem os bugs e sugestões dos jogadores (separadas por vírgula).
   // SUPABASE_URL: projeto "playmat-live" (São Paulo). A chave (SUPABASE_SECRET_KEY) fica só no painel da Cloudflare.
@@ -36,7 +37,7 @@
     { "tag": "v3", "new_sqlite_classes": ["Stats"] },
     { "tag": "v4", "new_sqlite_classes": ["Ranked"] }
   ],
-  // Prévia de cada PR (a Cloudflare roda `npx wrangler preview` nos branches): só o site, sem contas nem dados dos jogadores.
+  // Prévia de cada PR, desligada no painel da Cloudflare (motivo em docs/ARCHITECTURE.md, "Publicação do site"). Se religar: só o site, sem contas nem dados dos jogadores.
   // Nada de produção é herdado aqui. Nunca aponte para o KV de produção; sem KV, a API responde 503 na prévia.
   "previews": {},
   // Logs no painel da Cloudflare (pedido do Felipe).
