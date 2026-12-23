@@ -59,6 +59,12 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 - O bloqueio é conferido na lista e na entrada, para os dois lados. Quem é barrado recebe a mesma resposta de sala que já fechou. O encontro fica guardado como na partida rápida, então denúncia e bloqueio saem confirmados.
 - No site: `features/online/openRooms.ts` (rede) e `OpenRooms.tsx` (lista na tela inicial).
 
+### Transmissão
+- Tela limpa para gravar ou transmitir (`features/live/`): `LiveDialog` (botão "Transmitir" da mesa e da tela de assistir) monta o link, `options.ts` guarda as escolhas nele e `LiveView` mostra a partida. O link abre direto pelo `main.tsx`, sem o `App`: não pede câmera nem abre janelas, porque roda no navegador do OBS.
+- É uma espectadora da sala (`useWatch`, o mesmo da `SpectatorView`), marcada como `live`. O anfitrião conta para o convidado (mensagem `live`), e os dois veem "Ao vivo". Só mostra o que já é público: nunca mãos, chat ou código. O código sai da barra de endereço ao abrir.
+- O palco tem sempre 1920 × 1080 e é ampliado ou reduzido por `transform`: em `live.css` as medidas são em px do palco, e as regras com `!important` desfazem as da mesa para tela estreita. Mudou o CSS do tapete, confira a transmissão.
+- "Deixar assistir" desligado também derruba quem já estava assistindo.
+
 ### Ranking confiável
 A partida em si o servidor não vê (vai direto entre os navegadores), então o resultado vem dos jogadores:
 - A fila (`/api/queue`) confere a sessão. Juntou duas contas diferentes ⇒ abre a partida em `durable/ranked.ts`. Sem isso, nenhum pedido a `/api/result` dá pontos.
@@ -83,13 +89,14 @@ A partida em si o servidor não vê (vai direto entre os navegadores), então o 
 | | efeitos de carta (`features/game/`): `effects` + `effectText` (texto → ações), `conditions`, `cardFilter` e `targets` (quando vale e em quem), `contFx` (contínuos), `replace` ("… instead"), `reactions` ("When …"), `fieldRules` (regras do jogo que a carta muda), `counterEvent`, `EffectQueue` (a janela). Auditoria de todas as cartas: `npx tsx scripts/audit-effects.ts`; quem cuida é o agente `card-effects` |
 | | robô difícil (`features/game/`): `sim` (a partida inteira sem tela, com as mesmas funções de regra), `botBattle` (regras fixas para os efeitos que mudam a batalha: No ataque do oponente, mudar o alvo, descartar por poder, trocar poder; usadas pela janela de efeitos e pelo `sim`), `botSearch` (testa cada jogada ou defesa em partidas simuladas até o fim), `bot.worker` + `botThink` (pensa fora da tela; sem worker, joga pelas regras fixas de `bot`). Dentro de um efeito ele também simula: usar ou não, qual opção, quais cartas e o [Trigger] (`searchEffect` e `searchTrigger`, chamados por `EffectQueue` pela prop `think`). As regras fixas dessas escolhas existem em dois lugares: `EffectQueue` (modo auto) e `sim`; mudou um, mude o outro |
 | `features/camera/` | reconhecimento (`vision`, `edgeDetect`, `recog.worker`, `useRecognition`, `cardIndex`, `zones`), câmera (`media`, `VideoView`, `CameraWizard`, `TokenBox`, `VirtualBoard`) |
-| `features/online/` | sala e conexão (`room`, `roomMessages`, `matchmaking`, `version`), salas abertas (`openRooms`, `OpenRooms`), `GameDialogs`, `SpectatorView`, `FriendsPanel`, `Emotes`, denunciar e bloquear (`safety`, `PlayerSafety`) |
+| `features/online/` | sala e conexão (`room`, `roomMessages`, `matchmaking`, `version`), salas abertas (`openRooms`, `OpenRooms`), `GameDialogs`, `useWatch` (acompanhar uma partida de fora), `SpectatorView`, `FriendsPanel`, `Emotes`, denunciar e bloquear (`safety`, `PlayerSafety`) |
 | `features/account/` | conta (`account`, `AccountBox`, `RecoveryCode`, `AdminReset`), `Feedback`, erros automáticos (`CrashGuard`, `errorReport`), avisos (`bgNotify`, `pwa`), `usage` |
 | `features/profile/` | `RankingView`, `PendingResults` (confirmar partida rápida), `StatsView`, `stats` |
 | `features/decks/` | cartas e decks (`cards`, `decks`, `deckCode`, `qr`, `DeckBuilder`, `DeckOptions`, `DeckFriends`), mão inicial (`handOdds` faz as contas, `HandTest` mostra) e coleção (`collection`, `useCollection`, `CollectionView`, `MissingCards`) |
 | | personalizar (`features/profile/`): `look` (escolha, conta e figuras dos outros), `LookView` (janela), `Avatar`, `lookArt` e `look.css`; ids em `/shared/look.ts` |
 | `features/tourney/` | `tourney` (chaves e classificação, sem rede), `tourneyStore` (guardar, carregar e a partida em andamento), `TourneyView` |
 | `features/league/` | liga entre amigos (`LeagueView`); pontos e classificação ficam em `/shared/league.ts` |
+| `features/live/` | transmissão: `LiveDialog` (escolhas e link), `LiveView` (tela limpa), `options` (o que vai no link) |
 | `features/highlights/` | partidas em destaque: `candidate` (quais podem entrar, o que é enviado), `highlights` (servidor), `HighlightsView`, `HighlightAsks` (pedido de autorização), `NominateDialog` |
 | `features/meta/` | meta do app (`MetaView`): Líderes que mais vencem e contra quem perdem; as contas ficam em `/shared/meta.ts` |
 | `features/goals/` | conquistas e missões semanais na tela (`goals`, `Goals`, `GoalsView`); as regras ficam em `/shared/goals.ts` |

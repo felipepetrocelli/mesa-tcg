@@ -1,0 +1,94 @@
+/* Tela de transmissão: palco fixo de 1920 × 1080, ampliado ou reduzido para caber na janela.
+   As medidas em px são do palco. As regras com !important desfazem as da mesa para telas estreitas:
+   aqui a janela pequena só encolhe o palco, o desenho é sempre o mesmo. */
+.lv { position: fixed; inset: 0; overflow: hidden; background: #0b1020; cursor: none; }
+.lv.awake { cursor: default; }
+.lv-stage { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; padding: 20px; display: grid; gap: 14px 20px; font-size: 22px; background: radial-gradient(ellipse at 60% 50%, #1a2747 0%, #0b1020 75%); }
+.lv-stage.boards { grid-template: 'pt ft' auto 'hi st' minmax(56px, 1fr) 'pb fb' auto / 350px minmax(0, 1fr); }
+.lv-stage.cams { grid-template: 'pt ft hi' minmax(0, 1fr) '. st hi' 56px 'pb fb hi' minmax(0, 1fr) / 1fr 850px 1fr; }
+.lv-plate.top { grid-area: pt; align-self: start; }
+.lv-plate.low { grid-area: pb; align-self: end; }
+.lv-field.live-host, .lv-field.live-guest { min-width: 0; min-height: 0; }
+.lv-plate.top + .lv-field { grid-area: ft; }
+.lv-strip + .lv-field { grid-area: fb; }
+.lv-strip { grid-area: st; }
+.lv-high { grid-area: hi; }
+/* No meio da coluna, entre as duas placas. */
+.boards .lv-high { grid-row: 1 / -1; grid-column: 1; }
+
+/* Placa do jogador */
+.lv-plate { padding: 16px 18px; border-radius: 18px; background: rgba(10, 16, 32, .82); border: 2px solid var(--border-2); display: flex; flex-direction: column; gap: 14px; transition: border-color .25s; }
+.lv-plate.active { border-color: var(--accent-2); }
+.lv-name { display: flex; align-items: center; gap: 12px; }
+.lv-name strong { flex: 1; min-width: 0; font-size: 30px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv-wins { flex: none; min-width: 44px; padding: 2px 10px; border-radius: 10px; background: var(--accent-2); color: #2a1500; font-size: 28px; font-weight: 800; text-align: center; }
+.lv-nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: 8px; margin: 0; }
+.lv-nums div { text-align: center; }
+.lv-nums dt { color: var(--muted); font-size: 19px; }
+.lv-nums dd { margin: 0; font-size: 36px; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.lv-nums small { font-size: 22px; color: var(--muted); }
+.lv-nums .low dd { color: var(--bad); }
+
+/* Faixa do meio: turno, ataque e última jogada */
+.lv-strip { align-self: center; min-width: 0; min-height: 56px; display: flex; align-items: center; gap: 20px; padding: 8px 20px; border-radius: 14px; background: rgba(10, 16, 32, .82); border: 2px solid transparent; font-size: 25px; }
+.lv-strip .icon { vertical-align: -5px; }
+.lv-turn { flex: none; color: var(--accent-2); }
+.lv-last { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv-strip.atk { border-color: #ff5a4f; }
+.lv-strip.atk .lv-last { font-weight: 700; }
+.lv-strip.win { justify-content: center; background: var(--accent-2); color: #2a1500; font-size: 34px; }
+.lv-lost { flex: none; color: var(--muted); }
+
+/* Carta em destaque */
+.lv-high { min-height: 0; min-width: 0; display: grid; place-items: center; }
+.lv-flash { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 12px; animation: lv-in .35s ease-out; }
+@keyframes lv-in { from { opacity: 0; transform: translateY(16px); } }
+.lv-flash p { margin: 0; text-align: center; font-size: 24px; font-weight: 700; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.lv-cards { display: grid; gap: 14px 10px; justify-content: center; grid-template-columns: repeat(2, 165px); }
+.lv-cards.n1 { grid-template-columns: 330px; }
+.lv-cards span { position: relative; }
+.lv-cards img, .lv-cards .text-card, .lv-cards .img-missing { display: block; width: 100%; aspect-ratio: 600 / 838; height: auto; border-radius: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .55); }
+.lv-cards .text-card { font-size: 20px; }
+.lv-cards b { position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); padding: 2px 12px; border-radius: 10px; background: var(--ok-2); color: #04150c; font-size: 22px; white-space: nowrap; }
+.cams .lv-cards.n1 { grid-template-columns: 430px; }
+.cams .lv-cards { grid-template-columns: repeat(2, 215px); }
+.lv-brand { display: flex; flex-direction: column; align-items: center; gap: 10px; opacity: .75; }
+.lv-brand strong { font: 400 46px/1 Bangers, sans-serif; letter-spacing: 1px; }
+.lv-brand span { color: var(--accent-2); }
+
+/* Mesas */
+.lv-field { --cw: 148px; display: block; padding: 0; flex: none !important; }
+.lv-field.cam { height: 100%; min-height: 380px; border-radius: 16px; overflow: hidden; background: #060a14; border: 3px solid transparent; display: grid; place-items: center; }
+.boards .lv-field.cam { height: 460px; }
+.lv-field.cam.active { border-color: var(--accent-2); }
+.lv-field .video { width: 100%; height: 100%; min-height: 0; }
+.lv-field .video-frame { width: 100% !important; height: 100% !important; aspect-ratio: auto !important; border: 0; }
+.lv-field :is(.video-bar, .video-bar-show, .opp-hand, .a-btns) { display: none !important; }
+.lv-wait { color: var(--muted); font-size: 26px; }
+.lv-field .vplay { padding: 0; background: none; border: 0; pointer-events: none; }
+.lv-field .mat { gap: 6px !important; padding: 8px !important; border-width: 3px; }
+.lv-field.active .mat { border-color: var(--accent-2) !important; }
+.lv-field .mat.mine { grid-template-columns: auto 1fr auto auto auto !important; grid-template-areas: 'life chars chars chars deck' 'cost cost leader stage trash' !important; }
+.lv-field .mat.theirs { grid-template-columns: auto auto auto 1fr auto !important; grid-template-areas: 'trash stage leader cost cost' 'deck chars chars chars life' !important; }
+.lv-field .area { padding: 6px !important; justify-content: center; }
+.lv-field .a-label { display: none; }
+.lv-field .a-chars { min-height: calc(var(--cw) * 1.4 + 14px) !important; }
+.lv-field .a-chars .a-cards { gap: 8px !important; overflow: visible; }
+.lv-field .a-cost .don-row { min-height: 0 !important; flex-wrap: nowrap !important; gap: 4px !important; }
+.lv-field .a-cost .don-back { display: none; }
+.lv-field .life-stack, .lv-field .life-card { width: calc(var(--cw) * 1.1) !important; }
+.lv-field .vempty { width: var(--cw); height: calc(var(--cw) * 1.4); opacity: .35; }
+.lv-field :is(.vc-pow, .vc-cost) { font-size: 21px; padding: 0 7px; }
+.lv-field .vc-don { font-size: 20px; padding: 1px 8px; }
+.lv-field .vc-don::before { width: 14px; height: 20px; }
+.lv-field .vc-tag { font-size: 17px; }
+.lv-field .life-n { font-size: 38px; }
+.lv-field .vp-card .text-card { font-size: 14px; }
+
+/* Antes de conectar e botões da janela (somem com o mouse parado) */
+.lv-msg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; background: #0b1020; font-size: var(--fs-lg); }
+.lv-msg strong::first-letter { text-transform: uppercase; }
+.lv-msg > span { color: var(--muted); font-size: var(--fs-md); }
+.lv-ctl { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: max-content; max-width: calc(100% - 16px); padding: 10px; border: 1px solid var(--border-2); border-radius: 14px; background: var(--float); box-shadow: 0 12px 34px rgba(0, 0, 0, .6); opacity: 0; pointer-events: none; transition: opacity .2s; }
+.lv.awake .lv-ctl, .lv-ctl:focus-within:has(:focus-visible) { opacity: 1; pointer-events: auto; }
+.lv-ctl button { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; }

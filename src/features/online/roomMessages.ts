@@ -62,6 +62,7 @@ export type MsgCtx = {
   setHandAsk: Set<VAct | null>
   setHandPop: Set<{ id: string; name: string; from: 'deck' | 'trash' }[]>
   setMyTokens: Set<Token[]>
+  setOnAir: Set<boolean>
   setOppLook: Set<OppLook>
   setOpp: Set<PlayerState | null>
   setOppBoard: Set<PublicBoard | null>
@@ -114,6 +115,9 @@ export function handleRoomMessage(m: Msg, x: MsgCtx) {
         x.setEmote({ text: m.text, from: 'opp', key: Date.now() })
         x.addLog('oponente', m.text)
       }
+      break
+    case 'live':
+      x.setOnAir(m.on === true)
       break
     case 'coin':
       x.addLog('sistema', `${m.by} jogou a moeda: ${m.result.toUpperCase()}`)
