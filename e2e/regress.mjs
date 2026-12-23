@@ -1309,7 +1309,7 @@ test('aba aberta avisa quando sai versão nova (21/12)', async (errs) => {
   }
 })
 
-test('botão "Perdi" encerra a partida e manda a conta do oponente para o placar entre amigos (22/12)', async (errs) => {
+test('botão "Desistir" encerra a partida e manda a conta do oponente para o placar entre amigos (22/12)', async (errs) => {
   const A = await page(browser, { errs }), B = await page(browser, { errs })
   const sent = {}
   for (const [P, user] of [[A, 'ana'], [B, 'beto']]) {
@@ -1323,8 +1323,8 @@ test('botão "Perdi" encerra a partida e manda a conta do oponente para o placar
   const web = await serveDist()
   try {
     await digitalRoom(A, B, web.url)
-    await A.click('button:has-text("Perdi")')
-    await A.click('.end-confirm >> text=Sim, perdi')
+    await A.click('button:has-text("Desistir")')
+    await A.click('.end-confirm >> text=Sim, desistir')
     await B.waitForSelector('.gameover.won', { timeout: 5000 })
     assert.equal(await A.locator('.gameover.lost').count(), 1)
     // Só quem venceu tem a imagem para os stories.
@@ -1338,10 +1338,47 @@ test('botão "Perdi" encerra a partida e manda a conta do oponente para o placar
   }
 })
 
+test('desistir contra o robô: o botão ao lado da mão dá a vitória ao robô (23/12)', async (errs) => {
+  const P = await page(browser, { errs })
+  P.on('dialog', (d) => d.accept())
+  await P.goto(APP)
+  await P.click('.mode-pick >> text=Deck virtual')
+  await P.click('.lp-train >> text=Contra o robô')
+  await P.locator('.solo-first button').first().click()
+  await P.click('.opp-half >> text=Embaralhar e comprar 5')
+  await P.click('.my-half >> text=Embaralhar e comprar 5')
+  await P.click('text=/Manter mão e colocar \\d+ vidas/')
+  await P.click('.hand-concede')
+  await P.waitForSelector('.gameover.lost')
+  assert.match(await P.textContent('.log-list'), /desistiu da partida/)
+  assert.equal(await P.locator('.hand-concede').count(), 0, 'o botão continuou depois do fim')
+  await shot(P, 'desistir-robo')
+})
+
+test('defesa ao lado: a janela não cobre os tabuleiros, e o DON!! do atacante aparece no poder (23/12)', async (errs) => {
+  const { P, Q } = await twoDigital(errs)
+  await P.click('.vplay:not(.opp) .a-leader .vp-card')
+  await P.click('.vactions .don-btn')
+  await P.keyboard.press('Escape')
+  await drag(P, await center(P.locator('.vplay:not(.opp) .a-leader .vp-card').first()), await center(P.locator('.vplay.opp .a-leader .vp-card').first()))
+  await Q.waitForSelector('.battle')
+  assert.match(await Q.locator('.vplay.opp .a-leader .vc-pow').textContent(), /^6000\+1000$/)
+  for (const [w, h] of [[1910, 909], [1366, 650], [1280, 720]]) {
+    await Q.setViewportSize({ width: w, height: h })
+    await Q.waitForTimeout(300)
+    const r = await Q.evaluate(() => {
+      const box = (q) => document.querySelector(q).getBoundingClientRect()
+      return { win: box('.battle'), mats: [box('.mat.theirs'), box('.mat.mine')] }
+    })
+    assert.ok(r.mats.every((m) => m.right <= r.win.left) && r.win.right <= w && r.win.bottom <= h, `${w}x${h}: a defesa cobre a mesa ou passa da tela`)
+  }
+  await shot(Q, 'defesa-ao-lado')
+})
+
 /** `P` encerra o jogo como derrota. */
 const lose = async (P) => {
-  await P.click('button:has-text("Perdi")')
-  await P.click('.end-confirm >> text=Sim, perdi')
+  await P.click('button:has-text("Desistir")')
+  await P.click('.end-confirm >> text=Sim, desistir')
 }
 const shot = (P, name) => process.env.SHOTS && P.screenshot({ path: `${process.env.SHOTS}/${name}.png` })
 

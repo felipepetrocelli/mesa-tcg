@@ -3,6 +3,9 @@ import { tr } from '../i18n'
 
 const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
+/** Linha que abre um turno: vira um título no registro. */
+export const isTurnLine = (text: string) => /^(começou o turno \d+|Turno \d+)\b/.test(text)
+
 /** said: mensagem escrita por um jogador, que não se traduz.
  *  Texto do registro com os nomes de cartas destacados: passar o mouse mostra a carta com zoom. */
 export function LogText({ text: raw, names, said }: { text: string; names: Map<string, string>; said?: boolean }) {

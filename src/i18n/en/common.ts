@@ -22,6 +22,7 @@ export default {
   '{} pediu {}': '{} asked for {}',
   '{} recusou: {}': '{} declined: {}',
   '{} declarou derrota': '{} conceded',
+  '{} desistiu da partida': '{} conceded the match',
   'tirou um marcador de {}': 'removed a marker from {}',
   '{} joga um turno extra': '{} takes an extra turn',
   '{} passou o turno': '{} ended the turn',
