@@ -7,7 +7,7 @@ import { getJson, putJson } from './store.ts'
  * Placar entre amigos. Cada chave guarda as derrotas de UMA conta para outra e só é escrita quando quem perdeu
  * manda o resultado: assim ninguém inventa vitória, e os dois jogadores nunca gravam a mesma chave ao mesmo tempo.
  */
-export type LossRow = { at: number; leader: string; oppLeader: string; turns: number }
+export type LossRow = { at: number; leader: string; oppLeader: string; turns: number; /** Fim de uma melhor de 3: jogos que o perdedor da série venceu (só para as ligas). */ bo3?: 0 | 1 }
 export type Losses = { n: number; last: LossRow[] }
 export type VersusRow = { at: number; won: boolean; leader: string; oppLeader: string; turns: number }
 export type Versus = { wins: number; losses: number; recent: VersusRow[] }
