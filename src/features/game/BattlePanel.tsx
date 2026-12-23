@@ -12,6 +12,8 @@ import type { Prompt } from './effectRun'
 import { findField, flipLife, leaveField, mapCard, moveTo, noteEv, type VCard, type VState } from './virtual'
 import { applyReplace, botPicksReplace, replaceOptions } from './replace'
 import { noKoInBattle } from './targets'
+import { TipButton } from './TipButton'
+import type { Tip } from './advise'
 import { handCounter } from './handCounter'
 import { CardImg } from '../../shared/CardImg'
 import { useCardText } from '../../shared/cardLang'
@@ -36,6 +38,8 @@ type Props = {
   botLevel?: BotLevel
   /** Robô difícil: escolhe a defesa por simulação (null = usa as regras fixas). */
   think?: () => Promise<Defense | null>
+  /** Dica do treino, com o que já foi decidido: alvo de agora, se é um bloqueador, e o poder que os efeitos já somaram. */
+  tip?: (now: { target: string; blocked: boolean; plus: number }) => Promise<Tip | null>
   /** Turno atual ([Once Per Turn] de "mudar o alvo do ataque"). */
   turnNo?: number
   /** O bloqueador escolhido tem [On Block]: abre o efeito dele. */
@@ -52,7 +56,7 @@ type Props = {
 const REDIRECT = /\[On Your Opponent's Attack\] \[Once Per Turn\] You may turn 1 card from the top or bottom of your Life cards face-down: Change the target of the attack to your \[([^\]]+)\] with (\d+) base power or more/
 
 /** Defesa: bloqueador, counters da mão, bônus de efeitos; depois resolve o dano. */
-export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, onClose, attacker, waiting, auto, botLevel, think, turnNo = 0, onBlockFx, onEvents, busy, opp = null, attackerGone }: Props) {
+export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, onClose, attacker, waiting, auto, botLevel, think, tip, turnNo = 0, onBlockFx, onEvents, busy, opp = null, attackerGone }: Props) {
   // Poder e palavras-chave do atacante ao vivo (efeitos [When Attacking] mudam durante a batalha).
   const atkEff = effects.get(atk0.attackerId)
   const tr = useCardText()
@@ -350,7 +354,7 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
             <span className="a-label">Quer bloquear? Clique em Bloquear na carta</span>
             <div className="a-cards">
               {blockers.map((c) => (
-                <button key={c.uid} data-card-id={c.id} className="pick" onClick={() => { setBlocker(c.uid); setStep('counter') }}>
+                <button key={c.uid} data-card-id={c.id} data-tip-uid={c.uid} className="pick" onClick={() => { setBlocker(c.uid); setStep('counter') }}>
                   <CardImg id={c.id} alt={name(c)} card={byId.get(c.id)} />
                   <span className="pick-tag"><Icon name="shield" size={16} /> Bloquear · {powerOf(c, byId.get(c.id), false)}</span>
                 </button>
@@ -417,6 +421,7 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
               <button
                 key={c.uid}
                 data-card-id={c.id}
+                data-tip-uid={c.uid}
                 className={`pick ${counters.includes(c.uid) ? 'on' : ''}`}
                 disabled={!!paying}
                 onClick={() => setCounters((l) => (l.includes(c.uid) ? l.filter((x) => x !== c.uid) : [...l, c.uid]))}
@@ -440,6 +445,7 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
                   <button
                     key={e.c.uid}
                     data-card-id={e.c.id}
+                    data-tip-uid={e.c.uid}
                     className={`pick ${on ? 'on' : ''}`}
                     disabled={!can}
                     title={`${name(e.c)} · custo ${e.cost}: ${tr(e.text)}${why ? ` (${why})` : ''}`}
@@ -530,6 +536,7 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
           )}
         </span>
         {waiting && <span className="eq-warn"><Icon name="clock" size={16} /> {waiting}</span>}
+        {tip && target && !attackerGone && !waiting && <TipButton at={`${targetUid}|${paidEv.value}|${extra}|${s.hand.length}`} ask={() => tip({ target: targetUid, blocked: !!blocker, plus: paidEv.value + extra })} />}
         <button className="primary" onClick={resolve} disabled={!!waiting || auto || (!!target && (curStep === 'block' || !!paying))}>
           Concluir defesa
         </button>

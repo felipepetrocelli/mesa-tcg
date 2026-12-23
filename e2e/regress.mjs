@@ -667,7 +667,7 @@ test('[Trigger] abre janela flutuante com a imagem da carta (21/12)', async (err
       await drag(P, await center(lead), await center(P.locator('.vplay.opp .a-leader .vp-card').first()))
       await P.waitForTimeout(800)
       // [When Attacking] ou outros efeitos do atacante: não usa
-      for (let i = 0; i < 3 && (await P.locator('.effect-queue .eq-foot button').count()); i++) await P.click('.effect-queue .eq-foot button').catch(() => {})
+      for (let i = 0; i < 3 && (await P.locator('.effect-queue .eq-foot button.primary').count()); i++) await P.click('.effect-queue .eq-foot button.primary').catch(() => {})
       for (let i = 0; i < 8 && (await Q.locator('.battle').count()); i++) {
         await Q.locator('.battle button.primary').last().click().catch(() => {})
         await Q.waitForTimeout(400)
@@ -685,7 +685,7 @@ test('[Trigger] abre janela flutuante com a imagem da carta (21/12)', async (err
         assert.equal(await Q.locator('.card-choice.trigger').count(), 0)
         break
       }
-      for (const X of [A, B]) for (let i = 0; i < 3 && (await X.locator('.effect-queue .eq-foot button').count()); i++) await X.click('.effect-queue .eq-foot button').catch(() => {})
+      for (const X of [A, B]) for (let i = 0; i < 3 && (await X.locator('.effect-queue .eq-foot button.primary').count()); i++) await X.click('.effect-queue .eq-foot button.primary').catch(() => {})
     }
     if (await P.locator('.game-over, .go-dialog').count()) break
     await pass(P)
@@ -766,10 +766,10 @@ test('bloqueio online: o efeito do atacante resolve antes do dano (22/12)', asyn
     await z.P.waitForSelector('.effect-queue')
     assert.ok(await done(z.Q).isDisabled(), 'o defensor concluiu sem esperar o atacante')
     assert.match(await z.Q.locator('.battle-foot').innerText(), /resolvendo os efeitos do bloqueio/)
-    for (let i = 0; i < 3 && (await z.P.locator('.effect-queue .eq-foot button').count()); i++) {
+    for (let i = 0; i < 3 && (await z.P.locator('.effect-queue .eq-foot button.primary').count()); i++) {
       const use = z.P.locator('.effect-queue button:has-text("3000")')
       if (await use.count()) await use.first().click().catch(() => {})
-      if (await z.P.locator('.effect-queue .eq-foot button').count()) await z.P.locator('.effect-queue .eq-foot button').first().click()
+      if (await z.P.locator('.effect-queue .eq-foot button.primary').count()) await z.P.locator('.effect-queue .eq-foot button.primary').first().click()
       await z.P.waitForTimeout(400)
     }
     await z.Q.waitForTimeout(800)
@@ -796,7 +796,7 @@ test('bloqueio online: o efeito do atacante resolve antes do dano (22/12)', asyn
     if (await l.P.locator('.effect-queue .eq-cand').count()) await l.P.locator('.effect-queue .eq-cand').first().click()
     if (await l.P.locator('.effect-queue button:has-text("Confirmar")').count()) await l.P.click('.effect-queue button:has-text("Confirmar")')
     await l.P.waitForTimeout(300)
-    if (await l.P.locator('.effect-queue .eq-foot button').count()) await l.P.locator('.effect-queue .eq-foot button').first().click()
+    if (await l.P.locator('.effect-queue .eq-foot button.primary').count()) await l.P.locator('.effect-queue .eq-foot button.primary').first().click()
     await l.Q.waitForTimeout(1000)
     assert.match(await l.Q.locator('.battle-foot').innerText(), /o alvo saiu de campo/)
     const life = await l.Q.locator('.vplay:not(.opp) .a-life .life-card').count()
@@ -868,7 +868,7 @@ test('mudar o alvo do ataque: o robô usa na defesa; o jogador usa pelo ⚡ e o 
     await R.click('.effect-queue button:has-text("Mudar o alvo do ataque")')
     await R.locator('.eq-choose .eq-cand[data-card-id="OP05-027"]').click()
     await R.click('.eq-choose button:text-is("Confirmar")')
-    await R.click('.effect-queue .eq-foot button')
+    await R.click('.effect-queue .eq-foot button.primary')
     const life = await R.evaluate(() => window.__solo.p[0].life.length)
     await R.click('.battle button:has-text("Concluir defesa")')
     await R.waitForFunction(() => window.__solo.p[0].chars.length === 0, null, { timeout: 5000 })
@@ -925,7 +925,7 @@ test('[End of Your Turn] abre ao passar o turno; Nico Robin descansada fica em c
     const chars = await R.evaluate(() => window.__solo.p[0].chars)
     assert.equal(chars.length, 1, 'a Robin saiu do campo')
     assert.equal(chars[0].rested, true)
-    if (await R.locator('.effect-queue .eq-foot button').count()) await R.click('.effect-queue .eq-foot button')
+    if (await R.locator('.effect-queue .eq-foot button.primary').count()) await R.click('.effect-queue .eq-foot button.primary')
     // Passa para o Jogador 1; no fim do turno dele o [End of Your Turn] da Robin abre antes de passar.
     await soloPass(R)
     await R.waitForTimeout(800)
@@ -935,7 +935,7 @@ test('[End of Your Turn] abre ao passar o turno; Nico Robin descansada fica em c
     await R.waitForTimeout(800)
     assert.match(await R.locator('.effect-queue').innerText(), /Fim do seu turno/, 'o efeito de fim de turno não abriu')
     assert.equal(await R.evaluate(() => window.__solo.turn), t, 'passou o turno antes de resolver o efeito')
-    await R.click('.effect-queue .eq-foot button')
+    await R.click('.effect-queue .eq-foot button.primary')
     await R.waitForTimeout(800)
     assert.equal(await R.evaluate(() => window.__solo.turn), t + 1, 'o turno não passou depois do efeito')
   } finally {
@@ -1513,6 +1513,67 @@ test('histórico: partida apagada volta com Desfazer (22/12)', async (errs) => {
     web.close()
   }
 })
+
+// Dica no treino: jogada do turno, defesa e efeito, sempre com o motivo; some quando a mesa muda.
+for (const mobile of [false, true])
+  test(`dica do treino: jogada, defesa e motivo (22/12, ${mobile ? 'celular' : 'PC'})`, async (errs) => {
+    const web = await serveDist()
+    const shot = async (P, n) => process.env.SHOTS && (await P.waitForTimeout(400), await P.screenshot({ path: `${process.env.SHOTS}/${mobile ? 'celular' : 'pc'}-${n}.png` }))
+    try {
+      const A = await page(browser, { errs })
+      const s = await soloSave(A, web.url)
+      Object.assign(s.g, { turn: 7, active: 0, side: 0 })
+      for (const p of s.g.p) {
+        Object.assign(p, { donActive: 6, donRested: 0, donDeck: 4 })
+        p.life = p.life.slice(0, 2)
+      }
+      const R = await page(browser, { errs, mobile })
+      await R.addInitScript(() => { localStorage.setItem('mesa.soloBot', '0'); localStorage.setItem('mesa.botFast', '1') })
+      await R.goto(web.url)
+      await R.evaluate((v) => localStorage.setItem('mesa.solo.save', v), JSON.stringify({ ...s, bot: false, at: Date.now() }))
+      await R.reload()
+      await homeTab(R, 'Jogar')
+      await R.click('.mode-pick >> text=Deck virtual')
+      await homeTab(R, 'Treinar')
+      await R.click('text=Prática solo')
+      if (mobile) await R.click('.mob-nav')
+      await R.click('.resume-bar button:has-text("Continuar")')
+      if (mobile) await R.click('.mob-nav')
+      await R.waitForTimeout(800)
+      const hint = async (root) => {
+        await R.click(`${root} .tip-btn`)
+        await R.waitForSelector('.tip-box', { timeout: 20000 })
+        const b = await R.locator('.tip-box').boundingBox()
+        const v = R.viewportSize()
+        assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.width <= v.width && b.y + b.height <= v.height, 'dica fora da tela')
+        return (await R.locator('.tip-box').innerText()).trim()
+      }
+      const t = await hint('.solo-turn')
+      assert.match(t, /^(Jogar|Atacar|Ativar|Dar DON!!|Passar o turno)/)
+      assert.match(t, /Chance de vitória, em partidas simuladas/)
+      assert.ok(await R.locator('.tip-box li').count(), 'dica sem motivo')
+      if (!/^Passar/.test(t)) assert.ok(await R.locator('[data-uid][data-tip]').count(), 'carta da dica sem destaque')
+      await shot(R, 'jogada')
+      // Dentro de um efeito: usar ou não. (Buggy: descansa 5 DON!! e descarta 1 para jogar um Personagem.)
+      await R.click('.my-half .a-leader .vc-fx')
+      await R.waitForSelector('.effect-queue .tip-btn')
+      assert.match(await hint('.effect-queue'), /^(Usar:|Não usar esta parte|Fazer:)/)
+      await shot(R, 'efeito')
+      await R.click('.effect-queue button:has-text("Não usar")')
+      // Ataca com o Líder: a dica do turno some e quem defende pode pedir a dele.
+      await R.locator('.my-half .a-leader .vp-card').first().click()
+      await R.locator('.vactions .attack-btn').click()
+      assert.equal(await R.locator('.tip-box').count(), 0, 'a dica velha ficou na tela')
+      await R.locator('.opp-half .a-leader .vp-card').click()
+      await R.waitForSelector('.battle .tip-btn')
+      const d = await hint('.battle')
+      assert.match(d, /^(Bloquear com|Usar|Deixar o ataque passar)/)
+      assert.ok(await R.locator('.tip-box li').count(), 'defesa sem motivo')
+      await shot(R, 'defesa')
+    } finally {
+      web.close()
+    }
+  })
 
 let fail = 0
 for (const c of cases) {

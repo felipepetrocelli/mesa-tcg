@@ -214,6 +214,8 @@ export function botDefense(o: { atk: number; doubleAttack: boolean; targetIsLead
 export const THINK_MS = 900
 /** Tempo para cada escolha dentro de um efeito (alvo, usar ou não, [Trigger]): são várias por jogada. */
 export const THINK_FX_MS = 500
+/** Tempo da dica do treino: além de escolher, joga mais partidas para explicar a escolha. */
+export const THINK_TIP_MS = 2400
 
 /** Velocidade do robô: "mesa.botFast" = 1 deixa as pausas bem curtas (testes, assistir robô × robô rápido). */
 export const botMs = (ms: number) => {
