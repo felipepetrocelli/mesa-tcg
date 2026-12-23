@@ -112,3 +112,11 @@ test('"Reveal 1 card … If that card\'s type includes X": revela de verdade e c
   assert.equal(revealedFilter('the revealed card has a cost of 4 or more'), 'card with a cost of 4 or more')
   assert.equal(revealedFilter('the revealed card has the chosen cost'), null)
 })
+
+test('"You may K.O. 1 of your … Characters:" cobra um personagem só', async () => {
+  const { parseEffect } = await import('../../src/features/game/effects')
+  for (const id of ['ST38-001', 'EB05-049', 'OP05-087', 'OP06-083', 'OP14-079', 'OP14-080']) {
+    const costs = parseEffect(cards[id][0], cards[id][1]).flatMap((s) => s.actions).filter((a) => a.kind === 'target' && a.op === 'ko' && a.who === 'mine')
+    assert.equal(costs.length, 1, id)
+  }
+})

@@ -843,7 +843,8 @@ export function readActions(t: string, timing: Timing): { text: string; found: F
   scan(/^(?:\[[^\]]*\] )*[Yy]ou may [^:]*?\band trash this (?:Character|Stage)\b[^:]*:/, () => ({ kind: 'trashSelf' }))
   scan(/^(?:\[[^\]]*\] )*[Yy]ou may rest [^:]*?\band (?:rest )?this (?:Character|Stage|Leader)\b[^:]*:/, () => ({ kind: 'restSelf' }))
   scan(/[Yy]ou may rest (\d+) of your cards/, (m) => ({ kind: 'restDon', n: Number(m[1]) }))
-  scan(/[Yy]ou may K\.O\. (\d+) of your ((?:\[[^\]]*\]|[^.[:])*?)Characters?((?: with)[^:]*?)?:/, (m) => ({ kind: 'target', op: 'ko', who: 'mine', n: Number(m[1]), filter: m[2] + (m[3] ?? ''), ...lim(m[3]) }))
+  // O mesmo custo já lido acima (`mineCost`) não conta de novo: seriam dois personagens.
+  scan(/[Yy]ou may K\.O\. (\d+) of your ((?:\[[^\]]*\]|[^.[:])*?)Characters?((?: with)[^:]*?)?:/, (m) => (found.some((f) => f.end === m.index + m[0].length - 1 && f.a.kind === 'target' && f.a.op === 'ko' && f.a.who === 'mine') ? null : { kind: 'target', op: 'ko', who: 'mine', n: Number(m[1]), filter: m[2] + (m[3] ?? ''), ...lim(m[3]) }))
   scan(/if that Character has a cost of (\d+) or less, K\.O\. it/, (m) => ({ kind: 'target', op: 'ko', who: 'opp', n: 1, maxCost: Number(m[1]) }))
   scan(/(?:[Yy]our (?:monocolored |\[[^\]]+\] )?Leader's base power|[Tt]he base power of your Leader(?: with [^.]*?)?) becomes (\d+)/, (m) => ({ kind: 'leaderBase', value: Number(m[1]) }))
   scan(/[Uu]p to (\d+) of your opponent's Characters' base power becomes 0/, (m) => ({ kind: 'target', op: 'power', who: 'opp', n: Number(m[1]), zero: true }))

@@ -1,5 +1,8 @@
 import { lazy, Suspense, useState, type ComponentProps, type ComponentType } from 'react'
 import type { Daily } from '../features/game/daily'
+import type { Drills } from '../data/lessons/types'
+import type { LessonsProps } from '../features/lessons/LessonsView'
+import { LANG } from '../i18n'
 
 /** Telas abertas só de vez em quando: baixadas na primeira vez que aparecem, para o app abrir mais rápido no celular. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -35,6 +38,12 @@ export const HistoryView = later(() => import('../features/game/HistoryView').th
 export const Replay = later(() => import('../features/game/HistoryView').then((m) => m.Replay))
 export const SharedReplay = later(() => import('../features/game/HistoryView').then((m) => m.SharedReplay))
 export const SpectatorView = later(() => import('../features/online/SpectatorView').then((m) => m.SpectatorView))
+export const LessonPuzzle = later(() => import('../features/lessons/LessonPuzzle').then((m) => m.LessonPuzzle))
+/** Aulas por líder: o texto baixa só no idioma do app. */
+export const LessonsView = later(async () => {
+  const [{ LessonsView: View }, { default: texts }, { default: drills }] = await Promise.all([import('../features/lessons/LessonsView'), LANG === 'en' ? import('../data/lessons/en') : import('../data/lessons/pt'), import('../data/lessonDrills.json')])
+  return (p: LessonsProps) => <View {...p} texts={texts} drills={drills as unknown as Record<string, Drills>} />
+})
 /** Desafio do dia: a mesa da Prática solo com a posição de hoje (a lista de desafios só baixa aqui). */
 export const DailyChallenge = later(async () => {
   const [{ SoloPractice: Solo }, { default: list }, { dailyNumber, dailyOf }] = await Promise.all([import('../features/game/SoloPractice'), import('../data/dailyPuzzles.json'), import('../features/game/daily')])

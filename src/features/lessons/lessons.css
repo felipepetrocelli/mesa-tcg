@@ -1,0 +1,57 @@
+/* Aulas por líder (usa também .dy-level, de daily.css) */
+.dialog.ls-dialog { width: min(860px, 100%); }
+.ls-dialog ul, .ls-dialog ol { margin: 0; padding: 0; list-style: none; }
+.ls-dialog .ok { color: var(--ok-2); }
+.ls-dialog .bad { color: var(--bad); }
+.ls-dialog .dy-level { flex: none; align-self: center; }
+.ls-card { position: relative; flex: none; width: 58px; aspect-ratio: 5 / 7; border-radius: 4px; overflow: hidden; }
+.ls-card > :first-child { width: 100%; height: 100%; object-fit: cover; display: block; font-size: 7px; }
+.ls-card.rested { transform: rotate(90deg); margin: 0 12px; }
+.ls-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+
+.ls-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.ls-grid button { width: 100%; height: 100%; display: flex; align-items: center; gap: 10px; padding: 8px; text-align: left; }
+.ls-prog { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-top: 2px; }
+.ls-prog .icon { vertical-align: -2px; }
+.ls-prog em { font-style: normal; font-weight: 700; color: var(--accent-2); }
+
+.ls-top { display: flex; gap: 14px; align-items: flex-start; }
+.ls-top .ls-card { width: 118px; }
+.ls-top > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.ls-tags { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.ls-tags b { color: var(--accent-2); }
+.ls-dialog p, .ls-care { line-height: 1.5; }
+.ls-plan { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.ls-plan strong { color: var(--accent-2); }
+.ls-plan p { margin-top: 3px; font-size: var(--fs-sm); }
+.ls-keys { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px 16px; }
+.ls-keys li { display: flex; gap: 10px; align-items: center; }
+.ls-keys li > span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ls-dialog .ls-care { padding-left: 1.2em; list-style: disc; display: flex; flex-direction: column; gap: 5px; font-size: var(--fs-sm); }
+
+.ls-drills { display: flex; flex-direction: column; gap: 8px; }
+.ls-drills button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 12px; text-align: left; }
+.ls-mark { flex: none; display: grid; color: var(--accent-2); }
+
+.ls-cards { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 82px; }
+.ls-cards > i { align-self: stretch; border-left: 1px solid var(--border-2); margin: 6px 4px; }
+.ls-cards.big .ls-card { width: min(112px, calc(20% - 5px)); }
+.ls-side { display: flex; flex-direction: column; gap: 5px; }
+.ls-side .row { flex-wrap: wrap; gap: 2px 14px; }
+.ls-side.opp strong { color: var(--bad); }
+.ls-side.me strong { color: var(--ok-2); }
+.ls-opts { display: flex; flex-direction: column; gap: 7px; }
+.ls-opts button { display: flex; align-items: center; gap: 9px; min-height: 44px; text-align: left; }
+.ls-opts button span { flex: 1; }
+.ls-opts button:disabled { opacity: 1; cursor: default; }
+.ls-opts .right { border-color: var(--ok-2); color: var(--ok-2); }
+.ls-opts .wrong { border-color: var(--bad); color: var(--bad); }
+.ls-answer { display: flex; flex-direction: column; gap: 8px; }
+
+@media (max-width: 700px) {
+  .ls-plan, .ls-keys { grid-template-columns: 1fr; gap: 10px; }
+  .ls-top .ls-card { width: 92px; }
+  .ls-side .ls-card { width: 46px; }
+  .ls-side .ls-card.rested { margin: 0 9px; }
+  .ls-cards { min-height: 66px; gap: 5px; }
+}

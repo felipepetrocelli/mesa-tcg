@@ -10,10 +10,12 @@ import { applyReplace, nextReplace, replaceVact, type RepAsk, type RepOpt } from
 import { boardView } from './features/game/contFx'
 import { useMemo, useCallback, useEffect, useRef, useState } from 'react'
 import { Lobby } from './app/Lobby'
-import { ChallengesView, DailyChallenge, DeckBuilder, FriendPuzzle, LookView, SoloPractice, TrainView, HistoryView, SpectatorView, SharedReplay, ShareStory, Replay, NominateDialog } from './app/lazy'
+import { ChallengesView, DailyChallenge, DeckBuilder, FriendPuzzle, LessonPuzzle, LessonsView, LookView, SoloPractice, TrainView, HistoryView, SpectatorView, SharedReplay, ShareStory, Replay, NominateDialog } from './app/lazy'
 import type { TrainSetup } from './features/game/training'
 import type { ChallengesAt } from './features/challenges/ChallengesView'
 import type { PuzzlePlay } from './features/challenges/FriendPuzzle'
+import type { LessonAt } from './features/lessons/lessons'
+import type { LessonPlay } from './features/lessons/LessonPuzzle'
 import { VideoView, type Teach } from './features/camera/VideoView'
 import { Counters } from './features/game/Counters'
 import { IdentifyDialog } from './features/camera/IdentifyDialog'
@@ -195,10 +197,13 @@ export default function App() {
   /** Desafios entre amigos: a janela (o link ?desafio=CÓDIGO abre um) e o que está na mesa. */
   const [challenges, setChallenges] = useState<ChallengesAt | null>(() => new URLSearchParams(location.search).get('desafio')?.trim().toUpperCase() || null)
   const [puzzle, setPuzzle] = useState<PuzzlePlay | null>(null)
+  /** Aulas por líder: a janela (o link ?aulas abre direto) e a situação que está na mesa. */
+  const [lessons, setLessons] = useState<LessonAt | null>(() => (new URLSearchParams(location.search).has('aulas') ? {} : null))
+  const [lessonPlay, setLessonPlay] = useState<LessonPlay | null>(null)
   /** Partida do torneio contra um robô (Prática solo com o resultado indo para o torneio). */
   const [tmatch, setTmatch] = useState<BotMatch | null>(null)
   /** Treinar um confronto: a janela de escolha e a partida atual (n muda a cada partida). */
-  const [showTrain, setShowTrain] = useState(false)
+  const [showTrain, setShowTrain] = useState<boolean | { deck: number }>(false)
   const [train, setTrain] = useState<{ setup: TrainSetup; n: number; resume?: boolean } | null>(null)
   const startTrain = (setup: TrainSetup, resume = false) => {
     hit('bot', { leader: setup.mine.leader, mode: 'virtual' })
@@ -301,12 +306,12 @@ export default function App() {
   const [byId, setById] = useState<Map<string, Card>>(new Map())
   useEffect(() => {
     // Os treinos usam sempre o deck virtual, mesmo com "Cartas físicas" marcado na tela inicial.
-    if (mode !== 'virtual' && !oppBoard && !solo && !daily && !challenges && !guided && !tmatch && !train && !showTrain && !showHistory && !replayId) return
+    if (mode !== 'virtual' && !oppBoard && !solo && !daily && !challenges && !lessons && !guided && !tmatch && !train && !showTrain && !showHistory && !replayId) return
     if (byId.size) return
     loadCatalog()
       .then((all) => setById(new Map(all.map((c) => [c.id, c]))))
       .catch(() => {})
-  }, [mode, oppBoard, byId.size, solo, daily, challenges, guided, tmatch, train, showTrain, showHistory, replayId])
+  }, [mode, oppBoard, byId.size, solo, daily, challenges, lessons, guided, tmatch, train, showTrain, showHistory, replayId])
   const oppRef = useRef<PlayerState | null>(null)
   /** Cartas que o oponente buscou para a mão (janela para eu ver qual foi). */
   const [battleHidden, setBattleHidden] = useState(false)
@@ -1591,7 +1596,7 @@ export default function App() {
 
   msgCtx.current = { actRef, battleRef, byIdRef, cardsRef, effectsRef, fireRxRef, oppAccRef, oppBlkRef, oppBoardRef, oppNameRef, oppRef, reqMsgRef, revealRef, roomRef, seriesMsgRef, turnRef, vsRef, addLog, notify, setOweBlock, setAsks, setBattle, setBattleHidden, setChooseAsk, setClock, setDice, setEmote, setFirst, setGameOver, setHandAsk, setHandPop, setMyTokens, setOpp, setOppLook, setOppBoard, setOppIds, setOppTokens, setRepAsk, setTurn, setVerWarn }
   const newVerEl = newVersion && <VersionWarning text={`Saiu uma versão nova do app. Seu app está numa versão mais antiga: recarregue para atualizar${room ? ' (a partida volta sozinha)' : ''}.`} onClose={() => setNewVersion(false)} />
-  setErrorScreen(room ? 'partida online' : watching ? 'assistindo uma partida' : daily ? 'desafio do dia' : puzzle ? 'desafio entre amigos' : guided ? 'partida guiada' : tmatch ? 'partida de torneio' : train ? 'treino de confronto' : solo ? 'prática solo' : showDecks ? 'montar deck' : 'início')
+  setErrorScreen(room ? 'partida online' : watching ? 'assistindo uma partida' : daily ? 'desafio do dia' : puzzle ? 'desafio entre amigos' : lessonPlay ? 'aula por líder' : guided ? 'partida guiada' : tmatch ? 'partida de torneio' : train ? 'treino de confronto' : solo ? 'prática solo' : showDecks ? 'montar deck' : 'início')
   if (!room && watching) {
     return (
       <>
@@ -1628,6 +1633,19 @@ export default function App() {
     return (
       <>
         <FriendPuzzle play={puzzle} decks={playDecks} byId={byId} onExit={() => setPuzzle(null)} />
+        <HoverPreview />
+        {newVerEl}
+        <DragArrow />
+        <FxLayer byId={byId} />
+        <MobileNav />
+      </>
+    )
+  }
+
+  if (!room && lessonPlay) {
+    return (
+      <>
+        <LessonPuzzle play={lessonPlay} decks={playDecks} byId={byId} onExit={() => setLessonPlay(null)} />
         <HoverPreview />
         {newVerEl}
         <DragArrow />
@@ -1771,6 +1789,7 @@ export default function App() {
         onGuided={() => setGuided(true)}
         onDaily={() => setDaily(true)}
         onChallenges={() => setChallenges('lista')}
+        onLessons={() => setLessons({})}
         onTrain={() => setShowTrain(true)}
         onTourneyBot={setTmatch}
         onHistory={() => setShowHistory(true)}
@@ -1795,7 +1814,30 @@ export default function App() {
           }}
         />
       )}
-      {showTrain && <TrainView decks={playDecks} deckIdx={deckIdx} byId={byId} onStart={startTrain} onClose={() => setShowTrain(false)} />}
+      {lessons && (
+        <LessonsView
+          byId={byId}
+          myLeader={playDecks[deckIdx]?.leader?.split('_')[0]}
+          at={lessons}
+          setAt={setLessons}
+          onPlay={(p) => {
+            // Ao sair da mesa, a janela volta nas situações deste Líder.
+            setLessons({ leader: p.leader, tab: 'treino' })
+            setLessonPlay(p)
+          }}
+          onTrain={(leader) => {
+            setLessons(null)
+            setShowTrain({ deck: playDecks.findIndex((d) => d.preset && d.leader === leader) })
+          }}
+          onClose={() => {
+            setLessons(null)
+            const url = new URL(location.href)
+            url.searchParams.delete('aulas')
+            history.replaceState(null, '', url)
+          }}
+        />
+      )}
+      {showTrain && <TrainView pick={typeof showTrain === 'object' ? showTrain.deck : undefined} decks={playDecks} deckIdx={deckIdx} byId={byId} onStart={startTrain} onClose={() => setShowTrain(false)} />}
       {showHistory && <HistoryView byId={byId} session={session} onClose={() => setShowHistory(false)} />}
       {replayId && (
         <SharedReplay

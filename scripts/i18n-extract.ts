@@ -14,7 +14,7 @@ type Node = any
 
 const ROOTS = ['src', 'shared', 'worker']
 /** Só o dono do site vê estas telas; o próprio dicionário e o texto das cartas em português (que já tem o original em inglês) não contam. */
-const SKIP = /(^|\/)(i18n|test)\/|features\/decks\/cardText\.ts$|data\/preset|Admin(Reset|Database|Photos)\.tsx$|worker\/(db|durable|core)\/|worker\/routes\/database|backup\.ts$|\.d\.ts$/
+const SKIP = /(^|\/)(i18n|test)\/|features\/decks\/cardText\.ts$|data\/preset|data\/lessons\/|Admin(Reset|Database|Photos)\.tsx$|worker\/(db|durable|core)\/|worker\/routes\/database|backup\.ts$|\.d\.ts$/
 /** Atributos e funções cujo texto não é para o jogador. */
 const ATTRS = /^(className|class|style|type|id|key|name|href|src|d|viewBox|fill|stroke|rel|target|where|tag|sel|kind|role|autoComplete|inputMode|htmlFor|loading|draggable)$|^data-/
 const CALLS = /querySelector|getItem|setItem|removeItem|addEventListener|removeEventListener|closest|matches|^hit$|^includes$|startsWith|endsWith|^has$|^get$|RegExp|dispatchEvent|matchMedia|warn|^log$|^error$/
