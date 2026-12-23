@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Card } from './cards'
 import { deckProgress, ownDeck, type Cards } from './collection'
 import type { Deck } from './decks'
+import { priceUrl } from './shop'
 import { CardImg } from '../../shared/CardImg'
 
 type Props = { deck: Pick<Deck, 'leader' | 'cards'>; owned: Cards; byId: Map<string, Card>; onChange: (c: Cards) => void }
@@ -26,6 +27,7 @@ export function MissingCards({ deck, owned, byId, onChange }: Props) {
       <p>
         Você tem <b>{have}</b> de {total} cartas (contando o líder). {total - have === 1 ? 'Falta' : 'Faltam'} <b>{total - have}</b>:
       </p>
+      <p className="muted small">“Ver preço” abre a carta no site da Liga One Piece, com os preços das lojas em reais.</p>
       <div className="col-mlist">
         {missing.map((m) => {
           const c = byId.get(m.id)
@@ -36,6 +38,9 @@ export function MissingCards({ deck, owned, byId, onChange }: Props) {
               <span className="db-cap" title={c?.name}>
                 {c?.name ?? m.id}
               </span>
+              <a className="col-price" href={priceUrl(m.id, c?.name)} target="_blank" rel="noopener noreferrer" title={`Ver o preço de ${c?.name ?? m.id} na Liga One Piece`}>
+                Ver preço
+              </a>
               <button className="small-btn" title={`Marcar mais 1 ${c?.name ?? m.id} na coleção`} onClick={() => onChange({ [m.id]: (owned[m.id] ?? 0) + 1 })}>
                 + Tenho 1
               </button>

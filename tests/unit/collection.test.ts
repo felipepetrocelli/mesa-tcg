@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { priceUrl } from '../../src/features/decks/shop.ts'
 import { adopt, deckProgress, emptyCollection, markSent, mergeCloud, ownDeck, setOwned } from '../../src/features/decks/collection.ts'
 
 test('o que falta no deck: conta o líder e soma artes da mesma carta', () => {
@@ -43,4 +44,12 @@ test('mudança feita durante o envio continua na fila', () => {
   const s = markSent({ user: 'ana', updated: 1, cards: { A: 3, B: 2 }, pending: { A: 3, B: 2 } }, sent, 5)
   assert.deepEqual(s.pending, { A: 3 })
   assert.equal(s.updated, 5)
+})
+
+test('link de preço: nome e código da carta, sem a arte alternativa', () => {
+  const u = new URL(priceUrl('ST12-001_p1', 'Roronoa Zoro & Sanji'))
+  assert.equal(u.hostname, 'www.ligaonepiece.com.br')
+  assert.equal(u.searchParams.get('view'), 'cards/card')
+  assert.equal(u.searchParams.get('card'), 'Roronoa Zoro & Sanji (ST12-001)')
+  assert.equal(new URL(priceUrl('OP01-016')).searchParams.get('card'), 'OP01-016')
 })

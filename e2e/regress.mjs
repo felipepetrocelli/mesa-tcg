@@ -1540,7 +1540,7 @@ test('coleção: marcar cartas, ver o que falta e guardar ao recarregar (22/12)'
     await P.click('text=Minha coleção')
     await P.click('text=O que falta nos decks')
     await P.locator('.col-dhead').first().click()
-    assert.match(await P.locator('.col-missing p').innerText(), /Você tem 2 de 5 .*Faltam 3/s)
+    assert.match(await P.locator('.col-missing p >> nth=0').innerText(), /Você tem 2 de 5 .*Faltam 3/s)
     await P.click('text=Tenho este deck inteiro')
     assert.match(await P.locator('.col-done').innerText(), /todas as 5 cartas/)
   } finally {

@@ -17,6 +17,7 @@ export type NewsItem = {
  * Função nova ⇒ uma entrada no começo, no mesmo envio que publica a função. Passou de umas 20? Tire as últimas.
  */
 export const NEWS: NewsItem[] = [
+  { id: 'ver-preco', icon: 'tag', title: 'Preço das cartas que faltam', text: 'Em “O que falta nos decks”, clique em “Ver preço” para abrir a carta na Liga One Piece, com os preços em reais.', go: 'colecao' },
   { id: 'torneio-aparelhos', icon: 'trophy', title: 'Torneio em qualquer aparelho', text: 'Quem cria um torneio com login pode começar e jogar em qualquer aparelho. Na loja, a equipe também pode começar.', go: 'grupos' },
   { id: 'aulas-lider', icon: 'book', title: 'Aulas por líder', text: 'Plano de jogo, cartas principais e situações para treinar com cada Líder dos decks prontos.', go: 'aulas' },
   { id: 'transmissao', icon: 'live', title: 'Transmitir a partida', text: 'Uma tela limpa para gravar ou mostrar ao vivo, no OBS ou em outra janela. Na partida, abra “Sala e opções”.', go: 'online' },

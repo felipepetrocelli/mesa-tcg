@@ -137,6 +137,7 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 ### Coleção
 - Quantas cópias o jogador tem de cada carta, pelo código base (arte alternativa conta igual). Navegador: `mesa.collection.v1`; conta: `coll:<conta>`.
 - `src/features/decks/collection.ts` tem as regras (sem tela) e `useCollection.ts` guarda e sincroniza. O envio diz em qual versão se baseia; se outro aparelho salvou antes, o servidor devolve a versão atual e o app junta as duas.
+- Preço: `shop.ts` só monta o link da carta na Liga One Piece ("Ver preço"). O app não busca nem guarda preço de lá: o site bloqueia acesso automático e falta autorização.
 
 ### Versões do deck
 - `src/features/decks/versions.ts` (sem tela) e `DeckVersions.tsx` (janela). Cada lista salva fica em `versions`, dentro do próprio deck: vai para a conta e para os outros aparelhos junto com ele, sem tabela própria. Amigos não veem (`cleanDeck` deixa de fora).
