@@ -38,7 +38,7 @@
     { "tag": "v3", "new_sqlite_classes": ["Stats"] },
     { "tag": "v4", "new_sqlite_classes": ["Ranked"] }
   ],
-  // Prévia de cada PR (a Cloudflare roda `npx wrangler preview` nos branches): só o site, sem contas nem dados dos jogadores.
+  // Prévia de cada PR, desligada no painel da Cloudflare (motivo em docs/ARCHITECTURE.md, "Publicação do site"). Se religar: só o site, sem contas nem dados dos jogadores.
   // Nada de produção é herdado aqui. Nunca aponte para o KV de produção; sem KV, a API responde 503 na prévia.
   "previews": {},
   // Logs no painel da Cloudflare (pedido do Felipe).

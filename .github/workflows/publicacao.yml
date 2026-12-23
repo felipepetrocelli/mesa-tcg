@@ -1,0 +1,28 @@
+# Confere se a Cloudflare pôs no ar cada versão enviada ao main. Se não pôs, avisa no aparelho dos admins e por e-mail do GitHub.
+name: Publicação
+on:
+  push:
+    branches: [main]
+concurrency:
+  group: publicacao
+  cancel-in-progress: true
+permissions:
+  contents: read
+  checks: read
+  id-token: write
+jobs:
+  no-ar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Esperar a versão entrar no ar
+        run: node scripts/watch-deploy.mjs
+        env:
+          SHA: ${{ github.sha }}
+          TITLE: ${{ github.event.head_commit.message }}
+          REPO: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ github.token }}

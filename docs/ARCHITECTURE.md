@@ -53,6 +53,13 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 - Achar a linha do código: `node scripts/error-where.mjs <versão> < detalhes.txt`.
 - Tela nova em `App.tsx` ⇒ acrescente o nome dela em `setErrorScreen`.
 
+### Publicação do site
+- A Cloudflare publica cada push no `main`, uma compilação por vez: `npm run build` (com os testes) e depois o envio. Com vários pushes seguidos ela pode pular os do meio e publicar só o último.
+- `.github/workflows/publicacao.yml` roda `scripts/watch-deploy.mjs` a cada push no `main`: espera o commit aparecer em `/version.json`. Se a Cloudflare der erro ou passar de 40 minutos, o app avisa os admins no aparelho (`POST /api/deploy/alert`) e a execução fica vermelha, o que faz o GitHub mandar e-mail.
+- As prévias dos PRs estão desligadas na Cloudflare desde 23/12/2026 (Settings → Builds → Previews Base). Cada uma criava um espaço por Durable Object (4), e o plano gratuito permite 100 na conta: elas esgotaram o limite, falhavam e ocupavam a fila do site. Se religar, apague cada prévia quando o PR fechar (`npx wrangler preview delete --name <branch>`).
+- Um push novo cancela a espera do anterior: só importa se a versão mais nova entrou.
+- O Worker confere a assinatura do GitHub (`services/github.ts`), sem segredo guardado. Mudou o nome do repositório ⇒ mude `REPO` lá.
+
 ### Salas abertas
 - Sala por código continua privada. O dono escolhe mostrar a sala na lista (botão "Abrir a minha" ou a caixa na tela de espera), e ela só fica lá enquanto ele espera. Não vale ranking, porque os dois escolhem com quem jogar.
 - `durable/openRooms.ts` guarda a lista em memória, dentro do `Matchmaker`: `POST /api/rooms` publica e renova (a cada 20 s; some após 75 s sem renovar), `DELETE` tira, `/list` mostra, `/join` reserva por 30 s e só então entrega o código da sala.
