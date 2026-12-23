@@ -91,6 +91,8 @@ type Props = {
   onDaily?: () => void
   /** Desafios montados pelos jogadores. */
   onChallenges?: () => void
+  /** Aulas por líder. */
+  onLessons?: () => void
   /** Treinar um confronto: vários jogos contra um deck do robô, com a taxa de vitória. */
   onTrain?: () => void
   onHistory?: () => void
@@ -298,6 +300,7 @@ export function Lobby(p: Props) {
     liga: () => setLeague(''),
     historico: p.onHistory,
     desafiar: p.onChallenges,
+    aulas: p.onLessons,
     // Os três precisam de conta: sem login, os do perfil não têm botão e a agenda mostra a parte online.
     confrontos: p.session && p.byId ? () => setRank('me') : undefined,
     perfil: p.session ? p.onShare : undefined,
@@ -591,6 +594,7 @@ export function Lobby(p: Props) {
                   onClick={p.onGuided}
                 />
               )}
+              {p.onLessons && <Tile icon="book" tone="gold" title="Aulas por líder" text="Como jogar com cada Líder, com situações para treinar" hint="O plano de jogo de cada Líder, as cartas principais e situações para treinar" onClick={p.onLessons} />}
               {p.onDaily && <Tile icon="puzzle" tone="gold" title="Desafio do dia" text={dailyText()} hint="Uma mesa pronta, igual para todos: ache a jogada que vence neste turno" onClick={p.onDaily} />}
               <Tile icon="robot" tone="gold" title="Contra o robô" text="Partida completa contra o computador" hint="Jogue contra um robô que joga cartas, usa efeitos, ataca e defende sozinho" onClick={() => { hit('bot', ux()); solo('1') }} />
               {p.onTrain && <Tile icon="target" tone="gold" title="Treinar um confronto" text="Várias partidas contra o mesmo deck e a sua taxa de vitória" hint="Escolha o seu deck e o deck do robô, jogue várias partidas e veja quantas você vence" onClick={p.onTrain} />}

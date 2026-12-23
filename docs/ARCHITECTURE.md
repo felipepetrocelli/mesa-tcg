@@ -99,6 +99,7 @@ A partida em si o servidor não vê (vai direto entre os navegadores), então o 
 | `features/live/` | transmissão: `LiveDialog` (escolhas e link), `LiveView` (tela limpa), `options` (o que vai no link) |
 | `features/group/` | grupos e lojas (`GroupView`): apresentação, ranking do mês, torneios e membros; `GroupChat`: recados; regras em `/shared/group.ts` |
 | `features/challenges/` | desafios entre amigos: `draft` (a mesa que está sendo montada), `ChallengeEditor` (montagem), `ChallengesView` (lista, mandar e placar), `FriendPuzzle` (a partida), `challenges` (servidor e tentativas) |
+| `features/lessons/` | aulas por líder: `lessons` (progresso), `LessonsView` (lista, aula e perguntas), `LessonPuzzle` (mesa de vencer no turno) |
 | `features/highlights/` | partidas em destaque: `candidate` (quais podem entrar, o que é enviado), `highlights` (servidor), `HighlightsView`, `HighlightAsks` (pedido de autorização), `NominateDialog` |
 | `features/meta/` | meta do app (`MetaView`): Líderes que mais vencem e contra quem perdem; as contas ficam em `/shared/meta.ts` |
 | `features/goals/` | conquistas e missões semanais na tela (`goals`, `Goals`, `GoalsView`); as regras ficam em `/shared/goals.ts` |
@@ -239,6 +240,13 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 
 ### Treinar um confronto
 `TrainView` escolhe os dois decks, o nível e quem começa; a partida roda no `SoloPractice` (prop `train`), remontado a cada jogo. A taxa sai das linhas de `mesa.stats.v1` com `train: true` (contas em `training.ts`): o confronto é deck + líder dos dois lados + nível do robô. A partida em andamento fica em `mesa.train.save`, separada da Prática solo. Com login, as partidas terminadas vão para a conta (`trainSync.ts`, tabela `training_games`): `acc` na linha diz que já subiu; uma que subiu e sumiu da conta foi zerada em outro aparelho. A partida em andamento fica só no navegador.
+
+### Aulas por líder
+- Uma aula para cada Líder dos decks prontos. Texto em `src/data/lessons/pt.ts` e `en.ts` (fora do `npm run i18n`: os dois mudam juntos); situações em `src/data/lessonDrills.json`. Só o que o jogador abre é baixado. Deck pronto novo ⇒ aula nova (`tests/unit/lessons.test.ts` cobra).
+- Quatro situações: ficar ou trocar a mão, a melhor jogada de uma mesa e duas mesas para vencer no turno. As de vencer rodam no `SoloPractice` como as do desafio entre amigos (`daily` + `kit`, em `LessonPuzzle.tsx`), com o resolvedor exato.
+- A resposta das duas perguntas sai de partidas de robôs. O robô não joga tudo bem: antes de aceitar uma mesa, confira se a jogada que perdeu não perdeu só porque o robô a usou mal (ex.: não deu o DON!! que liga a defesa do Líder).
+- `scripts/lesson-boards.ts` acha as situações (`maos`, `turnos`, `linhas`). Mudou regra, efeito ou robô: `mede` joga tudo de novo e `junta` grava as chances.
+- O progresso fica só no navegador (`mesa.lessons.v1`).
 
 ## Próximos passos de organização (por etapas, sem parar o jogo)
 1. ~~Site em módulos por área~~ (feito em 22/12).

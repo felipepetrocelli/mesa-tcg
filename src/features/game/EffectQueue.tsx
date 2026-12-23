@@ -9,7 +9,7 @@ import { battleFirst, battlePicks, chooseOpt, retargetCands, skipBattle, swapCan
 import { costOf, hasTag, MAX_CHARS, powerOf } from './rules'
 import { applyMod, draw, findField, flipLife, mapCard, moveTo, placeUnder, setLifeUp, shuffle, takeLife, type PublicBoard, type VCard, type VState } from './virtual'
 import { checkCond, discountText } from './contFx'
-import { fieldMatches } from './conditions'
+import { canGiveDon, fieldMatches } from './conditions'
 import { canTarget, wantsLeader, wantsStage } from './targets'
 import { boardView, type ContCtx2 } from './contFx'
 import { noPlayByFx } from './fieldRules'
@@ -704,7 +704,7 @@ export function EffectQueue(p: Props) {
         return setChoosing({ idx, a, cands: st.deck.slice(0, a.n).map((c) => ({ c, side: 'mine', where: 'deck' })), max: a.take, picked: [] })
       case 'giveDon':
         if (!st.donRested) return alertWarn('Você não tem DON!! descansado para dar.')
-        return setChoosing({ idx, a, cands: myField(true).map((c) => ({ c, side: 'mine', where: 'field' })), max: a.each ? Math.min(a.n, st.donRested) : 1, picked: [] })
+        return setChoosing({ idx, a, cands: myField(true).filter((c) => canGiveDon(a.to, c, c.uid === st.leader?.uid, cx(), prompt.uid)).map((c) => ({ c, side: 'mine', where: 'field' })), max: a.each ? Math.min(a.n, st.donRested) : 1, picked: [] })
       case 'play': {
         const pool = a.from === 'hand' ? st.hand : a.from === 'deck' ? st.deck : st.trash
         const cands = pool
@@ -740,6 +740,7 @@ export function EffectQueue(p: Props) {
           const cands = myField(wantsLeader(a, sel) || (!sel && a.op === 'power'), wantsStage(sel)).filter((c) => okTarget(a, c, true)).map((c) => ({ c, side: 'mine' as const, where: 'field' as const }))
           // Efeito bom com uma carta só para receber ("up to 1 of your [Nico Robin] Leader gains +3000"): já vem escolhida.
           const only = cands.length === 1 && (a.op === 'active' || ((a.op === 'power' || a.op === 'cost') && (a.value ?? 0) > 0 && !a.zero))
+          if (a.pay && a.exact && !a.all && cands.length < a.n) return alertWarn('Você não tem em campo a carta que o custo pede: não dá para pagar.')
           return setChoosing({ idx, a, cands, max: a.all ? cands.length : a.n, exact: a.exact, picked: a.all || only ? cands.map((x) => x.c.uid) : [] })
         }
         if (!p.oppBoard) {
@@ -755,6 +756,7 @@ export function EffectQueue(p: Props) {
         const opp = oppAll.filter((c) => okTarget(a, c, false)).map((c) => ({ c, side: 'opp' as const, where: 'field' as const }))
         const mine = a.who === 'any' ? myField(false, wantsStage(a.sel)).filter((c) => okTarget(a, c, true)).map((c) => ({ c, side: 'mine' as const, where: 'field' as const })) : []
         const cands = [...opp, ...mine]
+        if (a.pay && a.exact && !a.all && cands.length < a.n) return alertWarn('Você não tem em campo a carta que o custo pede: não dá para pagar.')
         return setChoosing({ idx, a, cands, max: a.all ? cands.length : a.n, exact: a.exact, picked: a.all ? cands.map((x) => x.c.uid) : [] })
       }
     }

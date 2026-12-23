@@ -3,7 +3,7 @@
  * detecta quando um efeito acontece, aplica efeitos no tabuleiro do oponente e calcula bônus contínuos.
  */
 import type { Card } from '../decks/cards'
-import { EOT_BOTTOM, EOT_LATER, EOT_TRASH, matchesFilter, NEGATED, parseEffect, type Action, type OppDo, type Segment, type Timing } from './effects'
+import { EOT_ACTIVE, EOT_BOTTOM, EOT_LATER, EOT_TRASH, matchesFilter, NEGATED, parseEffect, type Action, type OppDo, type Segment, type Timing } from './effects'
 import { computeCont, KW, type OppView } from './contFx'
 import { fieldMatches } from './conditions'
 import { applyMod, discardByFx, leaveField, mapCard, moveTo, newEvs, noteEv, restByFx, setLifeUp, shuffle, takeLife, type Aura, type VCard, type VState } from './virtual'
@@ -92,9 +92,9 @@ export function endOfTurnPrompts(st: VState | null, effects: Map<string, string 
   // "Trash this Character at the end of this turn" / "… at the bottom of the owner's deck at the end of this turn":
   // a etiqueta posta pelo efeito vira uma parte do fim do turno.
   for (const c of st.chars) {
-    const t = c.tags?.find((x) => x.t === EOT_TRASH || x.t === EOT_BOTTOM)?.t
+    const t = c.tags?.find((x) => x.t === EOT_TRASH || x.t === EOT_BOTTOM || x.t === EOT_ACTIVE)?.t
     if (!t) continue
-    const action = t === EOT_TRASH ? ({ kind: 'trashSelf' } as const) : ({ kind: 'selfBottom' } as const)
+    const action = t === EOT_TRASH ? ({ kind: 'trashSelf' } as const) : t === EOT_ACTIVE ? ({ kind: 'setActive', who: 'self' } as const) : ({ kind: 'selfBottom' } as const)
     out.push({ key: `p${++pk}`, uid: c.uid, id: c.id, timing: 'endOfTurn', segs: [{ timing: 'endOfTurn', text: t + '.', actions: [action], src: { uid: c.uid, id: c.id } }] })
   }
   return out
@@ -120,8 +120,8 @@ export function detectEffects(prev: VState | null, next: VState, logText: string
   for (const c of next.trash) {
     if (wasTrash.has(c.uid)) continue
     if (wasKo(c.uid) && byId.get(c.id)?.category === 'Character' && !prevNeg.has(c.uid)) push(promptFor(c, 'onKO', effects, undefined, myTurn))
-    // Evento usado da mão: [Main] (ou [Counter] no turno do oponente).
-    if (inHand.has(c.uid) && byId.get(c.id)?.category === 'Event' && logText?.startsWith('usou o evento')) push(promptFor(c, ['main', 'counter'], effects, undefined, myTurn))
+    // Evento usado da mão: só o [Main] no meu turno e só o [Counter] no turno do oponente.
+    if (inHand.has(c.uid) && byId.get(c.id)?.category === 'Event' && logText?.startsWith('usou o evento')) push(promptFor(c, myTurn == null ? ['main', 'counter'] : myTurn ? 'main' : 'counter', effects, undefined, myTurn))
   }
   return out
 }
