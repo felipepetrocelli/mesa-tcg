@@ -239,9 +239,11 @@ test('desafio e treino na conta, em dois aparelhos, e ranking (22/12)', async (e
     await PC.goto(url)
     await PC.click('button:has-text("Ranking"):not(.quick-btn)')
     await PC.click('.rank .seg >> text=Desafio')
+    const general = PC.waitForResponse((r) => /api\/daily\/rank/.test(r.url()) && !/friends=1/.test(r.url()))
     await PC.click('.dy-rank >> text=Geral')
-    await PC.waitForSelector('.dy-rank tbody tr')
-    assert.equal((await table(PC)).length, 2)
+    // A lista de "Amigos" ainda aparece por um instante: espera a resposta da geral, não qualquer linha.
+    await general
+    await PC.waitForFunction(() => document.querySelectorAll('.dy-rank tbody tr').length === 2)
     if (process.env.SHOTS) await PC.screenshot({ path: `${process.env.SHOTS}/pc.png` })
   } finally {
     srv.kill()
