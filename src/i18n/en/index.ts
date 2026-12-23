@@ -2,6 +2,7 @@
 import account from './account.ts'
 import app from './app.ts'
 import camera from './camera.ts'
+import challenges from './challenges.ts'
 import common from './common.ts'
 import daily from './daily.ts'
 import decks from './decks.ts'
@@ -20,4 +21,4 @@ import server from './server.ts'
 import tip from './tip.ts'
 import tourney from './tourney.ts'
 
-export default { ...account, ...app, ...camera, ...common, ...daily, ...decks, ...game, ...goals, ...groups, ...highlights, ...league, ...look, ...meta, ...online, ...rules, ...safety, ...series, ...server, ...tip, ...tourney } as Record<string, string>
+export default { ...account, ...app, ...camera, ...challenges, ...common, ...daily, ...decks, ...game, ...goals, ...groups, ...highlights, ...league, ...look, ...meta, ...online, ...rules, ...safety, ...series, ...server, ...tip, ...tourney } as Record<string, string>
