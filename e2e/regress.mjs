@@ -1514,6 +1514,45 @@ test('histórico: partida apagada volta com Desfazer (22/12)', async (errs) => {
   }
 })
 
+test('app trava: tela de aviso no lugar da página em branco, e o erro chega sozinho ao admin (22/12)', async (errs) => {
+  const srv = spawn(process.execPath, [`${ROOT}/e2e/api-server.mjs`], { stdio: ['ignore', 'pipe', 'inherit'] })
+  try {
+    const url = await new Promise((ok, no) => (srv.stdout.once('data', (d) => ok(String(d).trim())), srv.once('exit', () => no(new Error('a API não subiu')))))
+    // O travamento é de propósito: os erros desta página não contam como falha do teste.
+    const P = await page(browser, { mobile: true })
+    await P.addInitScript(() => {
+      Object.defineProperty(navigator, 'webdriver', { get: () => false })
+      if (!sessionStorage.ok) localStorage.setItem('mesa.decks.v1', '[null]')
+    })
+    const sent = P.waitForRequest('**/api/errors')
+    await P.goto(url)
+    await P.waitForSelector('.crash >> text=O app travou')
+    const body = (await sent).postDataJSON()
+    assert.equal(body.crash, true)
+    if (process.env.SHOTS) await P.screenshot({ path: `${process.env.SHOTS}/travou.png` })
+    await P.evaluate(() => {
+      sessionStorage.ok = '1'
+      localStorage.removeItem('mesa.decks.v1')
+    })
+    await P.click('.crash button:has-text("Recarregar")')
+    await P.waitForSelector('.lobby')
+
+    const adm = await (await fetch(`${url}api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user: 'admin1', pass: 'segredo1' }) })).json()
+    const A = await page(browser, { errs })
+    await A.addInitScript((s) => localStorage.setItem('mesa.account.v1', JSON.stringify(s)), { user: adm.user, token: adm.token })
+    await A.goto(url)
+    await A.waitForSelector('.fb-badge')
+    await A.click('.fb-open')
+    await A.waitForSelector('.fb-row >> text=Erro automático')
+    assert.match(await A.locator('.fb-row').innerText(), /O app travou/)
+    if (process.env.SHOTS) await A.locator('.fb-dialog').screenshot({ path: `${process.env.SHOTS}/recebidas.png` })
+    await A.click('.fb-row button:has-text("Resolvido")')
+    await A.waitForSelector('text=Nada por aqui')
+  } finally {
+    srv.kill()
+  }
+})
+
 // Dica no treino: jogada do turno, defesa e efeito, sempre com o motivo; some quando a mesa muda.
 for (const mobile of [false, true])
   test(`dica do treino: jogada, defesa e motivo (22/12, ${mobile ? 'celular' : 'PC'})`, async (errs) => {

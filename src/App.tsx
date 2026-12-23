@@ -24,6 +24,7 @@ import { MobileNav } from './shared/MobileNav'
 import { GAME_STEPS, Tutorial } from './app/Tutorial'
 import { sfx } from './shared/sfx'
 import { FeedbackButton } from './features/account/Feedback'
+import { setErrorScreen } from './features/account/errorReport'
 import { SafetyDialog } from './features/online/PlayerSafety'
 import { lastQuick, type Target } from './features/online/safety'
 import { hit, startUsage } from './features/account/usage'
@@ -1459,6 +1460,7 @@ export default function App() {
 
   msgCtx.current = { actRef, battleRef, byIdRef, cardsRef, effectsRef, fireRxRef, oppAccRef, oppBlkRef, oppBoardRef, oppNameRef, oppRef, reqMsgRef, revealRef, roomRef, turnRef, vsRef, addLog, notify, setOweBlock, setAsks, setBattle, setBattleHidden, setChooseAsk, setClock, setDice, setEmote, setFirst, setGameOver, setHandAsk, setHandPop, setMyTokens, setOpp, setOppLook, setOppBoard, setOppIds, setOppTokens, setRepAsk, setTurn, setVerWarn }
   const newVerEl = newVersion && <VersionWarning text={`Saiu uma versão nova do app. Seu app está numa versão mais antiga: recarregue para atualizar${room ? ' (a partida volta sozinha)' : ''}.`} onClose={() => setNewVersion(false)} />
+  setErrorScreen(room ? 'partida online' : watching ? 'assistindo uma partida' : daily ? 'desafio do dia' : guided ? 'partida guiada' : tmatch ? 'partida de torneio' : train ? 'treino de confronto' : solo ? 'prática solo' : showDecks ? 'montar deck' : 'início')
   if (!room && watching) {
     return (
       <>
