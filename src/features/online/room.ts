@@ -57,7 +57,7 @@ export type RoomEvents = {
 /** Mensagem repassada aos espectadores: de quem veio (anfitrião ou convidado) e o conteúdo. */
 export type SpecMsg = { t: 'spec'; from: 'host' | 'guest'; m: Msg }
 /** Tipos que o espectador precisa logo ao entrar (o estado mais recente de cada jogador). */
-const SNAPSHOT = new Set<Msg['type']>(['hello', 'look', 'state', 'vboard', 'turn', 'clock', 'decklist'])
+const SNAPSHOT = new Set<Msg['type']>(['hello', 'look', 'state', 'vboard', 'turn', 'clock', 'decklist', 'series'])
 
 /**
  * Sala 1 contra 1 sobre WebRTC (PeerJS).

@@ -18,7 +18,7 @@ function endText(ends: number) {
 const cleanCode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)
 
 /** Pergunta antes de uma ação que muda a tabela de todo mundo. */
-type Ask = { text: string; yes: string; run: () => Promise<unknown> }
+type Ask = { text: string; yes: string; run: () => Promise<unknown>; /** Segunda resposta possível. */ alt?: { yes: string; run: () => Promise<unknown> } }
 
 /** Liga entre amigos: criar, entrar, ver a tabela e registrar derrotas de partidas sem o app. */
 export function LeagueView({ session, initialCode, byId, onClose }: { session: Session | null; initialCode: string; byId?: Map<string, Card>; onClose: () => void }) {
@@ -28,6 +28,7 @@ export function LeagueView({ session, initialCode, byId, onClose }: { session: S
   const [name, setName] = useState('')
   const [weeks, setWeeks] = useState(4)
   const [perPair, setPerPair] = useState(3)
+  const [bestOf, setBestOf] = useState<1 | 3>(1)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
@@ -82,6 +83,11 @@ export function LeagueView({ session, initialCode, byId, onClose }: { session: S
             <button className="primary" disabled={busy} onClick={() => void run(ask.run)}>
               {ask.yes}
             </button>
+            {ask.alt && (
+              <button className="primary" disabled={busy} onClick={() => void run(ask.alt!.run)}>
+                {ask.alt.yes}
+              </button>
+            )}
             <button onClick={() => setAsk(null)}>Cancelar</button>
           </div>
         )}
@@ -105,7 +111,12 @@ export function LeagueView({ session, initialCode, byId, onClose }: { session: S
               })
             }
             onMsg={setMsg}
-            onLoss={(to) => setAsk({ text: `Confirmar que você perdeu uma partida para ${to}? Use só para partidas que não terminaram pelo app.`, yes: 'Sim, perdi', run: () => show(api(`/${league.code}/loss`, 'POST', { to })) })}
+            onLoss={(to) => {
+              const send = (bo3?: 0 | 1) => () => show(api(`/${league.code}/loss`, 'POST', { to, bo3 }))
+              if (league.bestOf === 3)
+                return setAsk({ text: `Qual foi o placar da melhor de 3 que você perdeu para ${to}? Use só para séries que não terminaram pelo app.`, yes: 'Perdi por 2 × 1', run: send(1), alt: { yes: 'Perdi por 2 × 0', run: send(0) } })
+              setAsk({ text: `Confirmar que você perdeu uma partida para ${to}? Use só para partidas que não terminaram pelo app.`, yes: 'Sim, perdi', run: send() })
+            }}
             onRemoveGame={(g) => setAsk({ text: `Tirar da tabela a vitória de ${g.winner} contra ${g.loser}?`, yes: 'Tirar partida', run: () => show(api(`/${league.code}/games/${g.id}`, 'DELETE')) })}
             onKick={(u) =>
               setAsk({ text: `Tirar ${u} da liga? As partidas de ${u} saem da tabela de todos.`, yes: 'Tirar da liga', run: () => api(`/${league.code}/members?u=${encodeURIComponent(u)}`, 'DELETE').then(() => show(api(`/${league.code}`))) })
@@ -137,7 +148,7 @@ export function LeagueView({ session, initialCode, byId, onClose }: { session: S
                 className="panel"
                 onSubmit={(e) => {
                   e.preventDefault()
-                  void run(() => show(api('', 'POST', { name, weeks, perPair })))
+                  void run(() => show(api('', 'POST', { name, weeks, perPair, bestOf })))
                 }}
               >
                 <h3>Criar uma liga</h3>
@@ -156,7 +167,14 @@ export function LeagueView({ session, initialCode, byId, onClose }: { session: S
                   </select>
                 </label>
                 <label>
-                  Partidas que contam entre cada dupla
+                  Cada confronto
+                  <select value={bestOf} onChange={(e) => setBestOf(Number(e.target.value) as 1 | 3)}>
+                    <option value={1}>Partida única</option>
+                    <option value={3}>Melhor de 3</option>
+                  </select>
+                </label>
+                <label>
+                  {bestOf === 3 ? 'Séries que contam entre cada dupla' : 'Partidas que contam entre cada dupla'}
                   <select value={perPair} onChange={(e) => setPerPair(Number(e.target.value))}>
                     {LEAGUE_PER_PAIR.map((n) => (
                       <option key={n} value={n}>
@@ -165,6 +183,7 @@ export function LeagueView({ session, initialCode, byId, onClose }: { session: S
                     ))}
                   </select>
                 </label>
+                {bestOf === 3 && <p className="muted small">Só conta a melhor de 3 terminada: na sala, marquem “Jogar melhor de 3” ou proponham durante a partida.</p>}
                 <button className="primary" disabled={busy || !name.trim()}>
                   Criar liga
                 </button>
@@ -227,6 +246,7 @@ function LeagueTable({
   onDelete: () => void
 }) {
   const over = l.ends <= Date.now()
+  const three = l.bestOf === 3
   const rows = leagueTable(l)
   const champs = rows.filter((r) => r.pos === 1 && r.wins > 0).map((r) => r.user)
   const owner = l.owner === me
@@ -252,7 +272,8 @@ function LeagueTable({
           <Icon name="back" size={15} /> Minhas ligas
         </button>
         <span className="lg-chip">{endText(l.ends)}</span>
-        <span className="lg-chip">Até {plural(l.perPair, 'partida', 'partidas')} por dupla</span>
+        <span className="lg-chip">Até {three ? plural(l.perPair, 'série', 'séries') : plural(l.perPair, 'partida', 'partidas')} por dupla</span>
+        {three && <span className="lg-chip">Melhor de 3</span>}
         <button className="small-btn" disabled={busy} onClick={onRefresh}>
           Atualizar
         </button>
@@ -327,6 +348,7 @@ function LeagueTable({
       </table>
       {!over && (
         <p className="muted small">
+          {three && <span>Só conta a melhor de 3 terminada: na sala, marquem “Jogar melhor de 3” ou proponham durante a partida. </span>}
           Partidas online pelo app, com os dois na conta, entram sozinhas. Jogou pessoalmente? Quem perdeu toca em “Perdi” na linha de quem venceu. Vitória vale {WIN_POINTS} pontos e derrota vale {LOSS_POINTS}. No empate, conta mais vitórias e depois o confronto direto.
         </p>
       )}
@@ -336,7 +358,7 @@ function LeagueTable({
         {l.games.map((g) => (
           <li key={g.id}>
             <span className="small">
-              <b>{g.winner}</b> {pick('venceu', 'beat')} {g.loser}
+              <b>{g.winner}</b> {pick('venceu', 'beat')} {g.loser}{g.loserWins != null && <b> 2 × {g.loserWins}</b>}
               <span className="muted">
                 {(g.leader || g.oppLeader) && ` · ${leader(g.oppLeader) || 'cartas físicas'} × ${leader(g.leader) || 'cartas físicas'}`}
                 {g.turns > 0 && ` · ${plural(g.turns, 'turno', 'turnos')}`}

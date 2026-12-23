@@ -36,6 +36,8 @@ export type MsgCtx = {
   oppAccRef: Ref<string>
   /** O app do oponente responde ao aviso de bloqueio? */
   oppBlkRef: Ref<boolean>
+  /** Melhor de 3: série que chegou, o outro pronto para o próximo jogo e app antigo do outro lado. */
+  seriesMsgRef: Ref<((m: Extract<Msg, { type: 'series' | 'next' | 'hello' }>) => void) | null>
   oppBoardRef: Ref<PublicBoard | null>
   oppNameRef: Ref<string>
   oppRef: Ref<PlayerState | null>
@@ -83,6 +85,7 @@ export function handleRoomMessage(m: Msg, x: MsgCtx) {
     case 'hello':
       x.oppAccRef.current = m.acc ?? ''
       x.oppBlkRef.current = !!m.blk
+      x.seriesMsgRef.current?.(m)
       x.addLog('sistema', `${m.name} entrou na mesa.`)
       {
         const note = versionNote(BUILD, m.v, m.name)
@@ -266,6 +269,10 @@ export function handleRoomMessage(m: Msg, x: MsgCtx) {
       if (m.result.defeated) x.setGameOver({ won: true, text: 'Você venceu! O Líder do oponente foi atingido sem vidas.' })
       break
     }
+    case 'series':
+    case 'next':
+      x.seriesMsgRef.current?.(m)
+      break
     case 'req':
       x.reqMsgRef.current?.(m)
       break

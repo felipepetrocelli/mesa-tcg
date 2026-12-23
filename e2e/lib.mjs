@@ -64,8 +64,8 @@ export const center = async (loc) => {
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
 }
 
-/** Sala online entre duas páginas com deck virtual (Nico Robin), as duas mantêm a mão; A começa. */
-export async function digitalRoom(A, B, app = APP) {
+/** Sala online entre duas páginas com deck virtual (Nico Robin), as duas mantêm a mão; A começa. `onWait`: na tela de espera, antes de B entrar. */
+export async function digitalRoom(A, B, app = APP, onWait = null) {
   for (const [P, name] of [[A, 'Felipe'], [B, 'Rival']]) {
     await P.goto(app)
     await P.click('.mode-pick >> text=Deck virtual')
@@ -76,6 +76,7 @@ export async function digitalRoom(A, B, app = APP) {
       await A.waitForSelector('.status.aguardando', { timeout: 20000 })
     }
   }
+  await onWait?.()
   const code = (await A.textContent('.room code')).trim()
   await B.fill('input[placeholder="Código da sala"]', code)
   await B.click('.join button:text-is("Entrar")')
@@ -86,11 +87,16 @@ export async function digitalRoom(A, B, app = APP) {
   if (await A.locator('.dice-btns button:text-is("Eu começo")').count()) await A.click('.dice-btns button:text-is("Eu começo")')
   else await B.click('.dice-btns button >> nth=1')
   await A.waitForTimeout(800)
+  await keepHands(A, B)
+  await A.waitForTimeout(1500)
+}
+
+/** Mão inicial dos dois lados. */
+export async function keepHands(A, B) {
   for (const P of [A, B]) {
     await P.click('text=Embaralhar e comprar 5')
     await P.click('text=/Manter mão e colocar \\d+ vidas/')
   }
-  await A.waitForTimeout(1500)
 }
 
 /** Quem está com o turno agora. */

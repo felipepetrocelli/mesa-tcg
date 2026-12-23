@@ -1,5 +1,5 @@
 /** Liga entre amigos: pontos e classificação. Usado pelo site e pelos testes; sem tela e sem banco. */
-export type LeagueGame = { id: number; at: number; loser: string; winner: string; leader: string; oppLeader: string; turns: number; manual: boolean }
+export type LeagueGame = { id: number; at: number; loser: string; winner: string; leader: string; oppLeader: string; turns: number; manual: boolean; /** Melhor de 3: jogos que o perdedor venceu. */ loserWins?: 0 | 1 | null }
 export type League = {
   code: string
   name: string
@@ -9,6 +9,8 @@ export type League = {
   ends: number
   /** Quantas partidas de cada dupla contam. */
   perPair: number
+  /** 3 = só conta melhor de 3 terminada. */
+  bestOf: 1 | 3
   members: string[]
   /** [perdedor, vencedor, partidas] */
   pairs: [string, string, number][]

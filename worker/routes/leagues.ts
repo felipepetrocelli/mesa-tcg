@@ -7,6 +7,7 @@ import { addManualLoss, createLeague, deleteLeague, getLeague, joinLeague, leave
 import { areFriends } from '../db/social.ts'
 import { rateLimit } from '../db/store.ts'
 import { sendPush } from '../services/push.ts'
+import { readBo3 } from './profile.ts'
 import { notSuspended } from './safety.ts'
 
 const CODE = '([A-Z0-9]{6})'
@@ -25,14 +26,17 @@ export const authRoutes: Route<AuthCtx>[] = [
     method: 'POST',
     path: '/api/leagues',
     handler: notSuspended(async (c) => {
-      const b = await body<{ name: string; weeks: number; perPair: number }>(c.req)
+      const b = await body<{ name: string; weeks: number; perPair: number; bestOf: number }>(c.req)
       const name = String(b.name ?? '').trim().slice(0, 40)
       if (!name) return fail('Dê um nome para a liga.')
       if (!LEAGUE_WEEKS.includes(b.weeks!) || !LEAGUE_PER_PAIR.includes(b.perPair!)) return fail('Duração ou número de partidas inválido.')
+      // App de antes da melhor de 3 não manda o formato.
+      const bestOf = b.bestOf ?? 1
+      if (bestOf !== 1 && bestOf !== 3) return fail('Formato inválido.')
       if (!(await rateLimit(c.env.DB, K.rate('lgrate', c.user), 10))) return fail('Muitas ligas criadas seguidas. Espere um pouco.', 429)
       for (let i = 0; i < 5; i++) {
         const code = newCode()
-        const problem = await createLeague(c.env.DB, code, c.user, name, b.weeks!, b.perPair!)
+        const problem = await createLeague(c.env.DB, code, c.user, name, b.weeks!, b.perPair!, bestOf)
         if (problem === null) return show(c, code)
         if (problem) return fail(problem)
       }
@@ -71,12 +75,15 @@ export const authRoutes: Route<AuthCtx>[] = [
     method: 'POST',
     path: new RegExp(`^/api/leagues/${CODE}/loss$`),
     handler: async (c) => {
-      const to = normUser((await body<{ to: string }>(c.req)).to)
+      const b = await body<{ to: string; bo3: number }>(c.req)
+      const to = normUser(b.to)
       const league = await getLeague(c.env.DB, c.params[0], c.user)
       if (!league) return fail(NOT_FOUND, 404)
       if (to === c.user || !league.members.includes(to)) return fail('Essa pessoa não está na liga.')
       if (league.ends <= Date.now()) return fail('Essa liga já terminou.')
-      if (!(await addManualLoss(c.env.DB, league.code, c.user, to)))
+      const bo3 = readBo3(b.bo3)
+      if (league.bestOf === 3 && bo3 === undefined) return fail('Diga o placar da melhor de 3.')
+      if (!(await addManualLoss(c.env.DB, league.code, c.user, to, bo3)))
         return fail('Não contou: ou vocês já jogaram todas as partidas da dupla, ou essa derrota já foi registrada há menos de 10 minutos.', 409)
       return show(c, league.code)
     },
