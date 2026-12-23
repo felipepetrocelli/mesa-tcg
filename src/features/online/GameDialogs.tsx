@@ -7,6 +7,8 @@ import type { VAct } from '../game/effectRun'
 import type { VCard } from '../game/virtual'
 import { CardImg } from '../../shared/CardImg'
 import { Movable } from '../../shared/Movable'
+import { awaitsNext, type Seat, type Series } from '../../../shared/series'
+import { scoreFor, SeriesScore } from './SeriesBar'
 
 /** Cartas que o oponente pegou do deck/lixo para a mão (ele mostra para você). */
 export function HandPopWindow({ cards, oppName, byId, onClose }: { cards: { id: string; name: string; from: 'deck' | 'trash' }[]; oppName: string; byId: Map<string, Card>; onClose: () => void }) {
@@ -109,8 +111,8 @@ export function OppCardMenu({ m, name, atkWhy, onClose, onAttack, onEffect }: { 
   )
 }
 
-export type GameReq = { kind: 'rematch' | 'undo'; from: 'me' | 'opp'; text?: string }
-export const REQ_NAME = { rematch: 'revanche (jogar de novo)', undo: 'desfazer a última ação' } as const
+export type GameReq = { kind: 'rematch' | 'undo' | 'bo3'; from: 'me' | 'opp'; text?: string }
+export const REQ_NAME = { rematch: 'revanche (jogar de novo)', undo: 'desfazer a última ação', bo3: 'uma melhor de 3' } as const
 
 /** Pedido de revanche ou de desfazer: quem pediu espera, o outro aceita ou recusa. */
 export function ReqBar({ req, oppName, onAnswer, onCancel }: { req: GameReq | null; oppName: string; onAnswer: (yes: boolean) => void; onCancel: () => void }) {
@@ -138,16 +140,41 @@ export function ReqBar({ req, oppName, onAnswer, onCancel }: { req: GameReq | nu
   )
 }
 
-/** Fim da partida: vitória ou derrota, com revanche. */
-export function GameOverDialog({ result, canRematch, waiting, onRematch, onAnalyze, onShare, onNominate, onClose }: { result: { won: boolean; text: string } | null; canRematch: boolean; waiting: boolean; onRematch: () => void; onAnalyze?: () => void; onShare?: () => void; /** Indicar para os destaques da semana. */ onNominate?: () => void; onClose: () => void }) {
-  if (!result) return null
+/** Melhor de 3 no fim da partida. `ready`: quem já pediu o próximo jogo; `onBest3`: propor (nulo onde não dá). */
+export type SeriesEnd = { series: Series; seat: Seat; names: [string, string]; ready: { me: boolean; opp: boolean }; onNext: () => void; onBest3: (() => void) | null }
+
+/** Botão do próximo jogo da melhor de 3 (começa quando os dois clicam). */
+export function NextGameButton({ series, names, ready, onNext, disabled }: Pick<SeriesEnd, 'series' | 'names' | 'ready' | 'onNext'> & { disabled?: boolean }) {
   return (
-    <Dialog className={`gameover ${result.won ? 'won' : 'lost'}`} icon={result.won ? 'trophy' : 'flag'} title={result.won ? 'Vitória!' : 'Derrota'} onClose={onClose}>
+    <button className="primary" disabled={disabled || ready.me} onClick={onNext}>
+      <Icon name="next" size={16} /> {ready.me ? `Esperando ${names[1]}…` : `Jogar o jogo ${series.game + 1}`}
+    </button>
+  )
+}
+
+/** Fim da partida: vitória ou derrota, com revanche ou o próximo jogo da melhor de 3. */
+export function GameOverDialog({ result, end, canRematch, waiting, onRematch, onAnalyze, onShare, onNominate, onClose }: { result: { won: boolean; text: string } | null; end: SeriesEnd; canRematch: boolean; waiting: boolean; onRematch: () => void; onAnalyze?: () => void; onShare?: () => void; /** Indicar para os destaques da semana. */ onNominate?: () => void; onClose: () => void }) {
+  if (!result) return null
+  const { series } = end
+  const three = series.best === 3
+  const next = awaitsNext(series)
+  const [a, b] = scoreFor(series, end.seat)
+  const title = !three ? (result.won ? 'Vitória!' : 'Derrota') : next ? (result.won ? `Você venceu o jogo ${series.game}` : `Você perdeu o jogo ${series.game}`) : a > b ? 'Você venceu a melhor de 3!' : 'Você perdeu a melhor de 3'
+  return (
+    <Dialog className={`gameover ${result.won ? 'won' : 'lost'}`} icon={result.won ? 'trophy' : 'flag'} title={title} onClose={onClose}>
         <p>{result.text}</p>
+        <SeriesScore series={series} seat={end.seat} names={end.names} />
+        {next && <p className="muted small">{end.ready.opp ? `${end.names[1]} já está pronto. ` : ''}{result.won ? `${end.names[1]} escolhe quem começa o próximo jogo.` : 'Você escolhe quem começa o próximo jogo.'}</p>}
         <div className="row" style={{ justifyContent: 'center' }}>
-          {canRematch && (
+          {next && <NextGameButton {...end} disabled={!canRematch} />}
+          {canRematch && !next && (
             <button className="primary" disabled={waiting} onClick={onRematch}>
               <Icon name="repeat" size={16} /> {waiting ? 'Aguardando o oponente…' : 'Revanche'}
+            </button>
+          )}
+          {canRematch && !next && end.onBest3 && (
+            <button disabled={waiting} onClick={end.onBest3} title={three ? 'Começa outra série, do zero' : 'A partida que acabou vale como jogo 1'}>
+              <Icon name="trophy" size={16} /> {three ? 'Outra melhor de 3' : 'Continuar em melhor de 3'}
             </button>
           )}
           {onShare && <button onClick={onShare}><Icon name="image" size={16} /> Compartilhar vitória</button>}

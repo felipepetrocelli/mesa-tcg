@@ -1,0 +1,9 @@
+.series-score { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 10px; padding: 5px 10px; border: 1px solid var(--accent-2); border-radius: 8px; background: var(--panel-2); font-size: var(--fs-sm); }
+.series-score .ss-game { color: var(--muted); }
+.series-score .ss-line { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.series-score .ss-name { max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.series-score b { font-size: var(--fs-md); white-space: nowrap; }
+.gameover .series-score { justify-content: center; margin: 0 auto 12px; width: fit-content; max-width: 100%; }
+.series-mini { display: none; margin-left: 6px; padding: 1px 7px; border: 1px solid var(--accent-2); border-radius: 6px; font-size: var(--fs-sm); font-weight: 700; white-space: nowrap; }
+/* Mesma medida em que o painel lateral vira gaveta. */
+@media (max-width: 900px), (max-height: 560px) { .series-mini { display: inline-block; } }

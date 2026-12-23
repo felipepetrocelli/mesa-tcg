@@ -26,7 +26,7 @@ export type Token = {
 export type Msg =
   /** on: 'sender' = marcadores sobre a câmera de quem manda; 'receiver' = sobre a câmera de quem recebe. */
   | { type: 'tokens'; tokens: Token[]; on?: 'sender' | 'receiver' }
-  | { type: 'hello'; name: string; v?: string; /** Conta de quem está logado (para o placar entre amigos). */ acc?: string; /** Este app responde ao aviso de bloqueio ('block'). */ blk?: true }
+  | { type: 'hello'; name: string; v?: string; /** Conta de quem está logado (para o placar entre amigos). */ acc?: string; /** Este app responde ao aviso de bloqueio ('block'). */ blk?: true; /** Este app sabe jogar melhor de 3. */ bo3?: true }
   /** Aparência: tapete, verso e figura. `acc` = conta, para buscar a foto aprovada no servidor (a imagem nunca vem do outro jogador). */
   | { type: 'look'; look: import('../../shared/look').Look; acc?: string }
   | { type: 'state'; state: PlayerState }
@@ -58,10 +58,14 @@ export type Msg =
   /** Reação rápida (Boa jogada!, GG, emoji). */
   | { type: 'emote'; text: string }
   /** Pedidos que o outro aceita ou recusa: revanche (nova partida) e desfazer a última ação. */
-  | { type: 'req'; kind: 'rematch' | 'undo'; op: 'ask' | 'yes' | 'no' | 'cancel'; text?: string }
+  | { type: 'req'; kind: 'rematch' | 'undo' | 'bo3'; op: 'ask' | 'yes' | 'no' | 'cancel'; text?: string }
   | { type: 'dice'; rounds: [number, number][]; at: number }
   /** Quem começa (decidido nos dados, antes da mão inicial). */
   | { type: 'first'; activeIsHost: boolean }
+  /** Placar da sala (partida única ou melhor de 3): ao conectar e quando muda. */
+  | { type: 'series'; s: import('../../shared/series').Series }
+  /** Pronto para o jogo `game` da série `n`: começa quando os dois estão prontos. */
+  | { type: 'next'; n: number; game: number }
 
 export type LogEntry = { id: number; at: number; from: 'eu' | 'oponente' | 'sistema'; text: string; /** Mensagem do chat (não se traduz). */ said?: boolean }
 

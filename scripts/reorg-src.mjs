@@ -26,7 +26,7 @@ const AREAS = {
   'features/account': ['account.ts', 'bgNotify.ts', 'pwa.ts', 'usage.ts', 'AccountBox.tsx', 'AdminReset.tsx', 'AdminDatabase.tsx', 'RecoveryCode.tsx', 'Feedback.tsx', 'DeleteAccount.tsx'],
   'features/profile': ['stats.ts', 'RankingView.tsx', 'PendingResults.tsx', 'StatsView.tsx'],
   'features/decks': ['decks.ts', 'deckCode.ts', 'cards.ts', 'qr.ts', 'DeckBuilder.tsx', 'DeckOptions.tsx', 'DeckFriends.tsx', 'collection.ts', 'useCollection.ts', 'CollectionView.tsx', 'MissingCards.tsx'],
-  'features/tourney': ['tourney.ts', 'TourneyView.tsx'],
+  'features/tourney': ['tourney.ts', 'tourneyStore.ts', 'TourneyView.tsx'],
   'features/league': ['LeagueView.tsx', 'league.css'],
   'features/goals': ['goals.ts', 'Goals.tsx', 'GoalsView.tsx', 'goals.css'],
   'shared': ['types.ts', 'brand.ts', 'fx.ts', 'sfx.ts', 'mouseDrag.ts', 'touch.ts', 'CardImg.tsx', 'CardPanel.tsx', 'HoverPreview.tsx', 'LogText.tsx', 'Logo.tsx', 'MobileNav.tsx', 'Movable.tsx', 'CopyButton.tsx', 'Fold.tsx', 'LegalLinks.tsx', 'wakeLock.ts'],
