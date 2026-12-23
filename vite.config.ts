@@ -5,7 +5,7 @@ import { defineConfig, type Plugin } from 'vite'
 import { viteSingleFile } from 'vite-plugin-singlefile'
 
 // Versão do app (hora da compilação): os dois jogadores comparam ao entrar na sala, e as abas abertas
-// comparam com /version.json para avisar que saiu uma versão nova.
+// comparam com /version.json para avisar que saiu uma versão nova. O commit ali diz ao GitHub qual versão está no ar (scripts/watch-deploy.mjs).
 const BUILD = String(Date.now())
 /** Commit desta versão, para achar no código o lugar de um erro avisado (scripts/error-where.mjs). */
 function commit() {
@@ -19,7 +19,7 @@ const versionFile: Plugin = {
   name: 'version-json',
   apply: 'build',
   generateBundle() {
-    this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build: BUILD }) })
+    this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build: BUILD, commit: commit() }) })
   },
 }
 

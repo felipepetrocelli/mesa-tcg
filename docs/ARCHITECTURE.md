@@ -23,11 +23,11 @@ Navegador (React + Vite)                       Cloudflare
 |---|---|---|
 | `index.ts` | junta as rotas e exporta os Durable Objects | sem regra de negócio |
 | `core/` | `env.ts` bindings, `http.ts` respostas, `router.ts`, `validate.ts`, `crypto.ts` | genérico, sem assunto do jogo |
-| `routes/` | `auth`, `oauth`, `profile`, `goals` (conquistas e missões), `daily` (desafio do dia e ranking), `training` (treino de confronto), `friends`, `leagues`, `highlights` (partidas em destaque), `decks`, `collection`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `safety` (denunciar, bloquear e suspender), `looks` (visual, foto e aprovação), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
+| `routes/` | `auth`, `oauth`, `profile`, `goals` (conquistas e missões), `daily` (desafio do dia e ranking), `training` (treino de confronto), `friends`, `leagues`, `highlights` (partidas em destaque), `decks`, `collection`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `safety` (denunciar, bloquear e suspender), `looks` (visual, foto e aprovação), `push`, `deploy` (versão que não entrou no ar) | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
 | `../shared/` | `goals.ts`: conquistas e missões semanais (listas e contas), usado pelo site e pelo servidor; `league.ts`: pontos e classificação da liga; `series.ts`: placar da melhor de 3 | sem tela e sem banco; ids de missão e conquista ficam salvos, não mudam. `daily.ts` e `training.ts`: número do desafio e formatos do desafio e do treino na conta. `highlights.ts`: ordem das partidas em destaque. `meta.ts`: contas do meta do app. `reports.ts`: motivos de denúncia, formato do bloqueio e da suspensão |
 | `db/` | `sql.ts` (Supabase), `open.ts` (qual banco vale), `migrate.ts` (cópia do KV), `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `versus` (placar entre amigos), `leagues` (ligas; só Supabase), `highlights` (destaques; só Supabase, replay no KV), `blocks` (bloqueados), `suspensions` (suspensos; só Supabase), `daily` e `training` (só Supabase), `goals`, `learned` (correções do reconhecimento), `feedback`, `errors` (erros automáticos; só Supabase) | rotas não montam chave na mão |
 | `durable/` | `Matchmaker` (com `openRooms`: salas abertas), `Ranked`, `Tournament`, `Stats` | classe nova ⇒ nova `migration` no `wrangler.jsonc` |
-| `services/` | `push.ts` (Web Push VAPID), `deckImport.ts` + `deckText.ts`, `oauth.ts` (Google) | integrações externas |
+| `services/` | `push.ts` (Web Push VAPID), `deckImport.ts` + `deckText.ts`, `oauth.ts` (Google), `github.ts` (confere pedido do GitHub Actions) | integrações externas |
 | `test/` | `fakes.ts` (KV e DO em memória), `supabase.ts` (Postgres em memória com as migrações) + testes | rodam com `npm run test:worker` |
 
 Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a sessão (`Authorization: Bearer`) → rota com login → senão 404.
@@ -52,6 +52,12 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 - Fica em `app_errors` (só Supabase), um item por defeito, com o total de avisos, junto das mensagens em "Bugs e sugestões → Recebidas". "Resolvido" volta a abrir sozinho se o erro acontecer numa versão compilada depois disso. Some após 90 dias sem repetir.
 - Achar a linha do código: `node scripts/error-where.mjs <versão> < detalhes.txt`.
 - Tela nova em `App.tsx` ⇒ acrescente o nome dela em `setErrorScreen`.
+
+### Publicação do site
+- A Cloudflare publica cada push no `main`, uma compilação por vez: `npm run build` (com os testes) e depois o envio. Com vários pushes seguidos ela pode pular os do meio e publicar só o último.
+- `.github/workflows/publicacao.yml` roda `scripts/watch-deploy.mjs` a cada push no `main`: espera o commit aparecer em `/version.json`. Se a Cloudflare der erro ou passar de 40 minutos, o app avisa os admins no aparelho (`POST /api/deploy/alert`) e a execução fica vermelha, o que faz o GitHub mandar e-mail.
+- Um push novo cancela a espera do anterior: só importa se a versão mais nova entrou.
+- O Worker confere a assinatura do GitHub (`services/github.ts`), sem segredo guardado. Mudou o nome do repositório ⇒ mude `REPO` lá.
 
 ### Salas abertas
 - Sala por código continua privada. O dono escolhe mostrar a sala na lista (botão "Abrir a minha" ou a caixa na tela de espera), e ela só fica lá enquanto ele espera. Não vale ranking, porque os dois escolhem com quem jogar.

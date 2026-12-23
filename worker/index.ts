@@ -21,6 +21,7 @@ import * as content from './routes/content.ts'
 import * as dailyRoutes from './routes/daily.ts'
 import * as database from './routes/database.ts'
 import * as decks from './routes/decks.ts'
+import * as deploy from './routes/deploy.ts'
 import * as feedback from './routes/feedback.ts'
 import * as friends from './routes/friends.ts'
 import * as goals from './routes/goals.ts'
@@ -45,6 +46,7 @@ const publicRoutes: Route<Ctx>[] = [
   ...push.publicRoutes,
   ...content.publicRoutes,
   ...feedback.publicRoutes,
+  ...deploy.publicRoutes,
   ...safety.publicRoutes,
   ...highlights.publicRoutes,
   ...looks.publicRoutes,
