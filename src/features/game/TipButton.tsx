@@ -15,6 +15,9 @@ type Props = {
   disabled?: boolean
 }
 
+/** Dentro de uma janela que rola, a dica pode abrir abaixo do que se vê: rola até ela. */
+const reveal = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' })
+
 /** Botão "Dica" do treino: mostra o que o robô difícil faria agora, e por quê. */
 export function TipButton({ ask, at, float, disabled }: Props) {
   const [got, setGot] = useState<{ at: unknown; tip: Tip | null | 'wait' } | null>(null)
@@ -51,7 +54,7 @@ export function TipButton({ ask, at, float, disabled }: Props) {
   }, [tip])
 
   const box = now !== undefined && !wait && (
-    <div className={`tip-box ${float ? 'float' : ''}`} role="status">
+    <div ref={float ? undefined : reveal} className={`tip-box ${float ? 'float' : ''}`} role="status">
       <div className="tip-head">
         <Icon name="bulb" size={18} />
         <strong>{tip ? tip.text : 'Não consegui calcular desta vez.'}</strong>
