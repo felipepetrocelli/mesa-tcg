@@ -1,0 +1,19 @@
+/* Grupos e lojas (o resto vem de ../league/league.css) */
+.gr-card { display: flex; flex-direction: column; gap: 6px; }
+.gr-about { white-space: pre-line; overflow-wrap: anywhere; }
+.gr-facts { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+.gr-facts > * { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow-wrap: anywhere; }
+.gr-facts a { color: var(--accent-2); }
+.gr-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.gr-row > select { min-width: 0; max-width: 100%; }
+.gr-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.gr-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); }
+.gr-list .gr-main { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.gr-who { display: flex; align-items: center; gap: 8px; }
+.gr-form { display: flex; flex-direction: column; gap: 10px; }
+.gr-form label { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
+.gr-form textarea { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; resize: vertical; }
+.gr-empty { padding: 14px; border: 1px dashed var(--border-2); border-radius: 10px; }
+@media (max-width: 900px) {
+  .group button:not(.dialog-x), .group select, .group input { min-height: 40px; }
+}

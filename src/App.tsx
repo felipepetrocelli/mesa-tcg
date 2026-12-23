@@ -1117,6 +1117,7 @@ export default function App() {
       })
         .then(async (p) => {
           if (p.leagues?.length) notify(`Resultado registrado na liga: ${p.leagues.join(', ')}.`)
+          if (p.groups?.length) notify(`Resultado registrado no grupo: ${p.groups.join(', ')}.`)
           if (!p.ranked) return
           if (p.ranked.state === 'counted') return counted(p.points)
           if (p.ranked.state === 'void') return notCounted()
