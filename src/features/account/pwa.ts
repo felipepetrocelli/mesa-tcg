@@ -5,7 +5,16 @@ const subs = new Set<() => void>()
 
 export function registerPwa() {
   if (typeof window === 'undefined' || location.protocol !== 'https:') return
-  if ('serviceWorker' in navigator) void navigator.serviceWorker.register('/sw.js').catch(() => {})
+  if ('serviceWorker' in navigator) {
+    void navigator.serviceWorker.register('/sw.js').catch(() => {})
+    // Na primeira visita os arquivos baixaram antes de o service worker existir: ele guarda agora, e a próxima abertura já é rápida.
+    const warm = async () => {
+      const reg = await navigator.serviceWorker.ready
+      const urls = performance.getEntriesByType('resource').map((r) => r.name).filter((u) => u.startsWith(`${location.origin}/assets/`))
+      reg.active?.postMessage({ type: 'warm', urls: [...new Set(urls)] })
+    }
+    window.addEventListener('load', () => setTimeout(() => void warm(), 3000))
+  }
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault()
     deferred = e as BIP

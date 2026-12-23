@@ -7,15 +7,17 @@ import { ATK_COST, attackBan, hasKw, hasTag, powerOf, type AttackMsg, type Battl
 import { pushFrame, saveMatch, type Frame, type Match } from './history'
 import { Replay, ShareStory } from '../../app/lazy'
 import { winStory, type Story } from '../share/story'
-import { BOT_LEVEL_NAME, botChoosesTrash, botMove, botMs, botWantsMulligan, THINK_FX_MS, THINK_MS, type BotLevel, type BotMove } from './bot'
+import { BOT_LEVEL_NAME, botChoosesTrash, botMove, botMs, botWantsMulligan, THINK_FX_MS, THINK_MS, THINK_TIP_MS, type BotLevel, type BotMove } from './bot'
 import { deckOut, gameStartPrompt, settle, startOfTurnPrompts, turnStart } from './fieldRules'
 import { attackEvents, battleEndEvents, battleEvents, blockEvents, diffMine, diffOpp, reactionPrompts, type RxEvent } from './reactions'
-import { endBattle, expireTags, findField, mapCard, moveTo, noteEv, mulligan, newGame, startGame, startTurn, toPublic, type Aura, type VCard, type VState } from './virtual'
+import { applyMod, endBattle, expireTags, findField, mapCard, moveTo, noteEv, mulligan, newGame, startGame, startTurn, toPublic, type Aura, type VCard, type VState } from './virtual'
 import { AttackArrow } from './AttackArrow'
 import { BattlePanel } from './BattlePanel'
 import { EffectQueue } from './EffectQueue'
 import type { OppView } from './contFx'
-import { puzzleDefense, puzzleEffect, puzzleMove, puzzleTrigger, thinkDefense, thinkEffect, thinkMove, thinkTrigger } from './botThink'
+import { puzzleDefense, puzzleEffect, puzzleMove, puzzleTrigger, thinkDefense, thinkEffect, thinkMove, thinkTip, thinkTrigger } from './botThink'
+import { TipButton } from './TipButton'
+import type { TipAsk } from './advise'
 import type { FxAsk, FxPoint, SimBattle, SimState } from './sim'
 import { applyVact, atkCostPrompt, awayCands, detectEffects, endOfTurnPrompts, oppAttackPrompts, promptFor, withCont, type Prompt, type VAct } from './effectRun'
 import { FeedbackButton } from '../account/Feedback'
@@ -109,6 +111,8 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
   const levelOf = (sd: Side): BotLevel => (sd === 1 && !staged && (localStorage.getItem('mesa.botLevel1') as BotLevel)) || botLevel
   const g = hist.steps[hist.at]
   ;(window as unknown as { __solo?: unknown }).__solo = g
+  /** Efeitos que você já abriu neste turno, para a dica não repetir. */
+  const myTried = useRef<{ turn: number; set: Set<string> }>({ turn: -1, set: new Set() })
   const gRef = useRef(g)
   gRef.current = g
   const commit = useCallback((f: (s: Snap) => Snap) => {
@@ -122,6 +126,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
     })
   }, [])
   const goTo = (i: number) => {
+    myTried.current.set.clear()
     setPicking(null)
     setBattle(null)
     setTriggers(null)
@@ -719,7 +724,8 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
     if (!cur.p[0] || !cur.p[1]) return null
     const a = battle?.attack
     const b: SimBattle | null = battle && a ? { atk: a.attackerUid, atkId: a.attackerId, power: a.power, doubleAttack: a.doubleAttack, banish: a.banish, unblockable: !!a.unblockable, target: { kind: a.target.kind, uid: a.target.uid }, defender: battle.defender } : null
-    const tried = isBot(cur.active) && botTried.current.turn === cur.turn ? [...botTried.current.set] : []
+    const mem = isBot(cur.active) ? botTried.current : myTried.current
+    const tried = mem.turn === cur.turn ? [...mem.set] : []
     return { p: [cur.p[0], cur.p[1]], active: cur.active, turn: cur.turn, winner: null, tried, battle: b }
   }
   /** Defesa do robô difícil, escolhida por simulação. */
@@ -733,6 +739,29 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
     const s = simState()
     if (daily && s && prompts[0]) return puzzleEffect({ byId, effects }, s, { ...pt, prompt: prompts[0], queue: prompts.slice(1) }, ask)
     return s && prompts[0] ? thinkEffect({ byId, effects }, s, { ...pt, prompt: prompts[0], queue: prompts.slice(1) }, ask, botMs(THINK_FX_MS)) : null
+  }
+  // Dica do treino: o que o robô difícil faria no seu lugar. No torneio não tem, e o desafio e a partida guiada têm as deles.
+  const tips = !match && !staged && !both && g.turn > 0 && g.winner == null
+  const askTip = async (a: TipAsk, change: (s: SimState) => SimState = (s) => s) => {
+    const s = simState()
+    return s && effects.size ? thinkTip({ byId, effects }, change(s), a, botMs(THINK_TIP_MS)) : null
+  }
+  /** Defesa: conta o bloqueio já declarado e o poder que os eventos pagos já deram. */
+  const tipDef = (now: { target: string; blocked: boolean; plus: number }) =>
+    askTip({ kind: 'defense' }, (s) => {
+      const b = s.battle
+      if (!b) return s
+      const p: SimState['p'] = [...s.p]
+      if (now.plus) p[b.defender] = applyMod(p[b.defender], now.target, { kind: 'power', value: now.plus, battle: true })
+      if (now.blocked) p[b.defender] = mapCard(p[b.defender], now.target, (c) => ({ ...c, rested: true }))
+      const kind = p[b.defender].leader?.uid === now.target ? 'leader' : 'char'
+      return { ...s, p, battle: { ...b, target: { kind, uid: now.target }, unblockable: b.unblockable || now.blocked } }
+    })
+  /** Você abriu um efeito do campo. */
+  const activateMine = (c: VCard) => {
+    if (myTried.current.turn !== g.turn) myTried.current = { turn: g.turn, set: new Set() }
+    if (myTurn) myTried.current.set.add(`act:${c.uid}`).add(`act2:${c.uid}`)
+    pushP(promptFor(c, ['activateMain', 'main', 'oppAttack'], effects, g.turn), side)
   }
   const askHint = async () => {
     const s = simState()
@@ -1036,6 +1065,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
                   auto={isBot(battle.defender)}
                   botLevel={levelOf(battle.defender)}
                   think={levelOf(battle.defender) === 'hard' ? thinkDef : undefined}
+                  tip={tips && !isBot(battle.defender) ? tipDef : undefined}
                   turnNo={g.turn}
                   onBlockFx={onBlock}
                   onEvents={(next, text, list) => {
@@ -1079,6 +1109,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
                     <Icon name="spark" size={16} /> Ativar o efeito
                   </button>
                   <button onClick={() => resolveTrigger(false)}><Icon name="hand" size={16} /> Deixar na mão</button>
+                  {tips && !isBot(triggers.side) && <TipButton at={triggers} ask={() => askTip({ kind: 'trigger', pt: { side: triggers.side, cards: triggers.cards, queue: prompts } })} />}
                 </CardChoice>
               )}
             </Queued>
@@ -1108,6 +1139,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
                   onRetarget={battle && battle.defender === prompts[0].side ? retarget : undefined}
                   battle={battle && { atk: battle.attack.attackerUid, target: battle.attack.target.uid, doubleAttack: battle.attack.doubleAttack, defending: battle.defender === prompts[0].side }}
                   think={isBot(prompts[0].side) && levelOf(prompts[0].side) === 'hard' ? thinkFx : undefined}
+                  tip={tips && !isBot(prompts[0].side) ? (pt, ask) => askTip({ kind: 'effect', pt: { ...pt, prompt: prompts[0], queue: prompts.slice(1) }, ask }) : undefined}
                   onDone={() => setPrompts((l) => l.slice(1))}
                 />
               )}
@@ -1219,17 +1251,20 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
                 <span>
                   Turno {g.turn}: <strong className="my-turn">{NAMES[g.active]}</strong>
                 </span>
-                <button className="primary" disabled={!!battle || g.winner != null || isBot(g.active) || (!!daily && !!front) || pendingPass === g.turn} onClick={endTurnSolo}>
-                  {daily ? 'Encerrar turno' : 'Passar turno'}
-                </button>
+                <div className="turn-btns">
+                  <button className="primary" disabled={!!battle || g.winner != null || isBot(g.active) || (!!daily && !!front) || pendingPass === g.turn} onClick={endTurnSolo}>
+                    {daily ? 'Encerrar turno' : 'Passar turno'}
+                  </button>
+                  {tips && <TipButton float at={g} disabled={!myTurn || !!front || !!picking || pendingPass === g.turn} ask={() => askTip({ kind: 'move' })} />}
+                </div>
               </>
             )}
           </div>
                 }
                 state={contOf(side) ?? s}
                 act={actMine}
-                onActivate={(c) => pushP(promptFor(c, ['activateMain', 'main', 'oppAttack'], effects, g.turn), side)}
-                onEffect={(c) => pushP(promptFor(c, ['activateMain', 'main', 'oppAttack'], effects, g.turn), side)}
+                onActivate={activateMine}
+                onEffect={activateMine}
                 reset={reset}
                 byId={byId}
                 decks={decks}

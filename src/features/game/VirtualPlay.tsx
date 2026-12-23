@@ -27,6 +27,7 @@ import {
   type Zone,
 } from './virtual'
 import { CardImg } from '../../shared/CardImg'
+import { usePreloadCards } from './preloadCards'
 import { Movable } from '../../shared/Movable'
 import { fxFromPublic, fxFromState, useBoardFx } from '../../shared/fx'
 import { formatIssues, getFormat, FORMAT_NAME } from './formats'
@@ -275,6 +276,7 @@ export function CardBack({ n, label }: { n: number; label: string }) {
 }
 
 export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDeckIdx, onOpenDecks, onFocus, onReveal, onUndo, turnNo, myTurn, effects, onAttack, onAttackDrag, attacking, inBattle, startLock, handExtra, onEffect, onActivate, strict, fxKey, look }: Props) {
+  usePreloadCards(s)
   const [warn, setWarn] = useState<string | null>(null)
   const [manual, setManual] = useState(false)
   const [donNote, setDonNote] = useState<{ name: string; n: number; text: string } | null>(null)
