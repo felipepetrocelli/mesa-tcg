@@ -415,6 +415,15 @@ test('iPhone: segurar a carta abre a carta grande; câmera que cai volta sozinha
   await c.close()
 })
 
+test('partida online só digital não liga o reconhecimento da câmera, que baixa vários MB (23/12)', async (errs) => {
+  const A = await page(browser, { errs, mobile: true }), B = await page(browser, { errs, mobile: true })
+  const workers = []
+  for (const P of [A, B]) P.on('worker', (w) => workers.push(w.url().slice(0, 40)))
+  await digitalRoom(A, B)
+  await A.waitForTimeout(1500)
+  assert.deepEqual(workers, [])
+})
+
 test('celular: segurar e arrastar carta da mão para o campo; mexer cedo só rola (21/12)', async (errs) => {
   const A = await page(browser, { errs, mobile: true }), B = await page(browser, { errs, mobile: true })
   await digitalRoom(A, B)
