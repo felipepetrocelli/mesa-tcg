@@ -8,6 +8,7 @@ export default {
   'Abrir': 'Open',
   'Abrir: {}': 'Open: {}',
   'Ver todas ({n})': 'See all ({})',
+  'Veja no seu perfil contra quais Líderes você mais ganha e mais perde, online e contra o robô': 'See in your profile which Leaders you beat the most and lose to the most, online and against the bot',
   'Recados no grupo': 'Group messages',
   'Converse com os membros na aba “Recados” da página do grupo: combine partidas e avise dos torneios': 'Chat with the members in the “Messages” tab of the group page: set up matches and announce tournaments',
   'Mudou a lista? A antiga fica guardada. Em “Versões”, no montador, veja qual ganha mais e volte se quiser': 'Changed your list? The old one is kept. In “Versions”, in the deck builder, see which one wins more and go back if you like',

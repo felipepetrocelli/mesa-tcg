@@ -4,11 +4,12 @@ import { LOCALE, pick } from '../../i18n'
 import { useEffect, useState } from 'react'
 import { Icon } from '../../shared/Icon'
 import { ACHIEVEMENTS } from '../../../shared/goals'
-import type { Card } from '../decks/cards'
+import { loadCatalog, type Card } from '../decks/cards'
 import { DailyRank } from '../game/DailyRank'
 import { SafetyDialog } from '../online/PlayerSafety'
 import type { Target } from '../online/safety'
 import { Avatar, UserAvatar } from './Avatar'
+import { Matchups } from './Matchups'
 import { myAvatar, useMyLook } from './look'
 import { accountAvailable, fetchPending, fetchProfile, fetchRanking, loadSession, type Champ, type PendingResults, type Profile, type RankRow } from '../account/account'
 
@@ -19,12 +20,12 @@ const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julh
 const seasonName = (s: string) => (/^\d{4}-\d{2}$/.test(s) ? `${MESES[Number(s.slice(5)) - 1]} de ${s.slice(0, 4)}` : s)
 
 /** Ranking da partida rápida e perfil (com login) com o histórico de partidas online. */
-export function RankingView({ byId, onShare, onClose }: { byId: Map<string, Card>; /** Abre a janela do perfil público. */ onShare?: () => void; onClose: () => void }) {
+export function RankingView({ byId, start = 'rank', onShare, onClose }: { byId: Map<string, Card>; /** Aba em que abre. */ start?: 'rank' | 'me'; /** Abre a janela do perfil público. */ onShare?: () => void; onClose: () => void }) {
   const session = loadSession()
   const look = useMyLook()
   const [target, setTarget] = useState<Target | null>(null)
   const [told, setTold] = useState('')
-  const [tab, setTab] = useState<'rank' | 'daily' | 'me'>('rank')
+  const [tab, setTab] = useState<'rank' | 'daily' | 'me'>(start)
   const [list, setList] = useState<RankRow[] | null>(null)
   const [mode, setMode] = useState<'season' | 'all'>('season')
   const [cur, setCur] = useState('')
@@ -57,7 +58,13 @@ export function RankingView({ byId, onShare, onClose }: { byId: Map<string, Card
     const s = loadSession()
     if (tab === 'me' && s && accountAvailable) fetchPending(s).then((r) => setMine(r.mine.filter((m) => m.state === 'open')), () => {})
   }, [tab])
-  const name = (id: string) => (id ? (byId.get(id)?.name ?? id) : '?')
+  // No modo de cartas físicas a tela inicial ainda não baixou o catálogo.
+  const [names, setNames] = useState(byId)
+  useEffect(() => {
+    if (byId.size) setNames(byId)
+    else loadCatalog().then((l) => setNames(new Map(l.map((c) => [c.id, c]))), () => {})
+  }, [byId])
+  const name = (id: string) => (id ? (names.get(id)?.name ?? id) : '?')
   return (
     <Dialog
       className="history rank"
@@ -247,6 +254,7 @@ export function RankingView({ byId, onShare, onClose }: { byId: Map<string, Card
                     </table>
                   </>
                 )}
+                {tab === 'me' && session && <Matchups session={session} />}
                 {tab === 'me' && mine.length > 0 && (
                   <>
                     <h3>Esperando confirmação</h3>
