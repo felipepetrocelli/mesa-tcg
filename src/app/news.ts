@@ -1,7 +1,7 @@
 import type { IconName } from '../shared/Icon'
 
 /** Para onde o botão da novidade leva (a tela inicial sabe abrir cada um). */
-export type NewsGo = 'online' | 'robo' | 'treino' | 'desafio' | 'visual' | 'decks' | 'colecao' | 'cartas' | 'meta' | 'destaques' | 'liga' | 'historico' | 'missoes' | 'desafiar' | 'grupos' | 'perfil' | 'agenda' | 'confrontos' | 'aulas'
+export type NewsGo = 'online' | 'robo' | 'treino' | 'desafio' | 'visual' | 'decks' | 'colecao' | 'cartas' | 'meta' | 'destaques' | 'liga' | 'historico' | 'missoes' | 'desafiar' | 'grupos' | 'perfil' | 'agenda' | 'confrontos' | 'aulas' | 'selado'
 export type NewsItem = {
   /** Fica salvo no navegador de quem já viu: não mude nem reaproveite. */
   id: string
@@ -17,6 +17,7 @@ export type NewsItem = {
  * Função nova ⇒ uma entrada no começo, no mesmo envio que publica a função. Passou de umas 20? Tire as últimas.
  */
 export const NEWS: NewsItem[] = [
+  { id: 'modo-selado', icon: 'gift', title: 'Modo selado', text: 'Abra 6 boosters virtuais, monte um deck só com o que sair e jogue contra o robô ou com um amigo.', go: 'selado' },
   { id: 'defesa-ao-lado', icon: 'shield', title: 'Mesa à vista na defesa', text: 'A janela de defesa abre ao lado, sem cobrir as cartas. E o botão “Desistir” fica junto da mão: o oponente vence na hora.', go: 'online' },
   { id: 'ver-preco', icon: 'tag', title: 'Preço das cartas que faltam', text: 'Em “O que falta nos decks”, clique em “Ver preço” para abrir a carta na Liga One Piece, com os preços em reais.', go: 'colecao' },
   { id: 'torneio-aparelhos', icon: 'trophy', title: 'Torneio em qualquer aparelho', text: 'Quem cria um torneio com login pode começar e jogar em qualquer aparelho. Na loja, a equipe também pode começar.', go: 'grupos' },

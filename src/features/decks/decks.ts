@@ -3,7 +3,10 @@ import { decodeDeckCode, encodeDeckCode } from './deckCode'
 import { BASE } from '../account/account'
 import type { Version } from './versions'
 
-export type Deck = { name: string; leader: string | null; cards: Record<string, number>; updated: number; preset?: boolean; /** Amigos podem ver e copiar. */ public?: boolean; /** Aparece na página pública do jogador (/j/nome), para qualquer pessoa. */ page?: boolean; /** Listas que o deck já teve, com o placar de cada uma (`versions.ts`). */ versions?: Version[] }
+export type Deck = { name: string; leader: string | null; cards: Record<string, number>; updated: number; preset?: boolean; /** Deck do modo selado: 40 cartas, qualquer cor, sem limite de cópias. Fica fora de "Meus decks". */ sealed?: true; /** Amigos podem ver e copiar. */ public?: boolean; /** Aparece na página pública do jogador (/j/nome), para qualquer pessoa. */ page?: boolean; /** Listas que o deck já teve, com o placar de cada uma (`versions.ts`). */ versions?: Version[] }
+
+/** Montado e guardado pelo jogador (não é deck pronto nem selado). */
+export const isMine = (d: Deck) => !d.preset && !d.sealed
 
 const KEY = 'mesa.decks.v1'
 

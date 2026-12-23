@@ -19,7 +19,8 @@ export function StatsView({ byId }: { byId: Map<string, Card> }) {
   const [by, setBy] = useState<'deck' | 'leader' | 'opp'>('leader')
   const sel = useMemo(() => rows.filter((r) => kind === 'all' || r.kind === kind), [rows, kind])
   const name = (id?: string) => (id ? (byId.get(id)?.name ?? id) : '?')
-  const groups = aggregate(sel, (r) => (by === 'deck' ? r.deck : by === 'leader' ? r.leader : r.oppLeader))
+  // No selado o deck é sorteado: não diz nada sobre o Líder.
+  const groups = aggregate(by === 'deck' ? sel : sel.filter((r) => !r.sealed), (r) => (by === 'deck' ? r.deck : by === 'leader' ? r.leader : r.oppLeader))
   const wins = sel.filter((r) => r.result === 'win').length
   const label = (a: Agg) => (by === 'deck' ? a.key : `${name(a.key)}${a.key !== '?' ? ` (${a.key})` : ''}`)
   return (

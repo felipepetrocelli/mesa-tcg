@@ -13,7 +13,7 @@ const pct = (f: Foe) => Math.round(rateOf(f) * 100)
 /** Arte alternativa é o mesmo Líder. */
 const base = (id: string) => id.split('_')[0]
 const botRows = (rows: StatRow[]): MatchupRow[] =>
-  rows.flatMap((r): MatchupRow[] => (r.kind === 'robo' && r.leader && r.oppLeader ? [[base(r.leader), base(r.oppLeader), r.result === 'win' ? 1 : 0, r.result === 'win' ? 0 : 1]] : []))
+  rows.flatMap((r): MatchupRow[] => (r.kind === 'robo' && !r.sealed && r.leader && r.oppLeader ? [[base(r.leader), base(r.oppLeader), r.result === 'win' ? 1 : 0, r.result === 'win' ? 0 : 1]] : []))
 
 /** Meu perfil: contra quais Líderes eu mais ganho e mais perco. Online vem da conta; contra o robô, deste aparelho. */
 export function Matchups({ session }: { session: Session }) {

@@ -1,0 +1,62 @@
+/* Modo selado (usa também .col-ctl, da coleção, e .db-frow/.chip, do montador) */
+.dialog.sealed { width: min(1120px, 100%); }
+.sealed .dialog-body { flex: 1 1 auto; }
+.sl-rules { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 5px; font-size: var(--fs-sm); }
+.sl-start { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.sl-start label { display: flex; flex-direction: column; gap: 4px; flex: 0 1 420px; min-width: 0; font-size: var(--fs-sm); }
+.sl-start select { width: 100%; min-height: 40px; }
+.sl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sl-row > button, .sl-row > select { min-height: 40px; }
+.sl-row .spacer { flex: 1; }
+.dialog.sealed .sl-row button.primary { align-self: auto; }
+.sl-count { font-weight: 700; }
+
+/* Booster fechado */
+.sl-pack { position: relative; align-self: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: min(250px, 70vw); aspect-ratio: 5 / 8; margin: 12px 0; padding: 40px 16px; overflow: hidden; border: 1px solid var(--accent-2); border-radius: 8px; background: linear-gradient(160deg, #20406e, #0b1424 55%, #5a1d1a); text-align: center; transition: transform .15s; }
+.sl-pack:hover { transform: translateY(-4px) rotate(-1deg); }
+.sl-pack::before, .sl-pack::after { content: ''; position: absolute; left: 0; right: 0; height: 22px; background: repeating-linear-gradient(90deg, #ffffff30 0 3px, #ffffff10 3px 6px); }
+.sl-pack::before { top: 0; }
+.sl-pack::after { bottom: 0; }
+.sl-pack i { position: absolute; inset: 0; background: linear-gradient(115deg, transparent 40%, #ffffff24 50%, transparent 60%); animation: sl-glint 3.2s linear infinite; }
+.sl-pack strong { font-size: 1.7rem; line-height: 1.15; color: var(--accent-2); }
+.sl-pack em { font-style: normal; color: var(--muted); }
+.sl-pack b { margin-top: 18px; }
+@keyframes sl-glint { from { transform: translateX(-100%); } 60%, to { transform: translateX(100%); } }
+
+/* Cartas */
+.sl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; grid-auto-rows: max-content; align-content: start; }
+.sl-scroll { flex: 1 1 auto; min-height: 200px; overflow-y: auto; padding-right: 4px; }
+.sl-card { position: relative; align-self: start; overflow: hidden; border: 2px solid transparent; border-radius: 8px; background: #0b1424; }
+.sl-img { display: block; width: 100%; padding: 0; border: 0; border-radius: 0; background: #000; }
+.sl-img img, .sl-img .text-card { display: block; width: 100%; aspect-ratio: 600 / 838; object-fit: cover; }
+.sl-card.in { border-color: var(--ok); }
+.sl-tag { display: block; min-height: 1.6em; padding: 2px 4px; font-size: var(--fs-xs); font-weight: 700; text-align: center; color: var(--accent-2); }
+.sl-more { grid-column: 1 / -1; min-height: 40px; }
+.open .sl-card { animation: sl-in .35s both; }
+.open .sl-card.leader { border-color: var(--border-2); }
+.open .sl-card.sr, .open .sl-card.alt { border-color: var(--accent-2); }
+.open .sl-card.sec { border-color: var(--accent); }
+.open .sl-card:nth-child(n + 5) { animation-delay: .12s; }
+.open .sl-card:nth-child(n + 9) { animation-delay: .24s; }
+.open .sl-card:nth-child(n + 11) { animation-delay: .45s; }
+@keyframes sl-in { from { opacity: 0; transform: translateY(14px) scale(.94); } }
+
+.sl-foot { display: flex; flex-direction: column; gap: 8px; }
+.sl-bad { color: var(--bad); }
+
+@media (min-width: 701px) {
+  .dialog.sealed:has(.sl-scroll) { height: min(92dvh, 100%); }
+}
+@media (max-width: 700px) {
+  .sl-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 6px; }
+  /* No celular a janela inteira rola, com os botões de jogar sempre à vista. */
+  .sl-scroll { flex: none; overflow: visible; padding: 0; }
+  .sl-foot { position: sticky; bottom: 0; z-index: 1; padding-top: 8px; background: var(--panel); border-top: 1px solid var(--border); }
+  .sl-row .seg { width: 100%; }
+  .sl-row .seg button { flex: 1; padding: 8px 4px; }
+  .sl-row .spacer { display: none; }
+  .sl-row > button { flex: 1 1 auto; padding: 6px 8px; font-size: var(--fs-sm); }
+}
+@media (min-width: 900px) {
+  .sl-grid.open { grid-template-columns: repeat(6, minmax(0, 150px)); justify-content: center; }
+}

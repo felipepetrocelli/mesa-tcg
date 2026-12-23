@@ -32,7 +32,7 @@ import { useEffect, useRef, useState } from 'react'
 import { findOpponent, quickAvailable } from '../features/online/matchmaking'
 import { canInstall, isIOS, isStandalone, onInstallChange, promptInstall } from '../features/account/pwa'
 import type React from 'react'
-import { deckSize, type Deck } from '../features/decks/decks'
+import { deckSize, isMine, type Deck } from '../features/decks/decks'
 import type { CamDevice } from '../features/camera/media'
 import { normalizeCode } from '../features/online/room'
 import { OpenRooms } from '../features/online/OpenRooms'
@@ -42,7 +42,8 @@ import { VideoView } from '../features/camera/VideoView'
 import { PendingResults } from '../features/profile/PendingResults'
 import { HighlightAsks } from '../features/highlights/HighlightAsks'
 import { NewSetBar } from '../features/decks/NewSetBar'
-import { CollectionView, HighlightsView, MeetupDialog, MetaView, NewCardsView, GroupView, LeagueView, TourneyView, RankingView } from './lazy'
+import { CollectionView, HighlightsView, MeetupDialog, MetaView, NewCardsView, GroupView, LeagueView, SealedView, TourneyView, RankingView } from './lazy'
+import type { SealedProps } from '../features/sealed/SealedView'
 import type { TourneyGroup } from '../features/tourney/TourneyView'
 
 type Props = {
@@ -95,6 +96,9 @@ type Props = {
   onLessons?: () => void
   /** Treinar um confronto: vários jogos contra um deck do robô, com a taxa de vitória. */
   onTrain?: () => void
+  /** Modo selado: a janela, quando aberta, e o botão que a abre. */
+  sealed?: SealedProps
+  onSealed?: () => void
   onHistory?: () => void
   /** Partida do torneio contra um robô. */
   onTourneyBot?: (m: import('../features/tourney/TourneyView').BotMatch) => void
@@ -110,7 +114,7 @@ let newsAsked = false
 export function Lobby(p: Props) {
   const [code, setCode] = useState(p.initialCode)
   /** Cartas físicas: o deck escolhido vai para o oponente e guia o reconhecimento, então é obrigatório. */
-  const needDeck = p.mode !== 'virtual' && (!p.decks[p.deckIdx] || !!p.decks[p.deckIdx].preset)
+  const needDeck = p.mode !== 'virtual' && (!p.decks[p.deckIdx] || !isMine(p.decks[p.deckIdx]))
   const ready = (!!p.preview || p.mode === 'virtual') && p.name.trim().length > 0 && !needDeck
   const notReady =
     p.mode === 'virtual'
@@ -147,7 +151,7 @@ export function Lobby(p: Props) {
     setTab_(t)
   }
   const show = (t: HomeTab) => !phone || tab === t
-  const [newcomer, knowsHow] = useNewcomer(!p.session && !p.decks.some((d) => !d.preset))
+  const [newcomer, knowsHow] = useNewcomer(!p.session && !p.decks.some(isMine))
   const agenda = useMeetups(p.session ?? null)
   /** Janela de marcar partida: com quem, ou a partida que muda de horário. */
   const [meet, setMeet] = useState<{ to?: string; move?: Meetup } | null>(null)
@@ -301,6 +305,7 @@ export function Lobby(p: Props) {
     historico: p.onHistory,
     desafiar: p.onChallenges,
     aulas: p.onLessons,
+    selado: p.onSealed,
     // Os três precisam de conta: sem login, os do perfil não têm botão e a agenda mostra a parte online.
     confrontos: p.session && p.byId ? () => setRank('me') : undefined,
     perfil: p.session ? p.onShare : undefined,
@@ -310,6 +315,8 @@ export function Lobby(p: Props) {
 
   const virtual = p.mode === 'virtual'
   const deck = p.decks[p.deckIdx] as Deck | undefined
+  /** Contra desconhecidos o deck selado não vale: o outro estaria com um deck comum de 50 cartas. */
+  const sealedDeck = !!deck?.sealed
   const leader = deck?.leader ? p.byId?.get(deck.leader) : undefined
   // Com cartas físicas a câmera é obrigatória e fica logo depois de "Jogar"; com deck virtual é opcional e vai para o fim.
   const cameraPanel = (
@@ -443,7 +450,7 @@ export function Lobby(p: Props) {
               </p>
               {!phone && <div className="lp-deck-btns">
                 <button onClick={p.onOpenDecks}>
-                  <Icon name="cards" size={17} /> Meus decks ({p.decks.filter((d) => !d.preset).length})
+                  <Icon name="cards" size={17} /> Meus decks ({p.decks.filter(isMine).length})
                 </button>
                 <button onClick={() => setCollection(true)} title="Marque as cartas que você tem e veja o que falta para montar um deck">
                   <Icon name="library" size={17} /> Minha coleção
@@ -492,7 +499,7 @@ export function Lobby(p: Props) {
             </span>
           </button>
           {quickAvailable && p.onHost && !quick && (
-            <button className="quick-btn lp-cta" disabled={!ready} onClick={startQuick} title="Achar alguém para jogar agora, no mesmo modo (cartas físicas ou deck virtual)">
+            <button className="quick-btn lp-cta" disabled={!ready || sealedDeck} onClick={startQuick} title="Achar alguém para jogar agora, no mesmo modo (cartas físicas ou deck virtual)">
               <Icon name="bolt" size={26} />
               <span>
                 <strong>Partida rápida</strong>
@@ -525,13 +532,14 @@ export function Lobby(p: Props) {
             </div>
           )}
           {!ready && <p className="small lp-hint">{notReady}</p>}
+          {ready && sealedDeck && <p className="small lp-hint">Você está com o deck selado: crie uma sala e mande o código a um amigo que também abriu os boosters dele. Partida rápida e salas abertas são só para decks de 50 cartas.</p>}
           {quickAvailable && p.onCreateOpen && (
             <OpenRooms
               name={p.name}
               mode={p.mode}
               setMode={p.setMode}
               session={p.session ?? null}
-              disabled={!ready || !!quick}
+              disabled={!ready || !!quick || sealedDeck}
               onOpen={() => {
                 hit('room', ux())
                 void askNotif()
@@ -570,7 +578,7 @@ export function Lobby(p: Props) {
         <section className="panel lp-decks">
           <h2>Seus decks</h2>
           <div className="lp-tiles">
-            <Tile icon="cards" tone="gold" title={`Meus decks (${p.decks.filter((d) => !d.preset).length})`} text="Monte, importe e ajuste seus decks" hint="Abrir o montador de decks" onClick={p.onOpenDecks} />
+            <Tile icon="cards" tone="gold" title={`Meus decks (${p.decks.filter(isMine).length})`} text="Monte, importe e ajuste seus decks" hint="Abrir o montador de decks" onClick={p.onOpenDecks} />
             <Tile icon="library" tone="gold" title="Minha coleção" text="Marque as cartas que você tem e veja o que falta" hint="Marque as cartas que você tem e veja o que falta para montar um deck" onClick={() => setCollection(true)} />
             <Tile icon="spark" tone="gold" title="Cartas novas" text="A coleção mais nova e trocas para os seus decks" hint="Veja as cartas da coleção mais nova e o que trocar nos seus decks" onClick={() => setNewSet('')} />
             {p.onLook && <Tile icon="palette" tone="gold" title="Personalizar" text="Tapete, verso das cartas e figura do perfil" hint="Escolha o tapete, o verso das cartas e a figura do perfil" onClick={p.onLook} />}
@@ -598,6 +606,7 @@ export function Lobby(p: Props) {
               {p.onDaily && <Tile icon="puzzle" tone="gold" title="Desafio do dia" text={dailyText()} hint="Uma mesa pronta, igual para todos: ache a jogada que vence neste turno" onClick={p.onDaily} />}
               <Tile icon="robot" tone="gold" title="Contra o robô" text="Partida completa contra o computador" hint="Jogue contra um robô que joga cartas, usa efeitos, ataca e defende sozinho" onClick={() => { hit('bot', ux()); solo('1') }} />
               {p.onTrain && <Tile icon="target" tone="gold" title="Treinar um confronto" text="Várias partidas contra o mesmo deck e a sua taxa de vitória" hint="Escolha o seu deck e o deck do robô, jogue várias partidas e veja quantas você vence" onClick={p.onTrain} />}
+              {p.onSealed && <Tile icon="gift" tone="gold" title="Modo selado" text="Abra 6 boosters, monte um deck com o que sair e jogue" hint="Boosters virtuais, de graça: monte um deck de 40 cartas só com o que sair" onClick={p.onSealed} />}
               <Tile icon="swap" tone="gold" title="Prática solo" text="Você joga pelos dois lados e pode voltar jogadas" hint="Jogue pelos dois lados para testar decks e linhas de jogo, com voltar jogadas" onClick={() => { hit('solo', ux()); solo('0') }} />
             </div>
           </section>
@@ -632,9 +641,20 @@ export function Lobby(p: Props) {
 
       {meet && p.session && <MeetupDialog session={p.session} to={meet.to} move={meet.move} mode={p.mode} onDone={agenda.reload} onClose={() => setMeet(null)} />}
       {camWiz && <CameraWizard stream={p.preview} onClose={() => setCamWiz(false)} />}
+      {p.sealed && (
+        <SealedView
+          {...p.sealed}
+          onFriend={() => {
+            p.setMode('virtual')
+            p.setDeckIdx(p.decks.findIndex((d) => d.sealed))
+            p.sealed!.onClose()
+            reveal('jogar', '.lp-online')
+          }}
+        />
+      )}
       {collection && <CollectionView decks={p.decks} session={p.session ?? null} onClose={() => setCollection(false)} />}
       {newSet !== null && (
-        <NewCardsView initialSet={newSet} decks={p.decks.filter((d) => !d.preset)} deckIdx={p.deckIdx} onSave={p.onSaveDecks} onClose={() => setNewSet(null)} />
+        <NewCardsView initialSet={newSet} decks={p.decks.filter(isMine)} deckIdx={p.deckIdx} onSave={p.onSaveDecks} onClose={() => setNewSet(null)} />
       )}
       {rank && p.byId && <RankingView byId={p.byId} start={rank} onShare={p.onShare} onClose={() => setRank(null)} />}
       {meta && <MetaView onClose={() => setMeta(false)} />}

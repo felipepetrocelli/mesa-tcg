@@ -44,10 +44,10 @@ import { DAILY_KIT, DailyPanel, type PuzzleKit } from './DailyPanel'
 import { stepText } from './lethal'
 import type { DailyEvent } from '../../../shared/daily'
 import { useWakeLock } from '../../shared/wakeLock'
-import { loadTrain, syncTrain } from './trainSync'
-import { nextFirst, rowsOf, setupMatchup, summarize, type TrainSetup } from './training'
+import { setupRows, syncTrain } from './trainSync'
+import { nextFirst, summarize, type TrainSetup } from './training'
 import { TrainScore } from './TrainScore'
-import { loadSolo, SOLO_SAVE, TRAIN_SAVE, type SoloSave } from './soloSave'
+import { loadSolo, SOLO_SAVE, trainKey, type SoloSave } from './soloSave'
 
 type Side = 0 | 1
 export type Snap = {
@@ -144,9 +144,10 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
   // Guarda a partida em andamento; a que acabou é apagada.
   const [saved, setSaved] = useState<SoloSave | null>(() => (match || staged || train ? null : loadSolo(SOLO_SAVE)))
   const trainSetup = train?.setup
+  const sealed = trainSetup?.sealed
   useEffect(() => {
     if (match || both || staged) return
-    const key = trainSetup ? TRAIN_SAVE : SOLO_SAVE
+    const key = trainSetup ? trainKey(trainSetup) : SOLO_SAVE
     if (g.winner != null) localStorage.removeItem(key)
     else if (g.turn > 0) {
       try {
@@ -197,9 +198,9 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
   // Treino de confronto: os dois decks já entram embaralhados; você só decide a mão.
   useEffect(() => {
     if (!trainSetup || !byId.size) return
-    const back = train?.resume ? loadSolo(TRAIN_SAVE) : null
+    const back = train?.resume ? loadSolo(trainKey(trainSetup)) : null
     if (back) return setHist({ steps: [back.g], at: 0 })
-    const first = nextFirst(trainSetup.start, rowsOf(loadTrain(), setupMatchup(trainSetup)))
+    const first = nextFirst(trainSetup.start, setupRows(trainSetup))
     setHist({ steps: [{ ...START, first, log: [{ side: null, text: `${NAMES[first]} começa (decidido antes da mão inicial).` }] }], at: 0 })
     setupSide(0, trainSetup.mine)
     setupSide(1, trainSetup.foe)
@@ -208,10 +209,10 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
   /** Placar do confronto; relido quando a partida termina e é gravada. */
   const [savedN, setSavedN] = useState(0)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const score = useMemo(() => (trainSetup ? summarize(rowsOf(loadTrain(), setupMatchup(trainSetup))) : null), [trainSetup, savedN])
+  const score = useMemo(() => (trainSetup ? summarize(setupRows(trainSetup)) : null), [trainSetup, savedN])
   const canGiveUp = bot && !both && !staged && g.turn > 0 && g.winner == null
   const giveUp = () => {
-    if (!confirm(train ? 'Desistir desta partida? Ela conta como derrota no confronto.' : match ? 'Desistir desta partida? Ela conta como derrota.' : 'Desistir da partida? A vitória fica com o robô.')) return
+    if (!confirm(train && !sealed ? 'Desistir desta partida? Ela conta como derrota no confronto.' : match || sealed ? 'Desistir desta partida? Ela conta como derrota.' : 'Desistir da partida? A vitória fica com o robô.')) return
     setPicking(null)
     setBattle(null)
     setTriggers(null)
@@ -813,7 +814,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
     if (cur.winner != null) {
       saveMatch(buildMatch(steps, matchId.current))
       setSavedN((n) => n + 1)
-      if (train && cur.winner != null) void syncTrain().catch(() => {})
+      if (train && !sealed && cur.winner != null) void syncTrain().catch(() => {})
       return
     }
     const t = setTimeout(() => saveMatch(buildMatch(steps, matchId.current!)), 1500)
@@ -835,7 +836,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
       kind: bot ? 'robo' : 'solo',
       level: bot ? botLevel : undefined,
       watched: both || undefined,
-      ...(train ? { train: true, first: cur.first === 0 } : {}),
+      ...(train ? { ...(sealed ? { sealed } : { train: true }), first: cur.first === 0 } : {}),
       me: { name: NAMES[0], deck: cur.p[0]!.deckName, leader: cur.p[0]!.leader?.id, list: cur.p[0]!.list },
       opp: { name: NAMES[1], deck: cur.p[1]!.deckName, leader: cur.p[1]!.leader?.id },
       result: cur.winner == null ? null : cur.winner === 0 ? 'win' : 'loss',
@@ -1321,7 +1322,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
 
         <aside className="side2 solo-side">
           <div className="side-top">
-            <strong>{daily ? kit.title(log) : guided ? 'Partida guiada' : train ? 'Treino de confronto' : bot ? 'Contra o robô' : 'Prática solo'}</strong>
+            <strong>{daily ? kit.title(log) : guided ? 'Partida guiada' : sealed ? 'Modo selado' : train ? 'Treino de confronto' : bot ? 'Contra o robô' : 'Prática solo'}</strong>
             <span className="muted small">{daily ? (demo ? 'Assista à solução.' : kit.sub(log)) : guided ? 'Siga as dicas, ou jogue do seu jeito: elas se adaptam.' : bot ? 'A partida fica guardada se fechar a aba.' : 'Você joga pelos dois lados. A partida fica guardada se fechar a aba.'}</span>
             {saved && g.turn === 0 && (
               <div className="resume-bar small">
@@ -1413,7 +1414,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
                 </button>
               )}
               {canGiveUp && (
-                <button onClick={giveUp} title={train ? 'Encerra a partida e conta como derrota no confronto' : 'Encerra a partida: o robô vence'}>
+                <button onClick={giveUp} title={train && !sealed ? 'Encerra a partida e conta como derrota no confronto' : 'Encerra a partida: o robô vence'}>
                   <Icon name="flag" size={17} /> Desistir
                 </button>
               )}
@@ -1482,7 +1483,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
                       {analyzeBtn}
                       {shareBtn}
                       <button onClick={() => setEndClosed(hist.at)}>Ver o tabuleiro</button>
-                      <button onClick={onExit}>Trocar confronto</button>
+                      <button onClick={onExit}>{sealed ? 'Voltar ao selado' : 'Trocar confronto'}</button>
                     </div>
                   </>
                 ) : match ? (

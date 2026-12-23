@@ -63,6 +63,8 @@ export type VState = {
   extraTurn?: boolean
   /** Seus [On Play] ficam negados até o fim deste turno (efeito do oponente, Teach). */
   noOnPlay?: number
+  /** Deck do modo selado. */
+  sealed?: true
   /** Último turno meu (lastTurnDone) em que um efeito descartou carta da minha mão (custo do ST33-004). */
   discardTurn?: number
 }
@@ -80,6 +82,8 @@ export type PublicBoard = {
   donDeck: number
   donActive: number
   donRested: number
+  /** Deck do modo selado: a partida fica fora das contas por Líder. */
+  sealed?: true
   revealed: VCard | null
   /** Vida de baixo para cima: id da carta se estiver virada para cima, null se virada para baixo (só quando há alguma para cima). */
   lifeUp?: (string | null)[]
@@ -113,6 +117,7 @@ export function newGame(deck: Deck): VState {
     evs: [],
     deckName: deck.name,
     list: listId(deck),
+    ...(deck.sealed ? { sealed: true as const } : {}),
     leader: deck.leader ? { uid: uid(), id: deck.leader } : null,
     chars: [],
     stage: null,
@@ -187,6 +192,7 @@ export function emptyBoard(deckName = 'Escolhendo o deck…'): PublicBoard {
 export function toPublic(s: VState, revealed: VCard | null = null): PublicBoard {
   return {
     deckName: s.deckName,
+    ...(s.sealed ? { sealed: true as const } : {}),
     leader: s.leader,
     chars: s.chars,
     stage: s.stage,
