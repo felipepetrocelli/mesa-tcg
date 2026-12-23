@@ -63,7 +63,9 @@ import { EffectQueue, OppAskBox } from './features/game/EffectQueue'
 import { applyVact, atkCostPrompt, detectEffects, endOfTurnPrompts, promptFor, withCont, type Prompt, type VAct } from './features/game/effectRun'
 import { deckOut, gameStartPrompt, settle, startOfTurnPrompts, turnStart } from './features/game/fieldRules'
 import { attackEvents, battleEndEvents, blockEvents, diffMine, reactionPrompts, type RxEvent } from './features/game/reactions'
-import { loadHistory, pushFrame, saveMatch, type Match } from './features/game/history'
+import { PlayFrom, type FromStart } from './features/game/playFrom'
+import { hiddenOf, pushFrame } from './features/game/frames'
+import { loadHistory, saveMatch, type Match } from './features/game/history'
 import { ChoicePrompt } from './features/game/ChoicePrompt'
 import { CardChoice, frontOf, Queued } from './features/game/CardChoice'
 import { reportGames, setResult } from './features/tourney/tourney'
@@ -233,6 +235,13 @@ export default function App() {
   const setSealedRun = (r: SealedRun | null) => {
     setSealedRunRaw(r)
     saveRun(r)
+  }
+  /** Partida que continua de um turno do replay (n muda a cada recomeço). */
+  const [from, setFrom] = useState<{ start: FromStart; n: number } | null>(null)
+  const startFromReplay = (start: FromStart) => {
+    hit('bot', { leader: start.p[0].leader?.id, mode: 'virtual' })
+    // As janelas de onde ela saiu continuam abertas por baixo: ao sair, o jogador volta para elas.
+    setFrom((cur) => ({ start, n: (cur?.n ?? 0) + 1 }))
   }
   const [showHistory, setShowHistory] = useState(false)
   useEffect(() => startUsage(), [])
@@ -1449,7 +1458,7 @@ export default function App() {
     const fresh = matchLogId.current === Infinity ? [] : log.filter((e) => e.id > matchLogId.current)
     if (log.length) matchLogId.current = log[log.length - 1].id
     const mlog = fresh.length ? [...m.log, ...fresh.map((e) => ({ from: e.from, text: e.text, ...(e.said && { said: true }) }))] : m.log
-    const frame = { t: turn.turn, a: vs ? toPublic(vs) : null, h: vs ? vs.hand.map((c) => c.id) : [], b: oppBoard, n: mlog.length, w: turn.activeIsHost === room.isHost ? ('a' as const) : ('b' as const) }
+    const frame = { t: turn.turn, a: vs ? toPublic(vs) : null, h: vs ? vs.hand.map((c) => c.id) : [], b: oppBoard, n: mlog.length, w: turn.activeIsHost === room.isHost ? ('a' as const) : ('b' as const), ...(vs && { x: { a: hiddenOf(vs) } }) }
     // Cartas físicas: vale a lista de quando a partida começou, mesmo que o deck seja editado no meio.
     const physList = m.me.list && m.me.deck === activeDeck?.name ? m.me.list : activeDeck ? listId(activeDeck) : undefined
     m = {
@@ -1668,7 +1677,7 @@ export default function App() {
 
   msgCtx.current = { actRef, battleRef, byIdRef, cardsRef, effectsRef, fireRxRef, oppAccRef, oppBlkRef, oppBoardRef, oppNameRef, oppRef, reqMsgRef, revealRef, roomRef, seriesMsgRef, turnRef, vsRef, addLog, notify, setOweBlock, setAsks, setBattle, setBattleHidden, setChooseAsk, setClock, setDice, setEmote, setFirst, setGameOver, setHandAsk, setHandPop, setMyTokens, setOnAir, setOpp, setOppLook, setOppBoard, setOppIds, setOppTokens, setRepAsk, setTurn, setVerWarn }
   const newVerEl = newVersion && <VersionWarning text={`Saiu uma versão nova do app. Seu app está numa versão mais antiga: recarregue para atualizar${room ? ' (a partida volta sozinha)' : ''}.`} onClose={() => setNewVersion(false)} />
-  setErrorScreen(room ? 'partida online' : watching ? 'assistindo uma partida' : daily ? 'desafio do dia' : puzzle ? 'desafio entre amigos' : lessonPlay ? 'aula por líder' : guided ? 'partida guiada' : tmatch ? 'partida de torneio' : train ? (train.setup.sealed ? 'modo selado' : 'treino de confronto') : solo ? 'prática solo' : showDecks ? 'montar deck' : 'início')
+  setErrorScreen(room ? 'partida online' : watching ? 'assistindo uma partida' : daily ? 'desafio do dia' : puzzle ? 'desafio entre amigos' : lessonPlay ? 'aula por líder' : guided ? 'partida guiada' : from ? 'partida a partir do replay' : tmatch ? 'partida de torneio' : train ? (train.setup.sealed ? 'modo selado' : 'treino de confronto') : solo ? 'prática solo' : showDecks ? 'montar deck' : 'início')
   if (!room && watching) {
     return (
       <>
@@ -1727,6 +1736,19 @@ export default function App() {
     )
   }
 
+  if (!room && from) {
+    return (
+      <PlayFrom value={{ decks: playDecks, start: startFromReplay }}>
+        <SoloPractice key={from.n} decks={playDecks} byId={byId} onOpenDecks={() => {}} onExit={() => setFrom(null)} from={{ start: from.start, onAgain: () => startFromReplay(from.start) }} />
+        <HoverPreview />
+        {newVerEl}
+        <DragArrow />
+        <FxLayer byId={byId} />
+        <MobileNav />
+      </PlayFrom>
+    )
+  }
+
   if (!room && (solo || guided || tmatch || train)) {
     const exit = () => {
       if (tmatch) {
@@ -1741,7 +1763,7 @@ export default function App() {
       setTrain(null)
     }
     return (
-      <>
+      <PlayFrom value={tmatch ? null : { decks: playDecks, start: startFromReplay }}>
         <SoloPractice
           key={tmatch ? `t${tmatch.code}${tmatch.r}${tmatch.m}${tmatch.g ?? ''}` : train ? `treino${train.n}` : guided ? 'guiada' : 'solo'}
           decks={playDecks}
@@ -1793,13 +1815,13 @@ export default function App() {
       <DragArrow />
         <FxLayer byId={byId} />
         <MobileNav />
-      </>
+      </PlayFrom>
     )
   }
 
   if (!room) {
     return (
-      <>
+      <PlayFrom value={{ decks: playDecks, start: startFromReplay }}>
       <Lobby
         name={name}
         setName={setName}
@@ -1935,7 +1957,7 @@ export default function App() {
         {newVerEl}
       <DragArrow />
       {toast && <div className="toast">{toast}</div>}
-      </>
+      </PlayFrom>
     )
   }
 
