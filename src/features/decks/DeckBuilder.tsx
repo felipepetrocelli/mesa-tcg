@@ -235,6 +235,7 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account, ses
     const d = { ...draft, name: draft.name.trim() || 'Sem nome', updated: Date.now() }
     const list = decks.slice()
     if (editIdx == null || asNew) {
+      delete d.page
       if (asNew && editIdx != null && d.name === decks[editIdx].name) d.name = `${d.name} (2)`
       list.unshift(d)
       setEditIdx(0)

@@ -71,6 +71,8 @@ type Props = {
   account?: React.ReactNode
   /** Abre a janela de personalizar (tapete, verso e figura). */
   onLook?: () => void
+  /** Abre a janela do perfil público. */
+  onShare?: () => void
   /** Partida salva neste navegador para a sala do link. */
   resume?: { text: string; onResume: () => void; onDismiss?: () => void }
   /** Abre a prática solo (você joga pelos dois lados). */
@@ -520,7 +522,7 @@ export function Lobby(p: Props) {
       {newSet !== null && (
         <NewCardsView initialSet={newSet} decks={p.decks.filter((d) => !d.preset)} deckIdx={p.deckIdx} onSave={p.onSaveDecks} onClose={() => setNewSet(null)} />
       )}
-      {rank && p.byId && <RankingView byId={p.byId} onClose={() => setRank(false)} />}
+      {rank && p.byId && <RankingView byId={p.byId} onShare={p.onShare} onClose={() => setRank(false)} />}
       {meta && <MetaView onClose={() => setMeta(false)} />}
       {highlights && p.byId && (
         <HighlightsView
