@@ -12,7 +12,7 @@ const mine = pairs.filter((_, k) => k % Number(parts) === Number(part)).slice(0,
 const browser = await launch()
 const results = []; const stats = { lines: 0 }
 for (const [d1, d2] of mine) {
-  const c = await browser.newContext({ locale: 'pt-BR', viewport: { width: 1500, height: 950 } }); await c.addInitScript(() => { localStorage.setItem('mesa.tut.lobby', '1'); localStorage.setItem('mesa.tut.game', '1'); localStorage.setItem('mesa.camwiz', '1') }); await c.route(/dotgg|optcgapi|digitaloceanspaces|limitless/, (r) => r.abort())
+  const c = await browser.newContext({ locale: 'pt-BR', viewport: { width: 1500, height: 950 } }); await c.addInitScript(() => { localStorage.setItem('mesa.tut.lobby', '1'); localStorage.setItem('mesa.tut.game', '1'); localStorage.setItem('mesa.camwiz', '1'); localStorage.setItem('mesa.news.v1', '{"seen":[],"at":9e15}') }); await c.route(/dotgg|optcgapi|digitaloceanspaces|limitless/, (r) => r.abort())
   if (DECKFILE) await c.addInitScript((ds) => { localStorage.setItem('mesa.decks.v1', JSON.stringify(ds)) }, DECKFILE)
   await c.addInitScript(({ lv, lv1, tune }) => { localStorage.setItem('mesa.soloBot', '2'); localStorage.setItem('mesa.botFast', '1'); localStorage.setItem('mesa.botLevel', lv); localStorage.setItem('mesa.sfx', '0'); if (lv1) localStorage.setItem('mesa.botLevel1', lv1); if (tune) localStorage.setItem('mesa.botTune', tune) }, { lv: level, lv1: process.env.LV1 ?? '', tune: process.env.TUNE ?? '' })
   const P = await c.newPage(); const errs = []

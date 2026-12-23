@@ -1,5 +1,6 @@
 /** Partida com deck virtual. Sem checar regras: só move cartas e automatiza as fases do turno. */
 import { donDeckSize } from './handCounter'
+import { listId } from '../decks/versions'
 import type { Deck } from '../decks/decks'
 
 /** playedTurn: turno em que entrou em campo; boost: bônus de poder de efeitos até o fim do turno. */
@@ -43,6 +44,8 @@ export type VState = {
   /** Últimos acontecimentos (até 12). Ausente em partidas salvas por versões antigas. */
   evs?: CardEv[]
   deckName: string
+  /** A lista jogada (`listId`). Ausente em partidas salvas por versões antigas. */
+  list?: string
   leader: VCard | null
   chars: VCard[]
   stage: VCard | null
@@ -109,6 +112,7 @@ export function newGame(deck: Deck): VState {
   return {
     evs: [],
     deckName: deck.name,
+    list: listId(deck),
     leader: deck.leader ? { uid: uid(), id: deck.leader } : null,
     chars: [],
     stage: null,

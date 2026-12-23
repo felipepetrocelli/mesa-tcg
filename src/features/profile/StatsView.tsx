@@ -89,7 +89,7 @@ export function StatsView({ byId }: { byId: Map<string, Card> }) {
         <button
           className="mini"
           onClick={() => {
-            if (!confirm('Apagar todas as estatísticas deste navegador, inclusive as dos confrontos treinados (com login, eles também saem da sua conta)?')) return
+            if (!confirm('Apagar todas as estatísticas deste navegador, inclusive as dos confrontos treinados (com login, eles também saem da sua conta)? As vitórias de cada versão dos decks continuam.')) return
             resetStats().then(
               () => setRows([]),
               (e: Error) => setErr(e.message),

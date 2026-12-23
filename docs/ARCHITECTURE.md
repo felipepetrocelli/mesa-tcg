@@ -23,11 +23,11 @@ Navegador (React + Vite)                       Cloudflare
 |---|---|---|
 | `index.ts` | junta as rotas e exporta os Durable Objects | sem regra de negócio |
 | `core/` | `env.ts` bindings, `http.ts` respostas, `router.ts`, `validate.ts`, `crypto.ts` | genérico, sem assunto do jogo |
-| `routes/` | `auth`, `oauth`, `profile`, `goals` (conquistas e missões), `daily` (desafio do dia e ranking), `challenges` (desafios entre amigos), `training` (treino de confronto), `friends`, `leagues`, `groups` (grupos e lojas), `highlights` (partidas em destaque), `decks`, `collection`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `safety` (denunciar, bloquear e suspender), `looks` (visual, foto e aprovação), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
+| `routes/` | `auth`, `oauth`, `profile`, `goals` (conquistas e missões), `daily` (desafio do dia e ranking), `challenges` (desafios entre amigos), `training` (treino de confronto), `friends`, `leagues`, `meetups` (agenda), `groups` (grupos e lojas), `highlights` (partidas em destaque), `decks`, `collection`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `safety` (denunciar, bloquear e suspender), `looks` (visual, foto e aprovação), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
 | `../shared/` | `goals.ts`: conquistas e missões semanais (listas e contas), usado pelo site e pelo servidor; `league.ts`: pontos e classificação da liga; `group.ts`: funções, permissões e ranking dos grupos; `series.ts`: placar da melhor de 3 | sem tela e sem banco; ids de missão e conquista ficam salvos, não mudam. `meta.ts`: contas do meta do app. `challenge.ts`: formato e limites da mesa de um desafio entre amigos. `daily.ts` e `training.ts`: número do desafio e formatos do desafio e do treino na conta. `highlights.ts`: ordem das partidas em destaque. `reports.ts`: motivos de denúncia, formato do bloqueio e da suspensão |
-| `db/` | `sql.ts` (Supabase), `open.ts` (qual banco vale), `migrate.ts` (cópia do KV), `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `versus` (placar entre amigos), `leagues` e `groups` (ligas e grupos; só Supabase), `highlights` (destaques; só Supabase, replay no KV), `blocks` (bloqueados), `suspensions` (suspensos; só Supabase), `daily`, `training` e `challenges` (só Supabase), `goals`, `learned` (correções do reconhecimento), `feedback`, `errors` (erros automáticos; só Supabase) | rotas não montam chave na mão |
+| `db/` | `sql.ts` (Supabase), `open.ts` (qual banco vale), `migrate.ts` (cópia do KV), `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `versus` (placar entre amigos), `leagues` e `groups` (ligas e grupos; só Supabase), `meetups` (agenda; só Supabase), `highlights` (destaques; só Supabase, replay no KV), `blocks` (bloqueados), `suspensions` (suspensos; só Supabase), `daily`, `training` e `challenges` (só Supabase), `goals`, `learned` (correções do reconhecimento), `feedback`, `errors` (erros automáticos; só Supabase) | rotas não montam chave na mão |
 | `durable/` | `Matchmaker` (com `openRooms`: salas abertas), `Ranked`, `Tournament`, `Stats` | classe nova ⇒ nova `migration` no `wrangler.jsonc` |
-| `services/` | `push.ts` (Web Push VAPID), `deckImport.ts` + `deckText.ts`, `oauth.ts` (Google) | integrações externas |
+| `services/` | `push.ts` (Web Push VAPID), `reminders.ts` (lembretes da agenda), `playerPage.ts` (perfil público e prévia do link), `deckImport.ts` + `deckText.ts`, `oauth.ts` (Google) | integrações externas |
 | `test/` | `fakes.ts` (KV e DO em memória), `supabase.ts` (Postgres em memória com as migrações) + testes | rodam com `npm run test:worker` |
 
 Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a sessão (`Authorization: Bearer`) → rota com login → senão 404.
@@ -89,10 +89,10 @@ A partida em si o servidor não vê (vai direto entre os navegadores), então o 
 | | efeitos de carta (`features/game/`): `effects` + `effectText` (texto → ações), `conditions`, `cardFilter` e `targets` (quando vale e em quem), `contFx` (contínuos), `replace` ("… instead"), `reactions` ("When …"), `fieldRules` (regras do jogo que a carta muda), `counterEvent`, `EffectQueue` (a janela). Auditoria de todas as cartas: `npx tsx scripts/audit-effects.ts`; quem cuida é o agente `card-effects` |
 | | robô difícil (`features/game/`): `sim` (a partida inteira sem tela, com as mesmas funções de regra), `botBattle` (regras fixas para os efeitos que mudam a batalha: No ataque do oponente, mudar o alvo, descartar por poder, trocar poder; usadas pela janela de efeitos e pelo `sim`), `botSearch` (testa cada jogada ou defesa em partidas simuladas até o fim), `bot.worker` + `botThink` (pensa fora da tela; sem worker, joga pelas regras fixas de `bot`). Dentro de um efeito ele também simula: usar ou não, qual opção, quais cartas e o [Trigger] (`searchEffect` e `searchTrigger`, chamados por `EffectQueue` pela prop `think`). As regras fixas dessas escolhas existem em dois lugares: `EffectQueue` (modo auto) e `sim`; mudou um, mude o outro |
 | `features/camera/` | reconhecimento (`vision`, `edgeDetect`, `recog.worker`, `useRecognition`, `cardIndex`, `zones`), câmera (`media`, `VideoView`, `CameraWizard`, `TokenBox`, `VirtualBoard`) |
-| `features/online/` | sala e conexão (`room`, `roomMessages`, `matchmaking`, `version`), salas abertas (`openRooms`, `OpenRooms`), `GameDialogs`, `useWatch` (acompanhar uma partida de fora), `SpectatorView`, `FriendsPanel`, `Emotes`, denunciar e bloquear (`safety`, `PlayerSafety`) |
+| `features/online/` | sala e conexão (`room`, `roomMessages`, `matchmaking`, `version`), salas abertas (`openRooms`, `OpenRooms`), agenda (`meetups`, `Agenda`, `MeetupDialog`), `GameDialogs`, `useWatch` (acompanhar uma partida de fora), `SpectatorView`, `FriendsPanel`, `Emotes`, denunciar e bloquear (`safety`, `PlayerSafety`) |
 | `features/account/` | conta (`account`, `AccountBox`, `RecoveryCode`, `AdminReset`), `Feedback`, erros automáticos (`CrashGuard`, `errorReport`), avisos (`bgNotify`, `pwa`), `usage` |
-| `features/profile/` | `RankingView`, `PendingResults` (confirmar partida rápida), `StatsView`, `stats` |
-| `features/decks/` | cartas e decks (`cards`, `decks`, `deckCode`, `qr`, `DeckBuilder`, `DeckOptions`, `DeckFriends`), mão inicial (`handOdds` faz as contas, `HandTest` mostra) e coleção (`collection`, `useCollection`, `CollectionView`, `MissingCards`) |
+| `features/profile/` | `PlayerView` (perfil público, `/j/<nome>`), `ShareProfile` (link e decks que aparecem), `RankingView`, `PendingResults` (confirmar partida rápida), `StatsView`, `stats` |
+| `features/decks/` | cartas e decks (`cards`, `decks`, `deckCode`, `qr`, `DeckBuilder`, `DeckOptions`, `DeckFriends`), versões do deck (`versions`, `DeckVersions`), mão inicial (`handOdds` faz as contas, `HandTest` mostra) e coleção (`collection`, `useCollection`, `CollectionView`, `MissingCards`) |
 | | personalizar (`features/profile/`): `look` (escolha, conta e figuras dos outros), `LookView` (janela), `Avatar`, `lookArt` e `look.css`; ids em `/shared/look.ts` |
 | `features/tourney/` | `tourney` (chaves e classificação, sem rede), `tourneyStore` (guardar, carregar e a partida em andamento), `TourneyView` |
 | `features/league/` | liga entre amigos (`LeagueView`); pontos e classificação ficam em `/shared/league.ts` |
@@ -121,6 +121,11 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 - **Textos de toque**: escreva "clique"; em tela de toque o app troca sozinho por "toque" e "segure" (`i18n/touch.ts`).
 - **Movimento**: animação nova não precisa de regra própria para quem pediu menos movimento; o fim do `index.css` desliga todas. Rolagem por código usa `SMOOTH` de `shared/motion.ts`.
 
+### Novidades do app
+- A lista fica em `src/app/news.ts` (`NewsView` mostra). **Função nova que o jogador usa ⇒ uma entrada no começo da lista, no mesmo PR**, com título, uma frase e para onde o botão "Abrir" leva; e o inglês em `src/i18n/en/news.ts`.
+- Abre sozinha só para quem já conhece o app, ao abrir a página, no máximo uma vez a cada 3 dias, e nunca por cima de link (sala, torneio, desafio…), partida em andamento ou assistente da câmera. Fora disso, a bolinha no botão "Novidades" avisa.
+- O que já foi visto fica no navegador (`mesa.news.v1`), pelos ids. Na primeira visita tudo conta como visto.
+
 ### Velocidade no celular
 - `public/sw.js` guarda no aparelho os arquivos de `/assets/`, a página inicial, as fotos das cartas (até 250, uns 60 MB) e o catálogo. A lista do que vai de onde está no começo do arquivo. Fonte de imagem ou de dados nova ⇒ confira se ela passa por ali.
 - Arquivo de `/assets/` que não existe mais volta da Cloudflare como a página inicial, com status 200. Por isso o `sw.js` confere o tipo antes de guardar, e não há `Cache-Control: immutable` no servidor.
@@ -132,6 +137,13 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 - Quantas cópias o jogador tem de cada carta, pelo código base (arte alternativa conta igual). Navegador: `mesa.collection.v1`; conta: `coll:<conta>`.
 - `src/features/decks/collection.ts` tem as regras (sem tela) e `useCollection.ts` guarda e sincroniza. O envio diz em qual versão se baseia; se outro aparelho salvou antes, o servidor devolve a versão atual e o app junta as duas.
 
+### Versões do deck
+- `src/features/decks/versions.ts` (sem tela) e `DeckVersions.tsx` (janela). Cada lista salva fica em `versions`, dentro do próprio deck: vai para a conta e para os outros aparelhos junto com ele, sem tabela própria. Amigos não veem (`cleanDeck` deixa de fora).
+- Quem guarda é o `setDecks` do `App.tsx` (`keepVersions`), então vale para qualquer tela que mude um deck. Deck copiado começa sem versões: apague `versions` da cópia.
+- A versão é reconhecida pelas cartas (`listId`: líder e códigos base, sem a arte), não pelo nome do deck. A partida leva esse id (`list` em `VState`, `Match` e `StatRow`).
+- Placar por aparelho (`res`): cada um só soma no seu, e juntar pega o maior. Prática solo e robô × robô não contam.
+- Até 30 versões por deck e 350 mil letras no total (o servidor recusa acima de 400 mil). Saem primeiro as com menos partidas.
+
 ### Cartas novas
 - A coleção nova aparece sozinha: o catálogo (punk-records) vem da internet a cada abertura, e `newCards.ts` compara as coleções dele com as que o jogador já viu (`mesa.sets.v1`, só no navegador). Não é preciso publicar nada quando sai uma coleção. A faixa da tela inicial é `NewSetBar`; a tela, `NewCardsView`.
 - Trocas (`suggestSwaps`): contas sobre líder, tipo, texto do efeito, custo, poder e counter, mais a lista do meta (`data/metaLists`) quando ela já tem cartas da coleção. Essa lista é atualizada à mão. O que o meta usa com o líder nunca sai para entrar carta fora do meta. Nada muda no deck sem o jogador clicar.
@@ -139,6 +151,13 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 ### Liga entre amigos
 - Só quem perdeu registra: no fim da partida no app (`onLoss`, em `worker/routes/profile.ts`, entra em todas as ligas da dupla) ou pelo botão "Perdi" da tela da liga, para partidas sem o app. Contam no máximo `per_pair` partidas por dupla.
 - Quem cuida da liga é o participante mais antigo; se sair, passa para o próximo. Sair apaga as partidas da pessoa da tabela.
+
+### Agenda de partidas com amigos
+- Tabela `meetups` (só Supabase; formato em `shared/meetups.ts`). O `id` já é o código da sala. Quem marcou abre a sala; o convidado que chega antes fica esperando (`waitHost`, em `room.ts`).
+- `asked_by` é quem propôs o horário atual: quem responde é sempre o outro. Trocar o horário volta para "esperando resposta" e zera os lembretes.
+- A sala abre 30 minutos antes. Lembretes: 30 minutos antes e na hora, pela rotina de 5 em 5 minutos (`crons`, `services/reminders.ts`). `meetup_due` marca e devolve de uma vez, então cada lembrete sai uma vez só.
+- O servidor não sabe o fuso de ninguém: o aviso leva `text` com `{quando}` e `at`, e o `sw.js` escreve a hora no fuso do aparelho.
+- Bloqueio esconde a partida dos dois lados e corta os avisos.
 
 ### Grupos e lojas
 - Página com código próprio (`/?grupo=CODIGO`). Quem tem o link vê só a apresentação (nome, descrição, endereço, link e número de membros), mesmo sem conta; ranking, torneios e membros são só para quem entrou (`inside` em `group_get`).
@@ -170,6 +189,11 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 - Arte própria (nada da Bandai), gerada por `scripts/look-art.ts` em `src/assets/look/`. Os ids (`shared/look.ts`) ficam salvos: não mude nem reaproveite. A mesa recebe `data-mat` e `data-back`, e `look.css` troca as imagens.
 - Escolha em `mesa.look.v1` e, com login, na tabela `looks`. Na partida vai pela mensagem `look`; app antigo ignora.
 - Foto: o app recorta para 192 × 192 (JPEG, o que também tira os metadados). A imagem fica no KV (`photo:<id>`), fora do banco e do backup; `looks` guarda o id e a situação. **Só aparece para os outros depois que o admin aprova** em "Bugs e sugestões → Fotos", e a aprovação vale para aquele id: foto trocada espera de novo. A imagem nunca vem do outro jogador, só do servidor.
+
+### Perfil público (`/j/<nome>`)
+- Link que o jogador manda aos amigos. O Worker atende `/j/*` (`run_worker_first`) e devolve o mesmo site com o nome e os números na prévia do WhatsApp e do Discord (`services/playerPage.ts`); o `main.tsx` vê o endereço e abre só `PlayerView`, sem o resto do app.
+- Os dados vêm de `GET /api/player`, que mostra só o que já era público (números, líderes, conquistas, figura aprovada), **sem oponentes nem partidas**, e os decks com `page: true`, marcados um a um em `ShareProfile`. É outra permissão, separada do `public` (só amigos). Cópia de deck nasce sem as duas.
+- Conta suspensa não mostra decks (o nome é texto livre). A página leva `noindex`.
 
 ### Texto da carta em português
 - `features/decks/cardText.ts` traduz o texto oficial (inglês) na hora de mostrar, por padrões de frase. O jogo nunca lê a tradução: `effects.ts` e companhia continuam no inglês.
