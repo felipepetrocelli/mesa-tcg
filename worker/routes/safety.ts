@@ -1,4 +1,4 @@
-import type { Block, Reason } from '../../shared/reports.ts'
+import type { Block, Reason, ReportedMessage } from '../../shared/reports.ts'
 import { REASONS, SUSPEND_DAYS, suspendedText } from '../../shared/reports.ts'
 import { randomB64 } from '../core/crypto.ts'
 import { body, clientIp, fail, json, query } from '../core/http.ts'
@@ -6,6 +6,7 @@ import type { AuthCtx, Ctx, Route } from '../core/router.ts'
 import { cleanCode, normUser, USER_RE } from '../core/validate.ts'
 import { addBlock, getBlocks, MAX_BLOCKS, removeBlock } from '../db/blocks.ts'
 import { listFeedback, saveFeedback, setFeedbackDone } from '../db/feedback.ts'
+import { chatMessage } from '../db/groups.ts'
 import { K } from '../db/keys.ts'
 import { rateLimit } from '../db/store.ts'
 import { addSuspension, getSuspension, listSuspensions, removeSuspension } from '../db/suspensions.ts'
@@ -44,20 +45,25 @@ export const publicRoutes: Route<Ctx>[] = [
     method: 'POST',
     path: '/api/report',
     handler: async ({ req, env }) => {
-      const b = await body<Target & { reason: string; text: string }>(req)
+      const b = await body<Target & { reason: string; text: string; group: string; msg: number }>(req)
       const reason = String(b.reason ?? '') as Reason
       if (!Object.hasOwn(REASONS, reason)) return fail('Escolha o motivo da denúncia.')
       const text = String(b.text ?? '').trim().slice(0, 2000)
       if (reason === 'outro' && text.length < 5) return fail('Conte o que aconteceu.')
       if (!(await rateLimit(env.DB, K.rate('denrate', clientIp(req)), 10))) return fail('Muitas denúncias seguidas. Tente de novo daqui a uma hora.', 429)
-      const [t, user] = [await resolve(env, b), await sessionUser(env, req)]
+      const user = await sessionUser(env, req)
+      // Recado de grupo: o servidor busca o texto e o autor, e só para quem é membro.
+      const m = b.msg ? (user && Number.isSafeInteger(b.msg) ? await chatMessage(env.DB, cleanCode(b.group, 6), user, b.msg) : null) : undefined
+      if (m === null) return fail('Esse recado já foi apagado.', 404)
+      const { user: author, ...message } = m ?? {}
+      const t = author ? { user: author, browser: null, name: author, code: '', verified: true } : await resolve(env, b)
       if (!t.name) return fail('Não consegui saber quem é esse jogador.')
       if (t.user && t.user === user) return fail('Essa conta é a sua.')
       const at = Date.now()
       await saveFeedback(env.DB, {
         id: K.feedback(at, randomB64(4)), at, kind: 'denuncia', text, contact: '', info: '', user, done: false,
         reported: t.user,
-        report: { reason, name: t.name, code: t.code, verified: t.verified, browser: t.browser },
+        report: { reason, name: t.name, code: t.code, verified: t.verified, browser: t.browser, ...(m && { message: message as ReportedMessage }) },
       })
       return json({ ok: true })
     },

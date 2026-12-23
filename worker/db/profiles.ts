@@ -1,4 +1,5 @@
 import { LEADER_PREFIX_RE } from '../core/validate.ts'
+import type { MatchupRow } from '../../shared/matchups.ts'
 import { K } from './keys.ts'
 import type { Db } from './open.ts'
 import { getJson, putJson } from './store.ts'
@@ -56,6 +57,9 @@ export async function champions(db: Db, now: number) {
 
 /** Perfil da conta, zerado se ela ainda não tem partida. */
 export const profileOf = async (db: Db, user: string) => (await getProfile(db, user)) ?? emptyProfile(user)
+
+/** Vitórias e derrotas da conta por par de Líderes (somadas em `match_record`). */
+export const getMatchups = async (db: Db, user: string): Promise<MatchupRow[]> => (db.sql ? db.sql<MatchupRow[]>('matchups_get', { p_name: user }) : [])
 
 /** Soma uma partida no perfil e, se foi partida rápida, no ranking (vitória +3, derrota −1, nunca abaixo de 0). */
 export async function recordMatch(db: Db, user: string, row: MatchRow): Promise<Profile> {

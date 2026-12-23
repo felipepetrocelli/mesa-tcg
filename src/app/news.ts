@@ -1,7 +1,7 @@
 import type { IconName } from '../shared/Icon'
 
 /** Para onde o botão da novidade leva (a tela inicial sabe abrir cada um). */
-export type NewsGo = 'online' | 'robo' | 'treino' | 'desafio' | 'visual' | 'decks' | 'colecao' | 'cartas' | 'meta' | 'destaques' | 'liga' | 'historico' | 'missoes' | 'desafiar' | 'grupos' | 'perfil' | 'agenda'
+export type NewsGo = 'online' | 'robo' | 'treino' | 'desafio' | 'visual' | 'decks' | 'colecao' | 'cartas' | 'meta' | 'destaques' | 'liga' | 'historico' | 'missoes' | 'desafiar' | 'grupos' | 'perfil' | 'agenda' | 'confrontos'
 export type NewsItem = {
   /** Fica salvo no navegador de quem já viu: não mude nem reaproveite. */
   id: string
@@ -18,6 +18,8 @@ export type NewsItem = {
  */
 export const NEWS: NewsItem[] = [
   { id: 'transmissao', icon: 'live', title: 'Transmitir a partida', text: 'Uma tela limpa para gravar ou mostrar ao vivo, no OBS ou em outra janela. Na partida, abra “Sala e opções”.', go: 'online' },
+  { id: 'contra-cada-lider', icon: 'chart', title: 'Contra cada Líder', text: 'Veja no seu perfil contra quais Líderes você mais ganha e mais perde, online e contra o robô.', go: 'confrontos' },
+  { id: 'recados-grupo', icon: 'chat', title: 'Recados no grupo', text: 'Converse com os membros na aba “Recados” da página do grupo: combine partidas e avise dos torneios.', go: 'grupos' },
   { id: 'versoes-deck', icon: 'history', title: 'Versões do deck', text: 'Mudou a lista? A antiga fica guardada. Em “Versões”, no montador, veja qual ganha mais e volte se quiser.', go: 'decks' },
   { id: 'agenda', icon: 'calendar', title: 'Marcar partida', text: 'Combine dia e hora com um amigo e receba um aviso no celular quando estiver chegando.', go: 'agenda' },
   { id: 'perfil-publico', icon: 'user', title: 'Seu perfil num link', text: 'Mande aos amigos uma página com seus números, conquistas e os decks que você escolher.', go: 'perfil' },
