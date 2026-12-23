@@ -372,6 +372,7 @@ test('iPhone: segurar a carta abre a carta grande; câmera que cai volta sozinha
   await P.route(/dotgg|optcgapi|digitaloceanspaces|limitless/, (r) => r.abort())
   await P.addInitScript(() => {
     for (const k of ['mesa.tut.lobby', 'mesa.tut.game', 'mesa.camwiz', 'mesa.guided']) localStorage.setItem(k, '1')
+    localStorage.setItem('mesa.news.v1', '{"seen":[],"at":9e15}')
     localStorage.setItem('mesa.sfx', '0')
     delete window.Notification // como no Safari do iPhone fora do app instalado
     window.__cams = []
@@ -1340,6 +1341,7 @@ test('app em inglês para navegador em inglês, com botão para voltar ao portug
   try {
     const c = await browser.newContext({ locale: 'en-US' })
     await c.addInitScript(() => ['mesa.tut.lobby', 'mesa.camwiz'].forEach((k) => localStorage.setItem(k, '1')))
+    await c.addInitScript(() => localStorage.setItem('mesa.news.v1', '{"seen":[],"at":9e15}'))
     const P = await c.newPage()
     P.on('pageerror', (e) => errs.push(String(e)))
     await P.goto(web.url)
