@@ -24,7 +24,7 @@ Navegador (React + Vite)                       Cloudflare
 | `index.ts` | junta as rotas e exporta os Durable Objects | sem regra de negócio |
 | `core/` | `env.ts` bindings, `http.ts` respostas, `router.ts`, `validate.ts`, `crypto.ts` | genérico, sem assunto do jogo |
 | `routes/` | `auth`, `oauth`, `profile`, `goals` (conquistas e missões), `daily` (desafio do dia e ranking), `challenges` (desafios entre amigos), `training` (treino de confronto), `friends`, `leagues`, `highlights` (partidas em destaque), `decks`, `collection`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `safety` (denunciar, bloquear e suspender), `looks` (visual, foto e aprovação), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
-| `../shared/` | `goals.ts`: conquistas e missões semanais (listas e contas), usado pelo site e pelo servidor; `league.ts`: pontos e classificação da liga | sem tela e sem banco; ids de missão e conquista ficam salvos, não mudam. `challenge.ts`: formato e limites da mesa de um desafio entre amigos. `daily.ts` e `training.ts`: número do desafio e formatos do desafio e do treino na conta. `highlights.ts`: ordem das partidas em destaque. `reports.ts`: motivos de denúncia, formato do bloqueio e da suspensão |
+| `../shared/` | `goals.ts`: conquistas e missões semanais (listas e contas), usado pelo site e pelo servidor; `league.ts`: pontos e classificação da liga | sem tela e sem banco; ids de missão e conquista ficam salvos, não mudam. `meta.ts`: contas do meta do app. `challenge.ts`: formato e limites da mesa de um desafio entre amigos. `daily.ts` e `training.ts`: número do desafio e formatos do desafio e do treino na conta. `highlights.ts`: ordem das partidas em destaque. `reports.ts`: motivos de denúncia, formato do bloqueio e da suspensão |
 | `db/` | `sql.ts` (Supabase), `open.ts` (qual banco vale), `migrate.ts` (cópia do KV), `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `versus` (placar entre amigos), `leagues` (ligas; só Supabase), `highlights` (destaques; só Supabase, replay no KV), `blocks` (bloqueados), `suspensions` (suspensos; só Supabase), `daily`, `training` e `challenges` (só Supabase), `goals`, `learned` (correções do reconhecimento), `feedback` | rotas não montam chave na mão |
 | `durable/` | `Matchmaker` (com `openRooms`: salas abertas), `Ranked`, `Tournament`, `Stats` | classe nova ⇒ nova `migration` no `wrangler.jsonc` |
 | `services/` | `push.ts` (Web Push VAPID), `deckImport.ts` + `deckText.ts`, `oauth.ts` (Google) | integrações externas |
@@ -58,7 +58,7 @@ A partida em si o servidor não vê (vai direto entre os navegadores), então o 
 - `POST /api/result` manda o código da sala. Os dois resultados batem ⇒ +3 e −1. Quem perdeu admite sozinho ⇒ vale também, em 15 s (ninguém ganha nada mentindo que perdeu).
 - Só quem venceu mandou (o outro fechou a página) ⇒ quem perdeu vê a pergunta na tela inicial (`PendingResults`) por 7 dias. Respondeu que não perdeu, ou não respondeu ⇒ não vale ponto; a partida entra só no histórico de quem mandou.
 - Uma partida por encontro na fila: revanche não vale ranking.
-- `onLoss` (`routes/profile.ts`) é o ponto único de "fulano admitiu que perdeu para sicrano" (placar entre amigos).
+- `onLoss` (`routes/profile.ts`) é o ponto único de "fulano admitiu que perdeu para sicrano" (placar entre amigos, ligas e meta do app).
 - Limite conhecido: duas contas combinadas (ou da mesma pessoa) ainda conseguem trocar vitórias.
 
 ### Login
@@ -85,6 +85,7 @@ A partida em si o servidor não vê (vai direto entre os navegadores), então o 
 | `features/league/` | liga entre amigos (`LeagueView`); pontos e classificação ficam em `/shared/league.ts` |
 | `features/challenges/` | desafios entre amigos: `draft` (a mesa que está sendo montada), `ChallengeEditor` (montagem), `ChallengesView` (lista, mandar e placar), `FriendPuzzle` (a partida), `challenges` (servidor e tentativas) |
 | `features/highlights/` | partidas em destaque: `candidate` (quais podem entrar, o que é enviado), `highlights` (servidor), `HighlightsView`, `HighlightAsks` (pedido de autorização), `NominateDialog` |
+| `features/meta/` | meta do app (`MetaView`): Líderes que mais vencem e contra quem perdem; as contas ficam em `/shared/meta.ts` |
 | `features/goals/` | conquistas e missões semanais na tela (`goals`, `Goals`, `GoalsView`); as regras ficam em `/shared/goals.ts` |
 | `i18n/` | app em inglês: `tr` (acha a tradução de uma frase), `jsx-runtime` (o React passa cada texto por ele), `en/` (dicionário por área), `LangButton`. As telas seguem em português no código; guia em `src/i18n/README.md` |
 | `features/share/` | imagem 1080 × 1920 de vitória ou conquista para os stories: `story` (o que vai na imagem e o desenho em canvas, sem servidor) e `ShareStory` (prévia, compartilhar, baixar). O nome do oponente não entra |
@@ -116,6 +117,12 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 ### Liga entre amigos
 - Só quem perdeu registra: no fim da partida no app (`onLoss`, em `worker/routes/profile.ts`, entra em todas as ligas da dupla) ou pelo botão "Perdi" da tela da liga, para partidas sem o app. Contam no máximo `per_pair` partidas por dupla.
 - Quem cuida da liga é o participante mais antigo; se sair, passa para o próximo. Sair apaga as partidas da pessoa da tabela.
+
+### Meta do app
+- `leader_results` (só Supabase) soma, por dia e par de Líderes, quantas vezes um venceu o outro. Não guarda conta nem nome, então apagar a conta não mexe nela.
+- Entra por `onLoss`: só quem perdeu registra, contra uma conta que existe. Assim cada partida conta uma vez e ninguém inventa vitória. Partida contra quem joga sem conta fica fora: contaria só as derrotas de quem tem conta.
+- Fora também: desistência no turno 1, partida sem os dois Líderes, robô, e mais de 6 derrotas da mesma conta em uma hora.
+- Menos de 10 partidas = sem posição (`MIN_GAMES`); "Perde mais para" pede 3 contra aquele Líder (`MIN_FOE`). Espelho não entra na taxa.
 
 ### Partidas em destaque
 - Entra na lista só o que os **dois** autorizaram: um indica (fim da partida, Histórico ou a própria tela) e o outro responde na conta dele em 7 dias, ou indica a mesma partida. O servidor não vê a partida, então é a resposta do oponente que confirma que ela aconteceu.
