@@ -50,7 +50,8 @@ export default {
   'Bloquear': 'Block',
   // src/features/game/ChessClock.tsx
   'Relógio': 'Clock',
-  'Você {}': 'You {}',
+  'Tempo que resta (correndo)': 'Time left (running)',
+  'Tempo que resta (parado)': 'Time left (paused)',
   // src/features/game/ChoicePrompt.tsx
   'Efeito do oponente{}. Você escolhe uma': 'Opponent\'s effect{}. You choose one',
   // src/features/game/Counters.tsx

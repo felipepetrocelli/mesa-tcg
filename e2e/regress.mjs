@@ -1375,6 +1375,47 @@ test('defesa ao lado: a janela não cobre os tabuleiros, e o DON!! do atacante a
   await shot(Q, 'defesa-ao-lado')
 })
 
+test('nome e relógio ao lado de cada mesa: corre só o da vez, volta ao recarregar e para no fim (23/12)', async (errs) => {
+  const A = await page(browser, { errs }), B = await page(browser, { errs })
+  const web = await serveDist()
+  try {
+    await digitalRoom(A, B, web.url)
+    const mine = (P) => P.locator('.vhand .cf'), theirs = (P) => P.locator('.opp-half .half-head .cf')
+    const secs = async (l) => (await l.innerText()).trim().split(':').reduce((m, s) => m * 60 + Number(s), 0)
+    assert.match(await A.locator('.vhand .hand-name').innerText(), /Felipe/)
+    assert.match(await A.locator('.opp-half .half-head h2').innerText(), /Rival/)
+    assert.equal(await A.locator('.cf').count(), 0, 'relógio desligado não aparece')
+
+    await A.click('.mp-more > summary')
+    await A.locator('.mp-more label:has-text("Relógio") select').selectOption('10')
+    await mine(B).waitFor()
+    const [P, Q] = await active(A, B)
+    await P.waitForTimeout(2500)
+    assert.ok((await secs(mine(P))) < 600 && (await secs(theirs(Q))) < 600, 'o tempo de quem joga não correu')
+    assert.equal(await secs(mine(Q)), 600)
+    assert.equal(await secs(theirs(P)), 600)
+
+    // Quem recarrega volta com o tempo já usado. O painel escondido não esconde o relógio.
+    await Q.reload()
+    await Q.locator('button:has-text("Voltar à partida")').first().click({ timeout: 3000 }).catch(() => {})
+    await theirs(Q).waitFor({ timeout: 20000 })
+    assert.ok((await secs(theirs(Q))) <= 598, 'o tempo usado se perdeu')
+    await P.click('.mp-panel')
+    assert.ok(await mine(P).isVisible())
+    await shot(P, 'nome-e-relogio')
+
+    await lose(P)
+    await Q.waitForSelector('.gameover.won')
+    for (const l of [mine(P), theirs(Q)]) {
+      const end = await secs(l)
+      await P.waitForTimeout(1600)
+      assert.equal(await secs(l), end, 'o relógio continuou depois do fim')
+    }
+  } finally {
+    web.close()
+  }
+})
+
 /** `P` encerra o jogo como derrota. */
 const lose = async (P) => {
   await P.click('button:has-text("Desistir")')

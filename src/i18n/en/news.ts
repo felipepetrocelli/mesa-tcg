@@ -1,5 +1,7 @@
 /** Novidades do app (src/app/news.ts). */
 export default {
+  'Nome e relógio na mesa': 'Name and clock on the board',
+  'Com o relógio ligado em “Sala e opções”, o tempo que resta a cada jogador fica ao lado do nome dele, junto da mesa': 'With the clock turned on in “Room and options”, the time each player has left shows next to their name, by the board',
   'Mesa à vista na defesa': 'See the board while defending',
   'A janela de defesa abre ao lado, sem cobrir as cartas. E o botão “Desistir” fica junto da mão: o oponente vence na hora': 'The defense window opens on the side, without covering the cards. And the “Concede” button sits next to your hand: your opponent wins right away',
   'Torneio em qualquer aparelho': 'Tournaments on any device',

@@ -1044,7 +1044,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
         <section className={`play ${g.turn > 0 && g.winner == null ? (g.active === side ? 'turn-mine' : 'turn-theirs') : ''}`}>
           <div className="half opp-half is-virtual">
             {o ? (
-              <OppBoardView theirTurn={g.turn > 0 && g.active === other} b={toPublic(contOf(other) ?? o)} byId={byId} onFocus={() => {}} who={NAMES[other]} look={other === 0 ? look : undefined} fxKey={other} onTarget={picking ? chooseTarget : undefined} attackActive={!!picking && hasKw(picking, null, 'Ataca ativos')} />
+              <OppBoardView head={<strong className="hand-name">{NAMES[other]}</strong>} theirTurn={g.turn > 0 && g.active === other} b={toPublic(contOf(other) ?? o)} byId={byId} onFocus={() => {}} who={NAMES[other]} look={other === 0 ? look : undefined} fxKey={other} onTarget={picking ? chooseTarget : undefined} attackActive={!!picking && hasKw(picking, null, 'Ataca ativos')} />
             ) : (
               <div className="panel solo-setup">
                 <DeckLeader decks={decks} idx={deckIdx[other]} byId={byId} />
@@ -1216,6 +1216,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
               <VirtualPlay
                 strict
                 look={side === 0 ? look : undefined}
+                nameTag={<strong className="hand-name">{NAMES[side]}</strong>}
                 key={side}
                 handExtra={
           <div className="solo-turn hand-turn">

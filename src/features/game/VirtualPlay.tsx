@@ -87,6 +87,8 @@ type Props = {
   inBattle?: boolean
   /** Controles extras à direita da mão (turno e marcadores). */
   handExtra?: React.ReactNode
+  /** Nome e relógio de quem joga, na ponta da mão. */
+  nameTag?: React.ReactNode
   /** Abre a janela de efeitos da carta (ex.: [Activate: Main]). */
   onEffect?: (c: VCard) => void
   /** Botão ✨ na carta: só os efeitos que o jogador ativa. */
@@ -277,7 +279,7 @@ export function CardBack({ n, label }: { n: number; label: string }) {
   )
 }
 
-export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDeckIdx, onOpenDecks, onFocus, onReveal, onUndo, onConcede, turnNo, myTurn, effects, onAttack, onAttackDrag, attacking, inBattle, startLock, handExtra, onEffect, onActivate, strict, fxKey, look }: Props) {
+export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDeckIdx, onOpenDecks, onFocus, onReveal, onUndo, onConcede, turnNo, myTurn, effects, onAttack, onAttackDrag, attacking, inBattle, startLock, handExtra, nameTag, onEffect, onActivate, strict, fxKey, look }: Props) {
   usePreloadCards(s)
   const [warn, setWarn] = useState<string | null>(null)
   const [manual, setManual] = useState(false)
@@ -980,7 +982,8 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
           <Icon name={handMin ? 'up' : 'down'} size={15} /> {handMin ? 'Mostrar mão' : 'Minimizar'}
         </button>
         <span className="hand-label">
-          Mão · {s.hand.length}
+          {nameTag}
+          <span className="hand-n">Mão · {s.hand.length}</span>
           <small>só você vê</small>
         </span>
         <div className="vz-cards">
@@ -1038,7 +1041,10 @@ export function OppBoardView({
   mine,
   look,
   theirTurn,
+  head,
 }: {
+  /** Nome e relógio de quem joga este tabuleiro. */
+  head?: React.ReactNode
   /** É a vez de quem joga este tabuleiro: o DON!! anexado soma no poder. */
   theirTurn?: boolean
   /** Tapete e verso escolhidos por quem joga este tabuleiro. */
@@ -1074,6 +1080,7 @@ export function OppBoardView({
   return (
     <div className="panel vplay opp" {...lookAttrs(look)}>
       <div className="opp-hand">
+        {head}
         <span className="muted small">{b.deckName}</span>
         <span className="a-label">Mão · {b.handCount}</span>
         <div className="hand-backs">
