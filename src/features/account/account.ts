@@ -1,3 +1,4 @@
+import type { PlayerPage } from '../../../shared/player'
 import type { Suspension } from '../../../shared/reports'
 import type { Deck } from '../decks/decks'
 import { joinVersions } from '../decks/versions'
@@ -120,7 +121,7 @@ export function mergeDecks(local: Deck[], cloud: Deck[]): Deck[] {
 }
 
 export type MatchRow = { at: number; won: boolean; quick: boolean; opp: string; leader: string; oppLeader: string; deck: string; turns: number }
-export type Profile = { user: string; points: number; wins: number; losses: number; rankedWins: number; rankedLosses: number; recent: MatchRow[]; season?: string; sPoints?: number; sWins?: number; sLosses?: number; leaders?: Record<string, { w: number; l: number }>; medals?: string[]; /** Ligas em que a derrota acabou de contar (só na resposta de quem perdeu). */ leagues?: string[] }
+export type Profile = { user: string; points: number; wins: number; losses: number; rankedWins: number; rankedLosses: number; recent: MatchRow[]; season?: string; sPoints?: number; sWins?: number; sLosses?: number; leaders?: Record<string, { w: number; l: number }>; medals?: string[]; /** Ligas em que a derrota acabou de contar (só na resposta de quem perdeu). */ leagues?: string[]; /** O mesmo para os grupos. */ groups?: string[] }
 export type Champ = { season: string; top: RankRow[] }
 export type RankResp = { list: RankRow[]; season: string; current: string; champions: Champ[] }
 export type RankRow = { user: string; points: number; wins: number; losses: number }
@@ -151,6 +152,7 @@ export async function fetchRanking(season?: string): Promise<RankResp> {
   const r = await call<Partial<RankResp> & { list: RankRow[] }>(`/api/ranking${season ? `?season=${encodeURIComponent(season)}` : ''}`)
   return { list: r.list, season: r.season ?? 'all', current: r.current ?? '', champions: r.champions ?? [] }
 }
+export const fetchPlayer = (user: string) => call<PlayerPage>(`/api/player?u=${encodeURIComponent(user)}`)
 export async function fetchProfile(user: string): Promise<Profile> {
   return call<Profile>(`/api/profile?u=${encodeURIComponent(user)}`)
 }

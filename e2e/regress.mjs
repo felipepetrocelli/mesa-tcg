@@ -178,6 +178,106 @@ for (const mobile of [false, true])
     }
   })
 
+// Desafio entre amigos: montar no PC, conferir, testar, mandar; o amigo resolve no celular e o placar chega em quem criou.
+test('desafio entre amigos: montar, mandar, resolver no celular e ver o placar (23/12)', async (errs) => {
+  const srv = spawn(process.execPath, [`${ROOT}/e2e/api-server.mjs`], { stdio: ['ignore', 'pipe', 'inherit'] })
+  const shot = (P, name) => process.env.SHOTS && P.waitForTimeout(1500).then(() => P.screenshot({ path: `${process.env.SHOTS}/${name}.png` }))
+  try {
+    const url = await new Promise((ok, no) => (srv.stdout.once('data', (d) => ok(String(d).trim())), srv.once('exit', () => no(new Error('a API não subiu')))))
+    const post = async (path, body, token) => (await fetch(`${url}api/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) })).json()
+    const users = {}
+    for (const u of ['ana', 'beto']) users[u] = await post('register', { user: u, pass: 'segredo1' })
+    await post('friends', { name: 'beto' }, users.ana.token)
+    const device = async (u, mobile, path = '') => {
+      const P = await page(browser, { errs, mobile })
+      await P.addInitScript((s) => {
+        localStorage.setItem('mesa.botFast', '1')
+        if (s) localStorage.setItem('mesa.account.v1', JSON.stringify(s))
+      }, u && { user: users[u].user, token: users[u].token })
+      await P.goto(url + path)
+      return P
+    }
+    const A = await device('ana', false)
+    await A.click('button:has-text("Desafios entre amigos")')
+    await A.click('.ch-dialog >> text=Montar um desafio')
+    const put = async (side, zone, ...ids) => {
+      await A.click(`.ch-side.s-${side} .z-${zone} .ch-add`)
+      for (const id of ids) {
+        await A.fill('.ch-picker input', id)
+        await A.click(`.ch-picker .ch-grid [data-card-id="${id}"]`)
+      }
+      if (await A.locator('.ch-picker >> text=Pronto').count()) await A.click('.ch-picker >> text=Pronto')
+    }
+    const check = async (re) => {
+      await A.click('text=Conferir se tem solução')
+      await A.waitForFunction((r) => new RegExp(r).test(document.querySelector('.ch-verdict')?.textContent ?? ''), re, { timeout: 60000 })
+    }
+    await A.waitForSelector('text=Escolha o seu Líder.')
+    await put('me', 'leader', 'OP01-001')
+    await put('opp', 'leader', 'OP01-002')
+    await put('opp', 'life', 'EB02-001')
+    await put('opp', 'hand', 'OP01-006')
+    await check('não dá para vencer neste turno')
+    await put('me', 'chars', 'EB02-001', 'EB02-001')
+    // Mudou a mesa: precisa conferir de novo.
+    assert.equal(await A.locator('.ch-verdict').count(), 0)
+    // Descansada não ataca; o rascunho sobrevive a recarregar a página.
+    await A.click('.s-me .z-chars .ch-card >> nth=0')
+    await A.click('.ch-acts >> text=Descansar')
+    assert.equal(await A.locator('.s-me .ch-card.rested').count(), 1)
+    await A.reload()
+    await A.click('button:has-text("Desafios entre amigos")')
+    await A.click('text=Continuar montando')
+    await A.click('.s-me .ch-card.rested')
+    await A.click('text=Deixar ativa')
+    await A.fill('.ch-title input', 'Ache a letal')
+    await check('Tem solução')
+    await shot(A, 'montar-pc')
+    // Testar não cria nada e volta para a montagem.
+    await A.click('text=Jogar para testar')
+    await A.click('.dy-dialog .primary')
+    await A.click('button:has-text("Encerrar turno")')
+    await A.click('.dy-end >> text=Voltar a montar')
+    await check('Tem solução')
+    await A.click('text=Criar desafio')
+    await A.click('.ch-send >> text=Mandar (1)')
+    await A.waitForSelector('text=Mandado para 1 amigo')
+    assert.match(await A.textContent('.ch-dialog table'), /beto.*Ainda não jogou/)
+    await shot(A, 'placar-antes')
+    const code = (await (await fetch(`${url}api/challenges`, { headers: { authorization: `Bearer ${users.ana.token}` } })).json()).challenges[0].code
+
+    const B = await device('beto', true)
+    await homeTab(B, 'Competir')
+    await B.click('button:has-text("Desafios entre amigos")')
+    await B.waitForSelector('text=Para você resolver')
+    await shot(B, 'lista-celular')
+    await B.click('.ch-list button')
+    await B.click('text=Resolver')
+    await shot(B, 'comeco-celular')
+    await B.click('.dy-dialog .primary')
+    await B.click('button:has-text("Encerrar turno")')
+    await B.click('.dy-end.lost >> text=Tentar de novo')
+    await solveByHints(B, true)
+    assert.match(await B.textContent('.dy-end.won'), /em 2 tentativas, com dica/)
+    await shot(B, 'resolvido-celular')
+    await B.click('.dy-end >> text=Ver o placar')
+    await B.waitForSelector('text=Você resolveu em 2 tentativas, com dica')
+    await shot(B, 'placar-celular')
+
+    await A.goto(`${url}?desafio=${code}`)
+    await A.waitForSelector('text=Resolveu em 2 tentativas, com dica')
+    await shot(A, 'placar-pc')
+    // Pelo link, sem conta: dá para jogar, sem ver o placar.
+    const V = await device(null, false, `?desafio=${code.toLowerCase()}`)
+    await V.waitForSelector('text=Sem entrar na conta você joga')
+    assert.equal(await V.locator('.ch-dialog table').count(), 0)
+    await V.click('text=Resolver')
+    await V.waitForSelector('.dy-dialog >> text=Desafio criado por ana.')
+  } finally {
+    srv.kill()
+  }
+})
+
 // Com a API de verdade: a conta leva o desafio e o treino de um aparelho para o outro, e o ranking conta todas as tentativas.
 test('desafio e treino na conta, em dois aparelhos, e ranking (22/12)', async (errs) => {
   const srv = spawn(process.execPath, [`${ROOT}/e2e/api-server.mjs`, '2027-02-14T15:00:00Z'], { stdio: ['ignore', 'pipe', 'inherit'] })
@@ -237,14 +337,73 @@ test('desafio e treino na conta, em dois aparelhos, e ranking (22/12)', async (e
     await PC.waitForFunction(() => !document.querySelector('.train-list'))
     assert.equal((await PC.evaluate(() => JSON.parse(localStorage.getItem('mesa.stats.v1')))).length, 2, 'as partidas continuam nas estatísticas')
     await PC.goto(url)
-    await PC.click('button:has-text("Ranking"):not(.quick-btn)')
+    await PC.click('button:has-text("Ranking e perfil"):not(.quick-btn)')
     await PC.click('.rank .seg >> text=Desafio')
+    const general = PC.waitForResponse((r) => /api\/daily\/rank/.test(r.url()) && !/friends=1/.test(r.url()))
     await PC.click('.dy-rank >> text=Geral')
-    await PC.waitForSelector('.dy-rank tbody tr')
-    assert.equal((await table(PC)).length, 2)
+    // A lista de "Amigos" ainda aparece por um instante: espera a resposta da geral, não qualquer linha.
+    await general
+    await PC.waitForFunction(() => document.querySelectorAll('.dy-rank tbody tr').length === 2)
     if (process.env.SHOTS) await PC.screenshot({ path: `${process.env.SHOTS}/pc.png` })
   } finally {
     srv.kill()
+  }
+})
+
+test('grupos e lojas: criar, entrar pelo link, marcar torneio e participar (22/12)', async (errs) => {
+  const { makeEnv } = await import('../worker/test/fakes.ts')
+  const { startSupabase, SUPABASE } = await import('../worker/test/supabase.ts')
+  const db = await startSupabase()
+  const t = makeEnv(SUPABASE)
+  t.DB.data.set('db:mode', 'supabase2')
+  const web = await serveDist({ api: true, env: t.env })
+  const enter = async (user, mobile, path = '') => {
+    const { token } = (await t.call('POST', '/api/register', { user, pass: 'segredo1' })).data
+    const P = await page(browser, { errs, mobile })
+    await P.addInitScript((s) => localStorage.setItem('mesa.account.v1', JSON.stringify(s)), { user, token })
+    await P.goto(web.url + path)
+    return { P, token }
+  }
+  try {
+    const { P: A } = await enter('ana', false)
+    await A.click('text=Grupos e lojas')
+    await A.click('text=Criar grupo ou loja')
+    // Trocar a aba dentro do formulário não pode enviar o formulário.
+    await A.click('.gr-form .seg >> text=Loja')
+    assert.equal(await A.locator('.group .tn-err').count(), 0)
+    await A.fill('.gr-form input >> nth=0', 'Loja do Porto')
+    await A.click('.gr-form button.primary')
+    const code = await A.textContent('.lg-invite code')
+
+    const { P: B, token } = await enter('beto', true, `?grupo=${code}`)
+    await B.click('text=Entrar no grupo')
+    await B.waitForSelector('.group .seg')
+    await t.call('POST', '/api/result', { won: false, vs: 'ana', leader: 'OP01-001', oppLeader: 'OP02-001', turns: 7 }, { authorization: `Bearer ${token}` })
+    await B.click('.group >> text=Atualizar')
+    await B.waitForSelector('.group table')
+    assert.match(await B.textContent('.group table'), /1ana310.*2beto101/)
+
+    await A.click('.group .seg >> text=Torneios')
+    await A.click('.group >> text=Criar torneio')
+    await A.fill('.tourney input >> nth=1', 'Ana')
+    await A.click('.tourney button.primary')
+    await A.waitForSelector('.tn-lobby')
+    await A.click('.tourney .dialog-x')
+    await A.waitForSelector('.gr-list >> text=1 inscrito')
+    await B.click('.group >> text=Atualizar')
+    await B.click('.group .seg >> text=Torneios')
+    assert.equal(await B.locator('.group >> text=Criar torneio').count(), 0, 'na loja só a equipe marca')
+    await B.click('.group >> text=Participar')
+    await B.waitForSelector('.tn-lobby')
+    await B.click('.tourney .dialog-x')
+    await B.waitForSelector('.gr-list >> text=2 inscritos')
+    // A pergunta aparece no alto mesmo com a janela rolada até o fim.
+    await B.click('.group >> text=Sair do grupo')
+    await B.click('.lg-ask button.primary')
+    await B.waitForSelector('text=Criar grupo ou loja')
+  } finally {
+    web.close()
+    await db.stop()
   }
 })
 
@@ -505,6 +664,57 @@ test('personalizar: tapete, verso e figura aparecem para o oponente e ficam salv
     assert.equal(await A.locator('.opp-half .half-head .ava').textContent(), 'R')
   } finally {
     web.close()
+  }
+})
+
+test('perfil público: marcar um deck, mandar o link, e quem recebe vê e copia sem login (23/12)', async (errs) => {
+  const srv = spawn(process.execPath, [`${ROOT}/e2e/api-server.mjs`], { stdio: ['ignore', 'pipe', 'inherit'] })
+  try {
+    const url = await new Promise((ok, no) => (srv.stdout.once('data', (d) => ok(String(d).trim())), srv.once('exit', () => no(new Error('a API não subiu')))))
+    const post = async (path, body, token) => (await fetch(`${url}api/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) })).json()
+    const ana = await post('register', { user: 'ana', pass: 'segredo1' })
+    for (let i = 0; i < 3; i++) await post('result', { won: i < 2, opp: 'Rival Secreto', leader: 'OP01-001', oppLeader: 'OP01-002', turns: 9 }, ana.token)
+    await post('goals', { matches: [0, 1, 2].map((i) => ({ id: `sala-${i}`, at: Date.now(), kind: 'online', won: i < 2, leader: 'OP01-001', turns: 9 })) }, ana.token)
+    const decks = [
+      { name: 'Zoro agressivo', leader: 'OP01-001', cards: { 'OP01-016': 4, 'OP01-025': 4 }, updated: 2 },
+      { name: 'Segredo do torneio', leader: 'OP01-060', cards: { 'OP01-016': 4 }, updated: 1 },
+    ]
+    const A = await page(browser, { errs, decks })
+    await A.addInitScript((s) => localStorage.setItem('mesa.account.v1', JSON.stringify(s)), { user: ana.user, token: ana.token })
+    await A.goto(url)
+    await A.click('.account-open')
+    await A.click('text=Compartilhar meu perfil')
+    await A.waitForSelector('text=Nenhum deck aparece no perfil por enquanto.')
+    const sent = A.waitForResponse((r) => r.url().endsWith('/api/decks') && r.request().method() === 'PUT' && r.request().postData().includes('"page":true'))
+    await A.click('.pp-pick label:has-text("Zoro agressivo")')
+    await sent
+    await A.waitForSelector('text=Escolha salva.')
+    assert.match(await A.textContent('.pp-link code'), /\/j\/ana$/)
+    if (process.env.SHOTS) await A.screenshot({ path: `${process.env.SHOTS}/janela.png` })
+
+    // Quem recebe o link não tem conta e abre no celular.
+    const B = await page(browser, { errs, mobile: true })
+    await B.goto(`${url}j/ana`)
+    await B.waitForSelector('.pp-hero h1:text-is("ana")')
+    assert.equal(await B.title(), 'ana no Playmat Live')
+    const text = await B.textContent('.pp')
+    assert.match(text, /3 partidas online, 67% de vitórias/)
+    assert.doesNotMatch(text, /Segredo do torneio|Rival Secreto/)
+    assert.ok(await B.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'a página passou da largura do celular')
+    if (process.env.SHOTS) await B.screenshot({ path: `${process.env.SHOTS}/celular.png`, fullPage: true })
+    await B.click('.pp-deck')
+    await B.waitForSelector('.pp-card')
+    assert.equal(await B.locator('.pp-card').count(), 3)
+    await B.click('text=Copiar para os meus decks')
+    await B.click('.pp-dialog a:text-is("Abrir o Playmat Live")')
+    await homeTab(B, 'Jogar')
+    assert.match(await B.locator('select[aria-label="Deck"] option:checked').textContent(), /Zoro agressivo \(de ana\)/)
+    assert.equal(await B.evaluate(() => JSON.parse(localStorage.getItem('mesa.decks.v1'))[0].page), undefined, 'a cópia não pode nascer pública')
+
+    await B.goto(`${url}j/ninguem`)
+    await B.waitForSelector('text=Não achamos esse jogador')
+  } finally {
+    srv.kill()
   }
 })
 
@@ -1699,7 +1909,7 @@ test('janelas: cabem no celular, o Voltar e o Esc fecham sem sair do app, o Tab 
       const P = await page(browser, { errs, mobile })
       await P.goto(web.url)
       const closed = () => P.waitForFunction(() => !document.querySelector('.overlay'), null, { timeout: 3000 })
-      for (const [tab, sel] of [['Jogar', 'button:has-text("Regras")'], ['Jogar', 'button:has-text("Bugs e sugestões")'], ['Competir', '.lp-tiles button:has-text("Ranking")'], ['Competir', '.lp-tiles button:has-text("Torneio")'], ['Competir', '.lp-tiles button:has-text("Histórico")'], ['Treinar', 'button:has-text("Treinar um confronto")']]) {
+      for (const [tab, sel] of [['Jogar', 'button:has-text("Regras")'], ['Jogar', 'button:has-text("Bugs e sugestões")'], ['Competir', '.lp-tiles button:has-text("Ranking e perfil")'], ['Competir', '.lp-tiles button:has-text("Torneio")'], ['Competir', '.lp-tiles button:has-text("Histórico")'], ['Treinar', 'button:has-text("Treinar um confronto")']]) {
         await homeTab(P, tab)
         await P.locator(sel).first().click()
         await P.waitForSelector('.overlay .dialog-x')

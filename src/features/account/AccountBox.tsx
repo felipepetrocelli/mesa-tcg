@@ -18,10 +18,12 @@ type Props = {
   onSignOut: () => void
   /** Abre a janela de personalizar. */
   onLook?: () => void
+  /** Abre a janela do perfil público (link e decks que aparecem). */
+  onShare?: () => void
 }
 
 /** Entrar / criar conta para salvar os decks na nuvem. */
-export function AccountBox({ session, sync, syncError, onSession, onSignOut, onLook }: Props) {
+export function AccountBox({ session, sync, syncError, onSession, onSignOut, onLook, onShare }: Props) {
   const look = useMyLook()
   const [open, setOpen] = useState(false)
   const [user, setUser] = useState('')
@@ -127,6 +129,16 @@ export function AccountBox({ session, sync, syncError, onSession, onSignOut, onL
             {err && <div className="error">{err}</div>}
             {!recovery && !deleting && (
               <div className="account-acts">
+                {onShare && (
+                  <button
+                    onClick={() => {
+                      setMenu(false)
+                      onShare()
+                    }}
+                  >
+                    <Icon name="link" size={18} /> Compartilhar meu perfil
+                  </button>
+                )}
                 {onLook && (
                   <button
                     onClick={() => {

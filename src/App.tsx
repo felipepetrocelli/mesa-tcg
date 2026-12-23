@@ -10,8 +10,10 @@ import { applyReplace, nextReplace, replaceVact, type RepAsk, type RepOpt } from
 import { boardView } from './features/game/contFx'
 import { useMemo, useCallback, useEffect, useRef, useState } from 'react'
 import { Lobby } from './app/Lobby'
-import { DailyChallenge, DeckBuilder, LookView, SoloPractice, TrainView, HistoryView, SpectatorView, SharedReplay, ShareStory, Replay, NominateDialog } from './app/lazy'
+import { ChallengesView, DailyChallenge, DeckBuilder, FriendPuzzle, LookView, ShareProfile, SoloPractice, TrainView, HistoryView, SpectatorView, SharedReplay, ShareStory, Replay, NominateDialog } from './app/lazy'
 import type { TrainSetup } from './features/game/training'
+import type { ChallengesAt } from './features/challenges/ChallengesView'
+import type { PuzzlePlay } from './features/challenges/FriendPuzzle'
 import { VideoView, type Teach } from './features/camera/VideoView'
 import { Counters } from './features/game/Counters'
 import { IdentifyDialog } from './features/camera/IdentifyDialog'
@@ -206,7 +208,10 @@ export default function App() {
   /** Primeira partida guiada (Prática solo com o treinador). */
   const [guided, setGuided] = useState(false)
   /** Desafio do dia (o link ?desafio abre direto). */
-  const [daily, setDaily] = useState(() => new URLSearchParams(location.search).has('desafio'))
+  const [daily, setDaily] = useState(() => new URLSearchParams(location.search).get('desafio') === '')
+  /** Desafios entre amigos: a janela (o link ?desafio=CÓDIGO abre um) e o que está na mesa. */
+  const [challenges, setChallenges] = useState<ChallengesAt | null>(() => new URLSearchParams(location.search).get('desafio')?.trim().toUpperCase() || null)
+  const [puzzle, setPuzzle] = useState<PuzzlePlay | null>(null)
   /** Partida do torneio contra um robô (Prática solo com o resultado indo para o torneio). */
   const [tmatch, setTmatch] = useState<BotMatch | null>(null)
   /** Treinar um confronto: a janela de escolha e a partida atual (n muda a cada partida). */
@@ -286,6 +291,15 @@ export default function App() {
     return () => clearTimeout(t)
   }, [decks, session, onAuthLost])
   const [showLook, setShowLook] = useState(false)
+  /** Janela do perfil público (o link ?perfil abre direto, vindo da própria página). */
+  const [showShare, setShowShare] = useState(() => new URLSearchParams(location.search).has('perfil'))
+  const closeShare = () => {
+    setShowShare(false)
+    const url = new URL(location.href)
+    if (!url.searchParams.has('perfil')) return
+    url.searchParams.delete('perfil')
+    history.replaceState(null, '', url)
+  }
   const accountBox = (
     <AccountBox
       session={session}
@@ -293,6 +307,8 @@ export default function App() {
       syncError={syncError}
       onSession={setSession}
       onLook={() => setShowLook(true)}
+      // Dentro do montador não: salvar o deck aberto desfaria a escolha feita na outra janela.
+      onShare={showDecks ? undefined : () => setShowShare(true)}
       onSignOut={() => {
         if (session) void signOut(session)
         setSession(null)
@@ -311,12 +327,12 @@ export default function App() {
   const [byId, setById] = useState<Map<string, Card>>(new Map())
   useEffect(() => {
     // Os treinos usam sempre o deck virtual, mesmo com "Cartas físicas" marcado na tela inicial.
-    if (mode !== 'virtual' && !oppBoard && !solo && !daily && !guided && !tmatch && !train && !showTrain && !showHistory && !replayId) return
+    if (mode !== 'virtual' && !oppBoard && !solo && !daily && !challenges && !guided && !tmatch && !train && !showTrain && !showHistory && !replayId) return
     if (byId.size) return
     loadCatalog()
       .then((all) => setById(new Map(all.map((c) => [c.id, c]))))
       .catch(() => {})
-  }, [mode, oppBoard, byId.size, solo, daily, guided, tmatch, train, showTrain, showHistory, replayId])
+  }, [mode, oppBoard, byId.size, solo, daily, challenges, guided, tmatch, train, showTrain, showHistory, replayId])
   const oppRef = useRef<PlayerState | null>(null)
   /** Cartas que o oponente buscou para a mão (janela para eu ver qual foi). */
   const [battleHidden, setBattleHidden] = useState(false)
@@ -1127,6 +1143,7 @@ export default function App() {
       })
         .then(async (p) => {
           if (p.leagues?.length) notify(`Resultado registrado na liga: ${p.leagues.join(', ')}.`)
+          if (p.groups?.length) notify(`Resultado registrado no grupo: ${p.groups.join(', ')}.`)
           if (!p.ranked) return
           if (p.ranked.state === 'counted') return counted(p.points)
           if (p.ranked.state === 'void') return notCounted()
@@ -1602,7 +1619,7 @@ export default function App() {
 
   msgCtx.current = { actRef, battleRef, byIdRef, cardsRef, effectsRef, fireRxRef, oppAccRef, oppBlkRef, oppBoardRef, oppNameRef, oppRef, reqMsgRef, revealRef, roomRef, seriesMsgRef, turnRef, vsRef, addLog, notify, setOweBlock, setAsks, setBattle, setBattleHidden, setChooseAsk, setClock, setDice, setEmote, setFirst, setGameOver, setHandAsk, setHandPop, setMyTokens, setOpp, setOppLook, setOppBoard, setOppIds, setOppTokens, setRepAsk, setTurn, setVerWarn }
   const newVerEl = newVersion && <VersionWarning text={`Saiu uma versão nova do app. Seu app está numa versão mais antiga: recarregue para atualizar${room ? ' (a partida volta sozinha)' : ''}.`} onClose={() => setNewVersion(false)} />
-  setErrorScreen(room ? 'partida online' : watching ? 'assistindo uma partida' : daily ? 'desafio do dia' : guided ? 'partida guiada' : tmatch ? 'partida de torneio' : train ? 'treino de confronto' : solo ? 'prática solo' : showDecks ? 'montar deck' : 'início')
+  setErrorScreen(room ? 'partida online' : watching ? 'assistindo uma partida' : daily ? 'desafio do dia' : puzzle ? 'desafio entre amigos' : guided ? 'partida guiada' : tmatch ? 'partida de torneio' : train ? 'treino de confronto' : solo ? 'prática solo' : showDecks ? 'montar deck' : 'início')
   if (!room && watching) {
     return (
       <>
@@ -1626,6 +1643,19 @@ export default function App() {
     return (
       <>
         <DailyChallenge decks={playDecks} byId={byId} onOpenDecks={() => {}} onExit={exit} />
+        <HoverPreview />
+        {newVerEl}
+        <DragArrow />
+        <FxLayer byId={byId} />
+        <MobileNav />
+      </>
+    )
+  }
+
+  if (!room && puzzle) {
+    return (
+      <>
+        <FriendPuzzle play={puzzle} decks={playDecks} byId={byId} onExit={() => setPuzzle(null)} />
         <HoverPreview />
         {newVerEl}
         <DragArrow />
@@ -1765,9 +1795,11 @@ export default function App() {
         onSaveDecks={setDecks}
         account={accountBox}
         onLook={() => setShowLook(true)}
+        onShare={() => setShowShare(true)}
         onSolo={() => setSolo(true)}
         onGuided={() => setGuided(true)}
         onDaily={() => setDaily(true)}
+        onChallenges={() => setChallenges('lista')}
         onTrain={() => setShowTrain(true)}
         onTourneyBot={setTmatch}
         onHistory={() => setShowHistory(true)}
@@ -1776,6 +1808,23 @@ export default function App() {
       />
       {deckDialog}
       {showLook && <LookView session={session} name={name} onClose={() => setShowLook(false)} />}
+      {showShare && session && <ShareProfile user={session.user} decks={decks} sync={sync} onDecks={setDecks} onClose={closeShare} />}
+      {challenges && (
+        <ChallengesView
+          session={session}
+          decks={playDecks}
+          byId={byId}
+          at={challenges}
+          setAt={setChallenges}
+          onPlay={setPuzzle}
+          onClose={() => {
+            setChallenges(null)
+            const url = new URL(location.href)
+            url.searchParams.delete('desafio')
+            history.replaceState(null, '', url)
+          }}
+        />
+      )}
       {showTrain && <TrainView decks={playDecks} deckIdx={deckIdx} byId={byId} onStart={startTrain} onClose={() => setShowTrain(false)} />}
       {showHistory && <HistoryView byId={byId} session={session} onClose={() => setShowHistory(false)} />}
       {replayId && (

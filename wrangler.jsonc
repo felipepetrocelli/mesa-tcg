@@ -7,7 +7,8 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
+    // /j/<nome>: página pública do jogador; o Worker põe o nome dele na prévia do link.
+    "run_worker_first": ["/api/*", "/j/*"]
   },
   // Contas que leem os bugs e sugestões dos jogadores (separadas por vírgula).
   // SUPABASE_URL: projeto "playmat-live" (São Paulo). A chave (SUPABASE_SECRET_KEY) fica só no painel da Cloudflare.

@@ -39,9 +39,8 @@ import { applyReplace, botPicksReplace, nextReplace, replaceVact, type RepOpt } 
 import { boardView } from './contFx'
 import { GuidedCoach } from './GuidedCoach'
 import { guidedStart } from './guided'
-import { began, dailyStart, gaveUp, hinted, readDaily, solved, streakOf, writeDaily, type Daily, type DailyLog } from './daily'
-import { syncDaily, tellDaily } from './dailySync'
-import { DailyEnd, DailyIntro, DailyPanel } from './DailyPanel'
+import { began, dailyStart, gaveUp, hinted, solved, type Daily, type DailyLog } from './daily'
+import { DAILY_KIT, DailyPanel, type PuzzleKit } from './DailyPanel'
 import { stepText } from './lethal'
 import type { DailyEvent } from '../../../shared/daily'
 import { useWakeLock } from '../../shared/wakeLock'
@@ -85,8 +84,9 @@ export type SoloBest3 = { score: [number, number]; first?: Side | null; decks?: 
 export type SoloTrain = { setup: TrainSetup; resume?: boolean; onNext: () => void }
 
 /** guided: primeira partida guiada (decks em ordem, robô Fácil e o treinador na tela). onNormal abre uma partida comum contra o robô.
- * daily: desafio do dia (mesa pronta; só existe este turno, e o robô se defende pelo resolvedor de lethal.ts). */
-export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, daily, train }: { decks: Deck[]; byId: Map<string, Card>; onOpenDecks: () => void; onExit: () => void; match?: SoloMatch; guided?: { onNormal: () => void }; daily?: Daily; train?: SoloTrain }) {
+ * daily: desafio (mesa pronta; só existe este turno, e o robô se defende pelo resolvedor de lethal.ts). kit: onde fica o registro
+ * e as janelas de começo e fim; sem ele, é o desafio do dia. */
+export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, daily, kit = DAILY_KIT, train }: { decks: Deck[]; byId: Map<string, Card>; onOpenDecks: () => void; onExit: () => void; match?: SoloMatch; guided?: { onNormal: () => void }; daily?: Daily; kit?: PuzzleKit; train?: SoloTrain }) {
   /** Partida montada pelo app: sem escolher deck, sem salvar e fora do histórico. */
   const staged = !!guided || !!daily
   /** Desafio: a solução está sendo jogada sozinha na mesa. */
@@ -224,21 +224,22 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
     localStorage.setItem('mesa.tut.game', '1')
   }, [guided, g.winner])
   // Desafio do dia: a mesma mesa toda vez que recomeça.
-  const [log, setLog] = useState(readDaily)
+  const [log, setLog] = useState(kit.book.read)
   const logRef = useRef(log)
   const saveLog = (f: (l: DailyLog) => DailyLog) => {
     logRef.current = f(logRef.current)
     setLog(logRef.current)
-    writeDaily(logRef.current)
+    kit.book.write(logRef.current)
   }
   /** Muda o registro e avisa a conta, se ainda valer (resolvido não muda mais). */
   const dailyDid = (kind: DailyEvent, f: (l: DailyLog) => DailyLog) => {
     const before = logRef.current
     saveLog(f)
-    if (logRef.current !== before) void tellDaily(kind, logRef.current).then((up) => (up ? saveLog(up) : kind === 'solved' && saveLog((l) => ({ ...l, ranked: false }))))
+    if (logRef.current !== before) void kit.book.tell(kind, logRef.current).then((up) => (up ? saveLog(up) : kind === 'solved' && saveLog((l) => ({ ...l, ranked: false }))))
   }
   useEffect(() => {
-    if (daily) void syncDaily().then((up) => up && saveLog(up))
+    if (daily) void kit.book.sync().then((up) => up && saveLog(up))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [daily])
   /** A tentativa começa na primeira jogada (abrir e só olhar a mesa não conta). */
   const [begun, setBegun] = useState(false)
@@ -247,7 +248,6 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
     setBegun(true)
     dailyDid('start', began)
   }
-  const streak = streakOf(log)
   const [intro, setIntro] = useState(true)
   const [lostTurn, setLostTurn] = useState(false)
   const [hint, setHint] = useState<string | null>(null)
@@ -265,7 +265,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
     setDemo(watch)
     setBegun(false)
     if (watch) dailyDid('seen', gaveUp)
-    setHist({ steps: [{ ...START, p: dailyStart(daily), first: 0, active: 0, turn: daily.turn, log: [{ side: null, text: watch ? 'Esta é a solução, jogada contra a melhor defesa.' : 'Desafio do dia: vença neste turno.' }] }], at: 0 })
+    setHist({ steps: [{ ...START, p: dailyStart(daily, kit.name), first: 0, active: 0, turn: daily.turn, log: [{ side: null, text: watch ? 'Esta é a solução, jogada contra a melhor defesa.' : `${kit.name}: vença neste turno.` }] }], at: 0 })
   }
   useEffect(() => {
     if (daily && byId.size) startDaily()
@@ -1319,8 +1319,8 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
 
         <aside className="side2 solo-side">
           <div className="side-top">
-            <strong>{daily ? `Desafio do dia nº ${log.n}` : guided ? 'Partida guiada' : train ? 'Treino de confronto' : bot ? 'Contra o robô' : 'Prática solo'}</strong>
-            <span className="muted small">{daily ? (demo ? 'Assista à solução.' : `Tentativas: ${log.tries}${streak ? ` · ${streak} ${streak === 1 ? 'dia' : 'dias'} em seguida` : ''}`) : guided ? 'Siga as dicas, ou jogue do seu jeito: elas se adaptam.' : bot ? 'A partida fica guardada se fechar a aba.' : 'Você joga pelos dois lados. A partida fica guardada se fechar a aba.'}</span>
+            <strong>{daily ? kit.title(log) : guided ? 'Partida guiada' : train ? 'Treino de confronto' : bot ? 'Contra o robô' : 'Prática solo'}</strong>
+            <span className="muted small">{daily ? (demo ? 'Assista à solução.' : kit.sub(log)) : guided ? 'Siga as dicas, ou jogue do seu jeito: elas se adaptam.' : bot ? 'A partida fica guardada se fechar a aba.' : 'Você joga pelos dois lados. A partida fica guardada se fechar a aba.'}</span>
             {saved && g.turn === 0 && (
               <div className="resume-bar small">
                 <span>Partida salva {saved.bot ? 'contra o robô' : 'solo'} (turno {saved.g.turn}).</span>
@@ -1438,8 +1438,8 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
             </button>
           </div>}
           {daily && o && <DailyPanel d={daily} opp={o} byId={byId} hint={hint} demo={demo} canSee={!!log.seen || log.tries > (begun && !lostTurn ? 1 : 0)} busy={!!front || !!picking || g.winner != null || lostTurn} onHint={() => void askHint()} onRestart={() => startDaily()} onSolution={() => startDaily(true)} />}
-          {daily && intro && g.p[1] && <DailyIntro d={daily} log={log} opp={g.p[1]} byId={byId} onStart={() => setIntro(false)} />}
-          {daily && (g.winner != null || lostTurn) && <DailyEnd key={log.tries} won={g.winner === 0} demo={demo} log={log} onRestart={() => startDaily()} onSolution={() => startDaily(true)} onExit={onExit} />}
+          {daily && intro && g.p[1] && kit.intro({ d: daily, log, opp: g.p[1], byId, onStart: () => setIntro(false) })}
+          {daily && (g.winner != null || lostTurn) && kit.end({ won: g.winner === 0, demo, log, onRestart: () => startDaily(), onSolution: () => startDaily(true), onExit })}
           {tut && <Tutorial id="game" steps={GAME_STEPS} onClose={() => setTut(false)} />}
           {g.winner != null && !daily && endClosed !== hist.at && (
             <Dialog

@@ -3,7 +3,7 @@ import { decodeDeckCode, encodeDeckCode } from './deckCode'
 import { BASE } from '../account/account'
 import type { Version } from './versions'
 
-export type Deck = { name: string; leader: string | null; cards: Record<string, number>; updated: number; preset?: boolean; /** Amigos podem ver e copiar. */ public?: boolean; /** Listas que o deck já teve, com o placar de cada uma (`versions.ts`). */ versions?: Version[] }
+export type Deck = { name: string; leader: string | null; cards: Record<string, number>; updated: number; preset?: boolean; /** Amigos podem ver e copiar. */ public?: boolean; /** Aparece na página pública do jogador (/j/nome), para qualquer pessoa. */ page?: boolean; /** Listas que o deck já teve, com o placar de cada uma (`versions.ts`). */ versions?: Version[] }
 
 const KEY = 'mesa.decks.v1'
 
