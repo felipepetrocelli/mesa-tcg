@@ -171,6 +171,11 @@
             <td>Until the message is deleted.</td>
           </tr>
           <tr>
+            <th scope="row">App errors</th>
+            <td>When the app crashes or something fails, it reports it by itself: the technical error message, the open screen, the browser, the app version and how many times it happened, so we can fix it. It doesn't include who you are, the room or the match.</td>
+            <td>Up to 90 days after the last time the error happened.</td>
+          </tr>
+          <tr>
             <th scope="row">Site usage</th>
             <td>A random number for your browser, to count visits, match types and most used Leaders. If you log in, also which account last used that browser, so each person is counted only once.</td>
             <td>The numbers, no set period. The link to your account, until you delete your account.</td>
@@ -246,7 +251,7 @@
       <p>These services receive your IP address and technical browser data when they are used. They have their own policies, and some of them are outside Brazil.</p>
       <ul>
         <li><strong>Cloudflare:</strong> hosts the site and stores what is temporary (open logins, notifications and usage limits), tournaments, last time online, usage counts, Quick match encounters, shared matches, profile photos and a daily backup of the database, deleted after 14 days.</li>
-        <li><strong>Supabase:</strong> stores accounts, profiles, rankings, decks, friends, blocks, reports, suspensions, friends scores, leagues, groups and stores, card collections, table looks, the status of profile photos, achievements and missions, daily challenge, practice matches, card corrections, bugs and suggestions, in a database in São Paulo.</li>
+        <li><strong>Supabase:</strong> stores accounts, profiles, rankings, decks, friends, blocks, reports, suspensions, friends scores, leagues, groups and stores, card collections, table looks, the status of profile photos, achievements and missions, daily challenge, practice matches, card corrections, bugs and suggestions and app errors, in a database in São Paulo.</li>
         <li><strong>PeerJS and Google:</strong> help the two devices find each other for the match. PeerJS may also relay the encrypted video and voice.</li>
         <li><strong>GitHub, DotGG, OPTCG API and Limitless TCG:</strong> provide card texts and images.</li>
         <li><strong>Google, Mozilla, Apple or Microsoft:</strong> deliver notifications, depending on your browser.</li>
@@ -257,7 +262,7 @@
       <h2>Why we may use this data</h2>
       <p>
         We use account, deck and match data to provide the service you asked for. Camera, microphone, notifications and the profile photo depend on your
-        permission, and you can delete the photo whenever you like. Usage counts and protection against abuse serve our legitimate interest in keeping the site safe and working.
+        permission, and you can delete the photo whenever you like. Usage counts, error reports and protection against abuse serve our legitimate interest in keeping the site safe and working.
       </p>
 
       <h2>Your rights</h2>

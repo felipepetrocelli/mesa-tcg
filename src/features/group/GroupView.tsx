@@ -10,7 +10,8 @@ import { Tabs } from '../../shared/Tabs'
 import { accountAvailable, call, type Session } from '../account/account'
 import type { Card } from '../decks/cards'
 import { UserAvatar } from '../profile/Avatar'
-import { champion, loadRemote, type Tourney } from '../tourney/tourney'
+import { champion, type Tourney } from '../tourney/tourney'
+import { loadRemote } from '../tourney/tourneyStore'
 import type { TourneyGroup } from '../tourney/TourneyView'
 
 const fmt = (t: number) => new Date(t).toLocaleString(LOCALE, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })

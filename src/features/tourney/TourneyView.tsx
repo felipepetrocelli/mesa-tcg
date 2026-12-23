@@ -9,7 +9,6 @@ import {
   botOf,
   champion,
   clientId,
-  createRemote,
   joinLobby,
   newLobby,
   removePlayer,
@@ -17,22 +16,17 @@ import {
   finished,
   FORMAT_HELP,
   FORMAT_LABEL,
-  forgetTourney,
-  loadRemote,
   matchRoom,
-  myTourneys,
-  rememberTourney,
+  reportGames,
   roundDone,
-  setCurMatch,
   setResult,
   standings,
-  tourneyOnline,
-  updateRemote,
   type TBot,
   type TBotLevel,
   type TFormat,
   type Tourney,
 } from './tourney'
+import { createRemote, forgetTourney, loadRemote, myTourneys, rememberTourney, setCurMatch, tourneyOnline, updateRemote } from './tourneyStore'
 
 type Props = {
   myName: string
@@ -55,7 +49,21 @@ type Props = {
 export type TourneyGroup = { name: string; add: (code: string, starts: number | null) => Promise<void> }
 
 /** Partida do torneio contra um robô: o resultado volta sozinho para o torneio. */
-export type BotMatch = { code: string; r: number; m: number; me: number; bot: TBot; botName: string; myName: string }
+export type BotMatch = {
+  code: string
+  r: number
+  m: number
+  me: number
+  bot: TBot
+  botName: string
+  myName: string
+  /** Melhor de 3: jogos meus e do robô antes deste e, quando ele acaba, depois dele. */
+  g?: [number, number]
+  after?: [number, number]
+  /** Do jogo 2 em diante: quem começa (nulo = eu escolho, porque perdi) e os decks do jogo 1 (nomes). */
+  first?: 0 | 1 | null
+  decks?: [string, string]
+}
 
 const meKey = (code: string) => `mesa.tme.${code}`
 
@@ -132,17 +140,9 @@ export function TourneyView(p: Props) {
     setBusy(false)
   }
 
-  const report = async (r: number, m: number, w: number | null) => {
-    if (!code) return
-    setBusy(true)
-    try {
-      const st = await updateRemote(code, (x) => setResult(x, r, m, w))
-      setT(st.data)
-    } catch (e) {
-      setErr((e as Error).message)
-    }
-    setBusy(false)
-  }
+  const report = (r: number, m: number, w: number | null, g?: [number, number]) =>
+    // Placar marcado à mão vale no lugar do que o app já tinha contado.
+    change((x) => (g ? reportGames(setResult(x, r, m, null), r, m, g) : setResult(x, r, m, w)))
 
   const invite = async () => {
     if (!code || !t) return
@@ -229,7 +229,7 @@ export function TourneyView(p: Props) {
             ready={p.ready}
             notReadyText={p.notReadyText}
             onPlay={(r, m, host, room) => {
-              setCurMatch({ code, r, m, room, me })
+              setCurMatch({ code, r, m, room, me, ...(t.best === 3 && { g: t.rounds[r][m].g ?? [0, 0] }) })
               p.onPlay(room, host)
             }}
             onWatch={p.onWatch && ((room) => p.onWatch!(room, code))}
@@ -237,7 +237,9 @@ export function TourneyView(p: Props) {
               p.onPlayBot &&
               ((r, m, opp) => {
                 const bot = botOf(t, opp)
-                if (bot) p.onPlayBot!({ code, r, m, me, bot, botName: t.players[opp], myName: t.players[me] })
+                const x = t.rounds[r][m]
+                const g = x.g ?? [0, 0]
+                if (bot) p.onPlayBot!({ code, r, m, me, bot, botName: t.players[opp], myName: t.players[me], ...(t.best === 3 && { g: x.a === me ? g : [g[1], g[0]] }) })
               })
             }
           />
@@ -249,6 +251,7 @@ export function TourneyView(p: Props) {
 function Start({ myName, setMyName, group, onOpen }: { myName: string; setMyName: (n: string) => void; group?: TourneyGroup; onOpen: (code: string) => void }) {
   const [name, setName] = useState(() => tr(`Torneio de ${new Date().toLocaleDateString(LOCALE, { day: '2-digit', month: '2-digit' })}`))
   const [format, setFormat] = useState<TFormat>('swiss')
+  const [best, setBest] = useState<1 | 3>(1)
   const [roundMin, setRoundMin] = useState(0)
   const [when, setWhen] = useState('')
   const [join, setJoin] = useState('')
@@ -261,7 +264,7 @@ function Start({ myName, setMyName, group, onOpen }: { myName: string; setMyName
     setBusy(true)
     setErr(null)
     try {
-      const t = newLobby(name.trim() || 'Torneio', format, myName.trim(), roundMin)
+      const t = newLobby(name.trim() || 'Torneio', format, myName.trim(), roundMin, best)
       const code = await createRemote(t)
       rememberTourney(code, t.name)
       await group?.add(code, when ? new Date(when).getTime() : null)
@@ -300,10 +303,18 @@ function Start({ myName, setMyName, group, onOpen }: { myName: string; setMyName
         </label>
         <p className="muted small">{FORMAT_HELP[format]}</p>
         <label>
+          Cada confronto
+          <select value={best} onChange={(e) => setBest(Number(e.target.value) as 1 | 3)}>
+            <option value={1}>Partida única</option>
+            <option value={3}>Melhor de 3</option>
+          </select>
+        </label>
+        {best === 3 && <p className="muted small">Vence o confronto quem ganhar 2 jogos. O placar entra sozinho, jogo a jogo.</p>}
+        <label>
           Relógio de rodada
           <select value={roundMin} onChange={(e) => setRoundMin(Number(e.target.value))}>
             <option value={0}>Sem relógio</option>
-            {[20, 30, 40, 50, 60].map((m) => (
+            {[20, 30, 40, 50, 60, 75, 90].map((m) => (
               <option key={m} value={m}>
                 {m} minutos
               </option>
@@ -398,6 +409,7 @@ function Lobby({ t, code, cid, myName, setMyName, busy, invite, copied, onRemove
     <div className="tn-lobby">
       <div className="row tn-meta">
         <span className="tn-chip">{FORMAT_LABEL[t.format]}</span>
+        {t.best === 3 && <span className="tn-chip">Melhor de 3</span>}
         <span className="tn-chip">
           Código <b>{code}</b>
         </span>
@@ -492,7 +504,7 @@ type BoardProps = {
   me: number
   setMe: (i: number) => void
   busy: boolean
-  report: (r: number, m: number, w: number | null) => Promise<void>
+  report: (r: number, m: number, w: number | null, g?: [number, number]) => Promise<void>
   invite: () => Promise<void>
   copied: boolean
   ready: boolean
@@ -536,6 +548,7 @@ function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notRea
     <div className="tn-board">
       <div className="row tn-meta">
         <span className="tn-chip">{FORMAT_LABEL[t.format]}</span>
+        {t.best === 3 && <span className="tn-chip">Melhor de 3</span>}
         <span className="tn-chip">
           Rodada {Math.min(curIdx + 1, t.maxRounds)} de {t.maxRounds}
         </span>
@@ -594,7 +607,7 @@ function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notRea
                   <div key={i} className={`tn-match${mine ? ' mine' : ''}`}>
                     <span className="tn-table">Mesa {t.rounds[r].slice(0, i).filter((x) => x.b !== null).length + 1}</span>
                     <span className={`tn-p${m.w === m.a ? ' win' : m.w === m.b ? ' lose' : ''}`}>{A}</span>
-                    <span className="tn-vs">×</span>
+                    <span className="tn-vs">{m.g ? <b>{m.g[0]} × {m.g[1]}</b> : '×'}</span>
                     <span className={`tn-p${m.w === m.b ? ' win' : m.w === m.a ? ' lose' : ''}`}>{B}</span>
                     <span className="tn-actions">
                       {m.w === null && !mine && onWatch && !botOf(t, m.a) && !botOf(t, m.b) && (
@@ -604,7 +617,7 @@ function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notRea
                       )}
                       {m.w === null && vsBot && onPlayBot && (
                         <button className="primary" onClick={() => onPlayBot(r, i, oppIdx)}>
-                          Jogar contra o robô
+                          {m.g ? 'Continuar contra o robô' : 'Jogar contra o robô'}
                         </button>
                       )}
                       {m.w === null && mine && !vsBot && (
@@ -617,7 +630,21 @@ function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notRea
                           {me === m.a ? 'Criar sala' : 'Entrar na sala'}
                         </button>
                       )}
-                      {m.w === null && editable(r) && (
+                      {m.w === null && editable(r) && t.best === 3 && (
+                        <select
+                          value=""
+                          disabled={busy}
+                          aria-label={`Marcar o resultado de ${A} contra ${B}`}
+                          onChange={(e) => void report(r, i, null, e.target.value.split('-').map(Number) as [number, number])}
+                        >
+                          <option value="">Marcar resultado…</option>
+                          <option value="2-0">{A} venceu por 2 × 0</option>
+                          <option value="2-1">{A} venceu por 2 × 1</option>
+                          <option value="0-2">{B} venceu por 2 × 0</option>
+                          <option value="1-2">{B} venceu por 2 × 1</option>
+                        </select>
+                      )}
+                      {m.w === null && editable(r) && t.best !== 3 && (
                         <>
                           <button disabled={busy} onClick={() => void report(r, i, m.a)}>
                             Venceu {A}
@@ -637,7 +664,7 @@ function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notRea
                     {m.w === null && mine && !vsBot && (
                       <span className="muted small tn-hint">
                         {!ready && <b>{notReadyText} </b>}
-                        {me === m.a ? `Você cria a sala ${room}; ${B} entra nela.` : `${A} cria a sala ${room}; espere e entre.`} O resultado entra sozinho no fim da partida.
+                        {me === m.a ? `Você cria a sala ${room}; ${B} entra nela.` : `${A} cria a sala ${room}; espere e entre.`} {t.best === 3 ? 'O placar entra sozinho a cada jogo.' : 'O resultado entra sozinho no fim da partida.'}
                       </span>
                     )}
                   </div>
@@ -656,6 +683,7 @@ function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notRea
                 <th>Jogador</th>
                 <th>{pick('V', 'W')}</th>
                 <th>{pick('D', 'L')}</th>
+                {t.best === 3 && <th title="Jogos vencidos e perdidos (o saldo desempata)">Jogos</th>}
                 <th title="Soma das vitórias dos adversários (desempate)">Desemp.</th>
               </tr>
             </thead>
@@ -670,6 +698,7 @@ function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notRea
                   </td>
                   <td>{s.wins}</td>
                   <td>{s.losses}</td>
+                  {t.best === 3 && <td>{s.games[0]}–{s.games[1]}</td>}
                   <td>{s.tb}</td>
                 </tr>
               ))}

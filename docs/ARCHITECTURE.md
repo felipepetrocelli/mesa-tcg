@@ -24,8 +24,8 @@ Navegador (React + Vite)                       Cloudflare
 | `index.ts` | junta as rotas e exporta os Durable Objects | sem regra de negócio |
 | `core/` | `env.ts` bindings, `http.ts` respostas, `router.ts`, `validate.ts`, `crypto.ts` | genérico, sem assunto do jogo |
 | `routes/` | `auth`, `oauth`, `profile`, `goals` (conquistas e missões), `daily` (desafio do dia e ranking), `training` (treino de confronto), `friends`, `leagues`, `groups` (grupos e lojas), `highlights` (partidas em destaque), `decks`, `collection`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `safety` (denunciar, bloquear e suspender), `looks` (visual, foto e aprovação), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
-| `../shared/` | `goals.ts`: conquistas e missões semanais (listas e contas), usado pelo site e pelo servidor; `league.ts`: pontos e classificação da liga; `group.ts`: funções, permissões e ranking dos grupos | sem tela e sem banco; ids de missão e conquista ficam salvos, não mudam. `daily.ts` e `training.ts`: número do desafio e formatos do desafio e do treino na conta. `highlights.ts`: ordem das partidas em destaque. `meta.ts`: contas do meta do app. `reports.ts`: motivos de denúncia, formato do bloqueio e da suspensão |
-| `db/` | `sql.ts` (Supabase), `open.ts` (qual banco vale), `migrate.ts` (cópia do KV), `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `versus` (placar entre amigos), `leagues` e `groups` (ligas e grupos; só Supabase), `highlights` (destaques; só Supabase, replay no KV), `blocks` (bloqueados), `suspensions` (suspensos; só Supabase), `daily` e `training` (só Supabase), `goals`, `learned` (correções do reconhecimento), `feedback` | rotas não montam chave na mão |
+| `../shared/` | `goals.ts`: conquistas e missões semanais (listas e contas), usado pelo site e pelo servidor; `league.ts`: pontos e classificação da liga; `group.ts`: funções, permissões e ranking dos grupos; `series.ts`: placar da melhor de 3 | sem tela e sem banco; ids de missão e conquista ficam salvos, não mudam. `daily.ts` e `training.ts`: número do desafio e formatos do desafio e do treino na conta. `highlights.ts`: ordem das partidas em destaque. `meta.ts`: contas do meta do app. `reports.ts`: motivos de denúncia, formato do bloqueio e da suspensão |
+| `db/` | `sql.ts` (Supabase), `open.ts` (qual banco vale), `migrate.ts` (cópia do KV), `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `versus` (placar entre amigos), `leagues` e `groups` (ligas e grupos; só Supabase), `highlights` (destaques; só Supabase, replay no KV), `blocks` (bloqueados), `suspensions` (suspensos; só Supabase), `daily` e `training` (só Supabase), `goals`, `learned` (correções do reconhecimento), `feedback`, `errors` (erros automáticos; só Supabase) | rotas não montam chave na mão |
 | `durable/` | `Matchmaker` (com `openRooms`: salas abertas), `Ranked`, `Tournament`, `Stats` | classe nova ⇒ nova `migration` no `wrangler.jsonc` |
 | `services/` | `push.ts` (Web Push VAPID), `deckImport.ts` + `deckText.ts`, `oauth.ts` (Google) | integrações externas |
 | `test/` | `fakes.ts` (KV e DO em memória), `supabase.ts` (Postgres em memória com as migrações) + testes | rodam com `npm run test:worker` |
@@ -45,6 +45,13 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 - Denúncia é uma mensagem do tipo `denuncia` na caixa "Bugs e sugestões" do admin.
 - Suspender (`suspensions`, só Supabase; `POST/GET/DELETE /api/admin/suspensions`): o admin escolhe o prazo e o motivo, que a pessoa lê na tela inicial. Vale para a conta e para os navegadores dela: o da denúncia confirmada e os que ela usar para tentar a partida rápida suspensa.
 - Suspenso não entra na fila nem abre ou entra em Salas abertas (o `Matchmaker` confere na entrada e a cada minuto) nem usa as rotas com `notSuspended` (amizade, convite, enviar deck, criar, entrar ou convidar para liga, foto de perfil nova, indicar partida para os destaques). **Rota nova que alcança outros jogadores ⇒ use `notSuspended`.** Login, decks e apagar a conta continuam. Sala por código não passa pelo servidor, então não dá para barrar.
+
+### Aviso automático de erro
+- `CrashGuard` (em volta do app) troca a tela em branco por um "O app travou" com botão de recarregar; `errorReport.ts` manda o erro das telas, dos cliques e dos workers para `POST /api/errors`. Não manda conta, nome nem sala.
+- `shared/errors.ts` decide o que é o mesmo defeito (mensagem sem números + arquivo) e o que não é defeito do app (internet, permissão da câmera, extensão do navegador, arquivo de versão antiga). Cada navegador avisa o mesmo erro uma vez por dia.
+- Fica em `app_errors` (só Supabase), um item por defeito, com o total de avisos, junto das mensagens em "Bugs e sugestões → Recebidas". "Resolvido" volta a abrir sozinho se o erro acontecer numa versão compilada depois disso. Some após 90 dias sem repetir.
+- Achar a linha do código: `node scripts/error-where.mjs <versão> < detalhes.txt`.
+- Tela nova em `App.tsx` ⇒ acrescente o nome dela em `setErrorScreen`.
 
 ### Salas abertas
 - Sala por código continua privada. O dono escolhe mostrar a sala na lista (botão "Abrir a minha" ou a caixa na tela de espera), e ela só fica lá enquanto ele espera. Não vale ranking, porque os dois escolhem com quem jogar.
@@ -77,11 +84,11 @@ A partida em si o servidor não vê (vai direto entre os navegadores), então o 
 | | robô difícil (`features/game/`): `sim` (a partida inteira sem tela, com as mesmas funções de regra), `botBattle` (regras fixas para os efeitos que mudam a batalha: No ataque do oponente, mudar o alvo, descartar por poder, trocar poder; usadas pela janela de efeitos e pelo `sim`), `botSearch` (testa cada jogada ou defesa em partidas simuladas até o fim), `bot.worker` + `botThink` (pensa fora da tela; sem worker, joga pelas regras fixas de `bot`). Dentro de um efeito ele também simula: usar ou não, qual opção, quais cartas e o [Trigger] (`searchEffect` e `searchTrigger`, chamados por `EffectQueue` pela prop `think`). As regras fixas dessas escolhas existem em dois lugares: `EffectQueue` (modo auto) e `sim`; mudou um, mude o outro |
 | `features/camera/` | reconhecimento (`vision`, `edgeDetect`, `recog.worker`, `useRecognition`, `cardIndex`, `zones`), câmera (`media`, `VideoView`, `CameraWizard`, `TokenBox`, `VirtualBoard`) |
 | `features/online/` | sala e conexão (`room`, `roomMessages`, `matchmaking`, `version`), salas abertas (`openRooms`, `OpenRooms`), `GameDialogs`, `SpectatorView`, `FriendsPanel`, `Emotes`, denunciar e bloquear (`safety`, `PlayerSafety`) |
-| `features/account/` | conta (`account`, `AccountBox`, `RecoveryCode`, `AdminReset`), `Feedback`, avisos (`bgNotify`, `pwa`), `usage` |
+| `features/account/` | conta (`account`, `AccountBox`, `RecoveryCode`, `AdminReset`), `Feedback`, erros automáticos (`CrashGuard`, `errorReport`), avisos (`bgNotify`, `pwa`), `usage` |
 | `features/profile/` | `RankingView`, `PendingResults` (confirmar partida rápida), `StatsView`, `stats` |
 | `features/decks/` | cartas e decks (`cards`, `decks`, `deckCode`, `qr`, `DeckBuilder`, `DeckOptions`, `DeckFriends`), mão inicial (`handOdds` faz as contas, `HandTest` mostra) e coleção (`collection`, `useCollection`, `CollectionView`, `MissingCards`) |
 | | personalizar (`features/profile/`): `look` (escolha, conta e figuras dos outros), `LookView` (janela), `Avatar`, `lookArt` e `look.css`; ids em `/shared/look.ts` |
-| `features/tourney/` | `tourney`, `TourneyView` |
+| `features/tourney/` | `tourney` (chaves e classificação, sem rede), `tourneyStore` (guardar, carregar e a partida em andamento), `TourneyView` |
 | `features/league/` | liga entre amigos (`LeagueView`); pontos e classificação ficam em `/shared/league.ts` |
 | `features/group/` | grupos e lojas (`GroupView`): apresentação, ranking do mês, torneios e membros; regras em `/shared/group.ts` |
 | `features/highlights/` | partidas em destaque: `candidate` (quais podem entrar, o que é enviado), `highlights` (servidor), `HighlightsView`, `HighlightAsks` (pedido de autorização), `NominateDialog` |
@@ -131,6 +138,13 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 - Ranking do mês (Brasília): mesma conta da liga, alimentada pelo mesmo `onLoss`, até 10 partidas por dupla no mês. As partidas ficam 1 ano.
 - Torneio do grupo é um torneio comum (`TourneyView` com a prop `group`); o banco guarda só o código, o nome e o dia. As partidas dele entram no ranking quando os dois jogam pelo app com login. Em loja só a equipe marca; em grupo de amigos, qualquer membro.
 - Aviso de torneio novo: o app pede uma página de 25 membros por vez, por causa do limite de chamadas externas do Worker.
+
+### Melhor de 3
+- A conta fica em `shared/series.ts` (sem tela). Os dois apps contam os mesmos jogos; quem criou a sala manda o placar (mensagem `series`) a cada mudança e na reconexão, e `mergeSeries` acerta quem recarregou a página. O próximo jogo abre quando os dois clicam (mensagem `next`).
+- Combina-se na tela de espera, durante a partida ou no fim dela: a partida única vale como jogo 1. Do jogo 2 em diante quem perdeu o anterior escolhe quem começa (regra oficial), sem dados.
+- Ranking da partida rápida, placar entre amigos, conquistas e histórico continuam contando cada jogo como antes (o ranking, só o primeiro).
+- Liga (`best_of`): na de melhor de 3 só entra a série terminada. O app de quem perdeu manda `bo3` (jogos que ele venceu) junto com o resultado do último jogo.
+- Torneio (`best: 3`): cada mesa guarda `g`, os jogos de cada um. Os dois apps mandam o placar inteiro, não "mais um", então repetido ou atrasado não muda nada.
 
 ### Meta do app
 - `leader_results` (só Supabase) soma, por dia e par de Líderes, quantas vezes um venceu o outro. Não guarda conta nem nome, então apagar a conta não mexe nela.

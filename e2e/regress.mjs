@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { devices } from 'playwright-core'
 import { spawn } from 'node:child_process'
-import { APP, ROOT, active, center, digitalRoom, drag, homeTab, launch, page, pass, serveDist } from './lib.mjs'
+import { APP, ROOT, active, center, digitalRoom, drag, homeTab, keepHands, launch, page, pass, serveDist } from './lib.mjs'
 
 const only = process.argv[2]
 const browser = await launch()
@@ -1097,6 +1097,190 @@ test('botão "Perdi" encerra a partida e manda a conta do oponente para o placar
   }
 })
 
+/** `P` encerra o jogo como derrota. */
+const lose = async (P) => {
+  await P.click('button:has-text("Perdi")')
+  await P.click('.end-confirm >> text=Sim, perdi')
+}
+const shot = (P, name) => process.env.SHOTS && P.screenshot({ path: `${process.env.SHOTS}/${name}.png` })
+
+test('melhor de 3: placar, perdedor escolhe quem começa, recarregar no meio e fim em 2 × 1 (23/12)', async (errs) => {
+  const A = await page(browser, { errs }), B = await page(browser, { errs })
+  const sent = { ana: [], beto: [] }
+  for (const [P, user] of [[A, 'ana'], [B, 'beto']]) {
+    await P.addInitScript((u) => localStorage.setItem('mesa.account.v1', JSON.stringify({ user: u, token: u })), user)
+    await P.route('**/api/**', (r) => {
+      const url = new URL(r.request().url())
+      if (url.pathname === '/api/result') sent[user].push(r.request().postDataJSON())
+      return r.fulfill({ json: url.pathname === '/api/decks' ? { decks: [] } : {}, headers: { 'access-control-allow-origin': '*' } })
+    })
+  }
+  const web = await serveDist()
+  const score = (P, want) => P.waitForFunction((w) => [...document.querySelectorAll('.series-score b')].some((b) => b.textContent.replace(/\s+/g, ' ').trim() === w), want, { timeout: 8000 })
+  try {
+    await digitalRoom(A, B, web.url, async () => {
+      await A.check('.wait-open:has-text("Jogar melhor de 3") input')
+      await shot(A, 'bo3-espera')
+    })
+    await score(A, '0 × 0')
+    await score(B, '0 × 0')
+    // Jogo 1: A perde e recarrega a página antes do próximo jogo. O placar continua.
+    await lose(A)
+    await score(B, '1 × 0')
+    await shot(B, 'bo3-fim-jogo1')
+    await A.waitForTimeout(800)
+    await A.goto(web.url)
+    await A.click('.resume-bar button:has-text("Voltar à partida")')
+    await A.waitForSelector('.status.conectado', { timeout: 40000 })
+    await score(A, '0 × 1')
+    // B clica primeiro; o jogo 2 só abre quando A também clica.
+    await B.click('.gameover button:has-text("Jogar o jogo 2")')
+    await B.waitForSelector('.gameover button:has-text("Esperando")')
+    await A.click('button:has-text("Jogar o jogo 2")')
+    // Quem perdeu escolhe; os dados não aparecem.
+    await A.waitForSelector('.first-pick')
+    await A.waitForTimeout(1500)
+    await shot(A, 'bo3-escolha')
+    assert.equal(await B.locator('.first-pick, .dice-btns, .gameover').count(), 0)
+    assert.equal(await A.locator('.dice-btns').count(), 0)
+    await A.click('.first-pick .ec-btns button >> nth=1')
+    await keepHands(A, B)
+    await B.waitForSelector('.turnbar .my-turn', { timeout: 8000 })
+    await shot(B, 'bo3-mesa')
+    await lose(B)
+    await score(A, '1 × 1')
+    await A.click('.gameover button:has-text("Jogar o jogo 3")')
+    await B.click('.gameover button:has-text("Jogar o jogo 3")')
+    await B.click('.first-pick >> text=Eu começo')
+    await keepHands(A, B)
+    await A.waitForTimeout(1500)
+    await lose(B)
+    await A.waitForSelector('.gameover:has-text("Você venceu a melhor de 3!")')
+    await score(A, '2 × 1')
+    await score(B, '1 × 2')
+    await shot(A, 'bo3-fim')
+    await A.waitForTimeout(500)
+    // Só o último jogo leva o fim da série, com os jogos que o perdedor venceu.
+    const got = (u) => sent[u].map((r) => [r.won, r.bo3 ?? null])
+    assert.deepEqual([got('ana'), got('beto')], [[[false, null], [true, null], [true, 1]], [[true, null], [false, null], [false, 1]]])
+    // Outra série começa do zero.
+    await A.click('.gameover button:has-text("Outra melhor de 3")')
+    await B.click('.req-bar >> text=Aceitar')
+    await score(A, '0 × 0')
+    await score(B, '0 × 0')
+  } finally {
+    web.close()
+  }
+})
+
+test('partida única que acabou continua como melhor de 3 (23/12)', async (errs) => {
+  const A = await page(browser, { errs }), B = await page(browser, { errs })
+  await digitalRoom(A, B)
+  assert.equal(await A.locator('.series-score').count(), 0)
+  await lose(A)
+  await A.click('.gameover button:has-text("Continuar em melhor de 3")')
+  await B.click('.req-bar >> text=Aceitar')
+  await A.waitForSelector('.first-pick')
+  assert.match(await B.textContent('.series-score'), /jogo 2.*1 × 0/)
+})
+
+test('torneio melhor de 3: o placar entra jogo a jogo e a sala segue o formato (23/12)', async (errs) => {
+  const web = await serveDist({ api: true })
+  const A = await page(browser, { errs }), B = await page(browser, { errs })
+  try {
+    for (const [P, name] of [[A, 'Ana'], [B, 'Beto']]) {
+      await P.goto(web.url)
+      await P.click('.mode-pick >> text=Deck virtual')
+      await P.fill('input[placeholder="Ex.: Felipe"]', name)
+      await P.locator('button:has-text("orneio")').first().click()
+    }
+    await A.locator('.tn-start label:has-text("Cada confronto") select').selectOption('3')
+    await A.click('.tn-start button.primary:has-text("Criar torneio")')
+    const code = (await A.locator('.tn-lobby .tn-chip b').textContent()).trim()
+    await B.fill('input[placeholder="Código do torneio"]', code)
+    await B.click('.tn-start button:text-is("Entrar")')
+    await A.waitForSelector('.tn-players li:has-text("Beto")', { timeout: 15000 })
+    await A.click('.tn-startbtn')
+    await B.waitForSelector('.tn-match.mine', { timeout: 15000 })
+    await A.waitForSelector('.tn-match.mine')
+    const [H, G] = (await A.locator('.tn-match button:has-text("Criar sala")').count()) ? [A, B] : [B, A]
+    await H.click('.tn-match button:has-text("Criar sala")')
+    await H.waitForSelector('.status.aguardando', { timeout: 20000 })
+    assert.equal(await H.locator('.wait-open:has-text("Jogar melhor de 3")').count(), 0)
+    await G.click('.tn-match button:has-text("Entrar na sala")')
+    await H.waitForSelector('.status.conectado', { timeout: 30000 })
+    for (let game = 1; game <= 2; game++) {
+      if (game === 1) {
+        for (let i = 0; i < 60 && !(await H.locator('.dice-btns').count()) && !(await G.locator('.dice-btns').count()); i++) await H.waitForTimeout(250)
+        await H.waitForTimeout(1500)
+        await ((await H.locator('.dice-btns').count()) ? H : G).click('.dice-btns button >> nth=0')
+      } else {
+        await H.click('.gameover button:has-text("Jogar o jogo 2")')
+        await G.click('.gameover button:has-text("Jogar o jogo 2")')
+        await G.click('.first-pick >> text=Eu começo')
+      }
+      await keepHands(H, G)
+      await H.waitForTimeout(1500)
+      await lose(G)
+      await H.waitForTimeout(1200)
+      const t = await (await fetch(new URL(`/api/tourney/${code}`, web.url))).json()
+      const m = t.data.rounds[0][0]
+      assert.deepEqual([m.g, m.w], [[game, 0], game === 2 ? m.a : null])
+    }
+    await H.waitForSelector('.gameover:has-text("Você venceu a melhor de 3!")')
+    const V = await page(browser, { errs })
+    await V.goto(`${web.url}?torneio=${code}`)
+    await V.waitForSelector('.tn-champ')
+    assert.match(await V.textContent('.tn-match .tn-vs'), /2 × 0/)
+    await shot(V, 'bo3-torneio')
+  } finally {
+    web.close()
+  }
+})
+
+test('torneio melhor de 3 contra robô: o próximo jogo abre com os mesmos decks (23/12)', async (errs) => {
+  const web = await serveDist({ api: true })
+  const P = await page(browser, { errs })
+  try {
+    await P.goto(web.url)
+    await P.click('.mode-pick >> text=Deck virtual')
+    await P.fill('input[placeholder="Ex.: Felipe"]', 'Ana')
+    await P.locator('button:has-text("orneio")').first().click()
+    await P.locator('.tn-start label:has-text("Cada confronto") select').selectOption('3')
+    await P.click('.tn-start button.primary:has-text("Criar torneio")')
+    const code = (await P.locator('.tn-lobby .tn-chip b').textContent()).trim()
+    await P.click('text=Adicionar robô')
+    await P.waitForSelector('.tn-players li:has-text("Robô")')
+    await P.click('.tn-startbtn')
+    await P.click('text=Jogar contra o robô')
+    await P.locator('button:has-text("Sortear")').first().click()
+    await P.click('text=Embaralhar e comprar 5')
+    await P.waitForFunction(() => window.__solo?.p[1])
+    const decks = () => P.evaluate(() => window.__solo.p.map((x) => x.deckName))
+    const first = await decks()
+    await P.click('text=/Manter mão e colocar \\d+ vidas/')
+    await P.waitForFunction(() => window.__solo.turn > 0, null, { timeout: 15000 })
+    P.on('dialog', (d) => d.accept())
+    await P.click('button:has-text("Desistir")')
+    await P.click('.gameover button:has-text("Jogar o jogo 2")')
+    // Perdi: eu escolho quem começa.
+    await P.locator('.solo-first button:text-is("Ana")').click()
+    await P.click('text=Embaralhar e comprar 5')
+    await P.waitForFunction(() => window.__solo?.p[0] && window.__solo.p[1])
+    assert.deepEqual(await decks(), first)
+    await P.click('text=/Manter mão e colocar \\d+ vidas/')
+    await P.waitForFunction(() => window.__solo.turn > 0, null, { timeout: 15000 })
+    await P.click('button:has-text("Desistir")')
+    await P.waitForSelector('.gameover:has-text("O resultado foi para o torneio")')
+    await shot(P, 'bo3-robo')
+    await P.waitForTimeout(800)
+    const m = (await (await fetch(new URL(`/api/tourney/${code}`, web.url))).json()).data.rounds[0][0]
+    assert.deepEqual([[...m.g].sort(), m.w === null], [[0, 2], false])
+  } finally {
+    web.close()
+  }
+})
+
 test('coleção: marcar cartas, ver o que falta e guardar ao recarregar (22/12)', async (errs) => {
   // http e não file://: no file:// o Chromium de teste às vezes perde o localStorage ao recarregar.
   const web = await serveDist()
@@ -1447,10 +1631,10 @@ test('salas abertas: abrir, entrar com um toque, bloquear e não ver mais (22/12
     // Sala comum é privada; o dono pode mostrar e esconder enquanto espera.
     await A.click('text=Criar sala')
     await A.waitForSelector('.status.aguardando', { timeout: 20000 })
-    assert.equal(await A.locator('.wait-open input').isChecked(), false)
+    assert.equal(await A.locator('.wait-open:has-text("salas abertas") input').isChecked(), false)
     await reload(B)
     assert.equal(await B.locator('.lp-rooms li').count(), 0, 'sala privada apareceu na lista')
-    await A.check('.wait-open input')
+    await A.check('.wait-open:has-text("salas abertas") input')
     await A.waitForSelector('text=Aparece para todos com o seu nome')
     await reload(B)
     assert.match(await B.locator('.lp-rooms li').innerText(), /Ana/)
@@ -1460,11 +1644,11 @@ test('salas abertas: abrir, entrar com um toque, bloquear e não ver mais (22/12
       await P.screenshot({ path: `${process.env.SHOTS}/${f}.png` })
     }
     const off = A.waitForResponse((r) => r.request().method() === 'DELETE')
-    await A.uncheck('.wait-open input')
+    await A.uncheck('.wait-open:has-text("salas abertas") input')
     await off
     await reload(B)
     assert.equal(await B.locator('.lp-rooms li').count(), 0)
-    await A.check('.wait-open input')
+    await A.check('.wait-open:has-text("salas abertas") input')
     await A.waitForSelector('text=Aparece para todos com o seu nome')
     await reload(B)
     await reload(C)
@@ -1568,6 +1752,45 @@ test('histórico: partida apagada volta com Desfazer (22/12)', async (errs) => {
     assert.equal(await R.locator('.hist-open').count(), 1, 'a partida não voltou de verdade')
   } finally {
     web.close()
+  }
+})
+
+test('app trava: tela de aviso no lugar da página em branco, e o erro chega sozinho ao admin (22/12)', async (errs) => {
+  const srv = spawn(process.execPath, [`${ROOT}/e2e/api-server.mjs`], { stdio: ['ignore', 'pipe', 'inherit'] })
+  try {
+    const url = await new Promise((ok, no) => (srv.stdout.once('data', (d) => ok(String(d).trim())), srv.once('exit', () => no(new Error('a API não subiu')))))
+    // O travamento é de propósito: os erros desta página não contam como falha do teste.
+    const P = await page(browser, { mobile: true })
+    await P.addInitScript(() => {
+      Object.defineProperty(navigator, 'webdriver', { get: () => false })
+      if (!sessionStorage.ok) localStorage.setItem('mesa.decks.v1', '[null]')
+    })
+    const sent = P.waitForRequest('**/api/errors')
+    await P.goto(url)
+    await P.waitForSelector('.crash >> text=O app travou')
+    const body = (await sent).postDataJSON()
+    assert.equal(body.crash, true)
+    if (process.env.SHOTS) await P.screenshot({ path: `${process.env.SHOTS}/travou.png` })
+    await P.evaluate(() => {
+      sessionStorage.ok = '1'
+      localStorage.removeItem('mesa.decks.v1')
+    })
+    await P.click('.crash button:has-text("Recarregar")')
+    await P.waitForSelector('.lobby')
+
+    const adm = await (await fetch(`${url}api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user: 'admin1', pass: 'segredo1' }) })).json()
+    const A = await page(browser, { errs })
+    await A.addInitScript((s) => localStorage.setItem('mesa.account.v1', JSON.stringify(s)), { user: adm.user, token: adm.token })
+    await A.goto(url)
+    await A.waitForSelector('.fb-badge')
+    await A.click('.fb-open')
+    await A.waitForSelector('.fb-row >> text=Erro automático')
+    assert.match(await A.locator('.fb-row').innerText(), /O app travou/)
+    if (process.env.SHOTS) await A.locator('.fb-dialog').screenshot({ path: `${process.env.SHOTS}/recebidas.png` })
+    await A.click('.fb-row button:has-text("Resolvido")')
+    await A.waitForSelector('text=Nada por aqui')
+  } finally {
+    srv.kill()
   }
 })
 

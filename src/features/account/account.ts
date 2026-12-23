@@ -143,7 +143,7 @@ export const answerResult = (s: Session, id: string, lost: boolean) => call<Prof
  * espera o resultado dos dois e devolve `ranked`. `vs` = conta do oponente, para o placar entre amigos.
  */
 export type Reported = Profile & { ranked?: { state: RankedState; id: string } }
-export async function reportResult(s: Session, row: Omit<MatchRow, 'at' | 'quick'> & { vs?: string; code?: string }): Promise<Reported> {
+export async function reportResult(s: Session, row: Omit<MatchRow, 'at' | 'quick'> & { vs?: string; code?: string; /** Fim de uma melhor de 3: jogos que o perdedor venceu. */ bo3?: number }): Promise<Reported> {
   return call<Reported>('/api/result', { method: 'POST', keepalive: true, token: s.token, body: JSON.stringify(row) })
 }
 export async function fetchRanking(season?: string): Promise<RankResp> {

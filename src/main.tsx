@@ -9,7 +9,10 @@ import { GoalsToast } from './features/goals/Goals'
 import { enableMouseDrag } from './shared/mouseDrag'
 import { enableLongPress } from './shared/longPress'
 import { isIOS, registerPwa } from './features/account/pwa'
+import { CrashGuard } from './features/account/CrashGuard'
+import { watchErrors } from './features/account/errorReport'
 
+watchErrors()
 enableMouseDrag()
 if (isIOS()) enableLongPress()
 registerPwa()
@@ -17,8 +20,12 @@ registerPwa()
 void startLang().then(() =>
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <App />
-      <GoalsToast />
+      <CrashGuard>
+        <App />
+      </CrashGuard>
+      <CrashGuard quiet>
+        <GoalsToast />
+      </CrashGuard>
     </StrictMode>,
   ),
 )

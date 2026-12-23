@@ -59,7 +59,7 @@ test('liga: a partida do app entra sozinha, só pelo registro de quem perdeu', a
   const l = (await as.ana('GET', `/${code}`)).data.league
   assert.deepEqual(l.pairs, [['beto', 'ana', 1]])
   const { id: _, at: __, ...g } = l.games[0]
-  assert.deepEqual(g, { loser: 'beto', winner: 'ana', leader: 'OP01-001', oppLeader: 'OP02-001', turns: 9, manual: false })
+  assert.deepEqual(g, { loser: 'beto', winner: 'ana', leader: 'OP01-001', oppLeader: 'OP02-001', turns: 9, manual: false, loserWins: null })
   // O limite por dupla soma os dois lados.
   await age()
   assert.equal((await raw.ana('POST', '/api/result', { ...lost, vs: 'beto' })).data.leagues.length, 1)
@@ -156,4 +156,28 @@ test('liga: derrota confirmada depois não se confunde com uma partida mais nova
   assert.equal((await lose(now)).length, 1)
   assert.equal((await lose(now - 10_000)).length, 0)
   assert.equal((await lose(now - 3600_000)).length, 1)
+})
+
+test('liga melhor de 3: só conta a série terminada, com o placar', async () => {
+  const { raw, as } = await setup('ana', 'beto')
+  assert.equal((await as.ana('POST', '', { ...NEW, bestOf: 5 })).status, 400)
+  const { code, bestOf } = (await as.ana('POST', '', { ...NEW, bestOf: 3 })).data.league
+  assert.equal(bestOf, 3)
+  const one = (await as.ana('POST', '', { ...NEW, name: 'Partida única' })).data.league
+  assert.equal(one.bestOf, 1)
+  for (const c of [code, one.code]) await as.beto('POST', `/${c}/join`)
+  const lost = { won: false, vs: 'ana', turns: 7 }
+  // Jogo 1: a liga de partida única conta; a de melhor de 3 espera o fim da série.
+  assert.deepEqual((await raw.beto('POST', '/api/result', lost)).data.leagues, ['Partida única'])
+  await age()
+  assert.deepEqual((await raw.beto('POST', '/api/result', { ...lost, bo3: 1 })).data.leagues.sort(), ['Liga de janeiro', 'Partida única'])
+  const l = (await as.ana('GET', `/${code}`)).data.league
+  assert.deepEqual([l.pairs, l.games[0].loserWins], [[['beto', 'ana', 1]], 1])
+  assert.equal((await as.ana('GET', `/${one.code}`)).data.league.games[0].loserWins, null)
+  // Placar que não existe não vale como série.
+  await age()
+  assert.deepEqual((await raw.beto('POST', '/api/result', { ...lost, bo3: 2 })).data.leagues, [])
+
+  assert.equal((await as.ana('POST', `/${code}/loss`, { to: 'beto' })).data.error, 'Diga o placar da melhor de 3.')
+  assert.equal((await as.ana('POST', `/${code}/loss`, { to: 'beto', bo3: 0 })).data.league.games[0].loserWins, 0)
 })

@@ -26,6 +26,14 @@ export default {
   'Criar conta': 'Create account',
   'Esqueci a senha': 'Forgot password',
   'Seus decks deste navegador são juntados aos da conta': 'The decks in this browser are merged with the ones in your account',
+  // src/features/account/CrashGuard.tsx
+  'Não deu para abrir esta tela': 'This screen couldn\'t be opened',
+  'O app travou': 'The app crashed',
+  'Saiu uma versão nova ou a internet falhou. Recarregue para continuar': 'There\'s a new version or your connection failed. Reload to continue',
+  'Desculpe por isso': 'Sorry about that',
+  'Desculpe por isso. O app avisa o erro sozinho para quem cuida dele, você não precisa fazer nada': 'Sorry about that. The app reports the error by itself to the person who runs it, so you don\'t need to do anything',
+  'Se você estava numa partida online, dá para voltar a ela depois de recarregar': 'If you were in an online match, you can go back to it after reloading',
+  'Ir para o início': 'Go to the home screen',
   // src/features/account/DeleteAccount.tsx
   'Sua sessão expirou. Saia da conta, entre de novo e tente outra vez': 'Your session expired. Log out, log in again and give it another try',
   'Apagar a conta {}': 'Delete the account {}',
