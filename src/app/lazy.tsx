@@ -24,6 +24,7 @@ export const LeagueView = later(() => import('../features/league/LeagueView').th
 export const RankingView = later(() => import('../features/profile/RankingView').then((m) => m.RankingView))
 export const ShareProfile = later(() => import('../features/profile/ShareProfile').then((m) => m.ShareProfile))
 export const PlayerView = later(() => import('../features/profile/PlayerView').then((m) => m.PlayerView))
+export const MetaView = later(() => import('../features/meta/MetaView').then((m) => m.MetaView))
 export const HighlightsView = later(() => import('../features/highlights/HighlightsView').then((m) => m.HighlightsView))
 export const NominateDialog = later(() => import('../features/highlights/NominateDialog').then((m) => m.NominateDialog))
 export const LookView = later(() => import('../features/profile/LookView').then((m) => m.LookView))
