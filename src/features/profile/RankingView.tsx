@@ -4,11 +4,12 @@ import { LOCALE, pick } from '../../i18n'
 import { useEffect, useState } from 'react'
 import { Icon } from '../../shared/Icon'
 import { ACHIEVEMENTS } from '../../../shared/goals'
-import type { Card } from '../decks/cards'
+import { loadCatalog, type Card } from '../decks/cards'
 import { DailyRank } from '../game/DailyRank'
 import { SafetyDialog } from '../online/PlayerSafety'
 import type { Target } from '../online/safety'
 import { Avatar, UserAvatar } from './Avatar'
+import { Matchups } from './Matchups'
 import { myAvatar, useMyLook } from './look'
 import { accountAvailable, fetchPending, fetchProfile, fetchRanking, loadSession, type Champ, type PendingResults, type Profile, type RankRow } from '../account/account'
 
@@ -57,7 +58,13 @@ export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClos
     const s = loadSession()
     if (tab === 'me' && s && accountAvailable) fetchPending(s).then((r) => setMine(r.mine.filter((m) => m.state === 'open')), () => {})
   }, [tab])
-  const name = (id: string) => (id ? (byId.get(id)?.name ?? id) : '?')
+  // No modo de cartas físicas a tela inicial ainda não baixou o catálogo.
+  const [names, setNames] = useState(byId)
+  useEffect(() => {
+    if (byId.size) setNames(byId)
+    else loadCatalog().then((l) => setNames(new Map(l.map((c) => [c.id, c]))), () => {})
+  }, [byId])
+  const name = (id: string) => (id ? (names.get(id)?.name ?? id) : '?')
   return (
     <Dialog
       className="history rank"
@@ -242,6 +249,7 @@ export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClos
                     </table>
                   </>
                 )}
+                {tab === 'me' && session && <Matchups session={session} />}
                 {tab === 'me' && mine.length > 0 && (
                   <>
                     <h3>Esperando confirmação</h3>

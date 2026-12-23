@@ -24,7 +24,7 @@ Navegador (React + Vite)                       Cloudflare
 | `index.ts` | junta as rotas e exporta os Durable Objects | sem regra de negócio |
 | `core/` | `env.ts` bindings, `http.ts` respostas, `router.ts`, `validate.ts`, `crypto.ts` | genérico, sem assunto do jogo |
 | `routes/` | `auth`, `oauth`, `profile`, `goals` (conquistas e missões), `daily` (desafio do dia e ranking), `training` (treino de confronto), `friends`, `leagues`, `highlights` (partidas em destaque), `decks`, `collection`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `safety` (denunciar, bloquear e suspender), `looks` (visual, foto e aprovação), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
-| `../shared/` | `goals.ts`: conquistas e missões semanais (listas e contas), usado pelo site e pelo servidor; `league.ts`: pontos e classificação da liga; `series.ts`: placar da melhor de 3 | sem tela e sem banco; ids de missão e conquista ficam salvos, não mudam. `daily.ts` e `training.ts`: número do desafio e formatos do desafio e do treino na conta. `highlights.ts`: ordem das partidas em destaque. `meta.ts`: contas do meta do app. `reports.ts`: motivos de denúncia, formato do bloqueio e da suspensão |
+| `../shared/` | `goals.ts`: conquistas e missões semanais (listas e contas), usado pelo site e pelo servidor; `league.ts`: pontos e classificação da liga; `series.ts`: placar da melhor de 3 | sem tela e sem banco; ids de missão e conquista ficam salvos, não mudam. `daily.ts` e `training.ts`: número do desafio e formatos do desafio e do treino na conta. `highlights.ts`: ordem das partidas em destaque. `meta.ts`: contas do meta do app. `matchups.ts`: contas do histórico contra cada Líder. `reports.ts`: motivos de denúncia, formato do bloqueio e da suspensão |
 | `db/` | `sql.ts` (Supabase), `open.ts` (qual banco vale), `migrate.ts` (cópia do KV), `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `versus` (placar entre amigos), `leagues` (ligas; só Supabase), `highlights` (destaques; só Supabase, replay no KV), `blocks` (bloqueados), `suspensions` (suspensos; só Supabase), `daily` e `training` (só Supabase), `goals`, `learned` (correções do reconhecimento), `feedback`, `errors` (erros automáticos; só Supabase) | rotas não montam chave na mão |
 | `durable/` | `Matchmaker` (com `openRooms`: salas abertas), `Ranked`, `Tournament`, `Stats` | classe nova ⇒ nova `migration` no `wrangler.jsonc` |
 | `services/` | `push.ts` (Web Push VAPID), `deckImport.ts` + `deckText.ts`, `oauth.ts` (Google) | integrações externas |
@@ -85,7 +85,7 @@ A partida em si o servidor não vê (vai direto entre os navegadores), então o 
 | `features/camera/` | reconhecimento (`vision`, `edgeDetect`, `recog.worker`, `useRecognition`, `cardIndex`, `zones`), câmera (`media`, `VideoView`, `CameraWizard`, `TokenBox`, `VirtualBoard`) |
 | `features/online/` | sala e conexão (`room`, `roomMessages`, `matchmaking`, `version`), salas abertas (`openRooms`, `OpenRooms`), `GameDialogs`, `SpectatorView`, `FriendsPanel`, `Emotes`, denunciar e bloquear (`safety`, `PlayerSafety`) |
 | `features/account/` | conta (`account`, `AccountBox`, `RecoveryCode`, `AdminReset`), `Feedback`, erros automáticos (`CrashGuard`, `errorReport`), avisos (`bgNotify`, `pwa`), `usage` |
-| `features/profile/` | `RankingView`, `PendingResults` (confirmar partida rápida), `StatsView`, `stats` |
+| `features/profile/` | `RankingView`, `PendingResults` (confirmar partida rápida), `StatsView`, `stats`, `Matchups` (contra cada Líder) |
 | `features/decks/` | cartas e decks (`cards`, `decks`, `deckCode`, `qr`, `DeckBuilder`, `DeckOptions`, `DeckFriends`), mão inicial (`handOdds` faz as contas, `HandTest` mostra) e coleção (`collection`, `useCollection`, `CollectionView`, `MissingCards`) |
 | | personalizar (`features/profile/`): `look` (escolha, conta e figuras dos outros), `LookView` (janela), `Avatar`, `lookArt` e `look.css`; ids em `/shared/look.ts` |
 | `features/tourney/` | `tourney` (chaves e classificação, sem rede), `tourneyStore` (guardar, carregar e a partida em andamento), `TourneyView` |
@@ -143,6 +143,11 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 - Entra por `onLoss`: só quem perdeu registra, contra uma conta que existe. Assim cada partida conta uma vez e ninguém inventa vitória. Partida contra quem joga sem conta fica fora: contaria só as derrotas de quem tem conta.
 - Fora também: desistência no turno 1, partida sem os dois Líderes, robô, e mais de 6 derrotas da mesma conta em uma hora.
 - Menos de 10 partidas = sem posição (`MIN_GAMES`); "Perde mais para" pede 3 contra aquele Líder (`MIN_FOE`). Espelho não entra na taxa.
+
+### Histórico contra cada Líder
+- `leader_matchups` (só Supabase) soma as vitórias e derrotas da conta por par de Líderes (o meu e o do oponente), dentro de `match_record`: entra tudo o que entra no perfil. Arte alternativa conta como o mesmo Líder.
+- `GET /api/matchups` só responde para a própria conta; não vai no perfil público. A aba "Contra o robô" usa as estatísticas deste navegador.
+- "Você mais ganha" e "Você mais perde" pedem 3 partidas contra aquele Líder (`MIN_FOE`); a lista completa mostra todos.
 
 ### Partidas em destaque
 - Entra na lista só o que os **dois** autorizaram: um indica (fim da partida, Histórico ou a própria tela) e o outro responde na conta dele em 7 dias, ou indica a mesma partida. O servidor não vê a partida, então é a resposta do oponente que confirma que ela aconteceu.
