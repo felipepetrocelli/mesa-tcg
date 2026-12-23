@@ -51,6 +51,8 @@ import { syncLook, useMyLook } from './features/profile/look'
 import type { OppLook } from './features/online/roomMessages'
 import { OppBoardView, VirtualPlay, type Act } from './features/game/VirtualPlay'
 import { loadDecks, saveDecks, type Deck } from './features/decks/decks'
+import { addResult, deviceId, keepVersions, listId } from './features/decks/versions'
+import { watchPlayed } from './features/profile/stats'
 import { PRESET_DECKS } from './data/presetDecks'
 import { applyMod, emptyBoard, endBattle, expireTags, findField, mapCard, moveTo, noteEv, removeTag, type CardMod, startGame, startTurn, toPublic, type PublicBoard, type VCard, type VState } from './features/game/virtual'
 import { setPreferredCards, type Tracked } from './features/camera/useRecognition'
@@ -170,14 +172,17 @@ export default function App() {
     setModeRaw(m)
     localStorage.setItem('mesa.mode', m)
   }
-  const [decks, setDecksRaw] = useState<Deck[]>(loadDecks)
+  const [decks, setDecksRaw] = useState<Deck[]>(() => keepVersions(loadDecks()))
+  const decksRef = useRef(decks)
+  decksRef.current = decks
   // Deck que vou usar (físico ou virtual): o oponente recebe a lista para identificar melhor minhas cartas.
   const [deckIdx, setDeckIdxRaw] = useState(() => Number(localStorage.getItem('mesa.activeDeck') ?? -1) || 0)
   const setDeckIdx = (i: number) => {
     setDeckIdxRaw(i)
     localStorage.setItem('mesa.activeDeck', String(i))
   }
-  const setDecks = useCallback((d: Deck[]) => {
+  const setDecks = useCallback((next: Deck[]) => {
+    const d = keepVersions(next)
     setDecksRaw((old) => {
       // Deck novo entra no topo da lista: passa a ser o deck em uso.
       if (d.length > old.length) {
@@ -188,6 +193,18 @@ export default function App() {
     })
     saveDecks(d)
   }, [])
+  // Partida terminada: soma na versão do deck que foi jogada.
+  useEffect(
+    () =>
+      watchPlayed((p) => {
+        const d = addResult(decksRef.current, p, deviceId())
+        if (d === decksRef.current) return
+        decksRef.current = d
+        setDecksRaw(d)
+        saveDecks(d)
+      }),
+    [],
+  )
   const [showDecks, setShowDecks] = useState(false)
   const [solo, setSolo] = useState(false)
   /** Primeira partida guiada (Prática solo com o treinador). */
@@ -220,8 +237,6 @@ export default function App() {
   const [sync, setSync] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
   const [syncError, setSyncError] = useState<string | null>(null)
   const cloudReady = useRef(false)
-  const decksRef = useRef(decks)
-  decksRef.current = decks
   const onAuthLost = useCallback((e: unknown) => {
     if (e instanceof AuthError) {
       forgetSession()
@@ -254,7 +269,7 @@ export default function App() {
     fetchCloudDecks(session)
       .then((cloud) => {
         if (cancel) return
-        const merged = mergeDecks(decksRef.current, cloud)
+        const merged = keepVersions(mergeDecks(decksRef.current, cloud))
         setDecksRaw(merged)
         saveDecks(merged)
         cloudReady.current = true
@@ -1399,11 +1414,13 @@ export default function App() {
     if (log.length) matchLogId.current = log[log.length - 1].id
     const mlog = fresh.length ? [...m.log, ...fresh.map((e) => ({ from: e.from, text: e.text, ...(e.said && { said: true }) }))] : m.log
     const frame = { t: turn.turn, a: vs ? toPublic(vs) : null, h: vs ? vs.hand.map((c) => c.id) : [], b: oppBoard, n: mlog.length, w: turn.activeIsHost === room.isHost ? ('a' as const) : ('b' as const) }
+    // Cartas físicas: vale a lista de quando a partida começou, mesmo que o deck seja editado no meio.
+    const physList = m.me.list && m.me.deck === activeDeck?.name ? m.me.list : activeDeck ? listId(activeDeck) : undefined
     m = {
       ...m,
       turns: Math.max(m.turns, turn.turn),
       accs: session && oppAccRef.current ? [session.user, oppAccRef.current] : m.accs,
-      me: { name: me.name, deck: vs?.deckName ?? activeDeck?.name ?? '', leader: vs?.leader?.id ?? m.me.leader },
+      me: { name: me.name, deck: vs?.deckName ?? activeDeck?.name ?? '', leader: vs?.leader?.id ?? m.me.leader, list: vs ? vs.list : physList },
       opp: { name: oppNameRef.current, deck: oppBoard?.deckName ?? m.opp.deck, leader: oppBoard?.leader?.id ?? m.opp.leader },
       result: gameOver ? (gameOver.won ? 'win' : 'loss') : m.result,
       frames: pushFrame(m.frames, frame),

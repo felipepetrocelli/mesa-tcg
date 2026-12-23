@@ -109,6 +109,7 @@ export default {
   'Nenhuma partida online com login ainda': 'No online matches while logged in yet',
   '{n} turnos': '{} turns',
   // src/features/profile/StatsView.tsx
+  'As vitórias de cada versão dos decks continuam': 'The wins of each deck version are kept',
   'Meu líder': 'My Leader',
   'Meu deck': 'My deck',
   'Contra o líder': 'Against Leader',

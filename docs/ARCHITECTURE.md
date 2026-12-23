@@ -86,7 +86,7 @@ A partida em si o servidor não vê (vai direto entre os navegadores), então o 
 | `features/online/` | sala e conexão (`room`, `roomMessages`, `matchmaking`, `version`), salas abertas (`openRooms`, `OpenRooms`), agenda (`meetups`, `Agenda`, `MeetupDialog`), `GameDialogs`, `SpectatorView`, `FriendsPanel`, `Emotes`, denunciar e bloquear (`safety`, `PlayerSafety`) |
 | `features/account/` | conta (`account`, `AccountBox`, `RecoveryCode`, `AdminReset`), `Feedback`, erros automáticos (`CrashGuard`, `errorReport`), avisos (`bgNotify`, `pwa`), `usage` |
 | `features/profile/` | `PlayerView` (perfil público, `/j/<nome>`), `ShareProfile` (link e decks que aparecem), `RankingView`, `PendingResults` (confirmar partida rápida), `StatsView`, `stats` |
-| `features/decks/` | cartas e decks (`cards`, `decks`, `deckCode`, `qr`, `DeckBuilder`, `DeckOptions`, `DeckFriends`), mão inicial (`handOdds` faz as contas, `HandTest` mostra) e coleção (`collection`, `useCollection`, `CollectionView`, `MissingCards`) |
+| `features/decks/` | cartas e decks (`cards`, `decks`, `deckCode`, `qr`, `DeckBuilder`, `DeckOptions`, `DeckFriends`), versões do deck (`versions`, `DeckVersions`), mão inicial (`handOdds` faz as contas, `HandTest` mostra) e coleção (`collection`, `useCollection`, `CollectionView`, `MissingCards`) |
 | | personalizar (`features/profile/`): `look` (escolha, conta e figuras dos outros), `LookView` (janela), `Avatar`, `lookArt` e `look.css`; ids em `/shared/look.ts` |
 | `features/tourney/` | `tourney` (chaves e classificação, sem rede), `tourneyStore` (guardar, carregar e a partida em andamento), `TourneyView` |
 | `features/league/` | liga entre amigos (`LeagueView`); pontos e classificação ficam em `/shared/league.ts` |
@@ -125,6 +125,13 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 ### Coleção
 - Quantas cópias o jogador tem de cada carta, pelo código base (arte alternativa conta igual). Navegador: `mesa.collection.v1`; conta: `coll:<conta>`.
 - `src/features/decks/collection.ts` tem as regras (sem tela) e `useCollection.ts` guarda e sincroniza. O envio diz em qual versão se baseia; se outro aparelho salvou antes, o servidor devolve a versão atual e o app junta as duas.
+
+### Versões do deck
+- `src/features/decks/versions.ts` (sem tela) e `DeckVersions.tsx` (janela). Cada lista salva fica em `versions`, dentro do próprio deck: vai para a conta e para os outros aparelhos junto com ele, sem tabela própria. Amigos não veem (`cleanDeck` deixa de fora).
+- Quem guarda é o `setDecks` do `App.tsx` (`keepVersions`), então vale para qualquer tela que mude um deck. Deck copiado começa sem versões: apague `versions` da cópia.
+- A versão é reconhecida pelas cartas (`listId`: líder e códigos base, sem a arte), não pelo nome do deck. A partida leva esse id (`list` em `VState`, `Match` e `StatRow`).
+- Placar por aparelho (`res`): cada um só soma no seu, e juntar pega o maior. Prática solo e robô × robô não contam.
+- Até 30 versões por deck e 350 mil letras no total (o servidor recusa acima de 400 mil). Saem primeiro as com menos partidas.
 
 ### Cartas novas
 - A coleção nova aparece sozinha: o catálogo (punk-records) vem da internet a cada abertura, e `newCards.ts` compara as coleções dele com as que o jogador já viu (`mesa.sets.v1`, só no navegador). Não é preciso publicar nada quando sai uma coleção. A faixa da tela inicial é `NewSetBar`; a tela, `NewCardsView`.

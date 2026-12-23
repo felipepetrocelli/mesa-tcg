@@ -97,6 +97,7 @@ export function NewCardsView({ initialSet, decks, deckIdx, onSave, onClose }: Pr
       // A cópia nasce particular, mesmo que o original seja público.
       delete next.public
       delete next.page
+      delete next.versions
       onSave([next, ...decks])
       setDone({ text: `${cards}, no deck novo "${next.name}".`, before: decks, pick })
       setPick(0)
