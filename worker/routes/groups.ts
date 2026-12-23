@@ -1,9 +1,9 @@
-import { canAddTourney, cleanLink, type GroupInfo } from '../../shared/group.ts'
+import { canAddTourney, CHAT_MAX, cleanChat, cleanLink, type GroupInfo } from '../../shared/group.ts'
 import { body, fail, json, query } from '../core/http.ts'
 import type { AuthCtx, Ctx, Route } from '../core/router.ts'
 import { cleanCode, normUser } from '../core/validate.ts'
 import {
-  addGroupTourney, addManualGroupLoss, createGroup, deleteGroup, getGroup, joinGroup, leaveGroup, listGroups, removeGroupGame, removeGroupTourney, saveGroup, setGroupRole,
+  addGroupTourney, addManualGroupLoss, createGroup, deleteGroup, getChat, getGroup, joinGroup, leaveGroup, listGroups, removeChat, removeGroupGame, removeGroupTourney, saveGroup, sendChat, setGroupRole,
 } from '../db/groups.ts'
 import { K } from '../db/keys.ts'
 import { seasonOf } from '../db/profiles.ts'
@@ -28,6 +28,11 @@ async function show({ req, env }: Ctx, user: string | null, code: string) {
   const group = await getGroup(env.DB, code, user, /^(\d{4}-\d{2}|all)$/.test(want) ? want : seasonOf(Date.now()))
   // `admin`: quem cuida do app pode apagar um grupo denunciado sem participar dele.
   return group ? json({ group, admin: !!user && isAdmin(env, user) }) : fail('Não achei esse grupo. Confira o código.', 404)
+}
+/** Página de recados: os últimos ou, com `before`, os anteriores àquele. */
+async function chat({ env, user }: AuthCtx, code: string, before: number | null = null) {
+  const page = await getChat(env.DB, code, user, before)
+  return page ? json(page) : fail(NOT_FOUND, 404)
 }
 /** Grupo com o que os membros veem, ou null se a conta não participa. */
 async function inside({ env, user }: AuthCtx, code: string) {
@@ -121,6 +126,32 @@ export const authRoutes: Route<AuthCtx>[] = [
       const sent = await sendPush(env.DB, [`user:${to}`], { title: 'Convite para um grupo', body: `${user} chamou você para "${g.name}".`, url: `/?grupo=${g.code}`, tag: `grupo-${g.code}` }, origin)
       return json({ sent })
     }),
+  },
+  {
+    method: 'GET',
+    path: at('/chat'),
+    handler: (c) => {
+      const before = query(c.req, 'before') ?? ''
+      return chat(c, c.params[0], /^\d{1,15}$/.test(before) ? Number(before) : null)
+    },
+  },
+  {
+    method: 'POST',
+    path: at('/chat'),
+    handler: notSuspended(async (c) => {
+      const text = cleanChat((await body<{ text: string }>(c.req)).text)
+      if (!text) return fail('Escreva o recado.')
+      // O banco conta letras; aqui um emoji pode valer duas ou mais, então nunca passa do limite de lá.
+      if (text.length > CHAT_MAX) return fail(`O recado passou de ${CHAT_MAX} letras.`)
+      const problem = await sendChat(c.env.DB, c.params[0], c.user, text)
+      return problem ? fail(problem, problem === NOT_FOUND ? 404 : 429) : chat(c, c.params[0])
+    }),
+  },
+  {
+    method: 'DELETE',
+    path: at('/chat/(\\d{1,15})'),
+    handler: async ({ env, user, params }) =>
+      (await removeChat(env.DB, params[0], isAdmin(env, user) ? null : user, Number(params[1]))) ? json({ ok: true }) : fail('Esse recado já foi apagado, ou não é seu.', 404),
   },
   {
     // Só quem perdeu registra: ninguém inventa a própria vitória.

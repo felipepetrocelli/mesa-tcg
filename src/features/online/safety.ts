@@ -10,7 +10,7 @@ const LAST_MS = 24 * 3600_000
 /** Última partida com alguém da Partida rápida ou das salas abertas: dá para denunciar ou bloquear o oponente mesmo depois de sair. `qid` prova ao servidor que eu estava nela. */
 export type LastQuick = { code: string; qid: string; name: string; at: number }
 /** De quem se fala: alguém achado pelo app (`code` + `qid`) ou conta (`acc`). */
-export type Target = { name: string; code?: string; qid?: string; acc?: string }
+export type Target = { name: string; code?: string; qid?: string; acc?: string; /** Recado de um grupo (`msg` = id dele): o texto vai junto na denúncia. */ group?: string; msg?: number }
 
 function read<T>(key: string, fallback: T): T {
   try {

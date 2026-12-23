@@ -44,7 +44,7 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 - O app manda para a fila quem ela deve evitar (`avoid`); a fila confere os dois lados. Bloquear também desfaz a amizade, que é o que libera convite e envio de deck.
 - Denúncia é uma mensagem do tipo `denuncia` na caixa "Bugs e sugestões" do admin.
 - Suspender (`suspensions`, só Supabase; `POST/GET/DELETE /api/admin/suspensions`): o admin escolhe o prazo e o motivo, que a pessoa lê na tela inicial. Vale para a conta e para os navegadores dela: o da denúncia confirmada e os que ela usar para tentar a partida rápida suspensa.
-- Suspenso não entra na fila nem abre ou entra em Salas abertas (o `Matchmaker` confere na entrada e a cada minuto) nem usa as rotas com `notSuspended` (amizade, convite, enviar deck, criar, entrar ou convidar para liga, criar, mandar ou resolver desafio entre amigos, foto de perfil nova, indicar partida para os destaques). **Rota nova que alcança outros jogadores ⇒ use `notSuspended`.** Login, decks e apagar a conta continuam. Sala por código não passa pelo servidor, então não dá para barrar.
+- Suspenso não entra na fila nem abre ou entra em Salas abertas (o `Matchmaker` confere na entrada e a cada minuto) nem usa as rotas com `notSuspended` (amizade, convite, enviar deck, criar, entrar ou convidar para liga, criar, mandar ou resolver desafio entre amigos, foto de perfil nova, indicar partida para os destaques, criar ou entrar em grupo e mandar recado nele). **Rota nova que alcança outros jogadores ⇒ use `notSuspended`.** Login, decks e apagar a conta continuam. Sala por código não passa pelo servidor, então não dá para barrar.
 
 ### Aviso automático de erro
 - `CrashGuard` (em volta do app) troca a tela em branco por um "O app travou" com botão de recarregar; `errorReport.ts` manda o erro das telas, dos cliques e dos workers para `POST /api/errors`. Não manda conta, nome nem sala.
@@ -90,7 +90,7 @@ A partida em si o servidor não vê (vai direto entre os navegadores), então o 
 | | personalizar (`features/profile/`): `look` (escolha, conta e figuras dos outros), `LookView` (janela), `Avatar`, `lookArt` e `look.css`; ids em `/shared/look.ts` |
 | `features/tourney/` | `tourney` (chaves e classificação, sem rede), `tourneyStore` (guardar, carregar e a partida em andamento), `TourneyView` |
 | `features/league/` | liga entre amigos (`LeagueView`); pontos e classificação ficam em `/shared/league.ts` |
-| `features/group/` | grupos e lojas (`GroupView`): apresentação, ranking do mês, torneios e membros; regras em `/shared/group.ts` |
+| `features/group/` | grupos e lojas (`GroupView`): apresentação, ranking do mês, torneios e membros; `GroupChat`: recados; regras em `/shared/group.ts` |
 | `features/challenges/` | desafios entre amigos: `draft` (a mesa que está sendo montada), `ChallengeEditor` (montagem), `ChallengesView` (lista, mandar e placar), `FriendPuzzle` (a partida), `challenges` (servidor e tentativas) |
 | `features/highlights/` | partidas em destaque: `candidate` (quais podem entrar, o que é enviado), `highlights` (servidor), `HighlightsView`, `HighlightAsks` (pedido de autorização), `NominateDialog` |
 | `features/meta/` | meta do app (`MetaView`): Líderes que mais vencem e contra quem perdem; as contas ficam em `/shared/meta.ts` |
@@ -158,6 +158,9 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 - Ranking do mês (Brasília): mesma conta da liga, alimentada pelo mesmo `onLoss`, até 10 partidas por dupla no mês. As partidas ficam 1 ano.
 - Torneio do grupo é um torneio comum (`TourneyView` com a prop `group`); o banco guarda só o código, o nome e o dia. As partidas dele entram no ranking quando os dois jogam pelo app com login. Em loja só a equipe marca; em grupo de amigos, qualquer membro.
 - Aviso de torneio novo: o app pede uma página de 25 membros por vez, por causa do limite de chamadas externas do Worker.
+- Recados (`GroupChat`, tabela `group_messages`): só membros, 90 dias, até 10 por minuto e 100 por hora por conta (contados no banco, para não gastar escrita do KV). Apagam: quem escreveu, a equipe do grupo e o admin do app. Quem sai, é tirado ou apaga a conta leva os recados junto.
+- O app busca os recados com a aba aberta, de 6 s até 60 s entre as buscas, conforme o movimento. Pedir a última página marca tudo como visto; `unread` em `group_list` é o contador da lista e da tela inicial. Não há aviso com o app fechado.
+- Bloquear esconde os recados da pessoa só para quem bloqueou (`group_chat_visible`). Denunciar um recado manda o `id`; o servidor copia o texto e o autor para `feedback.report.message`, então apagar o recado não apaga a prova.
 
 ### Melhor de 3
 - A conta fica em `shared/series.ts` (sem tela). Os dois apps contam os mesmos jogos; quem criou a sala manda o placar (mensagem `series`) a cada mudança e na reconexão, e `mergeSeries` acerta quem recarregou a página. O próximo jogo abre quando os dois clicam (mensagem `next`).

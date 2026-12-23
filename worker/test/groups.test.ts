@@ -1,6 +1,6 @@
 import { after, before, beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cleanLink, groupTable } from '../../shared/group.ts'
+import { cleanChat, cleanLink, groupTable } from '../../shared/group.ts'
 import { makeEnv } from './fakes.ts'
 import { startSupabase, SUPABASE } from './supabase.ts'
 
@@ -51,7 +51,7 @@ test('grupo: criar, apresentar para quem está fora e só mostrar o resto para m
   assert.equal((await as.beto('GET', '/ZZZZZZ')).status, 404)
   assert.match((await as.beto('POST', '/ZZZZZZ/join')).data.error, /Não achei/)
   for (let i = 0; i < 2; i++) assert.equal((await as.beto('POST', `/${g.code}/join`)).data.group.members, 2)
-  assert.deepEqual((await as.beto('GET', '')).data.groups, [{ code: g.code, kind: 'grupo', name: NEW.name, members: 2 }])
+  assert.deepEqual((await as.beto('GET', '')).data.groups, [{ code: g.code, kind: 'grupo', name: NEW.name, members: 2, unread: 0 }])
 
   assert.equal((await as.beto('PUT', `/${g.code}`, SHOP)).status, 403)
   assert.equal((await as.ana('PUT', `/${g.code}`, SHOP)).data.group.name, 'Loja do Porto')
@@ -197,6 +197,104 @@ test('grupo: limites, convite só para amigo, conta suspensa e grupo apagado por
   assert.equal((await as.admin1('GET', `/${code}`)).data.admin, true)
   assert.equal((await as.admin1('DELETE', `/${code}`)).status, 200)
   assert.equal((await as.ana('GET', `/${code}`)).status, 404)
+})
+
+test('recados: só membros leem e escrevem, com contador de novos', async () => {
+  const { as, call, make, raw } = await setup('ana', 'beto', 'caio', 'admin1')
+  const code = await make(NEW, 'beto')
+  const texts = (r: { data: any }) => r.data.messages.map((m: any) => `${m.user}: ${m.text}`)
+  const unread = async (u: string) => (await as[u]('GET', '')).data.groups[0].unread
+  assert.deepEqual((await as.ana('GET', `/${code}/chat`)).data, { messages: [], more: false })
+  assert.deepEqual(texts(await as.ana('POST', `/${code}/chat`, { text: '  Sexta às 19h?\u202e ' })), ['ana: Sexta às 19h?'])
+  for (const text of ['', ' \n ', '\u200b', 'x'.repeat(501)]) assert.equal((await as.ana('POST', `/${code}/chat`, { text })).status, 400)
+  assert.equal((await as.ana('POST', `/${code}/chat`, { text: 'x'.repeat(500) })).status, 200)
+
+  // De fora não lê, não escreve, não apaga e não denuncia.
+  const id = (await as.ana('GET', `/${code}/chat`)).data.messages[0].id
+  assert.equal((await call('GET', `/api/groups/${code}/chat`)).status, 401)
+  assert.equal((await as.caio('GET', `/${code}/chat`)).status, 404)
+  assert.equal((await as.caio('POST', `/${code}/chat`, { text: 'oi' })).status, 404)
+  assert.equal((await as.caio('DELETE', `/${code}/chat/${id}`)).status, 404)
+  assert.equal((await raw.caio('POST', '/api/report', { group: code, msg: id, reason: 'ofensa' })).status, 404)
+  assert.equal((await call('POST', '/api/report', { group: code, msg: id, reason: 'ofensa' })).status, 404)
+
+  assert.deepEqual([await unread('ana'), await unread('beto')], [0, 2])
+  await as.beto('GET', `/${code}/chat?before=${id}`)
+  assert.equal(await unread('beto'), 2)
+  await as.beto('GET', `/${code}/chat`)
+  assert.equal(await unread('beto'), 0)
+  // Quem entra depois lê os antigos, mas eles não contam como novos.
+  await as.caio('POST', `/${code}/join`)
+  assert.equal(await unread('caio'), 0)
+  assert.equal((await as.caio('GET', `/${code}/chat`)).data.messages.length, 2)
+
+  await raw.admin1('POST', '/api/admin/suspensions', { user: 'beto', days: 7, reason: 'teste' })
+  assert.equal((await as.beto('POST', `/${code}/chat`, { text: 'oi' })).status, 403)
+})
+
+test('recados: páginas, limite de envio e prazo de 90 dias', async () => {
+  const { as, make } = await setup('ana', 'beto')
+  const code = await make(NEW, 'beto')
+  await db.pg.exec(`insert into group_messages (grp, account, text, sent_at) select '${code}', 'ana', 'r' || n, now() - interval '2 hours' from generate_series(1, 120) n`)
+  const page = async (q = '') => (await as.beto('GET', `/${code}/chat${q}`)).data
+  const a = await page()
+  const b = await page(`?before=${a.messages[0].id}`)
+  const c = await page(`?before=${b.messages[0].id}`)
+  assert.deepEqual([a, b, c].map((p) => [p.messages.length, p.messages[0].text, p.messages.at(-1).text, p.more]), [[50, 'r71', 'r120', true], [50, 'r21', 'r70', true], [20, 'r1', 'r20', false]])
+  for (let i = 0; i < 10; i++) assert.equal((await as.beto('POST', `/${code}/chat`, { text: `oi ${i}` })).status, 200)
+  assert.equal((await as.beto('POST', `/${code}/chat`, { text: 'oi' })).status, 429)
+  await db.pg.exec(`update group_messages set sent_at = now() - interval '91 days' where account = 'ana'`)
+  assert.equal((await page()).messages.length, 10)
+  await db.pg.exec('select daily_cleanup()')
+  assert.equal((await db.pg.query('select 1 from group_messages')).rows.length, 10)
+})
+
+test('recados: apagar, bloquear, denunciar e o que some junto com a pessoa', async () => {
+  const { as, make, raw } = await setup('ana', 'beto', 'caio', 'davi', 'admin1')
+  const code = await make(NEW, 'beto', 'caio', 'davi')
+  const say = async (u: string, text: string) => (await as[u]('POST', `/${code}/chat`, { text })).data.messages.at(-1).id as number
+  const seen = async (u: string) => (await as[u]('GET', `/${code}/chat`)).data.messages.map((m: any) => m.text)
+  const del = async (u: string, id: number) => (await as[u]('DELETE', `/${code}/chat/${id}`)).status
+  const [a1, b1, b2, c1] = [await say('ana', 'a1'), await say('beto', 'b1'), await say('beto', 'b2'), await say('caio', 'c1')]
+  assert.deepEqual([await del('caio', a1), await del('caio', c1), await del('ana', b1), await del('ana', b1)], [404, 200, 200, 404])
+  // Recado de outro grupo não sai por este código, nem com a equipe deste.
+  const other = (await as.caio('POST', '', NEW)).data.group.code
+  assert.equal((await as.caio('DELETE', `/${other}/chat/${b2}`)).status, 404)
+
+  // Denúncia: o texto e o autor vêm do servidor, mesmo que o app diga outra coisa.
+  assert.equal((await raw.beto('POST', '/api/report', { group: code, msg: b2, reason: 'ofensa' })).status, 400)
+  assert.equal((await raw.ana('POST', '/api/report', { group: code, msg: b2, reason: 'ofensa', acc: 'davi', name: 'davi' })).status, 200)
+
+  // Bloquear esconde só para quem bloqueou.
+  await raw.ana('POST', '/api/blocks', { acc: 'beto' })
+  await say('beto', 'b3')
+  assert.deepEqual([await seen('ana'), await seen('beto'), await seen('caio')], [['a1'], ['a1', 'b2', 'b3'], ['a1', 'b2', 'b3']])
+  await say('beto', 'b4')
+  assert.equal((await as.ana('GET', '')).data.groups[0].unread, 0)
+
+  assert.equal(await del('beto', b2), 200)
+  const [f] = (await raw.admin1('GET', '/api/feedback')).data.list
+  const { at, ...m } = f.report.message
+  assert.ok(Math.abs(at - Date.now()) < 60_000)
+  assert.deepEqual([f.reported, f.report.name, f.report.verified, m], ['beto', 'beto', true, { id: b2, text: 'b2', group: code, groupName: NEW.name }])
+  // Quem cuida do app apaga sem ser membro.
+  assert.equal(await del('admin1', a1), 200)
+
+  // Tirado do grupo, saiu ou apagou a conta: os recados vão junto.
+  await say('caio', 'c2')
+  await say('davi', 'd1')
+  await say('ana', 'a2')
+  await as.ana('POST', `/${code}/role`, { user: 'beto', role: 'fora' })
+  assert.equal((await as.beto('GET', `/${code}/chat`)).status, 404)
+  assert.equal((await as.beto('POST', `/${code}/chat`, { text: 'volta' })).status, 404)
+  await as.caio('POST', `/${code}/leave`)
+  await raw.davi('POST', '/api/me/delete', { confirm: 'davi', pass: 'segredo1' })
+  assert.deepEqual(await seen('ana'), ['a2'])
+  assert.equal((await db.pg.query('select 1 from group_messages')).rows.length, 1)
+})
+
+test('recado: limpa o texto sem estragar emoji', () => {
+  assert.deepEqual(['a\r\nb', 'a\n\n \n\nb', '\u200b\u202e', '👨‍👩‍👧 🏴󠁧󠁢󠁥󠁮󠁧󠁿', 'a\ud800b\0', 'a\tb', null].map(cleanChat), ['a\nb', 'a\n\nb', '', '👨‍👩‍👧 🏴󠁧󠁢󠁥󠁮󠁧󠁿', 'ab', 'a b', ''])
 })
 
 test('grupo: apagar a conta tira a pessoa; sem membros, o grupo some', async () => {

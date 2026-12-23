@@ -8,6 +8,8 @@ export default {
   'Abrir': 'Open',
   'Abrir: {}': 'Open: {}',
   'Ver todas ({n})': 'See all ({})',
+  'Recados no grupo': 'Group messages',
+  'Converse com os membros na aba “Recados” da página do grupo: combine partidas e avise dos torneios': 'Chat with the members in the “Messages” tab of the group page: set up matches and announce tournaments',
   'Mudou a lista? A antiga fica guardada. Em “Versões”, no montador, veja qual ganha mais e volte se quiser': 'Changed your list? The old one is kept. In “Versions”, in the deck builder, see which one wins more and go back if you like',
   'Combine dia e hora com um amigo e receba um aviso no celular quando estiver chegando': 'Set a day and time with a friend and get a notice on your phone when it\'s coming up',
   'Seu perfil num link': 'Your profile in a link',

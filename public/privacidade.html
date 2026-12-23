@@ -87,7 +87,7 @@
           </tr>
           <tr>
             <th scope="row">Denúncias</th>
-            <td>Quem denunciou, quem foi denunciado, o motivo, o relato, o código da sala e, na Partida rápida, um código embaralhado que reconhece o navegador do denunciado, para cuidarmos da segurança das partidas. Só quem cuida do site lê, e o denunciado não fica sabendo quem denunciou.</td>
+            <td>Quem denunciou, quem foi denunciado, o motivo, o relato, o código da sala, o recado do grupo, se a denúncia for sobre um, e, na Partida rápida, um código embaralhado que reconhece o navegador do denunciado, para cuidarmos da segurança das partidas. Só quem cuida do site lê, e o denunciado não fica sabendo quem denunciou.</td>
             <td>Até a denúncia ser apagada por quem cuida do site.</td>
           </tr>
           <tr>
@@ -144,6 +144,11 @@
             <th scope="row">Grupos e lojas</th>
             <td>Nome, descrição, endereço e link da página, que qualquer pessoa com o link ou o código vê. Membros, quem ajuda a cuidar, quem foi tirado, torneios marcados e partidas do ranking, com data, líderes e turnos: só os membros veem, e a lista de quem foi tirado só quem cuida vê.</td>
             <td>A página, até ser apagada ou ficar sem membros. As partidas, por 1 ano. Ao sair ou apagar a conta, suas partidas saem do ranking.</td>
+          </tr>
+          <tr>
+            <th scope="row">Recados nos grupos</th>
+            <td>O texto que você escreveu, a hora e o seu usuário, e qual foi o último recado que você viu, para mostrar quantos são novos. Todos os membros do grupo leem, inclusive quem entrar depois. Os recados não são criptografados de ponta a ponta: quem cuida do site lê um recado quando ele é denunciado.</td>
+            <td>Por 90 dias, ou até o recado ser apagado por você ou por quem cuida do grupo ou do site, o grupo ser apagado, ou você sair do grupo, ser tirado dele ou apagar a conta.</td>
           </tr>
           <tr>
             <th scope="row">Meta do app</th>
@@ -236,7 +241,7 @@
         <li>Por até 60 dias, seu nome de usuário e a hora em que a conta foi apagada, só para encerrar os acessos abertos em outros aparelhos.</li>
         <li>Por até 14 dias, seus dados nas cópias de segurança do banco. Elas só servem para recuperar o site depois de um problema, e nesse caso sua conta continua apagada.</li>
         <li>Suas mensagens de “Bugs e sugestões”, sem o seu usuário e sem o contato que você deixou.</li>
-        <li>As denúncias que você fez ou recebeu, sem o seu usuário. Fica o nome que o denunciado usava na partida.</li>
+        <li>As denúncias que você fez ou recebeu, sem o seu usuário. Fica o nome que o denunciado usava na partida ou, se a denúncia for sobre um recado de grupo, o nome da conta e o recado, até a denúncia ser apagada.</li>
         <li>Se você estiver suspenso, a suspensão, sem a sua conta: o nome usado na partida, o motivo, o prazo e o código embaralhado dos navegadores.</li>
         <li>Seu nome no histórico de quem jogou com você, em torneios, em decks que você mandou e em partidas compartilhadas por link. Partidas compartilhadas e decks enviados somem nos prazos da tabela. Para o resto, faça um pedido como explicado em “Seus direitos”.</li>
         <li>O que está salvo no seu aparelho, até você limpar os dados do site no navegador.</li>
@@ -261,7 +266,7 @@
       <p>Estes serviços recebem o seu endereço IP e dados técnicos do navegador quando são usados. Eles têm políticas próprias, e parte deles fica fora do Brasil.</p>
       <ul>
         <li><strong>Cloudflare:</strong> hospeda o site e guarda o que é temporário (logins abertos, avisos e limites de uso), os torneios, a última vez online, a contagem de uso, os encontros na Partida rápida, as partidas compartilhadas, as fotos de perfil e uma cópia de segurança diária do banco de dados, apagada depois de 14 dias.</li>
-        <li><strong>Supabase:</strong> guarda contas, perfis, rankings, decks, amigos, bloqueios, denúncias, suspensões, placar entre amigos, ligas, partidas marcadas, grupos e lojas, coleção de cartas, visual da mesa, situação da foto de perfil, conquistas e missões, desafio do dia, desafios entre amigos, treinos, correções de cartas, bugs e sugestões e erros do app, num banco de dados em São Paulo.</li>
+        <li><strong>Supabase:</strong> guarda contas, perfis, rankings, decks, amigos, bloqueios, denúncias, suspensões, placar entre amigos, ligas, partidas marcadas, grupos e lojas, recados dos grupos, coleção de cartas, visual da mesa, situação da foto de perfil, conquistas e missões, desafio do dia, desafios entre amigos, treinos, correções de cartas, bugs e sugestões e erros do app, num banco de dados em São Paulo.</li>
         <li><strong>PeerJS e Google:</strong> ajudam os dois aparelhos a se encontrarem para a partida. O PeerJS também pode repassar o vídeo e a voz criptografados.</li>
         <li><strong>GitHub, DotGG, OPTCG API e Limitless TCG:</strong> entregam os textos e as imagens das cartas.</li>
         <li><strong>Google, Mozilla, Apple ou Microsoft:</strong> entregam os avisos, conforme o seu navegador.</li>
