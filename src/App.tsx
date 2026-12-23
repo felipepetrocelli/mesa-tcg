@@ -390,7 +390,7 @@ export default function App() {
     if (msgCtx.current) handleRoomMessage(m, msgCtx.current)
   }, [])
 
-  const startRoom = async (isHost: boolean, code: string) => {
+  const startRoom = async (isHost: boolean, code: string, waitHost = false) => {
     let stream = local
     if (!stream) {
       if (mode !== 'virtual') return
@@ -419,6 +419,7 @@ export default function App() {
     const r = new Room({
       isHost,
       code,
+      waitHost,
       localStream: stream,
       events: {
         onStatus: (s, d) => {
@@ -1604,6 +1605,10 @@ export default function App() {
         }}
         onJoin={(code) => void startRoom(false, code)}
         onHost={(code) => void startRoom(true, code)}
+        onMeetup={(code, host) => {
+          setOpenRoom(false)
+          void startRoom(host, code, !host)
+        }}
         mode={mode}
         setMode={setMode}
         decks={playDecks}

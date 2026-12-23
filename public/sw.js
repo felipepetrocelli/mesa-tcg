@@ -46,16 +46,43 @@ const EN = [
   [/^(.+) chamou você para uma partida com cartas físicas\. .*$/, '$1 invited you to a match with physical cards. Tap to join the room.'],
   [/^(.+) chamou você para uma partida com deck digital\. .*$/, '$1 invited you to a match with a virtual deck. Tap to join the room.'],
   [/^(.+) chamou você para uma partida .*$/, '$1 invited you to a match. Tap to join the room.'],
+  // Agenda (worker/routes/meetups.ts e worker/services/reminders.ts)
+  [/^Partida marcada\?$/, 'Match request'],
+  [/^(.+) quer jogar com você com cartas físicas: (.+)\. Você pode\?$/, '$1 wants to play you with physical cards: $2. Can you make it?'],
+  [/^(.+) quer jogar com você com deck digital: (.+)\. Você pode\?$/, '$1 wants to play you with virtual decks: $2. Can you make it?'],
+  [/^Partida confirmada$/, 'Match confirmed'],
+  [/^(.+) aceitou: (.+)\.$/, '$1 accepted: $2.'],
+  [/^Outro horário$/, 'New time'],
+  [/^(.+) propôs outro horário para a partida: (.+)\. Você pode\?$/, '$1 suggested a new time for your match: $2. Can you make it?'],
+  [/^Partida recusada$/, 'Match declined'],
+  [/^(.+) não pode jogar: (.+)\.$/, '$1 can\'t play: $2.'],
+  [/^Partida desmarcada$/, 'Match canceled'],
+  [/^(.+) desmarcou a partida: (.+)\.$/, '$1 canceled the match: $2.'],
+  [/^Seu oponente chegou$/, 'Your opponent is here'],
+  [/^(.+) já está na sala esperando você\.$/, '$1 is in the room waiting for you.'],
+  [/^Hora da partida$/, 'Match time'],
+  [/^Sua partida com (.+) é agora\. .*$/, 'Your match with $1 is now. Tap to join the room.'],
+  [/^Partida chegando$/, 'Match coming up'],
+  [/^Você joga com (.+): (.+)\. A sala já está aberta\.$/, 'You play $1: $2. The room is open.'],
   [/^Partida em destaque$/, 'Featured match'],
   [/^(.+) quer mostrar uma partida de vocês nos destaques da semana\. .*$/, '$1 wants to feature one of your matches this week. Do you approve?'],
 ]
-async function translator() {
+async function english() {
   const r = await caches.match('/lang', { cacheName: 'playmat-live-lang' }).catch(() => null)
-  if (!r || (await r.text()) !== 'en') return (t) => t
+  return !!r && (await r.text()) === 'en'
+}
+function translator(en) {
+  if (!en) return (t) => t
   return (t) => {
     const hit = EN.find(([re]) => re.test(t))
     return hit ? t.replace(hit[0], hit[1]) : t
   }
+}
+// Aviso com hora marcada: escreve o horário no fuso deste aparelho.
+function bodyOf(m, en) {
+  if (!m.text || !m.at) return m.body || ''
+  const lang = en ? (/^en\b/i.test(navigator.language) ? navigator.language : 'en-US') : 'pt-BR'
+  return m.text.replace('{quando}', new Date(m.at).toLocaleString(lang, { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))
 }
 // Aviso com o app fechado: o servidor só "toca" o aparelho; o texto vem de /api/push/inbox.
 self.addEventListener('push', (e) => {
@@ -72,9 +99,10 @@ self.addEventListener('push', (e) => {
         /* sem rede */
       }
       if (!msgs.length) msgs = [{ title: 'Playmat Live', body: 'Você tem um aviso novo.', url: '/' }]
-      const tr = await translator()
+      const en = await english()
+      const tr = translator(en)
       for (const m of msgs)
-        await self.registration.showNotification(tr(m.title || 'Playmat Live'), { body: tr(m.body || ''), tag: m.tag, data: { url: m.url || '/' }, icon: '/icon-192.png', badge: '/icon-192.png', vibrate: [120, 60, 120], renotify: !!m.tag })
+        await self.registration.showNotification(tr(m.title || 'Playmat Live'), { body: tr(bodyOf(m, en)), tag: m.tag, data: { url: m.url || '/' }, icon: '/icon-192.png', badge: '/icon-192.png', vibrate: [120, 60, 120], renotify: !!m.tag })
     })(),
   )
 })

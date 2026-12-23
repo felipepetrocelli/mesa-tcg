@@ -73,6 +73,8 @@ export class Room {
   private localStream: MediaStream
   private ev: RoomEvents
   private closed = false
+  /** Partida marcada: o convidado pode chegar antes e espera o anfitrião abrir a sala. */
+  private waitHost: boolean
   /** Já esteve conectado: quedas viram tentativas automáticas de reconexão. */
   private wasConnected = false
   private retryTimer: ReturnType<typeof setTimeout> | null = null
@@ -131,7 +133,8 @@ export class Room {
     if (this.remote) peer.call(peerId, this.remote, { metadata: { who: 'guest' } })
   }
 
-  constructor(opts: { isHost: boolean; code: string; localStream: MediaStream; events: RoomEvents }) {
+  constructor(opts: { isHost: boolean; code: string; localStream: MediaStream; events: RoomEvents; waitHost?: boolean }) {
+    this.waitHost = !!opts.waitHost
     this.isHost = opts.isHost
     this.code = normalizeCode(opts.code)
     this.localStream = opts.localStream
@@ -328,6 +331,9 @@ export class Room {
       } else if (type === 'peer-unavailable' && !this.isHost && this.wasConnected) {
         // O anfitrião caiu ou recarregou: continua tentando.
         this.ev.onStatus('reconectando', 'esperando o oponente voltar…')
+        this.scheduleRetry()
+      } else if (type === 'peer-unavailable' && this.waitHost) {
+        this.ev.onStatus('conectando', 'seu oponente ainda não chegou, a partida abre sozinha quando ele entrar…')
         this.scheduleRetry()
       } else if (type === 'peer-unavailable') {
         this.ev.onStatus('erro', 'Sala não encontrada. Confira o código ou peça um link novo.')

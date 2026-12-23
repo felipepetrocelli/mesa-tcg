@@ -17,7 +17,8 @@
   // Sessões, limites, avisos, replays e backups do Supabase (docs/supabase.md). Sem "id": o Wrangler cria o namespace KV sozinho no primeiro deploy.
   "kv_namespaces": [{ "binding": "DB" }],
   // Rotina diária (scheduled em worker/index.ts): apaga o que venceu no Supabase e guarda o backup no KV. Horário UTC.
-  "triggers": { "crons": ["17 9 * * *"] },
+  // A cada 5 minutos: lembretes das partidas marcadas (o texto precisa ser igual ao REMINDERS_CRON).
+  "triggers": { "crons": ["17 9 * * *", "*/5 * * * *"] },
   // Fila para achar oponente (partida rápida).
   "durable_objects": {
     "bindings": [

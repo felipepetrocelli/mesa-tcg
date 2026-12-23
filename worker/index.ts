@@ -27,6 +27,7 @@ import * as goals from './routes/goals.ts'
 import * as highlights from './routes/highlights.ts'
 import * as leagues from './routes/leagues.ts'
 import * as looks from './routes/looks.ts'
+import * as meetups from './routes/meetups.ts'
 import * as oauth from './routes/oauth.ts'
 import * as play from './routes/play.ts'
 import * as profile from './routes/profile.ts'
@@ -34,6 +35,11 @@ import * as push from './routes/push.ts'
 import * as safety from './routes/safety.ts'
 import * as training from './routes/training.ts'
 import { daily } from './services/backup.ts'
+import { sendReminders } from './services/reminders.ts'
+
+const SITE = 'https://mesa-tcg.favpetrocelli.workers.dev'
+/** Rotina dos lembretes da agenda; igual ao texto em `crons`, no wrangler.jsonc. */
+const REMINDERS_CRON = '*/5 * * * *'
 
 export { Matchmaker } from './durable/matchmaker.ts'
 export { Ranked } from './durable/ranked.ts'
@@ -57,6 +63,7 @@ const authRoutes: Route<AuthCtx>[] = [
   ...auth.authRoutes,
   ...friends.authRoutes,
   ...leagues.authRoutes,
+  ...meetups.authRoutes,
   ...highlights.authRoutes,
   ...play.authRoutes,
   ...feedback.authRoutes,
@@ -97,10 +104,11 @@ export default {
     }
     return env.ASSETS.fetch(req)
   },
-  /** Uma vez por dia (crons no wrangler.jsonc): limpeza e backup. O acesso também evita que o plano gratuito do Supabase pause o projeto por falta de uso. */
-  async scheduled(_: unknown, env: Env): Promise<void> {
+  /** Lembretes da agenda, a cada 5 minutos. E, uma vez por dia (crons no wrangler.jsonc), limpeza e backup. O acesso também evita que o plano gratuito do Supabase pause o projeto por falta de uso. */
+  async scheduled(event: { cron?: string } | null, env: Env): Promise<void> {
     if (!env.DB) return
-    await daily(async () => ({ ...env, DB: await openDb(env) }), env, 'https://mesa-tcg.favpetrocelli.workers.dev')
+    if (event?.cron === REMINDERS_CRON) return void (await sendReminders({ ...env, DB: await openDb(env) }, SITE))
+    await daily(async () => ({ ...env, DB: await openDb(env) }), env, SITE)
     await cleanMatches(env)
   },
 }

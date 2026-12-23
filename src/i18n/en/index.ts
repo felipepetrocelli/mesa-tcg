@@ -1,5 +1,6 @@
 /** Dicionário inglês inteiro (baixado só por quem usa o app em inglês). */
 import account from './account.ts'
+import agenda from './agenda.ts'
 import app from './app.ts'
 import camera from './camera.ts'
 import common from './common.ts'
@@ -16,4 +17,4 @@ import safety from './safety.ts'
 import server from './server.ts'
 import tourney from './tourney.ts'
 
-export default { ...account, ...app, ...camera, ...common, ...daily, ...decks, ...game, ...goals, ...highlights, ...league, ...look, ...online, ...rules, ...safety, ...server, ...tourney } as Record<string, string>
+export default { ...account, ...agenda, ...app, ...camera, ...common, ...daily, ...decks, ...game, ...goals, ...highlights, ...league, ...look, ...online, ...rules, ...safety, ...server, ...tourney } as Record<string, string>
