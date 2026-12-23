@@ -2104,6 +2104,7 @@ for (const mobile of [false, true])
       const hint = async (root) => {
         await R.click(`${root} .tip-btn`)
         await R.waitForSelector('.tip-box', { timeout: 20000 })
+        await R.waitForTimeout(600) // a janela rola até a dica
         const b = await R.locator('.tip-box').boundingBox()
         const v = R.viewportSize()
         assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.width <= v.width && b.y + b.height <= v.height, 'dica fora da tela')
