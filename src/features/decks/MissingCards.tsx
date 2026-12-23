@@ -38,7 +38,7 @@ export function MissingCards({ deck, owned, byId, onChange }: Props) {
               <span className="db-cap" title={c?.name}>
                 {c?.name ?? m.id}
               </span>
-              <a className="col-price" href={priceUrl(m.id, c?.name)} target="_blank" rel="noopener noreferrer" title={`Ver o preço de ${c?.name ?? m.id} na Liga One Piece`}>
+              <a className="col-price" href={priceUrl(m.id)} target="_blank" rel="noopener noreferrer" title={`Ver o preço de ${c?.name ?? m.id} na Liga One Piece`}>
                 Ver preço
               </a>
               <button className="small-btn" title={`Marcar mais 1 ${c?.name ?? m.id} na coleção`} onClick={() => onChange({ [m.id]: (owned[m.id] ?? 0) + 1 })}>
