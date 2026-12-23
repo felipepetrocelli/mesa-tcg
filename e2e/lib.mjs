@@ -23,6 +23,8 @@ export async function page(browser, { mobile = false, decks = null, errs = [] } 
     localStorage.setItem('mesa.tut.game', '1')
     localStorage.setItem('mesa.camwiz', '1')
     localStorage.setItem('mesa.sfx', '0')
+    // Data no futuro: a janela de novidades não abre sozinha no meio dos testes.
+    if (!localStorage.getItem('mesa.news.v1')) localStorage.setItem('mesa.news.v1', '{"seen":[],"at":9e15}')
     if (d) localStorage.setItem('mesa.decks.v1', JSON.stringify(d))
   }, decks)
   await c.route(/dotgg|optcgapi|digitaloceanspaces|limitless/, (r) => r.abort())

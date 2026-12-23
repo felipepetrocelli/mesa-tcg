@@ -1798,6 +1798,52 @@ for (const mobile of [false, true])
     }
   })
 
+for (const mobile of [false, true])
+  test(`novidades: abre sozinha uma vez para quem já conhece o app, não na primeira visita nem com link (23/12, ${mobile ? 'celular' : 'PC'})`, async (errs) => {
+    const web = await serveDist()
+    const shot = async (P, n) => process.env.SHOTS && (await P.waitForTimeout(400), await P.screenshot({ path: `${process.env.SHOTS}/${mobile ? 'celular' : 'pc'}-${n}.png` }))
+    try {
+      const R = await page(browser, { errs, mobile })
+      await R.addInitScript(() => sessionStorage.ok || localStorage.removeItem('mesa.news.v1'))
+      // Veio por um link de sala: a janela espera a próxima visita.
+      await R.goto(`${web.url}?sala=ABCD`)
+      await R.waitForSelector('.news-dot')
+      assert.equal(await R.locator('.dialog.news').count(), 0, 'abriu por cima do link da sala')
+      await R.goto(web.url)
+      await R.waitForSelector('.dialog.news')
+      assert.equal(await R.locator('.news-list li').count(), 5)
+      const b = await R.locator('.dialog.news').boundingBox(), v = R.viewportSize()
+      assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.width <= v.width && b.y + b.height <= v.height, 'janela fora da tela')
+      await shot(R, 'janela')
+      await R.click('.news-foot >> text=Ver todas')
+      assert.ok((await R.locator('.news-list li').count()) > 5)
+      assert.ok(await R.locator('.news-foot .primary').isVisible())
+      await R.locator('.news-list li', { hasText: 'Missões e conquistas' }).locator('button').click()
+      await R.waitForSelector('.lp-goals')
+      assert.equal(await R.locator('.dialog.news').count(), 0)
+      // Já viu: não abre de novo, a bolinha some e o botão continua lá.
+      await R.evaluate(() => (sessionStorage.ok = '1'))
+      await R.reload()
+      await homeTab(R, 'Jogar')
+      await R.waitForSelector('.news-open')
+      assert.equal(await R.locator('.dialog.news, .news-dot').count(), 0, 'abriu de novo')
+      await shot(R, 'inicio')
+      await R.click('.news-open')
+      await R.click('.news-foot >> text=Ver todas')
+      await R.locator('.news-list li', { hasText: 'Meta do app' }).locator('button').click()
+      await R.waitForSelector('.dialog.meta')
+
+      // Primeira visita: só o passo a passo; nada conta como novidade depois.
+      const N = await page(browser, { errs, mobile })
+      await N.addInitScript(() => sessionStorage.ok || ['mesa.news.v1', 'mesa.tut.lobby'].forEach((k) => localStorage.removeItem(k)))
+      await N.goto(web.url)
+      await N.waitForSelector('.tut')
+      assert.equal(await N.locator('.dialog.news, .news-dot').count(), 0, 'novidades na primeira visita')
+    } finally {
+      web.close()
+    }
+  })
+
 let fail = 0
 for (const c of cases) {
   if (only && !c.name.includes(only)) continue

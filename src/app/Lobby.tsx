@@ -9,6 +9,8 @@ import { usePhone } from '../shared/usePhone'
 import { HomeNav, type HomeTab } from './HomeNav'
 import { StartHere, useNewcomer } from './StartHere'
 import { Tile } from './Tile'
+import { markNews, newsDue, readNews, unseenNews, type NewsGo } from './news'
+import { NewsView } from './NewsView'
 import { FriendsPanel } from '../features/online/FriendsPanel'
 import { GoalsPanel } from '../features/goals/Goals'
 import { readDaily, streakOf } from '../features/game/daily'
@@ -89,6 +91,8 @@ type Props = {
 
 /** Celular: ao sair de um treino, a tela inicial volta na mesma parte. */
 let lastTab: HomeTab = 'jogar'
+/** As novidades só abrem sozinhas ao abrir o app, não na volta de uma partida. */
+let newsAsked = false
 
 export function Lobby(p: Props) {
   const [code, setCode] = useState(p.initialCode)
@@ -105,6 +109,23 @@ export function Lobby(p: Props) {
   useEffect(() => {
     if (p.mode === 'fisico' && p.preview && !tut && !localStorage.getItem(CAMWIZ_KEY)) setCamWiz(true)
   }, [p.mode, p.preview, tut])
+  // Novidades: abrem sozinhas para quem já conhece o app e não veio fazer outra coisa (link, partida em andamento, câmera).
+  const [fresh, setFresh] = useState(() => unseenNews(readNews()).map((n) => n.id))
+  const [news, setNews] = useState(false)
+  const openNews = () => {
+    markNews()
+    setNews(true)
+  }
+  useEffect(() => {
+    if (newsAsked) return
+    newsAsked = true
+    if (tut) {
+      // Primeira visita: tudo é novo, então nada é novidade.
+      markNews()
+      setFresh([])
+    } else if (!p.resume && !location.search && !(p.mode === 'fisico' && !localStorage.getItem(CAMWIZ_KEY)) && newsDue(readNews(), Date.now())) openNews()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   // Celular: uma parte por vez, trocada na barra de baixo. No PC tudo aparece junto.
   const phone = usePhone()
   const [tab, setTab_] = useState<HomeTab>(lastTab)
@@ -201,6 +222,27 @@ export function Lobby(p: Props) {
     })
   }
 
+  /** Mostra uma parte da tela inicial (no celular, troca a aba antes). */
+  const reveal = (t: HomeTab, sel: string) => {
+    setTab(t)
+    setTimeout(() => document.querySelector(sel)?.scrollIntoView({ block: 'start', behavior: SMOOTH }))
+  }
+  const newsGo: Record<NewsGo, (() => void) | undefined> = {
+    online: () => reveal('jogar', '.lp-online'),
+    missoes: () => reveal('competir', '.lp-goals'),
+    robo: p.onSolo && (() => { hit('bot', ux()); solo('1') }),
+    treino: p.onTrain,
+    desafio: p.onDaily,
+    visual: p.onLook,
+    decks: p.onOpenDecks,
+    colecao: () => setCollection(true),
+    cartas: () => setNewSet(''),
+    meta: () => setMeta(true),
+    destaques: p.byId && (() => setHighlights(true)),
+    liga: () => setLeague(''),
+    historico: p.onHistory,
+  }
+
   const virtual = p.mode === 'virtual'
   const deck = p.decks[p.deckIdx] as Deck | undefined
   const leader = deck?.leader ? p.byId?.get(deck.leader) : undefined
@@ -244,6 +286,10 @@ export function Lobby(p: Props) {
             <button className="tut-open" onClick={() => setRules(true)}>
               <Icon name="book" size={17} /> Regras
             </button>
+            <button className="tut-open news-open" onClick={openNews} title={fresh.length ? 'Há novidades que você ainda não viu' : 'O que mudou no app'}>
+              <Icon name="gift" size={17} /> Novidades
+              {fresh.length > 0 && <i className="news-dot" />}
+            </button>
             <FeedbackButton where="lobby" />
             <LangButton />
           </div>}
@@ -253,6 +299,16 @@ export function Lobby(p: Props) {
       {iosTip && <div className="resume-bar small">No iPhone/iPad: no Safari, toque em Compartilhar (□↑, ou dentro do botão ⋯) e depois em “Adicionar à Tela de Início”. Abra o app pelo ícone novo, entre na sua conta de novo e toque em “Ligar avisos”.</div>}
       {tut && <Tutorial id="lobby" steps={LOBBY_STEPS} onClose={() => setTut(false)} />}
       {rules && <RulesView onClose={() => setRules(false)} />}
+      {news && (
+        <NewsView
+          fresh={fresh}
+          go={newsGo}
+          onClose={() => {
+            setNews(false)
+            setFresh([])
+          }}
+        />
+      )}
 
       {p.resume && (
         <div className="resume-bar">
