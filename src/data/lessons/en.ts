@@ -259,10 +259,10 @@ export default {
     care: ['Use the DON!! −1 effects before the Leader\'s effect: it only gives back what is in the DON!! deck.', 'The 4 rested DON!! need a Character on the field: play one before using the Leader.'],
     why: {
       hand: 'Swap it. Only Ohm is a Character, and with 2000 power. The events spend DON!! and don\'t hold the field, and the Leader\'s 4 rested DON!! need a Character worth powering up. Look for the 6-cost Enel or Trafalgar Law.',
-      turn: '',
+      turn: 'Use the Leader every turn: he gives back 1 active DON!! and gives up to 4 rested ones to a Character, who attacks much harder. Here you go up to 5 active DON!!, enough to play the 5-cost Senor Pink. Law and Varie spend DON!! before the Leader has done his work.',
       win: [
-        '',
-        '',
+        'One hit is enough, and they have one blocker and one 2000 counter. You have three 5000 attacks: your Leader, Shura with the 3 rested DON!! the Leader\'s effect gives, and Ohm with the active DON!! you have left. They stop two.',
+        'You need two hits. The Leader with 1 DON!! reaches 6000 and beats the 1000 counter. Then use his effect on Shura: 3 rested DON!! plus the 2 active ones make 7000, which beats the 1000 in hand and the 1000 in their Life.',
       ],
     },
   },
@@ -330,7 +330,7 @@ export default {
     ],
     care: ['Vivi, Igaram, Pell and Chaka are not Animals: they don\'t get the Leader\'s bonus.', 'Don\'t hold Characters back for later: in this deck, a turn without a new attacker is a wasted turn.'],
     why: {
-      hand: 'Keep it. With your Leader, the Super Spot-Billed Duck Troops attack with 6000 as early as the 4 DON!! turn, and the 5-cost Karoo attacks with 8000 on the turn it enters. Vivi gives all of them another 1000.',
+      hand: 'Swap it. All five cards cost 5: you would spend four turns just watching. The deck is fast and wants to start with the 1 or 2-cost Vivi and Igaram, so the Super Spot-Billed Duck Troops already attack with 6000 or more on the 4 DON!! turn.',
       turn: 'Miss Buckingham Stussy is rested with 5000, and Accelegator already attacks with 7000 thanks to the Leader. Attacking costs no DON!!: you remove a Character from the field and can still play Chaka or another animal, which enter ready to attack.',
       win: [
         'You have two 6000 attacks against one blocker and one 1000 counter. The Leader uses 1 DON!!. The 3-cost Karoo enters with [Rush] and +1000 from your Leader, and 1 more DON!! completes the 6000.',

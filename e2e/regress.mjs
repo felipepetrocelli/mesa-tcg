@@ -178,6 +178,42 @@ for (const mobile of [false, true])
     }
   })
 
+// Aulas por líder: ler a aula, responder as duas perguntas, vencer uma mesa seguindo as dicas e voltar com o progresso.
+for (const mobile of [false, true])
+  test(`aulas por líder: perguntas, mesa para vencer e progresso (23/12, ${mobile ? 'celular' : 'PC'})`, async (errs) => {
+    const srv = await serveDist()
+    try {
+      const P = await page(browser, { errs, mobile })
+      await P.addInitScript(() => localStorage.setItem('mesa.botFast', '1'))
+      await P.goto(srv.url)
+      await homeTab(P, 'Treinar')
+      await P.click('button:has-text("Aulas por líder")')
+      await P.waitForSelector('.ls-grid li')
+      assert.equal(await P.locator('.ls-grid li').count(), 20)
+      await P.click('.ls-grid button:has-text("OP18-060")')
+      assert.equal(await P.locator('.ls-keys li').count(), 4)
+      await P.click('.ls-dialog >> text=Treinar as situações')
+      await P.click('.ls-drills button:has-text("Mão inicial")')
+      await P.click('.ls-opts >> text=Ficar com esta mão')
+      assert.match(await P.textContent('.ls-answer'), /Isso mesmo!Fique\./)
+      await P.click('.ls-answer >> text=Próxima situação')
+      await P.click('.ls-opts button:has-text("Saint Killingham")')
+      assert.match(await P.textContent('.ls-answer'), /Não é a melhor/)
+      await P.click('.ls-answer >> text=Próxima situação')
+      await P.click('.dy-dialog .primary')
+      await solveByHints(P, mobile)
+      assert.match(await P.textContent('.dy-end.won'), /Situação resolvida![\s\S]*9000/)
+      await P.click('.dy-end >> text=Voltar à aula')
+      await P.waitForSelector('.ls-drills')
+      assert.equal(await P.locator('.ls-mark.ok').count(), 2)
+      // Voltar à lista: o progresso aparece no Líder, e o treino abre com o deck dele.
+      await P.click('.ls-dialog >> text=Todos os Líderes')
+      assert.match(await P.textContent('.ls-grid button:has-text("OP18-060")'), /2 de 4 situações/)
+    } finally {
+      srv.close()
+    }
+  })
+
 // Desafio entre amigos: montar no PC, conferir, testar, mandar; o amigo resolve no celular e o placar chega em quem criou.
 test('desafio entre amigos: montar, mandar, resolver no celular e ver o placar (23/12)', async (errs) => {
   const srv = spawn(process.execPath, [`${ROOT}/e2e/api-server.mjs`], { stdio: ['ignore', 'pipe', 'inherit'] })

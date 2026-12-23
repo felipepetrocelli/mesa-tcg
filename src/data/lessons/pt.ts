@@ -114,8 +114,8 @@ export default {
     ],
     care: ['Só existe um Estágio em campo por vez: use o efeito do atual antes de trocar.', 'Não jogue todos os Estágios: na mão, cada um segura um ataque de 7000 no Líder.'],
     why: {
-      hand: 'Fique. Iceburg procura duas cartas no segundo turno, e o Líder joga uma dessas Cenas por turno devolvendo só 1 DON!!. Enquanto esperam na mão, cada Cena vale 3000 de counter.',
-      turn: 'Use o Líder antes de gastar DON!!: por 1 DON!! devolvido ele joga da mão uma Cena de custo 5, que compra 1 carta e põe 1 DON!! de volta descansado. Você ainda fica com 6 DON!! ativos, o bastante para jogar o Luffy ou o Franky de custo 6 no mesmo turno.',
+      hand: 'Fique. Iceburg procura duas cartas no segundo turno, e o Líder joga um desses Estágios por turno devolvendo só 1 DON!!. Enquanto esperam na mão, cada Estágio vale 3000 de counter.',
+      turn: 'Use o Líder antes de gastar DON!!: por 1 DON!! devolvido ele joga da mão um Estágio de custo 5, que compra 1 carta e põe 1 DON!! de volta descansado. Você ainda fica com 6 DON!! ativos, o bastante para jogar o Luffy ou o Franky de custo 6 no mesmo turno.',
       win: [
         'Basta um acerto. Zoro & Sogeking com 6000 obriga o oponente a gastar pelo menos 2000 de counter. O Líder com os 4 DON!! chega a 9000, e o que sobrou na mão dele só alcança 4000.',
         'São precisos dois acertos. Zoro & Sogeking com 1 DON!! chega a 7000 e vence o counter de 2000. A carta da vida é mais um counter de 2000: o Líder precisa dos outros 4 DON!!, 9000 = 5000 + 2000 + 2000.',
@@ -190,7 +190,7 @@ export default {
       turn: 'A Nico Robin de custo 6 entra no seu turno e traz da mão, de graça, outro Personagem de Sabedoria de custo até 5: a Pudding. E a Pudding, ao entrar, ainda pode trocar uma carta com [Trigger] por 3 novas. São as duas jogadas pelo preço de uma.',
       win: [
         'O efeito do Líder faz a Lilith atacar duas vezes. Lilith e Líder batem com 5000 cada: ele só tem um counter de 1000 para parar um deles. Depois ative a Lilith e dê os 2 DON!! que sobraram: 7000 vence os 2000 da carta da vida.',
-        'São quatro ataques, porque o Líder ativa a Olvia de novo, e ele precisa levar três. A Cena na mão do Franky vale 3000 de counter e para um deles. Guarde 1 DON!! para o segundo ataque da Olvia: 6000 vence os 1000 da carta da vida.',
+        'São quatro ataques, porque o Líder ativa a Olvia de novo, e ele precisa levar três. O Estágio na mão do Franky vale 3000 de counter e para um deles. Guarde 1 DON!! para o segundo ataque da Olvia: 6000 vence os 1000 da carta da vida.',
       ],
     },
   },
@@ -259,10 +259,10 @@ export default {
     care: ['Use os DON!! −1 antes do efeito do Líder: ele só devolve o que está no deck de DON!!.', 'Os 4 DON!! descansados precisam de um Personagem em campo: jogue um antes de usar o Líder.'],
     why: {
       hand: 'Troque. Só o Ohm é Personagem, e com 2000 de poder. Os eventos gastam DON!! e não seguram o campo, e os 4 DON!! descansados do Líder precisam de um Personagem que valha a pena. Procure o Enel de custo 6 ou o Trafalgar Law.',
-      turn: '',
+      turn: 'Use o Líder em todo turno: ele devolve 1 DON!! ativo e dá até 4 descansados a um Personagem, que ataca muito mais forte. Aqui você vai a 5 DON!! ativos, o bastante para jogar o Senor Pink de custo 5. O Law e o Varie gastam DON!! antes de o Líder trabalhar.',
       win: [
-        '',
-        '',
+        'Basta um acerto, e ele tem um bloqueador e um counter de 2000. São três ataques de 5000: o seu Líder, Shura com os 3 DON!! descansados que o efeito do Líder dá, e Ohm com os DON!! ativos que sobraram. Ele para dois.',
+        'São precisos dois acertos. O Líder com 1 DON!! chega a 6000 e vence o counter de 1000. Depois use o efeito dele em Shura: 3 DON!! descansados mais os 2 ativos fazem 7000, que vence o 1000 da mão e o 1000 da vida.',
       ],
     },
   },
@@ -330,11 +330,11 @@ export default {
     ],
     care: ['Vivi, Igaram, Pell e Chaka não são Animais: não ganham o bônus do Líder.', 'Não segure Personagens para depois: neste deck, um turno sem descer atacante é um turno perdido.'],
     why: {
-      hand: 'Fique. Com o Líder, os Super Spot-Billed Duck Troops atacam com 6000 já no turno de 4 DON!!, e o Karoo de custo 5 ataca com 8000 no turno em que entra. Vivi dá mais 1000 a todos eles.',
+      hand: 'Troque. As cinco cartas custam 5: você passaria quatro turnos só olhando. O deck é rápido e quer começar com a Vivi de custo 1 ou 2 e o Igaram, para os Super Spot-Billed Duck Troops já atacarem com 6000 ou mais no turno de 4 DON!!.',
       turn: 'A Miss Buckingham Stussy está descansada com 5000, e o Accelegator já ataca com 7000 graças ao Líder. Atacar não custa DON!!: você tira um Personagem do campo e depois ainda joga Chaka ou outro animal, que entram atacando.',
       win: [
         'São dois ataques de 6000 contra um bloqueador e um counter de 1000. O Líder usa 1 DON!!. O Karoo de custo 3 entra com [Rush] e +1000 do seu Líder, e mais 1 DON!! completa os 6000.',
-        'São precisos dois acertos em quatro ataques. Cada Cena na mão do Franky vale 3000 de counter: ele tem uma, e a carta da vida é outra. Vivi e Líder com 5000 gastam as defesas, e Karoo e Chopper com 8000 passam mesmo por cima de uma Cena.',
+        'São precisos dois acertos em quatro ataques. Cada Estágio na mão do Franky vale 3000 de counter: ele tem um, e a carta da vida é outro. Vivi e Líder com 5000 gastam as defesas, e Karoo e Chopper com 8000 passam mesmo por cima de um Estágio.',
       ],
     },
   },

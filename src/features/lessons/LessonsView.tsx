@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import type { Drills, Lesson } from '../../data/lessons/types'
+import type { Drills, Lesson, TurnOption } from '../../data/lessons/types'
 import { CardImg } from '../../shared/CardImg'
 import { Dialog } from '../../shared/Dialog'
 import { Icon } from '../../shared/Icon'
@@ -145,7 +145,7 @@ export function LessonsView({ texts, drills, byId, myLeader, at, setAt, onPlay, 
           <Quiz
             key="turn"
             ask={<Board d={D.turn.board} byId={byId} />}
-            opts={turnLabels(D.turn.opts.map((o) => o.mv), id, name, byId).map((label, i) => ({ label, win: D.turn.opts[i].win }))}
+            opts={turnOpts(D.turn.opts, id, name, byId)}
             why={lesson.why.turn}
             note="Chance de vitória em centenas de partidas simuladas a partir desta mesa, começando por cada jogada."
             onAnswer={(ok) => answered('turn', ok)}
@@ -254,11 +254,14 @@ function moveLabel(mv: string, leader: string, name: (id: string) => string) {
   return 'Passar o turno agora'
 }
 
-/** Cartas diferentes de mesmo nome (os Luffys, as Namis) levam o custo junto. */
-function turnLabels(mvs: string[], leader: string, name: (id: string) => string, byId: Map<string, Card>) {
-  const plain = mvs.map((m) => moveLabel(m, leader, name))
-  const same = (l: string) => plain.filter((p) => p === l).length > 1
-  return mvs.map((m, i) => (same(plain[i]) ? moveLabel(m, leader, (id) => `${name(id)} (${byId.get(id)?.cost ?? 0})`) : plain[i]))
+/** Opções em ordem de código, para a certa não ficar sempre em cima. Cartas diferentes de mesmo nome (os Luffys) levam o custo, ou o poder se o custo for igual. */
+function turnOpts(list: TurnOption[], leader: string, name: (id: string) => string, byId: Map<string, Card>) {
+  const opts = [...list].sort((a, b) => (a.mv < b.mv ? -1 : 1))
+  const twin = (label: (o: TurnOption) => string, o: TurnOption) => opts.filter((p) => label(p) === label(o)).length > 1
+  const plain = (o: TurnOption) => moveLabel(o.mv, leader, name)
+  const cost = (o: TurnOption) => moveLabel(o.mv, leader, (id) => `${name(id)} (${byId.get(id)?.cost ?? 0} DON!!)`)
+  const power = (o: TurnOption) => moveLabel(o.mv, leader, (id) => `${name(id)} (${byId.get(id)?.power ?? 0})`)
+  return opts.map((o) => ({ label: !twin(plain, o) ? plain(o) : !twin(cost, o) ? cost(o) : power(o), win: o.win }))
 }
 
 /** Pergunta com opções. Depois da resposta, mostra a chance de cada uma e o motivo. */

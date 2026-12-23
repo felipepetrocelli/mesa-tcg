@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import en from '../../src/data/lessons/en'
 import pt from '../../src/data/lessons/pt'
+import { PRESET_DECKS } from '../../src/data/presetDecks'
 import type { Drills } from '../../src/data/lessons/types'
 import type { Card } from '../../src/features/decks/cards'
 import { dailyStart, type Daily } from '../../src/features/game/daily'
@@ -21,7 +22,7 @@ for (const id of byId.keys()) {
   if (texts[id]?.[1]) effects.set(`trigger:${id}`, texts[id][1])
 }
 const x: Cards = { byId, effects }
-const decks = read('../../src/data/presetDecks.json') as { leader: string; cards: Record<string, number> }[]
+const decks = PRESET_DECKS
 const drills = read('../../src/data/lessonDrills.json') as Record<string, Drills>
 const leaders = decks.map((d) => d.leader).sort()
 
