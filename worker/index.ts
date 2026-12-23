@@ -16,6 +16,7 @@ import { Frozen, openDb } from './db/open.ts'
 import { cleanMatches } from './durable/matchmaker.ts'
 import { sessionUser } from './db/users.ts'
 import * as auth from './routes/auth.ts'
+import * as challenges from './routes/challenges.ts'
 import * as collection from './routes/collection.ts'
 import * as content from './routes/content.ts'
 import * as dailyRoutes from './routes/daily.ts'
@@ -24,6 +25,7 @@ import * as decks from './routes/decks.ts'
 import * as feedback from './routes/feedback.ts'
 import * as friends from './routes/friends.ts'
 import * as goals from './routes/goals.ts'
+import * as groups from './routes/groups.ts'
 import * as highlights from './routes/highlights.ts'
 import * as leagues from './routes/leagues.ts'
 import * as looks from './routes/looks.ts'
@@ -46,10 +48,12 @@ const publicRoutes: Route<Ctx>[] = [
   ...content.publicRoutes,
   ...feedback.publicRoutes,
   ...safety.publicRoutes,
+  ...groups.publicRoutes,
   ...highlights.publicRoutes,
   ...looks.publicRoutes,
   ...profile.publicRoutes,
   ...dailyRoutes.publicRoutes,
+  ...challenges.publicRoutes,
   ...auth.publicRoutes,
   ...oauth.publicRoutes,
 ]
@@ -57,6 +61,7 @@ const authRoutes: Route<AuthCtx>[] = [
   ...auth.authRoutes,
   ...friends.authRoutes,
   ...leagues.authRoutes,
+  ...groups.authRoutes,
   ...highlights.authRoutes,
   ...play.authRoutes,
   ...feedback.authRoutes,
@@ -65,6 +70,7 @@ const authRoutes: Route<AuthCtx>[] = [
   ...profile.authRoutes,
   ...goals.authRoutes,
   ...dailyRoutes.authRoutes,
+  ...challenges.authRoutes,
   ...training.authRoutes,
   ...decks.authRoutes,
   ...database.authRoutes,

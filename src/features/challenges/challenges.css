@@ -1,0 +1,57 @@
+/* Desafios entre amigos (usa também .dy-level, de daily.css) */
+.dialog.ch-dialog { width: min(620px, 100%); }
+.dialog.ch-dialog.wide { width: min(1080px, 100%); }
+.ch-dialog .dy-level { flex: none; align-self: center; }
+.ch-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ch-list button { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; }
+.ch-line { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.ch-top { display: flex; align-items: center; gap: 12px; }
+.ch-top .ch-line { gap: 5px; }
+.ch-top .dy-level { align-self: flex-start; }
+.ch-leaders { flex: none; display: flex; gap: 4px; }
+.ch-leaders > * { width: 36px; aspect-ratio: 5 / 7; object-fit: cover; border-radius: 4px; font-size: 6px; overflow: hidden; }
+.ch-top .ch-leaders > * { width: 62px; }
+.ch-dialog .stats-table { margin: 0; }
+.ch-dialog .stats-table .icon { vertical-align: -3px; color: var(--ok-2); }
+.ch-send { display: flex; flex-direction: column; gap: 10px; }
+.ch-send h3 { margin: 0; }
+.ch-friends { display: flex; flex-wrap: wrap; gap: 6px; max-height: 200px; overflow: auto; }
+.ch-friends label { display: flex; align-items: center; gap: 7px; min-height: 40px; padding: 4px 12px 4px 8px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 99px; cursor: pointer; }
+.ch-foot { border-top: 1px solid var(--border); padding-top: 10px; }
+
+/* Montagem */
+.ch-sides { display: flex; flex-direction: column; gap: 10px; }
+.ch-side { display: flex; flex-wrap: wrap; gap: 10px 18px; padding: 10px 12px; }
+.ch-side.s-opp { border-color: rgba(255, 138, 128, .45); }
+.ch-side.s-me { border-color: rgba(111, 220, 154, .45); }
+.ch-side-head { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; }
+.ch-side-head h3 { margin: 0; flex: 1 1 auto; }
+.ch-step { display: flex; align-items: center; gap: 6px; }
+.ch-step button { width: 40px; height: 40px; padding: 0; font-size: var(--fs-lg); }
+.ch-step b { min-width: 1.4em; text-align: center; font-variant-numeric: tabular-nums; }
+.ch-zone { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ch-zone.z-chars { flex: 1 1 auto; }
+.ch-cards { display: flex; flex-wrap: wrap; gap: 6px; min-height: 78px; align-items: center; }
+.ch-card, .ch-add { flex: none; width: 54px; height: 76px; padding: 0; border-radius: 5px; overflow: hidden; }
+.ch-card { border: 2px solid transparent; background: #000; }
+.ch-card > * { width: 100%; height: 100%; object-fit: cover; display: block; font-size: 7px; }
+.ch-card.rested { transform: rotate(90deg); margin: 0 11px; }
+.ch-card.on { border-color: var(--accent-2); }
+.ch-add { display: grid; place-items: center; border-style: dashed; color: var(--muted); }
+.ch-acts { padding: 6px 8px; background: var(--panel-2); border-radius: 8px; }
+.ch-title { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); max-width: 460px; }
+.ch-verdict { padding: 9px 12px; border-radius: 8px; background: var(--panel-2); border: 1px solid currentColor; }
+.ch-verdict.ok { color: var(--ok-2); }
+.ch-verdict.bad { color: var(--bad); }
+.ch-pick-top input { flex: 1 1 200px; }
+.ch-pick-top label { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ch-pick-top select { min-width: 0; max-width: 260px; }
+.dialog .ch-pick-top button.primary { align-self: center; }
+.ch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.ch-grid button { display: flex; flex-direction: column; gap: 4px; padding: 4px; font-size: var(--fs-xs); }
+.ch-grid button > :first-child { width: 100%; aspect-ratio: 600 / 838; object-fit: cover; border-radius: 5px; }
+.ch-grid button > span { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 700px) {
+  .ch-side { padding: 8px; gap: 8px 14px; }
+  .ch-pick-top label, .ch-pick-top select { flex: 1 1 auto; max-width: 100%; }
+}

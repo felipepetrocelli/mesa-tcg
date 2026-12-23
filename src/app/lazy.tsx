@@ -21,6 +21,7 @@ export const SoloPractice = later(() => import('../features/game/SoloPractice').
 export const TrainView = later(() => import('../features/game/TrainView').then((m) => m.TrainView))
 export const TourneyView = later(() => import('../features/tourney/TourneyView').then((m) => m.TourneyView))
 export const LeagueView = later(() => import('../features/league/LeagueView').then((m) => m.LeagueView))
+export const GroupView = later(() => import('../features/group/GroupView').then((m) => m.GroupView))
 export const RankingView = later(() => import('../features/profile/RankingView').then((m) => m.RankingView))
 export const MetaView = later(() => import('../features/meta/MetaView').then((m) => m.MetaView))
 export const HighlightsView = later(() => import('../features/highlights/HighlightsView').then((m) => m.HighlightsView))
@@ -28,6 +29,8 @@ export const NominateDialog = later(() => import('../features/highlights/Nominat
 export const LookView = later(() => import('../features/profile/LookView').then((m) => m.LookView))
 export const GoalsView = later(() => import('../features/goals/GoalsView').then((m) => m.GoalsView))
 export const ShareStory = later(() => import('../features/share/ShareStory').then((m) => m.ShareStory))
+export const ChallengesView = later(() => import('../features/challenges/ChallengesView').then((m) => m.ChallengesView))
+export const FriendPuzzle = later(() => import('../features/challenges/FriendPuzzle').then((m) => m.FriendPuzzle))
 export const HistoryView = later(() => import('../features/game/HistoryView').then((m) => m.HistoryView))
 export const Replay = later(() => import('../features/game/HistoryView').then((m) => m.Replay))
 export const SharedReplay = later(() => import('../features/game/HistoryView').then((m) => m.SharedReplay))
@@ -37,7 +40,7 @@ export const LiveView = later(() => import('../features/live/LiveView').then((m)
 /** Desafio do dia: a mesa da Prática solo com a posição de hoje (a lista de desafios só baixa aqui). */
 export const DailyChallenge = later(async () => {
   const [{ SoloPractice: Solo }, { default: list }, { dailyNumber, dailyOf }] = await Promise.all([import('../features/game/SoloPractice'), import('../data/dailyPuzzles.json'), import('../features/game/daily')])
-  return function DailyChallenge(p: Omit<ComponentProps<typeof Solo>, 'daily' | 'guided' | 'match'>) {
+  return function DailyChallenge(p: Omit<ComponentProps<typeof Solo>, 'daily' | 'kit' | 'guided' | 'match'>) {
     // Quem abriu perto da meia-noite termina o desafio que começou.
     const [d] = useState(() => dailyOf(list as Daily[], dailyNumber(Date.now())))
     return <Solo {...p} daily={d} />

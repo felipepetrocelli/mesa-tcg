@@ -1,7 +1,7 @@
 import { LEAGUE_PER_PAIR, LEAGUE_WEEKS } from '../../shared/league.ts'
 import { body, fail, json, query } from '../core/http.ts'
 import type { AuthCtx, Route } from '../core/router.ts'
-import { normUser } from '../core/validate.ts'
+import { newCode, normUser } from '../core/validate.ts'
 import { K } from '../db/keys.ts'
 import { addManualLoss, createLeague, deleteLeague, getLeague, joinLeague, leaveLeague, listLeagues, removeLeagueGame } from '../db/leagues.ts'
 import { areFriends } from '../db/social.ts'
@@ -11,9 +11,6 @@ import { readBo3 } from './profile.ts'
 import { notSuspended } from './safety.ts'
 
 const CODE = '([A-Z0-9]{6})'
-// Sem letras e números que se confundem (0/O, 1/I).
-const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => ABC[b % ABC.length]).join('')
 const NOT_FOUND = 'Liga não encontrada, ou você não participa dela.'
 
 /** Liga atualizada, para a tela se redesenhar depois de cada mudança. */
