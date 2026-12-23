@@ -1,4 +1,6 @@
 /** Ponte entre a tela e o robô difícil (bot.worker.ts). Resposta null = use o robô de regras fixas. */
+import type { ErrorLike } from '../../../shared/errors'
+import { sendError, sendWorkerError } from '../account/errorReport'
 import type { BotMove } from './bot'
 import type { Think, ThinkMsg } from './bot.worker.ts'
 import type { Step } from './lethal'
@@ -15,7 +17,10 @@ function getWorker(): Promise<Worker> {
   // Como no reconhecimento: embutido no arquivo único, arquivo separado no site.
   worker ??= (import.meta.env.MODE === 'arquivo' ? import('./bot.worker.ts?worker&inline') : import('./bot.worker.ts?worker')).then(({ default: W }) => {
     const w = new W()
-    w.addEventListener('error', () => (broken = true))
+    w.addEventListener('error', (e) => {
+      broken = true
+      sendWorkerError(e)
+    })
     return w
   })
   return worker
@@ -39,9 +44,10 @@ async function ask<T>(what: Think, x: Cards, s: SimState, ms: number): Promise<T
         w.removeEventListener('error', fail)
         res(r)
       }
-      const on = (e: MessageEvent<{ id: number; r: T | null }>) => {
+      const on = (e: MessageEvent<{ id: number; r: T | null; fail?: ErrorLike }>) => {
         if (e.data.id !== id) return
         late = 0
+        if (e.data.fail) sendError(e.data.fail)
         end(e.data.r)
       }
       const fail = () => end(null)

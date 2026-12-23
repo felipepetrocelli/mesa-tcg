@@ -1215,6 +1215,12 @@ body:has(.lobby) {
 .fb-row.done { opacity: .55; }
 .fb-meta { font-size: var(--fs-sm); color: var(--muted); }
 .fb-body { white-space: pre-wrap; line-height: 1.4; }
+.fb-code { overflow-wrap: anywhere; }
+.fb-stack { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0; font-size: var(--fs-xs); }
+.crash { min-height: 100dvh; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
+.crash h1, .crash p { margin: 0; max-width: 44ch; }
+.crash-btns { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 8px; }
+.crash-btns button { min-height: 44px; padding: 0 18px; }
 .fb-open { position: relative; }
 .fb-badge { position: absolute; top: -7px; right: -7px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff; font-size: var(--fs-xs); font-weight: 700; line-height: 18px; text-align: center; box-shadow: 0 0 0 2px var(--panel); }
 .cam-atk { flex-direction: column; align-items: stretch; gap: 8px; }

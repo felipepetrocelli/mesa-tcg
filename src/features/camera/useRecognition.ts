@@ -3,6 +3,7 @@ import type { RecogResult } from './recog.worker.ts'
 import type { Quad, Pt } from './vision'
 import { loadCatalog, englishImg, type Card } from '../decks/cards'
 import { BASE } from '../account/account'
+import { sendWorkerError } from '../account/errorReport'
 
 /** Carrega o worker de reconhecimento (com o índice de ~1,8 MB) só quando a câmera precisa dele.
  *  No arquivo único ele vem embutido; no site é um arquivo separado baixado sob demanda. */
@@ -14,6 +15,7 @@ class LazyWorker {
     const load = import.meta.env.MODE === 'arquivo' ? import('./recog.worker.ts?worker&inline') : import('./recog.worker.ts?worker')
     load.then(({ default: W }) => {
       const w = new W()
+      w.addEventListener('error', sendWorkerError)
       this.ls.forEach((l) => w.addEventListener('message', l))
       this.q.forEach(([m, t]) => w.postMessage(m, t))
       this.q = []

@@ -24,11 +24,14 @@ self.onmessage = (e: MessageEvent<ThinkMsg>) => {
     return
   }
   let r = null
+  let fail: { name: string; message: string; stack?: string } | undefined
   try {
     r = think(m)
   } catch (err) {
     // Sem resposta, a tela usa o robô de regras fixas. O erro aparece no console para os testes.
     console.error('robô difícil:', err)
+    const { name, message, stack } = err as Error
+    fail = { name, message, stack }
   }
-  self.postMessage({ id: m.id, r })
+  self.postMessage({ id: m.id, r, fail })
 }
