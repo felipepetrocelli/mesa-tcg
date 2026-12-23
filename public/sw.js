@@ -132,6 +132,11 @@ const EN = [
   [/^"(.*)": veja na página do grupo e entre\.$/, '"$1": see it on the group page and join.'],
   [/^Partida em destaque$/, 'Featured match'],
   [/^(.+) quer mostrar uma partida de vocês nos destaques da semana\. .*$/, '$1 wants to feature one of your matches this week. Do you approve?'],
+  [/^Desafio de um amigo$/, 'Challenge from a friend'],
+  [/^(.+) montou uma jogada para você resolver: "(.*)"\.$/, '$1 built a play for you to solve: "$2".'],
+  [/^Seu desafio foi resolvido$/, 'Your challenge was solved'],
+  [/^(.+) resolveu "(.*)" em 1 tentativa\.$/, '$1 solved "$2" in 1 try.'],
+  [/^(.+) resolveu "(.*)" em (\d+) tentativas\.$/, '$1 solved "$2" in $3 tries.'],
 ]
 async function translator() {
   const r = await caches.match('/lang', { cacheName: 'playmat-live-lang' }).catch(() => null)
