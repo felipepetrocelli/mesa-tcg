@@ -1,0 +1,20 @@
+/** Meta do app. */
+export default {
+  'Meta do app': 'App meta',
+  'Líderes que mais vencem aqui e contra quem perdem': 'Leaders that win the most here and who beats them',
+  'Taxa de vitória de cada Líder nas partidas online do app': 'Win rate of each Leader in the app\'s online matches',
+  '30 dias': '30 days',
+  '90 dias': '90 days',
+  'Desde o começo': 'All time',
+  'O meta do app funciona no site publicado': 'The app meta works on the published site',
+  'Quanto cada Líder vence nas partidas online do app. Contam as partidas entre dois jogadores com login, quando quem perdeu envia o resultado. Partidas contra o robô não entram': 'How often each Leader wins in the app\'s online matches. Matches between two logged-in players count, once the loser\'s result is sent. Matches against the bot don\'t count',
+  'Ainda não há partidas para mostrar': 'No matches to show yet',
+  'Entre na sua conta e jogue online contra outro jogador com login: cada partida terminada aparece aqui': 'Log in and play online against another logged-in player: every finished match shows up here',
+  'Os que mais vencem': 'Top winners',
+  'Ainda com poucas partidas': 'Not enough matches yet',
+  'Com menos de {n} partidas a taxa muda muito de um jogo para o outro, então estes Líderes ficam sem posição': 'With fewer than {} matches the rate swings a lot from game to game, so these Leaders have no position',
+  'Clique em um Líder para ver a taxa contra cada adversário': 'Click a Leader to see the rate against each opponent',
+  'Perde mais para': 'Loses most to',
+  'Contra': 'Against',
+  'Partidas contra o mesmo Líder: {n}. Elas não entram na taxa de vitória': 'Matches against the same Leader: {}. They don\'t count in the win rate',
+}

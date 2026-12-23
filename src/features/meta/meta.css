@@ -1,0 +1,31 @@
+/* Meta do app */
+.dialog.meta { width: min(760px, 100%); }
+.meta h3 { margin: 14px 0 6px; font-size: var(--fs-md); }
+.mt-list { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.mt-list > li { border: 1px solid var(--border); border-radius: 10px; background: var(--panel-2); }
+.mt-list > li.open { border-color: var(--border-2); }
+.mt-row { width: 100%; display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 0; background: none; text-align: left; }
+.mt-row > .icon, .mt-row > svg { flex: none; transition: transform .15s; }
+.open > .mt-row > svg { transform: rotate(90deg); }
+.mt-pos { flex: none; min-width: 1.6em; text-align: center; color: var(--accent-2); font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+/* Só o desenho do Líder: a parte de cima da carta. */
+.mt-img { flex: none; width: 46px; height: 46px; border-radius: 8px; overflow: hidden; }
+.mt-img > * { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; font-size: 6px; }
+.mt-who { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.mt-rate { flex: none; display: flex; flex-direction: column; align-items: flex-end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mt-worst { margin: 0; padding: 0 12px 10px; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
+.mt-foe { background: var(--panel); border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; }
+.mt-foe b { color: var(--bad); }
+.mt-more { padding: 0 12px 10px; font-variant-numeric: tabular-nums; }
+.mt-more .stats-table { margin: 0; }
+.mt-more p { margin: 8px 0 0; }
+.mt-cell { white-space: nowrap; }
+.mt-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 30px 12px; }
+.mt-empty svg { color: var(--accent-2); }
+.mt-empty p { margin: 0; max-width: 46ch; }
+@media (max-width: 700px) {
+  .mt-row { gap: 8px; padding: 8px; }
+  .mt-rate .stats-bar { width: 44px; }
+  .mt-worst, .mt-more { padding-left: 8px; padding-right: 8px; }
+  .mt-more .stats-bar { width: 44px; }
+}
