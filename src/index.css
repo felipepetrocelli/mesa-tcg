@@ -1489,6 +1489,7 @@ button.life-card { padding: 0; cursor: pointer; }
 .col-mlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin: 8px 0; }
 .col-mcard { position: relative; border-radius: 7px; overflow: hidden; background: #0b1424; }
 .col-mcard .small-btn { width: 100%; border-radius: 0; padding: 6px 2px; }
+.col-price { display: flex; align-items: center; justify-content: center; min-height: 34px; padding: 4px 2px; color: var(--accent-2); font-size: var(--fs-sm); font-weight: 700; text-align: center; }
 .col-mn { position: absolute; top: 4px; right: 4px; background: var(--accent-2); color: #1b1405; font-weight: 800; font-size: var(--fs-xs); padding: 1px 6px; border-radius: 6px; }
 @media (max-width: 760px) {
   .col .db-head h2 { flex: 1; }
@@ -1528,7 +1529,7 @@ button.life-card { padding: 0; cursor: pointer; }
 
 /* ——— Toque: botões no tamanho do dedo ——— */
 @media (hover: none) {
-  .dialog-body button, .chip, .small-btn, .link-btn, .friends .fr-list li > button, .friends .fr-add > button, .bl-last button, .lobby button { min-height: 40px; min-width: 40px; }
+  .dialog-body button, .chip, .small-btn, .col-price, .link-btn, .friends .fr-list li > button, .friends .fr-add > button, .bl-last button, .lobby button { min-height: 40px; min-width: 40px; }
   .chip, .db-frow select, .db-type { min-height: 40px; padding: 4px 12px; font-size: var(--fs-sm); }
   .chip.num { min-width: 44px; }
   .db-frow { gap: 6px; }
