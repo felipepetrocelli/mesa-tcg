@@ -10,6 +10,7 @@ import { addMeta, getMeta } from '../db/meta.ts'
 import { champions, getMatchups, getProfile, getRanking, profileOf, recordMatch, seasonOf, type MatchRow } from '../db/profiles.ts'
 import { areFriends } from '../db/social.ts'
 import { addLoss, type LossRow } from '../db/versus.ts'
+import { playerPage } from '../services/playerPage.ts'
 import { confirmRanked, listRanked, RankedError, reportRanked } from '../durable/ranked.ts'
 
 /** Ranking da partida rápida e perfis (leitura pública). */
@@ -40,6 +41,15 @@ export const publicRoutes: Route<Ctx>[] = [
       const prof = u ? await getProfile(env.DB, u) : null
       // As conquistas aparecem no perfil público; o resto do progresso só a própria conta vê.
       return prof ? json({ ...prof, medals: Object.keys((await getGoals(env.DB, u)).got) }) : fail('Perfil não encontrado.', 404)
+    },
+  },
+  {
+    // Página pública do jogador (/j/nome).
+    method: 'GET',
+    path: '/api/player',
+    handler: async ({ req, env }) => {
+      const p = await playerPage(env.DB, normUser(query(req, 'u')))
+      return p ? json(p) : fail('Perfil não encontrado.', 404)
     },
   },
 ]

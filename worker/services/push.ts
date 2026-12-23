@@ -9,7 +9,8 @@ export type PushKV = {
   put(key: string, value: string, opts?: { expirationTtl?: number }): Promise<void>
   delete(key: string): Promise<void>
 }
-export type PushMsg = { title: string; body: string; url?: string; tag?: string }
+/** `text` com {quando} e `at`: o aparelho escreve a hora no fuso dele; `body` é o texto pronto, para service worker antigo. */
+export type PushMsg = { title: string; body: string; url?: string; tag?: string; text?: string; at?: number }
 type Keys = { pub: string; jwk: JsonWebKey }
 
 const SUB_TTL = 60 * 60 * 24 * 120 // 120 dias

@@ -1,6 +1,6 @@
 import { Dialog } from '../../shared/Dialog'
 import { useCallback, useEffect, useState } from 'react'
-import { REASONS, type Block, type Reason } from '../../../shared/reports'
+import { CHAT_REASONS, PLAYER_REASONS, REASONS, type Block, type Reason } from '../../../shared/reports'
 import { Icon } from '../../shared/Icon'
 import { BASE, type Session } from '../account/account'
 import { block, getBlocks, lastQuick, report, unblock, type Target } from './safety'
@@ -36,7 +36,7 @@ export function SafetyDialog({ target, inGame, onClose, onDone }: { target: Targ
     <Dialog className="safety-dialog" overlayClass="safety" icon="report" title={`Denunciar ou bloquear ${target.name}`} onClose={onClose}>
         <fieldset className="safety-reasons" disabled={sent}>
           <legend>O que aconteceu?</legend>
-          {(Object.keys(REASONS) as Reason[]).map((r) => (
+          {(target.msg ? CHAT_REASONS : PLAYER_REASONS).map((r) => (
             <label key={r}>
               <input type="radio" name="safety-reason" checked={reason === r} onChange={() => setReason(r)} /> {REASONS[r]}
             </label>
@@ -51,7 +51,9 @@ export function SafetyDialog({ target, inGame, onClose, onDone }: { target: Targ
           <p className="small muted">Este jogador entrou sem conta numa sala por código, então não dá para bloquear. Para não jogar com ele de novo, não mande outro código.</p>
         )}
         <p className="small muted">
-          {canBlock && 'Quem você bloqueia não cai mais com você na Partida rápida, não vê a sua sala na lista e não pode mandar convites nem decks. '}O jogador não recebe aviso da denúncia nem do bloqueio. A partida não é gravada, então o seu relato ajuda.
+          {target.msg
+            ? 'O recado vai junto na denúncia, para quem cuida do app. Quem você bloqueia não cai mais com você na Partida rápida, não pode mandar convites nem decks, e os recados dessa pessoa nos grupos somem para você. Ela não recebe aviso da denúncia nem do bloqueio.'
+            : `${canBlock ? 'Quem você bloqueia não cai mais com você na Partida rápida, não vê a sua sala na lista e não pode mandar convites nem decks. ' : ''}O jogador não recebe aviso da denúncia nem do bloqueio. A partida não é gravada, então o seu relato ajuda.`}
         </p>
         {err && <p className="fb-err">{sent ? `A denúncia foi enviada, mas o bloqueio falhou: ${err}` : err}</p>}
         <div className="safety-btns">

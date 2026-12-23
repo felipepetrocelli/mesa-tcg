@@ -8,8 +8,8 @@ const TABS: { id: HomeTab; label: string; icon: IconName }[] = [
   { id: 'decks', label: 'Decks', icon: 'cards' },
 ]
 
-/** Celular: barra fixa embaixo que troca a parte da tela inicial. `busy`: procurando oponente em "Jogar". */
-export function HomeNav({ tab, onTab, busy }: { tab: HomeTab; onTab: (t: HomeTab) => void; busy?: boolean }) {
+/** Celular: barra fixa embaixo que troca a parte da tela inicial. `busy`: procurando oponente em "Jogar". `news`: há recado novo de grupo em "Competir". */
+export function HomeNav({ tab, onTab, busy, news }: { tab: HomeTab; onTab: (t: HomeTab) => void; busy?: boolean; news?: boolean }) {
   return (
     <nav className="home-nav" aria-label="Partes da tela inicial">
       {TABS.map((t) => (
@@ -17,6 +17,7 @@ export function HomeNav({ tab, onTab, busy }: { tab: HomeTab; onTab: (t: HomeTab
           <Icon name={t.icon} size={22} />
           {t.label}
           {busy && t.id === 'jogar' && <i className="home-nav-dot" />}
+          {news && t.id === 'competir' && <i className="home-nav-dot news" role="img" aria-label="Recados novos" />}
         </button>
       ))}
     </nav>

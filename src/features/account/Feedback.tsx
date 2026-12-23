@@ -3,7 +3,7 @@ import { Tabs } from '../../shared/Tabs'
 import { LOCALE } from '../../i18n'
 import { Icon, type IconName } from '../../shared/Icon'
 import { useEffect, useState } from 'react'
-import { REASONS, suspendedUntil, type Reason, type SuspensionRow } from '../../../shared/reports'
+import { REASONS, suspendedUntil, type Reason, type ReportedMessage, type SuspensionRow } from '../../../shared/reports'
 import type { ErrorRow } from '../../../shared/errors'
 import { BASE, call, loadSession } from './account'
 import { loadCatalog } from '../decks/cards'
@@ -22,12 +22,19 @@ type Row = {
   user: string | null
   done: boolean
   reported?: string | null
-  report?: { reason: Reason; name: string; code: string; verified: boolean; browser?: string | null } | null
+  report?: { reason: Reason; name: string; code: string; verified: boolean; browser?: string | null; message?: ReportedMessage } | null
 }
 
 /** Denúncia na caixa do admin: quem, por quê, se o servidor confirmou o encontro e se a conta já está suspensa. */
-function ReportInfo({ r, total, suspended }: { r: Row; total: number; suspended?: SuspensionRow }) {
+function ReportInfo({ r, total, suspended, token }: { r: Row; total: number; suspended?: SuspensionRow; token: string }) {
+  const [gone, setGone] = useState('')
   if (!r.report) return null
+  const m = r.report.message
+  const drop = () =>
+    call(`/api/groups/${m!.group}/chat/${m!.id}`, { method: 'DELETE', token }).then(
+      () => setGone('Recado apagado do grupo.'),
+      (e: Error) => setGone(e.message),
+    )
   return (
     <div className="fb-report">
       <b>{REASONS[r.report.reason] ?? r.report.reason}</b>
@@ -35,10 +42,19 @@ function ReportInfo({ r, total, suspended }: { r: Row; total: number; suspended?
         Denunciado: <b>{r.report.name}</b> {r.reported ? `(conta ${r.reported})` : '(sem conta)'}
         {total > 1 && <b className="fb-many"> · {total} denúncias contra essa conta</b>}
       </span>
-      <span className="muted">
+      {m && (
+        <>
+          <blockquote className="fb-quote" translate="no">{m.text}</blockquote>
+          <span className="muted">
+            Recado no grupo <span translate="no">{m.groupName}</span> (código {m.group}) · {new Date(m.at).toLocaleString(LOCALE)}
+          </span>
+          {gone ? <span role="status">{gone}</span> : <button className="mini fb-drop" onClick={() => void drop()}>Apagar o recado do grupo</button>}
+        </>
+      )}
+      {!m && <span className="muted">
         {r.report.verified ? 'Partida confirmada pelo servidor' : 'Não confirmado: sala por código, o nome veio do app dos jogadores'}
         {r.report.code && ` · sala ${r.report.code}`}
-      </span>
+      </span>}
       {suspended && <b className="fb-many"><Icon name="block" size={16} /> Conta suspensa {suspendedUntil(suspended.until)}</b>}
     </div>
   )
@@ -247,7 +263,7 @@ function Inbox({ token }: { token: string }) {
             <b>{r.kind === 'denuncia' ? 'Denúncia' : r.kind === 'bug' ? 'Bug' : 'Ideia'}</b> · {new Date(r.at).toLocaleString(LOCALE)} · {r.user ?? 'sem conta'}
             {r.contact && <> · contato: {r.contact}</>}
           </div>
-          <ReportInfo r={r} total={r.reported ? rows.filter((x) => x.reported === r.reported).length : 0} suspended={suspended.find((s) => s.user && s.user === r.reported)} />
+          <ReportInfo r={r} total={r.reported ? rows.filter((x) => x.reported === r.reported).length : 0} suspended={suspended.find((s) => s.user && s.user === r.reported)} token={token} />
           {r.text && <div className="fb-body">{r.text}</div>}
           {r.info && (
             <details className="small muted">

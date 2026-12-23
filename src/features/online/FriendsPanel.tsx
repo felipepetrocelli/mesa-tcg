@@ -42,6 +42,7 @@ export function FriendsPanel({
   roomCode,
   mode,
   onInvite,
+  onSchedule,
   disabled,
   open: open0 = false,
   byId,
@@ -52,6 +53,8 @@ export function FriendsPanel({
   mode?: string
   /** No lobby: cria a sala e devolve o código para o convite. */
   onInvite?: () => Promise<string | null>
+  /** No lobby: marcar partida para outro dia ou hora. */
+  onSchedule?: (user: string) => void
   disabled?: boolean
   open?: boolean
   /** Nomes dos Líderes no placar entre amigos. */
@@ -155,6 +158,11 @@ export function FriendsPanel({
               <button className="mini primary" disabled={disabled} title={disabled ? 'Escolha nome e deck antes' : 'Cria a sala e manda um aviso para o celular/PC dele'} onClick={() => void invite(f.user)}>
                 <Icon name="send" size={16} /> Chamar
               </button>
+              {onSchedule && (
+                <button className="mini" title={`Marcar partida com ${f.user}`} aria-label={`Marcar partida com ${f.user}`} onClick={() => onSchedule(f.user)}>
+                  <Icon name="calendar" size={16} />
+                </button>
+              )}
               <button className="mini" title="Tirar da lista" onClick={() => void remove(f.user)}>
                 <Icon name="close" size={18} />
               </button>

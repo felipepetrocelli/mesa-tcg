@@ -5,9 +5,16 @@ export const REASONS = {
   assedio: 'Assédio ou conteúdo sexual',
   foto: 'Foto de perfil imprópria',
   trapaca: 'Trapaceou',
+  spam: 'Propaganda, golpe ou recados repetidos',
   outro: 'Outro motivo',
 } as const
 export type Reason = keyof typeof REASONS
+/** Motivos que fazem sentido em cada lugar. */
+export const CHAT_REASONS: Reason[] = ['ofensa', 'assedio', 'spam', 'outro']
+export const PLAYER_REASONS = (Object.keys(REASONS) as Reason[]).filter((r) => r !== 'spam')
+
+/** Recado de grupo denunciado, copiado para a denúncia: continua lá mesmo se o autor apagar. */
+export type ReportedMessage = { id: number; text: string; at: number; group: string; groupName: string }
 
 /** Jogador bloqueado: pela conta e, se veio da partida rápida, também pelo navegador (`browser` = resumo do número dele). */
 export type Block = { id: string; user: string | null; browser: string | null; name: string; at: number }
