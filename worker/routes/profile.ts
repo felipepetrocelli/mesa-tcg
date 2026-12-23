@@ -1,10 +1,12 @@
 import type { Env } from '../core/env.ts'
 import { body, fail, json, query } from '../core/http.ts'
 import type { AuthCtx, Ctx, Route } from '../core/router.ts'
+import { META_DAYS } from '../../shared/meta.ts'
 import { cleanCode, normUser, USER_RE } from '../core/validate.ts'
 import { getGoals } from '../db/goals.ts'
 import { addGroupLoss } from '../db/groups.ts'
 import { addLeagueLoss } from '../db/leagues.ts'
+import { addMeta, getMeta } from '../db/meta.ts'
 import { champions, getProfile, getRanking, profileOf, recordMatch, seasonOf, type MatchRow } from '../db/profiles.ts'
 import { areFriends } from '../db/social.ts'
 import { addLoss, type LossRow } from '../db/versus.ts'
@@ -25,6 +27,12 @@ export const publicRoutes: Route<Ctx>[] = [
     },
   },
   {
+    // Meta do app: partidas somadas por par de Líderes, sem dizer quem jogou. `days` fora da lista = desde o começo.
+    method: 'GET',
+    path: '/api/meta',
+    handler: async ({ req, env }) => json({ rows: await getMeta(env.DB, META_DAYS.find((d) => String(d) === query(req, 'days')) ?? null) }),
+  },
+  {
     method: 'GET',
     path: '/api/profile',
     handler: async ({ req, env }) => {
@@ -36,11 +44,12 @@ export const publicRoutes: Route<Ctx>[] = [
   },
 ]
 
-/** Quem perdeu admitiu a derrota: ponto único do que soma por confronto entre duas contas (placar entre amigos, ligas e grupos).
+/** Quem perdeu admitiu a derrota: ponto único do que soma por confronto entre duas contas (placar entre amigos, ligas, grupos e meta do app).
  * Devolve os nomes das ligas e dos grupos em que contou. */
 export async function onLoss(env: Env, loser: string, winner: string, row: LossRow): Promise<{ leagues: string[]; groups: string[] }> {
   // Vale a hora em que a derrota foi admitida: o placar ignora uma derrota mais velha que a última da dupla.
   if (await areFriends(env.DB, loser, winner)) await addLoss(env.DB, loser, winner, { ...row, at: Date.now() })
+  await addMeta(env.DB, loser, winner, row)
   const [leagues, groups] = await Promise.all([addLeagueLoss(env.DB, loser, winner, row), addGroupLoss(env.DB, loser, winner, row)])
   return { leagues, groups }
 }

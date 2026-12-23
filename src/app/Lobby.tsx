@@ -36,7 +36,7 @@ import { VideoView } from '../features/camera/VideoView'
 import { PendingResults } from '../features/profile/PendingResults'
 import { HighlightAsks } from '../features/highlights/HighlightAsks'
 import { NewSetBar } from '../features/decks/NewSetBar'
-import { CollectionView, HighlightsView, NewCardsView, GroupView, LeagueView, TourneyView, RankingView } from './lazy'
+import { CollectionView, HighlightsView, MetaView, NewCardsView, GroupView, LeagueView, TourneyView, RankingView } from './lazy'
 import type { TourneyGroup } from '../features/tourney/TourneyView'
 
 type Props = {
@@ -129,6 +129,7 @@ export function Lobby(p: Props) {
     setTourneyGroup(undefined)
   }
   const [highlights, setHighlights] = useState(() => new URLSearchParams(location.search).has('destaques'))
+  const [meta, setMeta] = useState(false)
   const [installable, setInstallable] = useState(canInstall)
   const [iosTip, setIosTip] = useState(false)
   // Desafio do dia: traz da conta o que foi resolvido em outro aparelho e redesenha o atalho.
@@ -492,6 +493,7 @@ export function Lobby(p: Props) {
             <Tile icon="calendar" tone="blue" title="Liga entre amigos" text="Tabela que dura semanas; joguem quando der" hint="Um grupo de amigos com tabela própria, que dura semanas" onClick={() => setLeague('')} />
             <Tile icon="friends" tone="blue" title="Grupos e lojas" text="Página com membros, ranking do mês e torneios" hint="Crie a página do seu grupo ou da sua loja, ou entre em uma com o código" onClick={() => setGroup('')} />
             {p.byId && <Tile icon="medal" tone="blue" title="Ranking e perfil" text="Pontos da partida rápida, desafio do dia e suas partidas" hint="Ranking da partida rápida, ranking do desafio do dia e o seu perfil" onClick={() => setRank(true)} />}
+            <Tile icon="trend" tone="blue" title="Meta do app" text="Líderes que mais vencem aqui e contra quem perdem" hint="Taxa de vitória de cada Líder nas partidas online do app" onClick={() => setMeta(true)} />
             {p.byId && <Tile icon="star" tone="blue" title="Partidas em destaque" text="Assista às melhores da semana e vote" hint="Replays autorizados pelos dois jogadores" onClick={() => setHighlights(true)} />}
             {p.onHistory && <Tile icon="history" tone="blue" title="Histórico" text="Reveja partidas e veja estatísticas por deck e líder" hint="Reveja suas partidas jogada a jogada" onClick={p.onHistory} />}
           </div>
@@ -516,6 +518,7 @@ export function Lobby(p: Props) {
         <NewCardsView initialSet={newSet} decks={p.decks.filter((d) => !d.preset)} deckIdx={p.deckIdx} onSave={p.onSaveDecks} onClose={() => setNewSet(null)} />
       )}
       {rank && p.byId && <RankingView byId={p.byId} onClose={() => setRank(false)} />}
+      {meta && <MetaView onClose={() => setMeta(false)} />}
       {highlights && p.byId && (
         <HighlightsView
           session={p.session ?? null}

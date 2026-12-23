@@ -237,7 +237,7 @@ test('desafio e treino na conta, em dois aparelhos, e ranking (22/12)', async (e
     await PC.waitForFunction(() => !document.querySelector('.train-list'))
     assert.equal((await PC.evaluate(() => JSON.parse(localStorage.getItem('mesa.stats.v1')))).length, 2, 'as partidas continuam nas estatísticas')
     await PC.goto(url)
-    await PC.click('button:has-text("Ranking"):not(.quick-btn)')
+    await PC.click('button:has-text("Ranking e perfil"):not(.quick-btn)')
     await PC.click('.rank .seg >> text=Desafio')
     await PC.click('.dy-rank >> text=Geral')
     await PC.waitForSelector('.dy-rank tbody tr')
@@ -1447,7 +1447,7 @@ test('janelas: cabem no celular, o Voltar e o Esc fecham sem sair do app, o Tab 
       const P = await page(browser, { errs, mobile })
       await P.goto(web.url)
       const closed = () => P.waitForFunction(() => !document.querySelector('.overlay'), null, { timeout: 3000 })
-      for (const [tab, sel] of [['Jogar', 'button:has-text("Regras")'], ['Jogar', 'button:has-text("Bugs e sugestões")'], ['Competir', '.lp-tiles button:has-text("Ranking")'], ['Competir', '.lp-tiles button:has-text("Torneio")'], ['Competir', '.lp-tiles button:has-text("Histórico")'], ['Treinar', 'button:has-text("Treinar um confronto")']]) {
+      for (const [tab, sel] of [['Jogar', 'button:has-text("Regras")'], ['Jogar', 'button:has-text("Bugs e sugestões")'], ['Competir', '.lp-tiles button:has-text("Ranking e perfil")'], ['Competir', '.lp-tiles button:has-text("Torneio")'], ['Competir', '.lp-tiles button:has-text("Histórico")'], ['Treinar', 'button:has-text("Treinar um confronto")']]) {
         await homeTab(P, tab)
         await P.locator(sel).first().click()
         await P.waitForSelector('.overlay .dialog-x')
