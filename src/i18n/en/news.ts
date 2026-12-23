@@ -1,5 +1,7 @@
 /** Novidades do app (src/app/news.ts). */
 export default {
+  'Mesa à vista na defesa': 'See the board while defending',
+  'A janela de defesa abre ao lado, sem cobrir as cartas. E o botão “Desistir” fica junto da mão: o oponente vence na hora': 'The defense window opens on the side, without covering the cards. And the “Concede” button sits next to your hand: your opponent wins right away',
   'Torneio em qualquer aparelho': 'Tournaments on any device',
   'Quem cria um torneio com login pode começar e jogar em qualquer aparelho. Na loja, a equipe também pode começar': 'Create a tournament while logged in, then start it and play on any device. In a store, the staff can start it too',
   'Novidades': 'What\'s new',

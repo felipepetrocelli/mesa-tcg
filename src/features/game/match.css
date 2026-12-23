@@ -237,3 +237,28 @@
   .hand-turn button.primary { padding: 8px 12px; font-size: var(--fs-sm); }
   .tok-pop > summary { padding: 5px 8px; }
 }
+
+/* ——— Leitura da mesa: lugares vazios, poder mudado e turnos no registro ——— */
+.vslot { flex: 0 999 var(--cw); min-width: 0; height: calc(var(--cw) * 1.4); border: 1px dashed rgba(255, 255, 255, .16); border-radius: 6px; pointer-events: none; }
+.vc-pow small { display: block; font-size: .85em; line-height: 1.1; text-align: right; }
+.log-item.turn-line { margin: 6px 0 3px; padding: 4px 8px; border-radius: 6px; border-left: 3px solid var(--accent-2); background: rgba(242, 177, 52, .12); color: var(--text); font-weight: 600; }
+.hand-tools .hand-concede { color: #ffb3ab; }
+
+/* Defesa ao lado: com o painel lateral aberto, a janela fica em cima dele e a mesa inteira continua à vista. */
+@media (min-width: 901px) and (min-height: 561px) {
+  .table:not(.guided) .board2:not(.no-side) .battle.float-win { top: 190px; left: auto; right: 10px; width: 320px; max-height: calc(100dvh - 200px); transform: translate(var(--dx, 0px), var(--dy, 0px)); box-shadow: 0 16px 50px rgba(0, 0, 0, .7); }
+  .board2:not(.no-side) .battle.float-win .battle-body { grid-template-columns: 1fr; }
+  .board2:not(.no-side) .battle.float-win .battle-foot { flex-direction: column; align-items: stretch; position: sticky; bottom: -10px; margin: 0 -10px -10px; padding: 10px; background: #2a1518; }
+  .board2:not(.no-side) .battle.float-win .a-label { white-space: normal; }
+  /* O efeito que abre no meio da defesa fica ao lado dela, não por cima. */
+  body:has(.table:not(.guided) .board2:not(.no-side) .battle.float-win) .effect-queue { right: 342px; }
+}
+@media (max-width: 900px), (max-height: 560px) {
+  .vc-pow small { display: none; }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  /* Ordem e Desistir na mesma linha, para sobrar altura para as cartas. */
+  .play .vhand > .hand-tools:has(.hand-concede) { flex-wrap: nowrap; }
+  .play .vhand > .hand-tools:has(.hand-concede) button { flex: 1 1 auto; padding: 3px 5px; }
+  .play .vhand > .hand-tools:has(.hand-concede) .icon { display: none; }
+}

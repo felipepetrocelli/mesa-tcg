@@ -312,7 +312,7 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
   })
 
   return (
-    <div className="battle float-win" style={{ transform: `translate(calc(-50% + ${pos.x}px), calc(-50% + ${pos.y}px))` }}>
+    <div className="battle float-win" style={{ '--dx': `${pos.x}px`, '--dy': `${pos.y}px` } as React.CSSProperties}>
       <div className="battle-head drag-handle" onPointerDown={startDrag} title="Arraste para mover">
         {onClose && (
           <button className="win-x" onClick={onClose} title="Esconder (a defesa continua pendente)">

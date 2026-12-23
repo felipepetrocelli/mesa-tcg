@@ -39,7 +39,7 @@ import { DragArrow } from './features/game/DragArrow'
 import { EmoteBubble, EmoteButton, type EmoteShow } from './features/online/Emotes'
 import { FriendsPanel } from './features/online/FriendsPanel'
 import { zoneAt } from './features/camera/zones'
-import { LogText } from './shared/LogText'
+import { isTurnLine, LogText } from './shared/LogText'
 import { CLOCK_OFF, ChessClock, switchClock, type ClockState } from './features/game/ChessClock'
 import { Icon } from './shared/Icon'
 import './features/game/match.css'
@@ -1195,11 +1195,12 @@ export default function App() {
   const concede = () => {
     setConfirmLoss(false)
     if (gameOver || ended) return
-    const reason = `${me.name} declarou derrota.`
-    setGameOver({ won: false, text: 'Você declarou derrota.' })
+    const reason = `${me.name} desistiu da partida.`
+    setGameOver({ won: false, text: 'Você desistiu da partida.' })
     room?.send({ type: 'gameover', loser: me.name, reason })
     addLog('sistema', `Fim de jogo: ${reason}`)
   }
+  const canConcede = !!turn && !ended && !gameOver && status === 'conectado'
   /** Ataque contra quem joga com cartas físicas: pergunta o alvo (Líder ou um Personagem) numa caixa. */
   const [physAtk, setPhysAtk] = useState<VCard | null>(null)
   const physAtkRef = useRef<VCard | null>(null)
@@ -2130,9 +2131,9 @@ export default function App() {
             <Icon name="repeat" size={17} /> Revanche
           </button>
         )}
-        {turn && !ended && !gameOver && status === 'conectado' && (
+        {canConcede && (
           <button onClick={() => setConfirmLoss(true)} title="Encerra a partida: o oponente vence e o resultado fica registrado">
-            <Icon name="flag" size={17} /> Perdi
+            <Icon name="flag" size={17} /> Desistir
           </button>
         )}
         <button onClick={leave}>
@@ -2141,10 +2142,10 @@ export default function App() {
       </div>
       {confirmLoss && !gameOver && createPortal(
         <span className="end-confirm floating" role="alertdialog">
-          <span>Encerrar a partida com vitória de {opp?.name ?? 'seu oponente'}?</span>
+          <span>Desistir da partida? A vitória fica com {opp?.name ?? 'seu oponente'}.</span>
           <span className="ec-btns">
             <button className="primary" onClick={concede}>
-              Sim, perdi
+              Sim, desistir
             </button>
             <button onClick={() => setConfirmLoss(false)}>Continuar jogando</button>
           </span>
@@ -2195,6 +2196,7 @@ export default function App() {
             {oppBoard ? (
               <OppBoardView
                 b={oppBoard}
+                theirTurn={!!turn && !myTurn}
                 look={oppLook}
                 byId={byId}
                 onFocus={focusCard}
@@ -2424,6 +2426,7 @@ export default function App() {
                 state={vsShown}
                 act={act}
                 reset={resetVs}
+                onConcede={canConcede ? () => setConfirmLoss(true) : undefined}
                 byId={byId}
                 decks={playDecks}
                 deckIdx={deckIdx}
@@ -2513,7 +2516,7 @@ export default function App() {
               <div className="panel log">
                 <div className="log-list">
                   {[...log].reverse().map((e) => (
-                    <div key={e.id} className={`log-item ${e.from}`}>
+                    <div key={e.id} className={`log-item ${e.from} ${!e.said && isTurnLine(e.text) ? 'turn-line' : ''}`}>
                       <span className="who">
                         {e.from === 'eu' ? me.name : e.from === 'oponente' ? (opp?.name ?? 'Oponente') : '•'}
                       </span>{' '}

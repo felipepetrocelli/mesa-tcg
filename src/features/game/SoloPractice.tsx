@@ -28,7 +28,7 @@ import { Icon } from '../../shared/Icon'
 import { CardImg } from '../../shared/CardImg'
 import './match.css'
 import { sfx } from '../../shared/sfx'
-import { LogText } from '../../shared/LogText'
+import { isTurnLine, LogText } from '../../shared/LogText'
 import { useMyLook } from '../profile/look'
 import { OppBoardView, VirtualPlay } from './VirtualPlay'
 import { ReplacePrompt } from './ReplacePrompt'
@@ -209,8 +209,9 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
   const [savedN, setSavedN] = useState(0)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const score = useMemo(() => (trainSetup ? summarize(rowsOf(loadTrain(), setupMatchup(trainSetup))) : null), [trainSetup, savedN])
+  const canGiveUp = bot && !both && !staged && g.turn > 0 && g.winner == null
   const giveUp = () => {
-    if (!confirm(match ? 'Desistir desta partida? Ela conta como derrota.' : 'Desistir desta partida? Ela conta como derrota no confronto.')) return
+    if (!confirm(train ? 'Desistir desta partida? Ela conta como derrota no confronto.' : match ? 'Desistir desta partida? Ela conta como derrota.' : 'Desistir da partida? A vitória fica com o robô.')) return
     setPicking(null)
     setBattle(null)
     setTriggers(null)
@@ -1043,7 +1044,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
         <section className={`play ${g.turn > 0 && g.winner == null ? (g.active === side ? 'turn-mine' : 'turn-theirs') : ''}`}>
           <div className="half opp-half is-virtual">
             {o ? (
-              <OppBoardView b={toPublic(contOf(other) ?? o)} byId={byId} onFocus={() => {}} who={NAMES[other]} look={other === 0 ? look : undefined} fxKey={other} onTarget={picking ? chooseTarget : undefined} attackActive={!!picking && hasKw(picking, null, 'Ataca ativos')} />
+              <OppBoardView theirTurn={g.turn > 0 && g.active === other} b={toPublic(contOf(other) ?? o)} byId={byId} onFocus={() => {}} who={NAMES[other]} look={other === 0 ? look : undefined} fxKey={other} onTarget={picking ? chooseTarget : undefined} attackActive={!!picking && hasKw(picking, null, 'Ataca ativos')} />
             ) : (
               <div className="panel solo-setup">
                 <DeckLeader decks={decks} idx={deckIdx[other]} byId={byId} />
@@ -1266,6 +1267,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
                 onActivate={activateMine}
                 onEffect={activateMine}
                 reset={reset}
+                onConcede={canGiveUp ? giveUp : undefined}
                 byId={byId}
                 decks={decks}
                 deckIdx={deckIdx[side]}
@@ -1410,8 +1412,8 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
                   <Icon name="help" />
                 </button>
               )}
-              {(train || match) && g.turn > 0 && g.winner == null && (
-                <button onClick={giveUp} title={match ? 'Encerra a partida e conta como derrota' : 'Encerra a partida e conta como derrota no confronto'}>
+              {canGiveUp && (
+                <button onClick={giveUp} title={train ? 'Encerra a partida e conta como derrota no confronto' : 'Encerra a partida: o robô vence'}>
                   <Icon name="flag" size={17} /> Desistir
                 </button>
               )}
@@ -1529,7 +1531,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
           <div className="panel log solo-log">
             <div className="log-list">
               {[...g.log].reverse().map((e, i) => (
-                <div key={i} className={`log-item ${e.side == null ? 'sistema' : e.side === 0 ? 'eu' : 'oponente'}`}>
+                <div key={i} className={`log-item ${e.side == null ? 'sistema' : e.side === 0 ? 'eu' : 'oponente'} ${isTurnLine(e.text) ? 'turn-line' : ''}`}>
                   {e.side != null && <span className="who">{NAMES[e.side]}</span>} <LogText text={e.text} names={names} />
                 </div>
               ))}

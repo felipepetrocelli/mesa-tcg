@@ -69,6 +69,8 @@ type Props = {
   onOpenDecks: () => void
   onFocus: (c: Card) => void
   onReveal: (c: Card, quiet?: boolean, toHand?: 'deck' | 'trash') => void
+  /** Partida valendo: "Desistir" no lugar de "Nova partida". */
+  onConcede?: () => void
   onUndo?: () => void
   /** Turno atual (número) e se é a minha vez. */
   turnNo: number
@@ -228,7 +230,7 @@ export function VCardView({
           <Icon name="bolt" size={16} /> Ativar
         </span>
       )}
-      {power != null && <span className={`vc-pow ${power !== (card?.power ?? 0) ? 'mod' : ''}`}>{power}</span>}
+      {power != null && <span className={`vc-pow ${power !== (card?.power ?? 0) ? 'mod' : ''}`}>{power}{!!card?.power && power !== card.power && <small>{power > card.power ? '+' : '−'}{Math.abs(power - card.power)}</small>}</span>}
     </button>
   )
 }
@@ -275,7 +277,7 @@ export function CardBack({ n, label }: { n: number; label: string }) {
   )
 }
 
-export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDeckIdx, onOpenDecks, onFocus, onReveal, onUndo, turnNo, myTurn, effects, onAttack, onAttackDrag, attacking, inBattle, startLock, handExtra, onEffect, onActivate, strict, fxKey, look }: Props) {
+export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDeckIdx, onOpenDecks, onFocus, onReveal, onUndo, onConcede, turnNo, myTurn, effects, onAttack, onAttackDrag, attacking, inBattle, startLock, handExtra, onEffect, onActivate, strict, fxKey, look }: Props) {
   usePreloadCards(s)
   const [warn, setWarn] = useState<string | null>(null)
   const [manual, setManual] = useState(false)
@@ -686,6 +688,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
             {s.chars.map((c) => (
               <VCardView key={c.uid} drag c={c} card={byId.get(c.id)} selected={sel === c.uid} onClick={() => pick(c)} canAct={canActField(c, 'chars')} {...atkDrag(c, 'chars')} power={powerOf(c, byId.get(c.id), myTurn)} onEffect={fxFor(c)} onDonDrop={() => giveDon(c)} onCardDrop={(u) => zoneOf(s, u) !== 'chars' && move('chars', u, s.chars.length >= MAX_CHARS ? c.uid : undefined)} />
             ))}
+            <EmptySlots n={s.chars.length} />
           </div>
         </div>
         <div className="area a-leader">
@@ -994,6 +997,11 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
               <Icon name="undo" size={16} /> Desfazer
             </button>
           )}
+          {onConcede ? (
+            <button className="hand-concede" onClick={onConcede} title="Encerra a partida: o oponente vence">
+              <Icon name="flag" size={16} /> Desistir
+            </button>
+          ) : (
           <button
             className="hand-new"
             onClick={() => {
@@ -1005,12 +1013,16 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
           >
             Nova partida
           </button>
+          )}
         </div>
         {handExtra}
       </div>
     </div>
   )
 }
+
+/** Lugares vazios até o limite de Personagens. */
+const EmptySlots = ({ n }: { n: number }) => Array.from({ length: Math.max(0, MAX_CHARS - n) }, (_, i) => <span key={`vaga${i}`} className="vslot" aria-hidden />)
 
 /** Tabuleiro virtual do oponente (só a parte pública). */
 export function OppBoardView({
@@ -1025,7 +1037,10 @@ export function OppBoardView({
   fxOff,
   mine,
   look,
+  theirTurn,
 }: {
+  /** É a vez de quem joga este tabuleiro: o DON!! anexado soma no poder. */
+  theirTurn?: boolean
   /** Tapete e verso escolhidos por quem joga este tabuleiro. */
   look?: Look
   /** Desenha com o meu lado do tapete (quem está embaixo, ao assistir). */
@@ -1080,12 +1095,13 @@ export function OppBoardView({
                 key={c.uid}
                 c={c}
                 card={byId.get(c.id)}
-                power={powerOf(c, byId.get(c.id), false)}
+                power={powerOf(c, byId.get(c.id), !!theirTurn)}
                 target={!!onTarget && canHit(c)}
                 onAtkDrop={onTarget && canHit(c) ? () => onTarget(c, 'char') : undefined}
                 onClick={() => (onTarget && canHit(c) ? onTarget(c, 'char') : (f(c), onCardMenu?.(c, 'char')))}
               />
             ))}
+            <EmptySlots n={b.chars.length} />
           </div>
         </div>
         <div className="area a-leader">
@@ -1094,7 +1110,7 @@ export function OppBoardView({
             <VCardView
               c={b.leader}
               card={byId.get(b.leader.id)}
-              power={powerOf(b.leader, byId.get(b.leader.id), false)}
+              power={powerOf(b.leader, byId.get(b.leader.id), !!theirTurn)}
               target={!!onTarget && !taunt}
               onAtkDrop={onTarget && !taunt ? () => onTarget(b.leader!, 'leader') : undefined}
               onClick={() => (onTarget && !taunt ? onTarget(b.leader!, 'leader') : (f(b.leader!), onCardMenu?.(b.leader!, 'leader')))}

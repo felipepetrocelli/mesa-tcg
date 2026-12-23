@@ -3,7 +3,7 @@ import { LiveDialog } from '../../app/lazy'
 import type { Card } from '../decks/cards'
 import { OppAvatar } from '../profile/Avatar'
 import { Icon } from '../../shared/Icon'
-import { LogText } from '../../shared/LogText'
+import { isTurnLine, LogText } from '../../shared/LogText'
 import { OppBoardView } from '../game/VirtualPlay'
 import { SeriesScore } from './SeriesBar'
 import { useWatch, type Who } from './useWatch'
@@ -55,7 +55,7 @@ export function SpectatorView({ code, byId, onExit }: { code: string; byId: Map<
           {active === w && <span className="my-turn">jogando</span>}
         </div>
         <div className="spec-row">
-          {s.board ? <OppBoardView b={s.board} byId={byId} onFocus={() => {}} who={nm(w)} look={s.look} mine={w === 'host'} /> : null}
+          {s.board ? <OppBoardView theirTurn={active === w} b={s.board} byId={byId} onFocus={() => {}} who={nm(w)} look={s.look} mine={w === 'host'} /> : null}
           {s.stream && !s.board && <Vid stream={s.stream} />}
           {!s.board && !s.stream && <span className="muted">Esperando o tabuleiro ou a câmera de {nm(w)}…</span>}
         </div>
@@ -96,7 +96,7 @@ export function SpectatorView({ code, byId, onExit }: { code: string; byId: Map<
           <div className="panel log">
             <div className="log-list">
               {[...log].reverse().map((e, i) => (
-                <div key={i} className={`log-item ${e.who == null ? 'sistema' : e.who === 'host' ? 'eu' : 'oponente'}`}>
+                <div key={i} className={`log-item ${e.who == null ? 'sistema' : e.who === 'host' ? 'eu' : 'oponente'} ${isTurnLine(e.text) ? 'turn-line' : ''}`}>
                   {e.who && <span className="who">{nm(e.who)}</span>} <LogText text={e.text} names={names} said={e.chat} />
                 </div>
               ))}
