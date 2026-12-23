@@ -249,6 +249,12 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 ### Treinar um confronto
 `TrainView` escolhe os dois decks, o nível e quem começa; a partida roda no `SoloPractice` (prop `train`), remontado a cada jogo. A taxa sai das linhas de `mesa.stats.v1` com `train: true` (contas em `training.ts`): o confronto é deck + líder dos dois lados + nível do robô. A partida em andamento fica em `mesa.train.save`, separada da Prática solo. Com login, as partidas terminadas vão para a conta (`trainSync.ts`, tabela `training_games`): `acc` na linha diz que já subiu; uma que subiu e sumiu da conta foi zerada em outro aparelho. A partida em andamento fica só no navegador.
 
+### Jogar a partir de um turno
+- Botão "Jogar daqui" do `Replay` (histórico, fim da partida contra o robô, link e destaques). `playFrom.ts` monta a mesa no começo do turno e `PlayFromDialog.tsx` pergunta o turno e o nível; a partida roda no `SoloPractice` (prop `from`), fora do histórico, das estatísticas e das missões. O contexto `PlayFrom` diz onde o botão aparece: sala online e torneio ficam de fora.
+- Só começos de turno: no meio dele o replay não sabe se havia batalha ou efeito aberto.
+- O quadro que abre o turno guarda em `x` as cartas escondidas que o navegador conhece (contra o robô, os dois lados; online, só o meu). **`x` não sai do aparelho**: o que é mandado para fora passa por `withoutHidden`.
+- Sem `x` (partida antiga, link, oponente online), o app completa: a lista jogada, a do deck com o mesmo nome ou a mais usada do Líder. A mão do oponente começa pelas cartas que apareceram até 3 turnos depois. A janela diz o que é igual e o que foi completado; mudou a conta, mude o texto.
+
 ### Aulas por líder
 - Uma aula para cada Líder dos decks prontos. Texto em `src/data/lessons/pt.ts` e `en.ts` (fora do `npm run i18n`: os dois mudam juntos); situações em `src/data/lessonDrills.json`. Só o que o jogador abre é baixado. Deck pronto novo ⇒ aula nova (`tests/unit/lessons.test.ts` cobra).
 - Quatro situações: ficar ou trocar a mão, a melhor jogada de uma mesa e duas mesas para vencer no turno. As de vencer rodam no `SoloPractice` como as do desafio entre amigos (`daily` + `kit`, em `LessonPuzzle.tsx`), com o resolvedor exato.

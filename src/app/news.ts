@@ -17,6 +17,7 @@ export type NewsItem = {
  * Função nova ⇒ uma entrada no começo, no mesmo envio que publica a função. Passou de umas 20? Tire as últimas.
  */
 export const NEWS: NewsItem[] = [
+  { id: 'jogar-do-turno', icon: 'robot', title: 'Jogar de novo de um turno', text: 'No replay, clique em “Jogar daqui” e continue a partida contra o robô, para testar outra jogada.', go: 'historico' },
   { id: 'defesa-ao-lado', icon: 'shield', title: 'Mesa à vista na defesa', text: 'A janela de defesa abre ao lado, sem cobrir as cartas. E o botão “Desistir” fica junto da mão: o oponente vence na hora.', go: 'online' },
   { id: 'ver-preco', icon: 'tag', title: 'Preço das cartas que faltam', text: 'Em “O que falta nos decks”, clique em “Ver preço” para abrir a carta na Liga One Piece, com os preços em reais.', go: 'colecao' },
   { id: 'torneio-aparelhos', icon: 'trophy', title: 'Torneio em qualquer aparelho', text: 'Quem cria um torneio com login pode começar e jogar em qualquer aparelho. Na loja, a equipe também pode começar.', go: 'grupos' },

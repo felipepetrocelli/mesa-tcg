@@ -90,7 +90,7 @@ export type PublicBoard = {
 }
 
 let uidN = 0
-const uid = () => `c${Date.now().toString(36)}${(uidN++).toString(36)}`
+export const uid = () => `c${Date.now().toString(36)}${(uidN++).toString(36)}`
 
 export function shuffle<T>(a: T[]): T[] {
   const r = a.slice()
