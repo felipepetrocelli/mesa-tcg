@@ -1,5 +1,7 @@
 /** Novidades do app (src/app/news.ts). */
 export default {
+  'Aulas em todos os aparelhos': 'Lessons on all your devices',
+  'Com login, o progresso das aulas por líder fica na sua conta: comece no computador e continue no celular': 'Logged in, your Leader lesson progress is saved to your account: start on your computer and continue on your phone',
   'Mesa à vista na defesa': 'See the board while defending',
   'A janela de defesa abre ao lado, sem cobrir as cartas. E o botão “Desistir” fica junto da mão: o oponente vence na hora': 'The defense window opens on the side, without covering the cards. And the “Concede” button sits next to your hand: your opponent wins right away',
   'Torneio em qualquer aparelho': 'Tournaments on any device',

@@ -7,7 +7,8 @@ import type { Deck } from '../decks/decks'
 import { LEVEL_NAME } from '../game/daily'
 import { OppOpen, type EndProps, type IntroProps, type PuzzleKit } from '../game/DailyPanel'
 import { SoloPractice } from '../game/SoloPractice'
-import { markLesson, type DrillId } from './lessons'
+import type { DrillId } from './lessons'
+import { markLesson } from './lessonSync'
 
 export type LessonPlay = { leader: string; name: string; drill: DrillId; board: Puzzle; /** O que a jogada ensina. */ why: string }
 

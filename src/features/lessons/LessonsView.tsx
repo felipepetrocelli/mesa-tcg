@@ -5,9 +5,11 @@ import { Dialog } from '../../shared/Dialog'
 import { Icon } from '../../shared/Icon'
 import { Tabs } from '../../shared/Tabs'
 import type { Card } from '../decks/cards'
+import { accountAvailable, loadSession } from '../account/account'
 import { colorPt } from '../decks/cardText'
 import { LEVEL_NAME } from '../game/daily'
-import { DRILL_NAME, DRILLS, markLesson, nextDrill, readLessons, type DrillId, type LessonAt } from './lessons'
+import { DRILL_NAME, DRILLS, nextDrill, type DrillId, type LessonAt } from './lessons'
+import { markLesson, readLessons, syncLessons } from './lessonSync'
 import type { LessonPlay } from './LessonPuzzle'
 import '../game/daily.css'
 import './lessons.css'
@@ -41,6 +43,16 @@ function Mini({ id, byId, rested, label }: { id: string; byId: Map<string, Card>
 /** Aulas por líder: a lista, a aula e as situações para treinar. */
 export function LessonsView({ texts, drills, byId, myLeader, at, setAt, onPlay, onTrain, onClose }: LessonsProps & Data) {
   const [log, setLog] = useState(readLessons)
+  /** Com login: o progresso dos outros aparelhos já veio? */
+  const [cloud, setCloud] = useState<'none' | 'wait' | 'ok' | 'fail'>(() => (accountAvailable && loadSession() ? 'wait' : 'none'))
+  useEffect(() => {
+    let on = true
+    syncLessons().then(
+      () => on && (setLog(readLessons()), setCloud((c) => (c === 'none' ? c : 'ok'))),
+      () => on && setCloud('fail'),
+    )
+    return () => void (on = false)
+  }, [])
   const done = (id: string) => log[id] ?? []
   const name = (id: string) => byId.get(id)?.name ?? id
   const lesson = at.leader ? texts[at.leader] : undefined
@@ -85,6 +97,14 @@ export function LessonsView({ texts, drills, byId, myLeader, at, setAt, onPlay, 
             )
           })}
         </ul>
+        <p className="muted small">
+          {{
+            none: 'O progresso fica guardado só neste navegador. Entre na sua conta para levar a outros aparelhos.',
+            wait: 'Buscando o progresso da sua conta…',
+            ok: 'O progresso fica guardado na sua conta.',
+            fail: 'Não consegui falar com a sua conta agora. O progresso sobe na próxima vez.',
+          }[cloud]}
+        </p>
       </Dialog>
     )
   }
