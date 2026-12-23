@@ -1,3 +1,4 @@
+import { Icon } from '../../shared/Icon'
 import { useEffect, useRef, useState } from 'react'
 import type { Card } from '../decks/cards'
 import { actionLabel, effCost, EOT_BOTTOM, EOT_TRASH, isOptional, matchesFilter, revealedFilter, NEGATED, parseEffect, TIMING_NAME, type Action, type Gain, type Segment } from './effects'
@@ -1173,7 +1174,7 @@ export function EffectQueue(p: Props) {
           </div>
         </div>
       </div>
-      {autoMsg && <div className="eq-auto">✓ {autoMsg}</div>}
+      {autoMsg && <div className="eq-auto"><Icon name="check" size={16} /> {autoMsg}</div>}
       {allSegs.map((seg, si) => (
         <div key={si} className="eq-seg">
           <div className="eq-text" translate="no">
@@ -1181,8 +1182,8 @@ export function EffectQueue(p: Props) {
           </div>
           {(() => {
             const c = condOf(seg)
-            if (c?.ok === false) return <div className="eq-warn">✗ Condição não cumprida agora: “<span translate="no">{pt ? `Se ${condTextPt(c.text)}` : `If ${c.text}`}</span>”. Essa parte não pode ser usada.</div>
-            if (c?.ok === true) return <div className="eq-opt">✓ Condição cumprida. {isOptional(seg) ? 'Você escolhe se usa.' : ''}</div>
+            if (c?.ok === false) return <div className="eq-warn">Condição não cumprida agora: “<span translate="no">{pt ? `Se ${condTextPt(c.text)}` : `If ${c.text}`}</span>”. Essa parte não pode ser usada.</div>
+            if (c?.ok === true) return <div className="eq-opt"><Icon name="check" size={16} /> Condição cumprida. {isOptional(seg) ? 'Você escolhe se usa.' : ''}</div>
             return isOptional(seg) ? <div className="eq-opt">Você escolhe se usa: confira a condição e o custo.</div> : null
           })()}
           <div className="eq-actions">
@@ -1200,14 +1201,14 @@ export function EffectQueue(p: Props) {
                   </span>
                 ) : (
                 <button key={f.key} className={done.includes(f.key) ? 'done' : ''} disabled={done.includes(f.key) || !!choosing || !!overflow || condOf(seg)?.ok === false || !!blockedWhy(f)} title={blockedWhy(f) ?? undefined} onClick={() => run(f.idx, f.key, f.a)}>
-                  {done.includes(f.key) ? '✓ ' : ''}
+                  {done.includes(f.key) && <><Icon name="check" size={14} /> </>}
                   {actionLabel(f.a)}
                   {f.a.kind === 'oppTrashHand' || (!p.oppBoard && ((f.a.kind === 'target' && f.a.who !== 'mine') || f.a.kind === 'restAllOpp' || f.a.kind === 'oppLifeTrash' || f.a.kind === 'oppLifeToHand')) ? ' (pedir ao oponente)' : ''}
                 </button>
                 ),
               )}
             {!seg.actions.length && <span className="muted small">Resolva manualmente (mova as cartas) ou combinem na voz.</span>}
-            {!!seg.actions.length && !!seg.manual?.length && <span className="muted small">✋ Faça à mão: {seg.manual.map(tr).join(' ')}</span>}
+            {!!seg.actions.length && !!seg.manual?.length && <span className="muted small"><Icon name="hand" size={16} /> Faça à mão: {seg.manual.map(tr).join(' ')}</span>}
           </div>
         </div>
       ))}
@@ -1221,7 +1222,7 @@ export function EffectQueue(p: Props) {
               Custo somado: {choosing.cands.filter((x) => choosing.picked.includes(x.c.uid)).reduce((t, x) => t + candCost(x), 0)} de no máximo {choosing.a.totalCost}
             </div>
           )}
-          {choosing.msg && <div className="eq-warn">⚠️ {choosing.msg}</div>}
+          {choosing.msg && <div className="eq-warn"><Icon name="report" size={16} /> {choosing.msg}</div>}
           {!choosing.cands.length && <div className="muted small">Nenhuma carta serve para esse efeito.</div>}
           <div className="eq-cands">
             {choosing.cands.map((x) => (
@@ -1322,8 +1323,8 @@ export function EffectQueue(p: Props) {
                   <span className="small">{i === 0 ? 'Topo · ' : ''}{nm(c)}</span>
                   {L.a.all && (
                     <span className="row eq-life-btns">
-                      <button className="mini" disabled={i === 0} onClick={() => move(i, -1)} title="Subir">↑</button>
-                      <button className="mini" disabled={i === L.order.length - 1} onClick={() => move(i, 1)} title="Descer">↓</button>
+                      <button className="mini" disabled={i === 0} onClick={() => move(i, -1)} title="Subir" aria-label="Subir"><Icon name="up" size={14} /></button>
+                      <button className="mini" disabled={i === L.order.length - 1} onClick={() => move(i, 1)} title="Descer" aria-label="Descer"><Icon name="down" size={14} /></button>
                       {L.a.toDeck && <button className={`mini ${L.toDeck === c.uid ? 'primary' : ''}`} onClick={() => setLifeEdit({ ...L, toDeck: L.toDeck === c.uid ? null : c.uid })}>Deck</button>}
                     </span>
                   )}
@@ -1378,7 +1379,7 @@ export function EffectQueue(p: Props) {
       )}
       {warn && (
         <div className="eq-warn" onClick={() => setWarn(null)}>
-          ⚠️ {warn}
+          <Icon name="report" size={16} /> {warn}
         </div>
       )}
       <div className="row eq-foot">
@@ -1395,13 +1396,13 @@ export function OppAskBox({ asks, onDone }: { asks: { id: number; text: string }
   if (!asks.length) return null
   return (
     <Movable id="pedido-efeito" className="effect-queue ask-box">
-      <strong>⚡ Efeito do oponente</strong>
+      <strong><Icon name="bolt" size={16} /> Efeito do oponente</strong>
       <p className="small">Faça isto no seu tabuleiro e confirme:</p>
       {asks.map((a) => (
         <div key={a.id} className="ask-item">
           <span>{a.text}</span>
           <button className="primary" onClick={() => onDone(a.id)}>
-            ✓ Concluído
+            <Icon name="check" size={16} /> Concluído
           </button>
         </div>
       ))}

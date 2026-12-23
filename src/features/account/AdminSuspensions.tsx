@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { SUSPEND_DAYS, suspendedUntil, type SuspensionRow } from '../../../shared/reports'
 import { LOCALE } from '../../i18n'
+import { Icon } from '../../shared/Icon'
 import { call } from './account'
 
 const PATH = '/api/admin/suspensions'
@@ -52,7 +53,7 @@ export function SuspendForm({ token, report, name, initialReason = '', onDone, o
       {err && <p className="fb-err">{err}</p>}
       <div className="row">
         <button className="primary" type="submit" disabled={busy || reason.trim().length < 3 || (!name && !user.trim())}>
-          ⛔ Suspender
+          <Icon name="block" size={17} /> Suspender
         </button>
         {onCancel && (
           <button type="button" onClick={onCancel}>
@@ -98,7 +99,7 @@ export function AdminSuspensions({ token }: { token: string }) {
             Suspenso <b>{suspendedUntil(s.until)}</b>. Motivo: {s.reason}
           </div>
           <div className="row">
-            <button onClick={() => void lift(s.id)}>↩ Reativar</button>
+            <button onClick={() => void lift(s.id)}><Icon name="undo" size={17} /> Reativar</button>
           </div>
         </div>
       ))}

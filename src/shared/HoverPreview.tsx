@@ -1,3 +1,4 @@
+import { Icon } from './Icon'
 import { useEffect, useRef, useState } from 'react'
 import { loadCatalog, loadDetail, type Card, type CardDetail } from '../features/decks/cards'
 import { categoryPt, colorPt } from '../features/decks/cardText'
@@ -206,7 +207,7 @@ function CardWindow({ id, card, touch, at, pinned, onMove, onPin, onClose }: Win
                 </button>
               )}
               <button type="button" className="hp-close" onClick={onClose} aria-label="Fechar a janela da carta" title="Fechar (Esc)">
-                ✕
+                <Icon name="close" size={18} />
               </button>
             </div>
           ) : null}

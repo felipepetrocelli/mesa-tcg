@@ -40,7 +40,7 @@ export function MissionList({ state, now }: { state: GoalState; now: number }) {
         const done = w.done.includes(m.id)
         return (
           <li key={m.id} className={done ? 'done' : ''}>
-            <span className="goal-ico">{done ? '✅' : m.icon}</span>
+            <span className="goal-ico">{done ? <Icon name="check" size={20} /> : m.icon}</span>
             <span className="goal-text">{m.text}</span>
             <Progress value={done ? m.goal : m.value(w)} goal={m.goal} label={m.text} />
           </li>
@@ -67,7 +67,7 @@ export function GoalsPanel({ session }: { session: Session | null }) {
         {s && (
           <span className="muted small">
             {endsIn(weekState(s, now).id, now)}
-            {streak > 0 ? ` · 🔥 ${streak} ${streak === 1 ? 'semana completa' : 'semanas seguidas'}` : ''}
+            {streak > 0 ? ` · ${streak} ${streak === 1 ? 'semana completa' : 'semanas seguidas'}` : ''}
           </span>
         )}
         <button className="small-btn" onClick={() => setOpen(true)}>
@@ -114,7 +114,7 @@ export function GoalsToast() {
     <>
     <div className="goals-toast" role="status">
       <button className="mini goals-toast-x" title="Fechar" aria-label="Fechar" onClick={() => setNews(null)}>
-        ✕
+        <Icon name="close" size={18} />
       </button>
       {lines.slice(0, 3).map((l) => (
         <div key={l.id} className="goals-toast-line">
@@ -125,13 +125,13 @@ export function GoalsToast() {
           </span>
           {l.medal && (
             <button className="mini" title="Compartilhar nos stories" aria-label={`Compartilhar a conquista ${l.medal.name} nos stories`} onClick={() => setStory(medalStory(l.medal, Date.now()))}>
-              📸
+              <Icon name="image" size={18} />
             </button>
           )}
         </div>
       ))}
       {more > 0 && <small>e mais {more}. Veja todas em “Conquistas”, na tela inicial.</small>}
-      {news.weekDone && <strong className="goals-week">🔥 Você completou as missões da semana!</strong>}
+      {news.weekDone && <strong className="goals-week"><Icon name="bolt" size={16} /> Você completou as missões da semana!</strong>}
     </div>
     {share}
     </>

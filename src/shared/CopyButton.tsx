@@ -1,7 +1,8 @@
+import { Icon } from './Icon'
 import { useState } from 'react'
 
 /** Botão "Copiar" que avisa se deu certo. */
-export function CopyButton({ text, label = '📋 Copiar', className = 'small-btn' }: { text: string; label?: string; className?: string }) {
+export function CopyButton({ text, label = 'Copiar', className = 'small-btn' }: { text: string; label?: string; className?: string }) {
   const [state, setState] = useState<'idle' | 'ok' | 'fail'>('idle')
   const copy = async () => {
     try {
@@ -13,7 +14,7 @@ export function CopyButton({ text, label = '📋 Copiar', className = 'small-btn
   }
   return (
     <button type="button" className={className} onClick={() => void copy()}>
-      {state === 'ok' ? '✓ Copiado' : state === 'fail' ? 'Não deu: copie à mão' : label}
+      <Icon name={state === 'ok' ? 'check' : 'copy'} size={15} /> {state === 'ok' ? 'Copiado' : state === 'fail' ? 'Não deu: copie à mão' : label}
     </button>
   )
 }

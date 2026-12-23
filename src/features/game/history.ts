@@ -74,6 +74,15 @@ export function deleteMatch(id: string) {
   }
 }
 
+/** Desfaz o apagar: a partida volta como estava, sem contar de novo nas estatísticas. */
+export function restoreMatch(m: Match) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify([m, ...loadHistory().filter((x) => x.id !== m.id)].slice(0, MAX_MATCHES)))
+  } catch {
+    /* nada */
+  }
+}
+
 /** Acrescenta um quadro se o tabuleiro mudou. */
 export function pushFrame(frames: Frame[], f: Frame): Frame[] {
   const last = frames[frames.length - 1]

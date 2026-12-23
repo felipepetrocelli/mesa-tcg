@@ -33,12 +33,12 @@
 /* Janela */
 .dialog.lk-dialog { width: min(760px, 100%); gap: 14px; overflow-y: auto; }
 .lk-dialog > * { flex-shrink: 0; }
-.lk-dialog h3 { margin: 0 0 8px; font-size: 1rem; }
+.lk-dialog h3 { margin: 0 0 8px; font-size: var(--fs-md); }
 .lk-dialog p { margin: 0; line-height: 1.4; }
 .lk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 10px; }
 .lk-grid.backs { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
 .lk-grid.avas { grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); }
-.lk-opt { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 5px; border: 2px solid transparent; border-radius: 12px; background: none; font-size: .8rem; line-height: 1.2; text-align: center; }
+.lk-opt { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 5px; border: 2px solid transparent; border-radius: 12px; background: none; font-size: var(--fs-sm); line-height: 1.2; text-align: center; }
 .lk-opt:hover { border-color: var(--border); }
 .lk-opt[aria-checked='true'] { border-color: var(--accent-2); background: rgba(242, 177, 52, .12); font-weight: 700; }
 .lk-opt:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }

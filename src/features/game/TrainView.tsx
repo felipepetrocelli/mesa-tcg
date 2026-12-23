@@ -1,3 +1,5 @@
+import { Dialog } from '../../shared/Dialog'
+import { Icon } from '../../shared/Icon'
 import { useEffect, useMemo, useState } from 'react'
 import type { Card } from '../decks/cards'
 import { DeckOptions } from '../decks/DeckOptions'
@@ -69,12 +71,7 @@ export function TrainView({ decks, deckIdx, byId, onStart, onClose }: { decks: D
     onStart(setup)
   }
   return (
-    <div className="overlay" onClick={onClose}>
-      <div className="dialog train" onClick={(e) => e.stopPropagation()}>
-        <div className="dialog-head">
-          <strong>🥊 Treinar um confronto</strong>
-          <button onClick={onClose}>Fechar</button>
-        </div>
+    <Dialog className="train" icon="target" title="Treinar um confronto" onClose={onClose}>
         <p className="muted small">Jogue várias partidas com o mesmo deck contra o mesmo deck do robô e veja quantas você vence.</p>
         {saved?.train && (
           <div className="resume-bar small">
@@ -82,7 +79,7 @@ export function TrainView({ decks, deckIdx, byId, onStart, onClose }: { decks: D
               Partida em andamento: {saved.train.mine.name} × {saved.train.foe.name} (turno {saved.g.turn}). Começar outra descarta esta.
             </span>
             <button className="primary mini" onClick={() => onStart(saved.train!, true)}>
-              ↩ Continuar
+              Continuar
             </button>
           </div>
         )}
@@ -101,7 +98,7 @@ export function TrainView({ decks, deckIdx, byId, onStart, onClose }: { decks: D
               setFoe(mine)
             }}
           >
-            ⇄ Trocar
+            <Icon name="swap" size={17} /> Trocar
           </button>
           <label>
             Deck do robô
@@ -153,7 +150,7 @@ export function TrainView({ decks, deckIdx, byId, onStart, onClose }: { decks: D
         {err && <p className="error small">Não consegui zerar: {err}</p>}
         {bad && <p className="error small">{bad}</p>}
         <button className="primary train-go" disabled={!!bad} onClick={go}>
-          ▶ {now.length ? 'Jogar mais uma' : 'Começar o treino'}
+          {now.length ? 'Jogar mais uma' : 'Começar o treino'}
         </button>
         {all.length > 0 && (
           <div className="train-list">
@@ -192,7 +189,6 @@ export function TrainView({ decks, deckIdx, byId, onStart, onClose }: { decks: D
             fail: 'Não consegui falar com a sua conta agora. O placar sobe na próxima vez.',
           }[cloud]}
         </p>
-      </div>
-    </div>
+    </Dialog>
   )
 }

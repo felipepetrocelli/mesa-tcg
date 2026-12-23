@@ -58,7 +58,7 @@ export function SfxToggle() {
 /** Mostra ao atacante o que o defensor usou: bloqueador, counters e eventos (com o poder somado). */
 export function showDefense(r: BattleResult, who: string) {
   const cards = [
-    ...(r.blockerId ? [{ id: r.blockerId, tag: '🛡 Bloqueou' }] : []),
+    ...(r.blockerId ? [{ id: r.blockerId, tag: 'Bloqueou' }] : []),
     ...(r.used ?? []).map((u) => ({ id: u.id, tag: u.v ? `+${u.v}` : u.kind === 'event' ? 'evento' : '' })),
   ]
   if (r.blockerId) sfx('block')

@@ -1,3 +1,5 @@
+import { Dialog } from '../../shared/Dialog'
+import { Icon } from '../../shared/Icon'
 import { LOCALE, pick, tr } from '../../i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { askNotif, bgNotify } from '../account/bgNotify'
@@ -171,23 +173,25 @@ export function TourneyView(p: Props) {
   }
 
   return (
-    <div className="overlay" onClick={close}>
-      <div className="dialog tourney" onClick={(e) => e.stopPropagation()}>
-        <div className="dialog-head">
-          <strong>🏆 {t && code ? t.name : 'Torneio entre amigos'}</strong>
-          {code && (
-            <button
-              onClick={() => {
-                setCode(null)
-                setT(null)
-                setErr(null)
-              }}
-            >
-              ← Torneios
-            </button>
-          )}
-          <button onClick={close}>Fechar</button>
-        </div>
+    <Dialog
+      className="tourney"
+      icon="trophy"
+      title={t && code ? t.name : 'Torneio entre amigos'}
+      onClose={close}
+      actions={
+        code && (
+          <button
+            onClick={() => {
+              setCode(null)
+              setT(null)
+              setErr(null)
+            }}
+          >
+            <Icon name="back" size={16} /> Torneios
+          </button>
+        )
+      }
+    >
         {err && <p className="tn-err">{err}</p>}
         {!code && <Start myName={myName} setMyName={setMyName} onOpen={(c) => setCode(c)} />}
         {code && !t && !err && <p className="muted">Carregando o torneio…</p>}
@@ -235,8 +239,7 @@ export function TourneyView(p: Props) {
             }
           />
         )}
-      </div>
-    </div>
+    </Dialog>
   )
 }
 
@@ -329,7 +332,7 @@ function Start({ myName, setMyName, onOpen }: { myName: string; setMyName: (n: s
                       setList(myTourneys())
                     }}
                   >
-                    ✕
+                    <Icon name="close" size={15} />
                   </button>
                 </li>
               ))}
@@ -383,7 +386,7 @@ function Lobby({ t, code, cid, myName, setMyName, busy, invite, copied, onRemove
           Código <b>{code}</b>
         </span>
         <button className="primary" onClick={() => void invite()}>
-          {copied ? 'Copiado!' : '📨 Convidar amigos'}
+          {copied ? 'Copiado!' : 'Convidar amigos'}
         </button>
       </div>
       {tourneyOnline && (
@@ -422,7 +425,7 @@ function Lobby({ t, code, cid, myName, setMyName, busy, invite, copied, onRemove
             </span>
             {isOwner && i > 0 && (
               <button className="small-btn" title="Tirar da sala" disabled={busy} onClick={() => onRemove(i)}>
-                ✕
+                <Icon name="close" size={15} />
               </button>
             )}
           </li>
@@ -430,7 +433,7 @@ function Lobby({ t, code, cid, myName, setMyName, busy, invite, copied, onRemove
       </ul>
       {isOwner && (
         <div className="row tn-addbot">
-          <strong>🤖 Completar com robô</strong>
+          <strong>Completar com robô</strong>
           <label>
             Deck
             <select value={botDeck} onChange={(e) => setBotDeck(e.target.value)}>
@@ -451,17 +454,17 @@ function Lobby({ t, code, cid, myName, setMyName, busy, invite, copied, onRemove
             </select>
           </label>
           <button disabled={busy || t.players.length >= 64} onClick={() => onAddBot(botDeck || null, botLevel)}>
-            ＋ Adicionar robô
+            Adicionar robô
           </button>
           <span className="muted small">Você joga contra o robô na Prática solo e o resultado entra sozinho. Robô contra robô é decidido na hora.</span>
         </div>
       )}
       {isOwner ? (
         <button className="primary tn-startbtn" disabled={busy || t.players.length < 2} onClick={onStart}>
-          {t.players.length < 2 ? 'Esperando pelo menos mais 1 jogador…' : `▶ Começar torneio com ${t.players.length} jogadores`}
+          {t.players.length < 2 ? 'Esperando pelo menos mais 1 jogador…' : `Começar torneio com ${t.players.length} jogadores`}
         </button>
       ) : (
-        <p className="tn-wait">⏳ Esperando {t.players[0]} começar o torneio…</p>
+        <p className="tn-wait">Esperando {t.players[0]} começar o torneio…</p>
       )}
     </div>
   )
@@ -491,10 +494,10 @@ function RoundClock({ start, min }: { start: number; min: number }) {
     return () => clearInterval(id)
   }, [])
   const left = Math.round((start + min * 60000 - now) / 1000)
-  if (left <= 0) return <span className="tn-chip tn-clock over" title="Quem criou o torneio decide os resultados que faltam">⏱ Tempo esgotado</span>
+  if (left <= 0) return <span className="tn-chip tn-clock over" title="Quem criou o torneio decide os resultados que faltam">Tempo esgotado</span>
   const mm = Math.floor(left / 60)
   const ss = String(left % 60).padStart(2, '0')
-  return <span className={`tn-chip tn-clock${left < 300 ? ' low' : ''}`} title={`Rodada de ${min} minutos`}>⏱ {mm}:{ss}</span>
+  return <span className={`tn-chip tn-clock${left < 300 ? ' low' : ''}`} title={`Rodada de ${min} minutos`}>{mm}:{ss}</span>
 }
 
 function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notReadyText, onPlay, onPlayBot, onWatch }: BoardProps) {
@@ -524,7 +527,7 @@ function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notRea
         <span className="tn-chip">
           Código <b>{code}</b>
         </span>
-        <button onClick={() => void invite()}>{copied ? 'Copiado!' : '📨 Convidar amigos'}</button>
+        <button onClick={() => void invite()}>{copied ? 'Copiado!' : 'Convidar amigos'}</button>
         <label className="tn-me">
           Quem é você?
           <select value={me} onChange={(e) => setMe(Number(e.target.value))}>
@@ -541,7 +544,7 @@ function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notRea
       </div>
       {champ !== null && (
         <div className="tn-champ">
-          🏆 1º lugar: <b>{t.players[champ]}</b>!
+          <Icon name="trophy" size={20} /> 1º lugar: <b>{t.players[champ]}</b>!
         </div>
       )}
       <div className="tn-cols">
@@ -580,12 +583,12 @@ function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notRea
                     <span className="tn-actions">
                       {m.w === null && !mine && onWatch && !botOf(t, m.a) && !botOf(t, m.b) && (
                         <button title={`Assistir à mesa (sala ${room})`} onClick={() => onWatch(room)}>
-                          👁 Assistir
+                          <Icon name="eye" size={15} /> Assistir
                         </button>
                       )}
                       {m.w === null && vsBot && onPlayBot && (
                         <button className="primary" onClick={() => onPlayBot(r, i, oppIdx)}>
-                          ▶ Jogar contra o robô
+                          Jogar contra o robô
                         </button>
                       )}
                       {m.w === null && mine && !vsBot && (
@@ -595,7 +598,7 @@ function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notRea
                           title={ready ? `Sala ${room}` : notReadyText}
                           onClick={() => onPlay(r, i, me === m.a, room)}
                         >
-                          {me === m.a ? '▶ Criar sala' : '▶ Entrar na sala'}
+                          {me === m.a ? 'Criar sala' : 'Entrar na sala'}
                         </button>
                       )}
                       {m.w === null && editable(r) && (
@@ -610,7 +613,7 @@ function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notRea
                       )}
                       {m.w !== null && editable(r) && (
                         <button className="small-btn" disabled={busy} onClick={() => void report(r, i, null)} title="Apagar o resultado">
-                          ↺ Desfazer
+                          <Icon name="undo" size={15} /> Desfazer
                         </button>
                       )}
                     </span>

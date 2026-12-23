@@ -2,6 +2,8 @@ import './highlights.css'
 import { useCallback, useEffect, useState } from 'react'
 import { CLOSE_SWINGS, COMEBACK, type Highlight, type HighlightList } from '../../../shared/highlights'
 import { LOCALE } from '../../i18n'
+import { Dialog } from '../../shared/Dialog'
+import { Icon } from '../../shared/Icon'
 import { CardImg } from '../../shared/CardImg'
 import type { Session } from '../account/account'
 import type { Card } from '../decks/cards'
@@ -87,7 +89,7 @@ export function HighlightsView({ session, byId: loaded, onClose }: { session: Se
               {h.swings >= CLOSE_SWINGS && <span className="hl-tag">A vantagem trocou de lado {h.swings} vezes</span>}
             </span>
           </span>
-          <span className="hl-play">▶ Assistir</span>
+          <span className="hl-play"><Icon name="play" size={16} /> Assistir</span>
         </button>
         <span className="hl-side">
           <button
@@ -98,7 +100,7 @@ export function HighlightsView({ session, byId: loaded, onClose }: { session: Se
             title={!session ? 'Entre na sua conta para votar' : player ? 'Você jogou esta partida: quem vota são os outros' : h.liked ? 'Tirar o meu voto' : 'Votar nesta partida'}
             onClick={() => void like(h)}
           >
-            ⭐ {h.likes}
+            <Icon name="star" size={16} /> {h.likes}
           </button>
           {(player || data?.admin) &&
             (drop === h.id ? (
@@ -121,12 +123,8 @@ export function HighlightsView({ session, byId: loaded, onClose }: { session: Se
   }
 
   return (
-    <div className="overlay" onClick={onClose}>
-      <div className="dialog highlights" role="dialog" aria-label="Partidas em destaque" onClick={(e) => e.stopPropagation()}>
-        <div className="dialog-head">
-          <strong>⭐ Partidas em destaque</strong>
-          <button onClick={onClose}>Fechar</button>
-        </div>
+    <>
+      <Dialog className="highlights" icon="star" title="Partidas em destaque" onClose={onClose}>
         {!highlightsAvailable ? (
           <p className="muted">Os destaques funcionam no site publicado.</p>
         ) : (
@@ -187,7 +185,7 @@ export function HighlightsView({ session, byId: loaded, onClose }: { session: Se
                       <span>
                         Contra <b translate="no">{m.accs![1]}</b> · {day(m.at)} · {plural(m.turns, 'turno', 'turnos')}
                       </span>
-                      <button onClick={() => setNominee(m)}>⭐ Indicar</button>
+                      <button onClick={() => setNominee(m)}><Icon name="star" size={16} /> Indicar</button>
                     </li>
                   ))}
                 </ul>
@@ -196,12 +194,9 @@ export function HighlightsView({ session, byId: loaded, onClose }: { session: Se
             {data && !empty && <p className="muted small">A ordem vem dos votos e de quanto a partida foi disputada. Só aparecem partidas autorizadas pelos dois jogadores.</p>}
           </>
         )}
-      </div>
-      {/* Fora da janela; o clique não pode chegar no fundo, que fecha tudo. */}
-      <div onClick={(e) => e.stopPropagation()}>
-        {watch && <Replay m={watch} byId={byId} shared fromStart onClose={() => setWatch(null)} />}
-        {nominee && session && <NominateDialog m={nominee} session={session} byId={byId} onDone={() => void load()} onClose={() => setNominee(null)} />}
-      </div>
-    </div>
+      </Dialog>
+      {watch && <Replay m={watch} byId={byId} shared fromStart onClose={() => setWatch(null)} />}
+      {nominee && session && <NominateDialog m={nominee} session={session} byId={byId} onDone={() => void load()} onClose={() => setNominee(null)} />}
+    </>
   )
 }

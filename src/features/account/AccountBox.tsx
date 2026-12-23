@@ -1,5 +1,7 @@
 import { pick } from '../../i18n'
 import { useEffect, useState } from 'react'
+import { Dialog } from '../../shared/Dialog'
+import { Icon } from '../../shared/Icon'
 import { accountAvailable, accountInfo, newRecovery, resetPassword, signIn, socialLoginError, socialLoginUrl, socialProviders, type AccountInfo, type Session, type SignInResult } from './account'
 import { suspendedText } from '../../../shared/reports'
 import { DeleteAccount } from './DeleteAccount'
@@ -32,6 +34,7 @@ export function AccountBox({ session, sync, syncError, onSession, onSignOut, onL
   const [info, setInfo] = useState<AccountInfo | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [deleted, setDeleted] = useState(false)
+  const [menu, setMenu] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(socialLoginError)
   const [google, setGoogle] = useState(false)
@@ -83,43 +86,17 @@ export function AccountBox({ session, sync, syncError, onSession, onSignOut, onL
 
   if (session)
     return (
-      <div className="account">
-        <span>
-          <button className="lk-open" onClick={onLook} title="Mudar a figura do perfil" aria-label="Mudar a figura do perfil">
-            <Avatar name={session.user} avatar={myAvatar(look)} size={32} />
-          </button> <strong>{session.user}</strong>{' '}
-          <span className="muted small">
-            {sync === 'saving' ? 'salvando…' : sync === 'error' ? `não salvou: ${syncError ?? ''}` : 'decks salvos na nuvem'}
+      <>
+        <button className="account-open" onClick={() => setMenu(true)} aria-haspopup="dialog" title="Sua conta">
+          <Avatar name={session.user} avatar={myAvatar(look)} size={34} />
+          <span>
+            <strong>{session.user}</strong>
+            <small className={needsCode || recovery || sync === 'error' ? 'warn' : ''}>
+              {recovery ? 'guarde o seu código de recuperação' : sync === 'error' ? `não salvou: ${syncError ?? ''}` : needsCode ? 'crie o seu código de recuperação' : sync === 'saving' ? 'salvando…' : 'decks salvos na nuvem'}
+            </small>
           </span>
-        </span>
-        <span className="row">
-          {!recovery && (
-            <button
-              className="small-btn"
-              disabled={busy}
-              title="Serve para criar uma senha nova se você esquecer a sua. Gerar outro cancela o anterior."
-              onClick={() =>
-                void run(async () => {
-                  setRecovery(await newRecovery(session))
-                  setNeedsCode(false)
-                })
-              }
-            >
-              🔑 {needsCode ? 'Criar código de recuperação' : 'Novo código de recuperação'}
-            </button>
-          )}
-          <button
-            className="small-btn"
-            onClick={() => {
-              setRecovery(null)
-              setNeedsCode(false)
-              setErr(null)
-              onSignOut()
-            }}
-          >
-            Sair da conta
-          </button>
-        </span>
+          <Icon name="menu" />
+        </button>
         {info?.suspended && (
           <div className="error account-note" role="status">
             <b>{suspendedText(info.suspended)}</b>
@@ -127,30 +104,87 @@ export function AccountBox({ session, sync, syncError, onSession, onSignOut, onL
             <p>Acha que foi engano? Escreva em “Bugs e sugestões” e explique o que aconteceu.</p>
           </div>
         )}
-        {needsCode && !recovery && <p className="muted small account-note">Crie seu código de recuperação: sem ele, se esquecer a senha, você pode perder a conta e os decks.</p>}
-        {recovery && <RecoveryCode user={session.user} code={recovery} onDone={() => setRecovery(null)} />}
-        {err && <div className="error">{err}</div>}
-        {info && !info.admin && !deleting && (
-          <button className="link-btn account-del-open" onClick={() => setDeleting(true)}>
-            Apagar minha conta
-          </button>
-        )}
-        {info && deleting && (
-          <DeleteAccount
-            session={session}
-            needsPass={!info.social}
-            onCancel={() => setDeleting(false)}
-            onDeleted={() => {
-              setRecovery(null)
-              setNeedsCode(false)
-              setErr(null)
+        {(menu || recovery) && (
+          <Dialog
+            className="account-menu"
+            icon="user"
+            title="Sua conta"
+            stay={!!recovery}
+            onClose={() => {
+              setMenu(false)
               setDeleting(false)
-              setDeleted(true)
-              onSignOut()
+              // Sem confirmar que guardou, o lembrete de criar um código volta.
+              if (recovery) setNeedsCode(true)
+              setRecovery(null)
             }}
-          />
+          >
+            <div className="account-who">
+              <Avatar name={session.user} avatar={myAvatar(look)} size={48} />
+              <strong>{session.user}</strong>
+            </div>
+            {needsCode && !recovery && <p className="muted small account-note">Crie seu código de recuperação: sem ele, se esquecer a senha, você pode perder a conta e os decks.</p>}
+            {recovery && <RecoveryCode user={session.user} code={recovery} onDone={() => setRecovery(null)} />}
+            {err && <div className="error">{err}</div>}
+            {!recovery && !deleting && (
+              <div className="account-acts">
+                {onLook && (
+                  <button
+                    onClick={() => {
+                      setMenu(false)
+                      onLook()
+                    }}
+                  >
+                    <Icon name="palette" size={18} /> Mudar a figura do perfil
+                  </button>
+                )}
+                <button
+                  disabled={busy}
+                  title="Serve para criar uma senha nova se você esquecer a sua. Gerar outro cancela o anterior."
+                  onClick={() =>
+                    void run(async () => {
+                      setRecovery(await newRecovery(session))
+                      setNeedsCode(false)
+                    })
+                  }
+                >
+                  <Icon name="key" size={18} /> {needsCode ? 'Criar código de recuperação' : 'Novo código de recuperação'}
+                </button>
+                <button
+                  onClick={() => {
+                    setMenu(false)
+                    setNeedsCode(false)
+                    setErr(null)
+                    onSignOut()
+                  }}
+                >
+                  <Icon name="exit" size={18} /> Sair da conta
+                </button>
+                {info && !info.admin && (
+                  <button className="danger" onClick={() => setDeleting(true)}>
+                    <Icon name="trash" size={18} /> Apagar minha conta
+                  </button>
+                )}
+              </div>
+            )}
+            {info && deleting && (
+              <DeleteAccount
+                session={session}
+                needsPass={!info.social}
+                onCancel={() => setDeleting(false)}
+                onDeleted={() => {
+                  setRecovery(null)
+                  setNeedsCode(false)
+                  setErr(null)
+                  setDeleting(false)
+                  setMenu(false)
+                  setDeleted(true)
+                  onSignOut()
+                }}
+              />
+            )}
+          </Dialog>
         )}
-      </div>
+      </>
     )
 
   const go = (create: boolean) => enter(() => signIn(user, pass, create))
@@ -184,7 +218,7 @@ export function AccountBox({ session, sync, syncError, onSession, onSignOut, onL
             Entrar / criar conta
           </button>
         </span>
-        {deleted && <p className="small account-note" role="status">✓ Conta apagada. Os decks deste navegador continuam aqui.</p>}
+        {deleted && <p className="small account-note" role="status">Conta apagada. Os decks deste navegador continuam aqui.</p>}
         {google && legal}
         {err && <div className="error">{err}</div>}
       </div>
@@ -219,7 +253,7 @@ export function AccountBox({ session, sync, syncError, onSession, onSignOut, onL
         </div>
         {err && <div className="error">{err}</div>}
         <p className="muted small">
-          O código apareceu quando você criou a conta. Não tem? Se ainda estiver com a conta aberta em outro aparelho, crie um por lá. Senão, escreva em “💬 Bugs e sugestões” com seu usuário e um
+          O código apareceu quando você criou a conta. Não tem? Se ainda estiver com a conta aberta em outro aparelho, crie um por lá. Senão, escreva em “Bugs e sugestões” com seu usuário e um
           contato, e mandamos um código temporário.
         </p>
       </form>

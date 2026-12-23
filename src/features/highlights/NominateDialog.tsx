@@ -1,5 +1,6 @@
 import './highlights.css'
 import { useState } from 'react'
+import { Dialog } from '../../shared/Dialog'
 import type { Session } from '../account/account'
 import type { Card } from '../decks/cards'
 import type { Match } from '../game/history'
@@ -22,11 +23,7 @@ export function NominateDialog({ m, session, byId, onClose, onDone }: { m: Match
     setBusy(false)
   }
   return (
-    <div className="overlay hl-over" onClick={onClose}>
-      <div className="dialog hl-ask" role="dialog" aria-label="Indicar para os destaques" onClick={(e) => e.stopPropagation()}>
-        <div className="dialog-head">
-          <strong>⭐ Indicar para os destaques</strong>
-        </div>
+    <Dialog className="hl-ask" icon="star" title="Indicar para os destaques" onClose={onClose}>
         {msg ? (
           <p role="status" className={msg.ok ? '' : 'tn-err'}>
             {msg.text}
@@ -53,7 +50,6 @@ export function NominateDialog({ m, session, byId, onClose, onDone }: { m: Match
           )}
           <button onClick={onClose}>{msg?.ok ? 'Fechar' : 'Cancelar'}</button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   )
 }

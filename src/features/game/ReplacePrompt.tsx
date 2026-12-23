@@ -1,3 +1,4 @@
+import { Icon } from '../../shared/Icon'
 import { useState } from 'react'
 import type { Card } from '../decks/cards'
 import { DON_PICK, type RepOpt } from './replace'
@@ -33,7 +34,7 @@ export function ReplacePrompt({ targetName, targetId, byId, how, opts, mine, opp
     const dons = p.uids.filter((u) => u.startsWith(DON_PICK))
     const toggle = (u: string) => setPaying((x) => (!x ? x : x.picked.includes(u) ? { ...x, picked: x.picked.filter((y) => y !== u) } : { ...x, picked: p.n === 1 ? [u] : [...x.picked, u].slice(0, p.n) }))
     return (
-      <CardChoice id="ficar" cardId={targetId} card={targetId ? byId?.get(targetId) : undefined} title={<>🛡 {targetName}: pagar o custo</>} sub={`Escolha ${p.n} para ${p.text}.`}>
+      <CardChoice id="ficar" cardId={targetId} card={targetId ? byId?.get(targetId) : undefined} title={<><Icon name="shield" size={16} /> {targetName}: pagar o custo</>} sub={`Escolha ${p.n} para ${p.text}.`}>
         <div className="eq-cands">
           {dons.map((u, i) => (
             <button key={u} className={`eq-cand ${paying.picked.includes(u) ? 'on' : ''}`} onClick={() => toggle(u)}>
@@ -55,7 +56,7 @@ export function ReplacePrompt({ targetName, targetId, byId, how, opts, mine, opp
     )
   }
   return (
-    <CardChoice id="ficar" cardId={targetId} card={targetId ? byId?.get(targetId) : undefined} title={<>🛡 {targetName} vai sair do campo</>} sub={must ? `${how}. O efeito da carta acontece no lugar:` : `${how}. Você tem um efeito que pode impedir:`}>
+    <CardChoice id="ficar" cardId={targetId} card={targetId ? byId?.get(targetId) : undefined} title={<><Icon name="shield" size={16} /> {targetName} vai sair do campo</>} sub={must ? `${how}. O efeito da carta acontece no lugar:` : `${how}. Você tem um efeito que pode impedir:`}>
       {opts.map((o, i) => (
         <button key={i} className="primary" onClick={() => (o.pick && o.pick.uids.length > o.pick.n ? setPaying({ o, picked: [] }) : onPick(o, o.pick?.uids))}>
           {o.must ? o.label : `Ficar em campo: ${o.label}`}

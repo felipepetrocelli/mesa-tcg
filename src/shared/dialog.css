@@ -1,0 +1,26 @@
+/* Janela padrão (Dialog.tsx) */
+.overlay { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .65); overscroll-behavior: contain; }
+.dialog { display: flex; flex-direction: column; gap: 12px; width: min(1000px, 100%); max-height: min(92dvh, 100%); min-height: 0; padding: 16px; overflow: hidden; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; }
+.dialog:focus { outline: none; }
+.dialog-head { display: flex; align-items: center; gap: 8px 12px; flex: none; }
+.dialog-title { display: flex; align-items: center; gap: 9px; flex: 1 1 auto; min-width: 0; font-size: var(--fs-lg); line-height: 1.25; }
+.dialog-title .icon { flex: none; color: var(--accent-2); }
+.dialog-title > span { min-width: 0; overflow-wrap: anywhere; }
+.dialog-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dialog-x { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; }
+.dialog-body { display: flex; flex-direction: column; gap: 12px; flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.dialog-body p { margin: 0; }
+.dialog-body h3 { margin: 4px 0 0; font-size: var(--fs-md); }
+.dialog button.primary { align-self: flex-start; }
+
+@media (max-width: 900px), (max-height: 560px) {
+  html:has(> body > .overlay) { overflow: hidden; }
+  .overlay { padding: 8px; }
+  .dialog { max-height: 100%; padding: 12px; gap: 10px; }
+  .dialog-x { width: 44px; height: 44px; }
+}
+@media (max-width: 700px) {
+  .dialog-head { flex-wrap: wrap; }
+  .dialog-title { flex: 1 1 0; }
+  .dialog-actions { order: 1; flex: 1 1 100%; }
+}

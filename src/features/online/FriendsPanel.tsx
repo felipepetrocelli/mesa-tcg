@@ -23,7 +23,7 @@ function VersusBox({ opp, v, byId }: { opp: string; v: Versus; byId?: Map<string
       <ul>
         {v.recent.map((m, i) => (
           <li key={i} className={m.won ? 'win' : 'loss'}>
-            <b>{m.won ? '🏆 Vitória' : 'Derrota'}</b> {(m.leader || m.oppLeader) && <>{name(m.leader)} × {name(m.oppLeader)} </>}
+            <b>{m.won ? 'Vitória' : 'Derrota'}</b> {(m.leader || m.oppLeader) && <>{name(m.leader)} × {name(m.oppLeader)} </>}
             <span className="muted">
               {m.turns ? `${m.turns} turno${m.turns === 1 ? '' : 's'} · ` : ''}
               {fmt(m.at)}
@@ -149,14 +149,14 @@ export function FriendsPanel({
               <span className="fr-name">{f.user}</span>
               {v && (
                 <button className={`mini fr-score ${shown === f.user ? 'on' : ''}`} aria-expanded={shown === f.user} title={`Você ${v.wins} × ${v.losses} ${f.user}. Toque para ver as partidas`} onClick={() => setShown(shown === f.user ? null : f.user)}>
-                  ⚔ {v.wins} × {v.losses}
+                  <Icon name="sword" size={16} /> {v.wins} × {v.losses}
                 </button>
               )}
               <button className="mini primary" disabled={disabled} title={disabled ? 'Escolha nome e deck antes' : 'Cria a sala e manda um aviso para o celular/PC dele'} onClick={() => void invite(f.user)}>
-                🎮 Chamar
+                <Icon name="send" size={16} /> Chamar
               </button>
               <button className="mini" title="Tirar da lista" onClick={() => void remove(f.user)}>
-                ✕
+                <Icon name="close" size={18} />
               </button>
             </li>
             {v && shown === f.user && <li className="fr-vs-row"><VersusBox opp={f.user} v={v} byId={byId} /></li>}

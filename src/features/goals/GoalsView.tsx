@@ -1,3 +1,5 @@
+import { Dialog } from '../../shared/Dialog'
+import { Icon } from '../../shared/Icon'
 import { LOCALE } from '../../i18n'
 import { useState } from 'react'
 import { ACHIEVEMENTS, liveStreak, weekState } from '../../../shared/goals'
@@ -14,18 +16,13 @@ export function GoalsView({ onClose }: { onClose: () => void }) {
   const now = Date.now()
   const got = s ? ACHIEVEMENTS.filter((a) => s.got[a.id]).length : 0
   return (
-    <div className="overlay" onClick={onClose}>
-      <div className="dialog goals" role="dialog" aria-label="Conquistas e missões" onClick={(e) => e.stopPropagation()}>
-        <div className="dialog-head">
-          <strong>🏅 Conquistas e missões</strong>
-          <button onClick={onClose}>Fechar</button>
-        </div>
+    <Dialog className="goals" icon="medal" title="Conquistas e missões" onClose={onClose}>
         {!s ? (
           <p className="muted">{error ?? 'Carregando…'}</p>
         ) : (
           <div className="goals-body">
             <h3>
-              🎯 Missões da semana <span className="muted small">{endsIn(weekState(s, now).id, now)}</span>
+              Missões da semana <span className="muted small">{endsIn(weekState(s, now).id, now)}</span>
             </h3>
             <MissionList state={s} now={now} />
             <p className="muted small">
@@ -33,7 +30,7 @@ export function GoalsView({ onClose }: { onClose: () => void }) {
               {s.weeks > 0 && ` Semanas completas: ${s.weeks}. Seguidas: ${liveStreak(s, now)}.`}
             </p>
             <h3>
-              🏅 Conquistas{' '}
+              Conquistas{' '}
               <span className="muted small">
                 {got} de {ACHIEVEMENTS.length}
               </span>
@@ -51,7 +48,7 @@ export function GoalsView({ onClose }: { onClose: () => void }) {
                     </span>
                     {at && (
                       <button className="mini" title="Compartilhar nos stories" aria-label={`Compartilhar a conquista ${a.name} nos stories`} onClick={() => setStory(medalStory(a, at))}>
-                        📸
+                        <Icon name="image" size={18} />
                       </button>
                     )}
                   </li>
@@ -61,7 +58,6 @@ export function GoalsView({ onClose }: { onClose: () => void }) {
           </div>
         )}
         {story && <ShareStory story={story} onClose={() => setStory(null)} />}
-      </div>
-    </div>
+    </Dialog>
   )
 }

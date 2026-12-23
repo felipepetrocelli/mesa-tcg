@@ -1,3 +1,4 @@
+import { Dialog } from '../../shared/Dialog'
 import { useEffect, useState } from 'react'
 import { SITE_URL } from '../../shared/brand'
 import { CopyButton } from '../../shared/CopyButton'
@@ -35,12 +36,7 @@ export function ShareStory({ story, onClose }: { story: Story; onClose: () => vo
     }
   }
   return (
-    <div className="overlay share-overlay" onClick={onClose}>
-      <div className="dialog share-story" role="dialog" aria-label="Imagem para os stories" onClick={(e) => e.stopPropagation()}>
-        <div className="dialog-head">
-          <strong>📸 Imagem para os stories</strong>
-          <button onClick={onClose}>Fechar</button>
-        </div>
+    <Dialog className="share-story" overlayClass="share-overlay" icon="image" title="Imagem para os stories" onClose={onClose}>
         <div className="share-prev">{img ? <img src={img.url} alt={`${story.title} ${story.text}. ${story.detail}`} /> : <span className="muted">{msg || 'Criando a imagem…'}</span>}</div>
         {img && (
           <div className="row share-acts">
@@ -59,7 +55,6 @@ export function ShareStory({ story, onClose }: { story: Story; onClose: () => vo
           <span className="muted small">Quer um link clicável? Use o adesivo “Link” do Instagram com o endereço do site.</span>
           <CopyButton text={SITE_URL} />
         </div>
-      </div>
-    </div>
+    </Dialog>
   )
 }

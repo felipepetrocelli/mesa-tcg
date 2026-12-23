@@ -150,10 +150,10 @@ function defenseTip(c: GuidedCtx): Tip {
     return {
       id,
       topic: 'block',
-      title: '🛡 Defesa: bloquear',
+      title: 'Defesa: bloquear',
       text: `Pronto: o ataque agora é contra ${b ? nameOf(c, b) : 'o bloqueador'}, não contra o seu Líder. Ele pode ir para o lixo, mas a sua vida fica. Clique em "Concluir defesa".`,
       ways: [
-        { when: blockStep, hi: b ? `.battle-body .pick[data-card-id="${b.id}"]` : '.battle-body .pick', text: `${atk} Quem tem [Blocker] pode entrar na frente do ataque. Clique em "🛡 Bloquear".` },
+        { when: blockStep, hi: b ? `.battle-body .pick[data-card-id="${b.id}"]` : '.battle-body .pick', text: `${atk} Quem tem [Blocker] pode entrar na frente do ataque. Clique em "Bloquear".` },
         { hi: end },
       ],
     }
@@ -163,7 +163,7 @@ function defenseTip(c: GuidedCtx): Tip {
     return {
       id,
       topic: 'counter',
-      title: '✋ Defesa: counter',
+      title: 'Defesa: counter',
       text: 'Agora a sua defesa passou o ataque: "resiste". Clique em "Concluir defesa". As cartas usadas vão para o lixo.',
       ways: [
         noBlock,
@@ -180,7 +180,7 @@ function defenseTip(c: GuidedCtx): Tip {
   return {
     id,
     topic: 'take',
-    title: '💥 Você foi atacado',
+    title: 'Você foi atacado',
     text:
       attack.target.kind === 'char'
         ? `${atk} O alvo é ${attack.target.name}. Dá para deixar cair e guardar as cartas da mão. Clique em "Concluir defesa".`
@@ -195,7 +195,7 @@ function fxTip(c: GuidedCtx, giveTo: VCard | null): Tip {
   return {
     id: 'fx',
     topic: 'fx',
-    title: '✨ Efeito de carta',
+    title: 'Efeito de carta',
     text: 'Pronto. Clique no botão de concluir para fechar o efeito.',
     ways: [
       ...(giveTo ? [{ when: `.eq-cand[data-card-id="${giveTo.id}"]:not(.on)`, hi: `.eq-cand[data-card-id="${giveTo.id}"]:not(.on)`, text: `Escolha ${who(c, giveTo)} e depois clique em "Confirmar".` }] : []),
@@ -241,23 +241,23 @@ export function nextTip(c: GuidedCtx, seen: Set<string>): Tip | null {
   if (!leader) return null
 
   // Janelas abertas vêm antes de tudo.
-  if (c.battle && c.front === 'battle') return c.battle.mine ? defenseTip(c) : { id: `atk${c.battle.n}`, topic: 'wait', title: '⚔️ Ataque no ar', text: 'O robô decide se bloqueia ou usa counters. Espere um instante.' }
+  if (c.battle && c.front === 'battle') return c.battle.mine ? defenseTip(c) : { id: `atk${c.battle.n}`, topic: 'wait', title: 'Ataque no ar', text: 'O robô decide se bloqueia ou usa counters. Espere um instante.' }
   if (c.front === 'trigger' && c.frontMine)
     return {
       id: 'trigger',
       topic: 'trigger',
-      title: '✨ Sorte: [Trigger]!',
+      title: 'Sorte: [Trigger]!',
       text: 'Algumas cartas têm [Trigger]: quando saem da vida, você pode usar o efeito na hora, de graça, em vez de levá-las para a mão. Clique em "Ativar o efeito".',
       ways: [{ hi: '.card-choice.trigger .primary' }],
     }
   if (c.front === 'fx' && c.frontMine) return fxTip(c, c.myTurn && c.turn > 2 ? donTarget(c, 1) : null)
-  if (c.front) return c.frontMine ? null : { id: `bot${c.turn}`, topic: 'bot', title: '🤖 Vez do robô', text: 'O robô está usando o efeito de uma carta.' }
+  if (c.front) return c.frontMine ? null : { id: `bot${c.turn}`, topic: 'bot', title: 'Vez do robô', text: 'O robô está usando o efeito de uma carta.' }
 
   if (!c.myTurn)
     return {
       id: `bot${c.turn}`,
       topic: 'bot',
-      title: '🤖 Vez do robô',
+      title: 'Vez do robô',
       text: c.turn === 2 ? 'Ele também compra carta, recebe DON!! e joga. Quem joga em segundo já começa com 2 DON!!. Observe o campo de cima.' : 'Observe o que ele joga. Se ele atacar, você vai poder se defender.',
     }
 
@@ -267,7 +267,7 @@ export function nextTip(c: GuidedCtx, seen: Set<string>): Tip | null {
     return {
       id: `pick${c.picking.uid}`,
       topic: 'pick',
-      title: '🎯 Escolha o alvo',
+      title: 'Escolha o alvo',
       text: ch ? `Clique em ${nameOf(c, ch)}: ele está descansado (deitado), então pode ser atacado.` : 'Clique no Líder do robô, no campo de cima.',
       ways: [{ hi: ch ? cardEl(ch, '.opp-half') : '.opp-half .a-leader .vp-card' }],
     }
@@ -278,16 +278,16 @@ export function nextTip(c: GuidedCtx, seen: Set<string>): Tip | null {
   const life = c.opp.life.length
   const lesson =
     (c.turn === 1 &&
-      (info('oi', '👋 Sua primeira partida', 'Você é o Luffy e joga contra o Kaido do robô. Ganha quem acertar o Líder do outro quando ele já está sem vida. Eu digo cada passo, e você faz a jogada no tabuleiro.') ||
-        info('vida', '❤️ Líder e vida', `O Luffy é o seu Líder, e esta pilha de cartas viradas é a vida dele: cada ataque que passa tira uma. Para esta partida ser curta, cada lado começa com ${GUIDED_LIFE} vidas (o normal são 4 ou 5).`, '.my-half .a-life') ||
-        info('mao', '🃏 Sua mão', 'Você começa com 5 cartas, e só você vê. O número no canto de cima, à esquerda, é o custo. O número grande no alto, à direita, é o poder. Numa partida normal você pode trocar a mão inicial uma vez.', '.my-half .vhand') ||
-        info('don', '💰 DON!!', 'DON!! é a sua energia: paga o custo das cartas. Quem começa recebe 1 no primeiro turno, e depois são 2 por turno, até 10.', '.my-half .a-cost'))) ||
-    (c.turn >= 3 && info('turno', '🔄 Começo do turno', 'No começo de cada turno seu, tudo que estava deitado fica em pé, você compra 1 carta e ganha 2 DON!!. O app faz isso sozinho. A partir de agora, já dá para atacar.', '.my-half .a-cost')) ||
-    (life < GUIDED_LIFE && life > 0 && info('dano', '🎉 Acertou!', `O Líder do robô perdeu 1 vida e agora tem ${life}. A carta da vida foi para a mão dele, então quem apanha também ganha opções.`, '.opp-half .a-life')) ||
-    (life === 0 && info('final', '🏁 Falta um ataque', 'O robô está sem vida: o próximo ataque que acertar o Líder dele ganha a partida. Ele vai gastar bloqueadores e counters para se salvar, então ataque com todos que puder.', '.opp-half .a-leader')) ||
+      (info('oi', 'Sua primeira partida', 'Você é o Luffy e joga contra o Kaido do robô. Ganha quem acertar o Líder do outro quando ele já está sem vida. Eu digo cada passo, e você faz a jogada no tabuleiro.') ||
+        info('vida', 'Líder e vida', `O Luffy é o seu Líder, e esta pilha de cartas viradas é a vida dele: cada ataque que passa tira uma. Para esta partida ser curta, cada lado começa com ${GUIDED_LIFE} vidas (o normal são 4 ou 5).`, '.my-half .a-life') ||
+        info('mao', 'Sua mão', 'Você começa com 5 cartas, e só você vê. O número no canto de cima, à esquerda, é o custo. O número grande no alto, à direita, é o poder. Numa partida normal você pode trocar a mão inicial uma vez.', '.my-half .vhand') ||
+        info('don', 'DON!!', 'DON!! é a sua energia: paga o custo das cartas. Quem começa recebe 1 no primeiro turno, e depois são 2 por turno, até 10.', '.my-half .a-cost'))) ||
+    (c.turn >= 3 && info('turno', 'Começo do turno', 'No começo de cada turno seu, tudo que estava deitado fica em pé, você compra 1 carta e ganha 2 DON!!. O app faz isso sozinho. A partir de agora, já dá para atacar.', '.my-half .a-cost')) ||
+    (life < GUIDED_LIFE && life > 0 && info('dano', 'Acertou!', `O Líder do robô perdeu 1 vida e agora tem ${life}. A carta da vida foi para a mão dele, então quem apanha também ganha opções.`, '.opp-half .a-life')) ||
+    (life === 0 && info('final', 'Falta um ataque', 'O robô está sem vida: o próximo ataque que acertar o Líder dele ganha a partida. Ele vai gastar bloqueadores e counters para se salvar, então ataque com todos que puder.', '.opp-half .a-leader')) ||
     (c.turn > 3 &&
       c.opp.chars.some((x) => x.rested) &&
-      info('descansado', '😴 Personagem descansado', 'Quem ataca fica deitado (descansado) até o próximo turno do dono. Um Personagem deitado também pode ser alvo do seu ataque: se você tiver poder igual ou maior, ele vai para o lixo.', cardEl(c.opp.chars.find((x) => x.rested)!, '.opp-half')))
+      info('descansado', 'Personagem descansado', 'Quem ataca fica deitado (descansado) até o próximo turno do dono. Um Personagem deitado também pode ser alvo do seu ataque: se você tiver poder igual ou maior, ele vai para o lixo.', cardEl(c.opp.chars.find((x) => x.rested)!, '.opp-half')))
   if (lesson) return lesson
 
   // Jogar uma carta.
@@ -305,7 +305,7 @@ export function nextTip(c: GuidedCtx, seen: Set<string>): Tip | null {
     return {
       id: `play${t}:${play.card.uid}`,
       topic: 'play',
-      title: `🃏 Jogue ${nm}`,
+      title: `Jogue ${nm}`,
       text: `${why} ${first('play') ? 'Clique na carta da mão. A borda destacada mostra qual é.' : 'Clique na carta.'}`,
       skip: true,
       ways: [
@@ -323,8 +323,8 @@ export function nextTip(c: GuidedCtx, seen: Set<string>): Tip | null {
     return {
       id: `lead${t}`,
       topic: 'lead',
-      title: '⚡ Efeito do Líder',
-      text: `Uma vez por turno, seu Líder dá 1 DON!! já gasto a uma carta sua. ${cap(who(c, rec))} vai de ${pow(c, rec)} para ${pow(c, rec) + 1000} de poder. Clique em "⚡ Ativar" nele.`,
+      title: 'Efeito do Líder',
+      text: `Uma vez por turno, seu Líder dá 1 DON!! já gasto a uma carta sua. ${cap(who(c, rec))} vai de ${pow(c, rec)} para ${pow(c, rec) + 1000} de poder. Clique em "Ativar" nele.`,
       skip: true,
       ways: [{ hi: '.my-half .a-leader .vc-fx' }],
     }
@@ -335,7 +335,7 @@ export function nextTip(c: GuidedCtx, seen: Set<string>): Tip | null {
     return {
       id: `don${t}:${don.uid}:${don.don ?? 0}`,
       topic: 'don+',
-      title: '💪 Dê DON!! a quem vai atacar',
+      title: 'Dê DON!! a quem vai atacar',
       text: first('don+')
         ? `DON!! que sobra também vira força: cada um dá +1000 de poder até o fim do seu turno, e volta para você no turno seguinte. Clique ${inWho(c, don)}.`
         : `Mais 1000 de poder para ${who(c, don)}: clique na carta.`,
@@ -353,19 +353,19 @@ export function nextTip(c: GuidedCtx, seen: Set<string>): Tip | null {
     return {
       id: `atk${t}:${a.uid}`,
       topic: 'atk',
-      title: `⚔️ Ataque com ${nm}`,
+      title: `Ataque com ${nm}`,
       text: first('atk')
         ? `${a === leader ? 'Seu Líder também ataca. Ele' : cap(nm)} tem ${pow(c, a)} de poder, e o Líder do robô tem ${lp}: igual ou maior acerta. Clique ${inWho(c, a)}.`
         : `${cap(nm)} tem ${pow(c, a)} de poder${reach ? `, e o Líder do robô tem ${lp}` : ''}. Clique na carta.`,
       skip: true,
-      ways: [{ when: `${cardEl(a)}.sel`, hi: '.vactions .attack-btn', text: first('atk') ? `${cap(nm)} tem ${pow(c, a)} de poder, e o Líder do robô tem ${lp}: igual ou maior acerta. Quem ataca fica deitado até o seu próximo turno. Clique em "⚔️ Atacar".` : 'Agora clique em "⚔️ Atacar".' }, { hi: cardEl(a) }],
+      ways: [{ when: `${cardEl(a)}.sel`, hi: '.vactions .attack-btn', text: first('atk') ? `${cap(nm)} tem ${pow(c, a)} de poder, e o Líder do robô tem ${lp}: igual ou maior acerta. Quem ataca fica deitado até o seu próximo turno. Clique em "Atacar".` : 'Agora clique em "Atacar".' }, { hi: cardEl(a) }],
     }
   }
 
   return {
     id: `pass${t}`,
     topic: 'pass',
-    title: '➡️ Passe o turno',
+    title: 'Passe o turno',
     text: t === 1 ? 'Seu DON!! acabou, e ninguém ataca no primeiro turno. Clique em "Passar turno".' : 'Você já fez tudo o que valia a pena. Clique em "Passar turno".',
     ways: [{ hi: '.solo-turn button.primary' }],
   }

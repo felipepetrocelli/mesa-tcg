@@ -32,6 +32,13 @@ export async function page(browser, { mobile = false, decks = null, errs = [] } 
   return p
 }
 
+/** Tela inicial no celular: abre a parte pela barra de baixo (Jogar, Treinar, Competir, Decks). No PC não faz nada. */
+export async function homeTab(P, name) {
+  await P.waitForSelector('.lobby')
+  const b = P.locator(`.home-nav button:has-text("${name}")`)
+  if (await b.count()) await b.click()
+}
+
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 
 /** Passa o turno (confirma se o jogo perguntar). */

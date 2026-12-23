@@ -1,9 +1,14 @@
+import { SMOOTH } from '../shared/motion'
 import { LangButton } from '../i18n/LangButton'
 import '../features/game/guided.css'
 import './lobby.css'
 import cardBack from '../assets/card-back.webp'
 import { CardImg } from '../shared/CardImg'
-import { Icon, type IconName } from '../shared/Icon'
+import { Icon } from '../shared/Icon'
+import { usePhone } from '../shared/usePhone'
+import { HomeNav, type HomeTab } from './HomeNav'
+import { StartHere, useNewcomer } from './StartHere'
+import { Tile } from './Tile'
 import { FriendsPanel } from '../features/online/FriendsPanel'
 import { GoalsPanel } from '../features/goals/Goals'
 import { readDaily, streakOf } from '../features/game/daily'
@@ -82,6 +87,9 @@ type Props = {
   byId?: Map<string, import('../features/decks/cards').Card>
 }
 
+/** Celular: ao sair de um treino, a tela inicial volta na mesma parte. */
+let lastTab: HomeTab = 'jogar'
+
 export function Lobby(p: Props) {
   const [code, setCode] = useState(p.initialCode)
   /** Cartas físicas: o deck escolhido vai para o oponente e guia o reconhecimento, então é obrigatório. */
@@ -97,6 +105,15 @@ export function Lobby(p: Props) {
   useEffect(() => {
     if (p.mode === 'fisico' && p.preview && !tut && !localStorage.getItem(CAMWIZ_KEY)) setCamWiz(true)
   }, [p.mode, p.preview, tut])
+  // Celular: uma parte por vez, trocada na barra de baixo. No PC tudo aparece junto.
+  const phone = usePhone()
+  const [tab, setTab_] = useState<HomeTab>(lastTab)
+  const setTab = (t: HomeTab) => {
+    lastTab = t
+    setTab_(t)
+  }
+  const show = (t: HomeTab) => !phone || tab === t
+  const [newcomer, knowsHow] = useNewcomer(!p.session && !p.decks.some((d) => !d.preset))
   const [rank, setRank] = useState(false)
   const [collection, setCollection] = useState(false)
   /** Cartas novas: a coleção aberta ('' = a mais nova). */
@@ -172,6 +189,17 @@ export function Lobby(p: Props) {
     </div>
   )
 
+  /** Primeira visita: modo e deck que já funcionam, e a tela desce até "Jogar online". */
+  const readyMade = () => {
+    p.setMode('virtual')
+    if (!p.decks[p.deckIdx]) p.setDeckIdx(p.decks.findIndex((d) => d.preset))
+    knowsHow()
+    setTimeout(() => {
+      if (!p.name.trim()) document.getElementById('lp-name')?.focus()
+      else document.querySelector('.lp-online')?.scrollIntoView({ block: 'start' })
+    })
+  }
+
   const virtual = p.mode === 'virtual'
   const deck = p.decks[p.deckIdx] as Deck | undefined
   const leader = deck?.leader ? p.byId?.get(deck.leader) : undefined
@@ -188,7 +216,7 @@ export function Lobby(p: Props) {
   )
 
   return (
-    <div className="lobby">
+    <div className={`lobby${phone ? ' has-nav' : ''}`}>
       <header className="hero">
         <div className="hero-top">
           <Logo size={60} />
@@ -196,9 +224,9 @@ export function Lobby(p: Props) {
             <h1 className="brand">
               Playmat <span>Live</span>
             </h1>
-            <p>{TAGLINE}</p>
+            {show('jogar') && <p>{TAGLINE}</p>}
           </div>
-          <div className="hero-btns">
+          {show('jogar') && <div className="hero-btns">
             {installable && (
               <button className="install-btn" onClick={() => void promptInstall()} title="Instale o Playmat Live como app no celular ou no computador">
                 <Icon name="install" size={17} /> Instalar app
@@ -217,9 +245,9 @@ export function Lobby(p: Props) {
             </button>
             <FeedbackButton where="lobby" />
             <LangButton />
-          </div>
+          </div>}
         </div>
-        {p.account && <section className="lp-account">{p.account}</section>}
+        {p.account && show('jogar') && <section className="lp-account">{p.account}</section>}
       </header>
       {iosTip && <div className="resume-bar small">No iPhone/iPad: no Safari, toque em Compartilhar (□↑, ou dentro do botão ⋯) e depois em “Adicionar à Tela de Início”. Abra o app pelo ícone novo, entre na sua conta de novo e toque em “Ligar avisos”.</div>}
       {tut && <Tutorial id="lobby" steps={LOBBY_STEPS} onClose={() => setTut(false)} />}
@@ -229,11 +257,11 @@ export function Lobby(p: Props) {
         <div className="resume-bar">
           <span>{p.resume.text}</span>
           <button className="primary" disabled={!ready} onClick={p.resume.onResume}>
-            ↩ Voltar à partida
+            Voltar à partida
           </button>
           {p.resume.onDismiss && (
-            <button className="mini" title="Fechar o aviso (a partida não aparece mais aqui)" onClick={p.resume.onDismiss}>
-              ✕
+            <button className="mini" title="Fechar o aviso (a partida não aparece mais aqui)" aria-label="Fechar o aviso" onClick={p.resume.onDismiss}>
+              <Icon name="close" size={16} />
             </button>
           )}
         </div>
@@ -241,7 +269,8 @@ export function Lobby(p: Props) {
       <PendingResults session={p.session ?? null} />
       {!highlights && <HighlightAsks session={p.session ?? null} byId={p.byId} />}
       <NewSetBar onOpen={setNewSet} />
-      <div className="lobby-grid">
+      {newcomer && show('jogar') && <StartHere onGuided={p.onGuided} onBot={p.onSolo && (() => { hit('bot', ux()); solo('1') })} onOnline={readyMade} onDismiss={knowsHow} />}
+      {show('jogar') && <div className="lobby-grid">
         <section className="panel lp-prep">
           <h2>
             <b className="lp-n">1</b> <label htmlFor="lp-name">Seu nome</label>
@@ -289,7 +318,7 @@ export function Lobby(p: Props) {
               <p className="muted small lp-deck-sub">
                 {!deck ? 'Escolha um deck na lista ou monte o seu.' : [leader && `Líder: ${leader.name}`, `${deckSize(deck)} cartas`, virtual && 'você joga com ele na tela'].filter(Boolean).join(' · ')}
               </p>
-              <div className="lp-deck-btns">
+              {!phone && <div className="lp-deck-btns">
                 <button onClick={p.onOpenDecks}>
                   <Icon name="cards" size={17} /> Meus decks ({p.decks.filter((d) => !d.preset).length})
                 </button>
@@ -304,7 +333,14 @@ export function Lobby(p: Props) {
                     <Icon name="palette" size={17} /> Personalizar
                   </button>
                 )}
-              </div>
+              </div>}
+              {phone && (
+                <div className="lp-deck-btns">
+                  <button onClick={() => setTab('decks')}>
+                    <Icon name="cards" size={17} /> Montar ou trocar deck
+                  </button>
+                </div>
+              )}
             </div>
           </div>
           {!virtual && (
@@ -345,10 +381,10 @@ export function Lobby(p: Props) {
           {quick && (
             <div className="quick-box">
               {quick.found ? (
-                <span>✅ Oponente encontrado: <b>{quick.found}</b>. {quick.ranked ? '🏅 Vale pontos no ranking.' : 'Sem pontos no ranking: os dois precisam estar com login.'} Abrindo a sala…</span>
+                <span>Oponente encontrado: <b>{quick.found}</b>. {quick.ranked ? 'Vale pontos no ranking.' : 'Sem pontos no ranking: os dois precisam estar com login.'} Abrindo a sala…</span>
               ) : (
                 <>
-                  <span className="quick-spin">🔎</span>
+                  <span className="quick-spin"><Icon name="search" size={18} /></span>
                   <span>
                     Procurando oponente ({p.mode === 'virtual' ? 'deck virtual' : 'cartas físicas'})…
                     {quick.waiting > 1 ? ` ${quick.waiting - 1} outra(s) pessoa(s) na fila.` : quick.waiting < 0 ? ' Sem conexão, tentando de novo.' : ''}
@@ -400,18 +436,30 @@ export function Lobby(p: Props) {
             <FriendsPanel byId={p.byId} session={p.session ?? null} mode={p.mode} disabled={!ready} onInvite={p.onCreateCode} open={new URLSearchParams(location.search).has('amigos')} />
           </div>
         </section>
-      </div>
+      </div>}
 
-      {!virtual && cameraPanel}
+      {!virtual && show('jogar') && cameraPanel}
 
-      <GoalsPanel session={p.session ?? null} />
+      {show('competir') && <GoalsPanel session={p.session ?? null} />}
+
+      {phone && tab === 'decks' && (
+        <section className="panel lp-decks">
+          <h2>Seus decks</h2>
+          <div className="lp-tiles">
+            <Tile icon="cards" tone="gold" title={`Meus decks (${p.decks.filter((d) => !d.preset).length})`} text="Monte, importe e ajuste seus decks" hint="Abrir o montador de decks" onClick={p.onOpenDecks} />
+            <Tile icon="library" tone="gold" title="Minha coleção" text="Marque as cartas que você tem e veja o que falta" hint="Marque as cartas que você tem e veja o que falta para montar um deck" onClick={() => setCollection(true)} />
+            <Tile icon="spark" tone="gold" title="Cartas novas" text="A coleção mais nova e trocas para os seus decks" hint="Veja as cartas da coleção mais nova e o que trocar nos seus decks" onClick={() => setNewSet('')} />
+            {p.onLook && <Tile icon="palette" tone="gold" title="Personalizar" text="Tapete, verso das cartas e figura do perfil" hint="Escolha o tapete, o verso das cartas e a figura do perfil" onClick={p.onLook} />}
+          </div>
+        </section>
+      )}
 
       <div className="lobby-grid">
-        {p.onSolo && (
+        {p.onSolo && show('treinar') && (
           <section className="panel lp-train">
             <h2>Treinar</h2>
             <div className="lp-tiles">
-              {p.onGuided && (
+              {p.onGuided && !(newcomer && !phone) && (
                 <Tile
                   icon="learn"
                   tone="gold"
@@ -429,7 +477,7 @@ export function Lobby(p: Props) {
             </div>
           </section>
         )}
-        <section className="panel lp-more">
+        {show('competir') && <section className="panel lp-more">
           <h2>Competir e acompanhar</h2>
           <div className="lp-tiles">
             <Tile icon="trophy" tone="blue" title="Torneio entre amigos" text="Suíço, todos contra todos ou mata-mata" hint="Monte um torneio com seus amigos: rodadas, resultados e classificação" onClick={() => setTourney('')} />
@@ -438,10 +486,20 @@ export function Lobby(p: Props) {
             {p.byId && <Tile icon="star" tone="blue" title="Partidas em destaque" text="Assista às melhores da semana e vote" hint="Replays autorizados pelos dois jogadores" onClick={() => setHighlights(true)} />}
             {p.onHistory && <Tile icon="history" tone="blue" title="Histórico" text="Reveja partidas e veja estatísticas por deck e líder" hint="Reveja suas partidas jogada a jogada" onClick={p.onHistory} />}
           </div>
-        </section>
+        </section>}
       </div>
 
-      {virtual && cameraPanel}
+      {virtual && show('jogar') && cameraPanel}
+      {phone && (
+        <HomeNav
+          tab={tab}
+          busy={!!quick}
+          onTab={(t) => {
+            setTab(t)
+            window.scrollTo({ top: 0 })
+          }}
+        />
+      )}
 
       {camWiz && <CameraWizard stream={p.preview} onClose={() => setCamWiz(false)} />}
       {collection && <CollectionView decks={p.decks} session={p.session ?? null} onClose={() => setCollection(false)} />}
@@ -515,28 +573,13 @@ function dailyText() {
   return streak ? `Ache a jogada que vence e chegue a ${streak + 1} dias seguidos` : 'Ache a jogada que vence neste turno, igual para todos'
 }
 
-/** Atalho grande com ícone, título e uma linha de explicação. */
-function Tile({ icon, tone, title, text, hint, className = '', onClick }: { icon: IconName; tone: 'gold' | 'blue'; title: string; text: string; hint: string; className?: string; onClick: () => void }) {
-  return (
-    <button className={className} title={hint} onClick={onClick}>
-      <span className={`lp-ico ${tone}`}>
-        <Icon name={icon} size={22} />
-      </span>
-      <span>
-        <strong>{title}</strong>
-        <small>{text}</small>
-      </span>
-    </button>
-  )
-}
-
 /** Liga/desliga os avisos do sistema (sua vez, ataque, oponente entrou…) quando o app está em segundo plano. */
 function NotifToggle({ onInstall }: { onInstall?: () => void }) {
   const [on, setOn] = useState(notifOn())
   // iPhone: o Safari só libera avisos no app instalado na Tela de Início.
   if (!notifSupported())
     return onInstall ? (
-      <button className="notif-toggle" onClick={() => (onInstall(), window.scrollTo({ top: 0, behavior: 'smooth' }))}>
+      <button className="notif-toggle" onClick={() => (onInstall(), window.scrollTo({ top: 0, behavior: SMOOTH }))}>
         <Icon name="bellOff" size={16} /> Avisos: instale o app
       </button>
     ) : null

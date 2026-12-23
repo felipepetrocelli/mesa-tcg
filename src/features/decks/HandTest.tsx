@@ -1,3 +1,4 @@
+import { Icon } from '../../shared/Icon'
 import { useState } from 'react'
 import { shuffle } from '../game/virtual'
 import type { Card } from './cards'
@@ -7,13 +8,13 @@ import { copiesOf, drawOdds, drawsBy, HAND, loadKeys, mulliganOdds, pct, saveKey
 import { CardImg } from '../../shared/CardImg'
 import './hand.css'
 
-type Props = { deck: Pick<Deck, 'leader' | 'cards'>; byId: Map<string, Card>; onClose: () => void }
+type Props = { deck: Pick<Deck, 'leader' | 'cards'>; byId: Map<string, Card> }
 type Hand = { pile: string[]; seen: number; mulligan: boolean }
 
 const TURNS = [1, 2, 3, 4, 5]
 
 /** Testar mão inicial: compra mãos do deck e mostra a chance de abrir com as cartas marcadas. */
-export function HandTest({ deck, byId, onClose }: Props) {
+export function HandTest({ deck, byId }: Props) {
   const deal = (mulligan = false): Hand => ({ pile: shuffle(Object.entries(deck.cards).flatMap(([id, n]) => Array<string>(n).fill(id))), seen: HAND, mulligan })
   const [hand, setHand] = useState<Hand>(deal)
   const [saved, setSaved] = useState(() => loadKeys(deck))
@@ -21,18 +22,9 @@ export function HandTest({ deck, byId, onClose }: Props) {
 
   const copies = copiesOf(deck.cards)
   const size = hand.pile.length
-  const head = (
-    <div className="ht-head">
-      <strong>🖐️ Testar mão inicial</strong>
-      <button className="small-btn" onClick={onClose} aria-label="Fechar">
-        ✕
-      </button>
-    </div>
-  )
   if (size < HAND)
     return (
       <>
-        {head}
         <p className="muted small">Coloque pelo menos 5 cartas no deck para testar a mão.</p>
       </>
     )
@@ -53,7 +45,6 @@ export function HandTest({ deck, byId, onClose }: Props) {
 
   return (
     <>
-      {head}
       <div className="ht-hand">
         {cards.map((id, i) => (
           <div key={i} className={`ht-card${keys.includes(baseOf(id)) ? ' key' : ''}`} data-card-id={id}>
@@ -64,7 +55,7 @@ export function HandTest({ deck, byId, onClose }: Props) {
       </div>
       {keys.length > 0 && (
         <p className={`ht-came${good ? ' ok' : ''}`}>
-          {keys.length === 1 ? (came ? '⭐ Veio a carta importante.' : 'A carta importante não veio.') : came ? `⭐ Cartas importantes que vieram: ${came} de ${keys.length}.` : 'Nenhuma carta importante veio.'}
+          {keys.length === 1 ? (came ? 'Veio a carta importante.' : 'A carta importante não veio.') : came ? `Cartas importantes que vieram: ${came} de ${keys.length}.` : 'Nenhuma carta importante veio.'}
         </p>
       )}
       <div className="row">
@@ -138,7 +129,7 @@ export function HandTest({ deck, byId, onClose }: Props) {
             <button key={id} className={`ht-pick${on ? ' on' : ''}`} data-card-id={id} aria-pressed={on} title={c?.name ?? id} onClick={() => toggle(id)}>
               <CardImg id={id} alt={c?.name ?? id} card={c} />
               <span className="db-n">×{copies[id]}</span>
-              {on && <span className="ht-star">⭐</span>}
+              {on && <span className="ht-star"><Icon name="star" size={16} /></span>}
               <span className="ht-pct">
                 {pct(drawOdds(size, [copies[id]], HAND, 'any'))} · <b>{pct(mulliganOdds(size, [copies[id]], 0, 'any'))}</b>
               </span>

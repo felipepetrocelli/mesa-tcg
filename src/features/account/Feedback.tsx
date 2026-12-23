@@ -1,5 +1,7 @@
+import { Dialog } from '../../shared/Dialog'
+import { Tabs } from '../../shared/Tabs'
 import { LOCALE } from '../../i18n'
-import { Icon } from '../../shared/Icon'
+import { Icon, type IconName } from '../../shared/Icon'
 import { useEffect, useState } from 'react'
 import { REASONS, suspendedUntil, type Reason, type SuspensionRow } from '../../../shared/reports'
 import { BASE, call, loadSession } from './account'
@@ -33,10 +35,10 @@ function ReportInfo({ r, total, suspended }: { r: Row; total: number; suspended?
         {total > 1 && <b className="fb-many"> · {total} denúncias contra essa conta</b>}
       </span>
       <span className="muted">
-        {r.report.verified ? '✓ Partida confirmada pelo servidor' : '⚠ Não confirmado: sala por código, o nome veio do app dos jogadores'}
+        {r.report.verified ? 'Partida confirmada pelo servidor' : 'Não confirmado: sala por código, o nome veio do app dos jogadores'}
         {r.report.code && ` · sala ${r.report.code}`}
       </span>
-      {suspended && <b className="fb-many">⛔ Conta suspensa {suspendedUntil(suspended.until)}</b>}
+      {suspended && <b className="fb-many"><Icon name="block" size={16} /> Conta suspensa {suspendedUntil(suspended.until)}</b>}
     </div>
   )
 }
@@ -47,7 +49,7 @@ function autoInfo(where: string) {
   return `${where} · ${innerWidth}×${innerHeight} · ${location.protocol === 'file:' ? 'arquivo' : 'site'} · ${ua}`.slice(0, 600)
 }
 
-/** Botão "💬 Bugs e sugestões": qualquer jogador manda; quem cuida do app (admin) também lê as recebidas. */
+/** Botão "Bugs e sugestões": qualquer jogador manda; quem cuida do app (admin) também lê as recebidas. */
 export function FeedbackButton({ where, compact }: { where: string; compact?: boolean }) {
   const [open, setOpen] = useState(false)
   const [unread, setUnread] = useState(0)
@@ -80,6 +82,15 @@ export function FeedbackButton({ where, compact }: { where: string; compact?: bo
 }
 
 type Tab = 'send' | 'inbox' | 'photos' | 'usage' | 'reset' | 'db' | 'suspended'
+const ADMIN_TABS: { id: Tab; label: string; icon: IconName }[] = [
+  { id: 'send', label: 'Escrever', icon: 'pencil' },
+  { id: 'inbox', label: 'Recebidas', icon: 'inbox' },
+  { id: 'suspended', label: 'Suspensos', icon: 'block' },
+  { id: 'photos', label: 'Fotos', icon: 'image' },
+  { id: 'usage', label: 'Uso do app', icon: 'trend' },
+  { id: 'reset', label: 'Senhas', icon: 'key' },
+  { id: 'db', label: 'Banco de dados', icon: 'database' },
+]
 
 function FeedbackDialog({ where, onClose, start }: { where: string; onClose: () => void; start: Tab }) {
   const session = loadSession()
@@ -121,39 +132,8 @@ function FeedbackDialog({ where, onClose, start }: { where: string; onClose: () 
   }
 
   return (
-    <div className="overlay" onClick={onClose}>
-      <div className="dialog fb-dialog" onClick={(e) => e.stopPropagation()}>
-        <div className="dialog-head">
-          <strong>💬 Bugs e sugestões</strong>
-          <button onClick={onClose} title="Fechar">
-            ✕
-          </button>
-        </div>
-        {admin && (
-          <div className="fb-tabs">
-            <button className={tab === 'send' ? 'primary' : ''} onClick={() => setTab('send')}>
-              ✍ Escrever
-            </button>
-            <button className={tab === 'inbox' ? 'primary' : ''} onClick={() => setTab('inbox')}>
-              📬 Recebidas
-            </button>
-            <button className={tab === 'suspended' ? 'primary' : ''} onClick={() => setTab('suspended')}>
-              ⛔ Suspensos
-            </button>
-            <button className={tab === 'photos' ? 'primary' : ''} onClick={() => setTab('photos')}>
-              🖼 Fotos
-            </button>
-            <button className={tab === 'usage' ? 'primary' : ''} onClick={() => setTab('usage')}>
-              📈 Uso do app
-            </button>
-            <button className={tab === 'reset' ? 'primary' : ''} onClick={() => setTab('reset')}>
-              🔑 Senhas
-            </button>
-            <button className={tab === 'db' ? 'primary' : ''} onClick={() => setTab('db')}>
-              🗄 Banco de dados
-            </button>
-          </div>
-        )}
+    <Dialog className="fb-dialog" icon="chat" title="Bugs e sugestões" onClose={onClose}>
+        {admin && <Tabs value={tab} onChange={setTab} items={ADMIN_TABS} />}
         {tab === 'db' && admin && session ? (
           <AdminDatabase token={session.token} />
         ) : tab === 'suspended' && admin && session ? (
@@ -172,10 +152,10 @@ function FeedbackDialog({ where, onClose, start }: { where: string; onClose: () 
           <>
             <div className="fb-kind">
               <label>
-                <input type="radio" checked={kind === 'bug'} onChange={() => setKind('bug')} /> 🐞 Bug (algo deu errado)
+                <input type="radio" checked={kind === 'bug'} onChange={() => setKind('bug')} /> Bug (algo deu errado)
               </label>
               <label>
-                <input type="radio" checked={kind === 'ideia'} onChange={() => setKind('ideia')} /> 💡 Melhoria ou ideia
+                <input type="radio" checked={kind === 'ideia'} onChange={() => setKind('ideia')} /> Melhoria ou ideia
               </label>
             </div>
             <textarea
@@ -204,8 +184,7 @@ function FeedbackDialog({ where, onClose, start }: { where: string; onClose: () 
             </div>
           </>
         )}
-      </div>
-    </div>
+    </Dialog>
   )
 }
 
@@ -251,13 +230,13 @@ function Inbox({ token }: { token: string }) {
         <label>
           <input type="checkbox" checked={filter === 'all'} onChange={(e) => setFilter(e.target.checked ? 'all' : 'open')} /> mostrar resolvidas
         </label>
-        <button onClick={() => void load()}>↻</button>
+        <button onClick={() => void load()} title="Atualizar" aria-label="Atualizar"><Icon name="refresh" size={16} /></button>
       </div>
       {shown.length === 0 && <p className="muted">Nada por aqui.</p>}
       {shown.map((r) => (
         <div key={r.id} className={`fb-row${r.done ? ' done' : ''}`}>
           <div className="fb-meta">
-            <b>{r.kind === 'denuncia' ? '🚩 Denúncia' : r.kind === 'bug' ? '🐞 Bug' : '💡 Ideia'}</b> · {new Date(r.at).toLocaleString(LOCALE)} · {r.user ?? 'sem conta'}
+            <b>{r.kind === 'denuncia' ? 'Denúncia' : r.kind === 'bug' ? 'Bug' : 'Ideia'}</b> · {new Date(r.at).toLocaleString(LOCALE)} · {r.user ?? 'sem conta'}
             {r.contact && <> · contato: {r.contact}</>}
           </div>
           <ReportInfo r={r} total={r.reported ? rows.filter((x) => x.reported === r.reported).length : 0} suspended={suspended.find((s) => s.user && s.user === r.reported)} />
@@ -283,9 +262,8 @@ function Inbox({ token }: { token: string }) {
             />
           )}
           <div className="row">
-            {r.report && (r.reported || r.report.browser) && suspending !== r.id && <button onClick={() => setSuspending(r.id)}>⛔ Suspender</button>}
-            <button onClick={() => void update(r.id, { done: !r.done })}>{r.done ? '↩ Reabrir' : '✓ Resolvido'}</button>
-            <button onClick={() => void update(r.id, { remove: true })}>🗑 Apagar</button>
+            <button onClick={() => void update(r.id, { done: !r.done })}>{r.done ? 'Reabrir' : 'Resolvido'}</button>
+            <button onClick={() => void update(r.id, { remove: true })}>Apagar</button>
           </div>
         </div>
       ))}

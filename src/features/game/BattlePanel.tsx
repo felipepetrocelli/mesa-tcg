@@ -1,3 +1,4 @@
+import { Icon } from '../../shared/Icon'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { sfx } from '../../shared/sfx'
@@ -311,10 +312,10 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
       <div className="battle-head drag-handle" onPointerDown={startDrag} title="Arraste para mover">
         {onClose && (
           <button className="win-x" onClick={onClose} title="Esconder (a defesa continua pendente)">
-            ✕
+            <Icon name="close" size={18} />
           </button>
         )}
-        ⚔️ <strong>{attack.attackerName}</strong> ataca seu{' '}
+        <Icon name="sword" size={16} /> <strong>{attack.attackerName}</strong> ataca seu{' '}
         <strong>{attack.target.kind === 'leader' ? 'Líder' : attack.target.name}</strong> com <b className="pow">{attack.power}</b>
         {attack.doubleAttack && <span className="kw">[Double Attack]</span>}
         {attack.banish && <span className="kw">[Banish]</span>}
@@ -328,10 +329,10 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
       {auto && (
         <div className="battle-body">
           {!planned ? (
-            <span className="muted">🤖 O robô está pensando na defesa…</span>
+            <span className="muted"><Icon name="robot" size={16} /> O robô está pensando na defesa…</span>
           ) : (
             <span>
-              🤖 {blocker ? `Bloqueou com ${name(s.chars.find((c) => c.uid === blocker))}` : 'Sem bloqueio'}
+              <Icon name="robot" size={16} /> {blocker ? `Bloqueou com ${name(s.chars.find((c) => c.uid === blocker))}` : 'Sem bloqueio'}
               {counters.length + events.length ? ` · usou ${[...counters, ...events].map((u) => name(s.hand.find((h) => h.uid === u))).join(', ')}` : ' · sem counters'}
             </span>
           )}
@@ -346,12 +347,12 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
       {!auto && curStep === 'block' && (
         <div className="battle-body">
           <div className="battle-col">
-            <span className="a-label">Quer bloquear? Clique em 🛡 Bloquear na carta</span>
+            <span className="a-label">Quer bloquear? Clique em Bloquear na carta</span>
             <div className="a-cards">
               {blockers.map((c) => (
                 <button key={c.uid} data-card-id={c.id} className="pick" onClick={() => { setBlocker(c.uid); setStep('counter') }}>
                   <CardImg id={c.id} alt={name(c)} card={byId.get(c.id)} />
-                  <span className="pick-tag">🛡 Bloquear · {powerOf(c, byId.get(c.id), false)}</span>
+                  <span className="pick-tag"><Icon name="shield" size={16} /> Bloquear · {powerOf(c, byId.get(c.id), false)}</span>
                 </button>
               ))}
             </div>
@@ -359,15 +360,15 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
               <div className="row">
                 {redirects.map((r) => (
                   <button key={r.src + r.to} className={redirect?.to === r.to ? 'primary' : ''} onClick={() => setRedirect(redirect?.to === r.to ? null : r)} title="Efeito da carta: vira 1 carta da vida para baixo e o ataque passa a mirar este Personagem">
-                    ↪ Mudar o alvo para {name(s.chars.find((c) => c.uid === r.to))}
-                    {redirect?.to === r.to ? ' ✓' : ''}
+                    <Icon name="repeat" size={16} /> Mudar o alvo para {name(s.chars.find((c) => c.uid === r.to))}
+                    {redirect?.to === r.to && <Icon name="check" size={16} />}
                   </button>
                 ))}
               </div>
             )}
             <div className="row">
               <button className="primary" onClick={() => { setBlocker(null); setStep('counter') }}>
-                Não bloquear →
+                Não bloquear
               </button>
             </div>
           </div>
@@ -398,7 +399,7 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
           <div className="battle-col">
             <span className="a-label">Bloqueio{redirect ? ` · alvo: ${name(s.chars.find((c) => c.uid === redirect.to))}` : ''}</span>
             <span className="small">
-              {blocker ? <>🛡 Bloqueando com <b>{name(s.chars.find((c) => c.uid === blocker))}</b></> : 'Sem bloqueio'}{' '}
+              {blocker ? <><Icon name="shield" size={16} /> Bloqueando com <b>{name(s.chars.find((c) => c.uid === blocker))}</b></> : 'Sem bloqueio'}{' '}
               {/* Bloqueio declarado não volta atrás: os efeitos dos dois lados já dispararam. */}
               {!blocker && (
                 <button className="link-btn" onClick={() => setStep('block')}>
@@ -528,7 +529,7 @@ export function BattlePanel({ attack: atk0, state: s, byId, effects, onResolve, 
             <strong className="good">o alvo saiu de campo, o ataque termina</strong>
           )}
         </span>
-        {waiting && <span className="eq-warn">⏳ {waiting}</span>}
+        {waiting && <span className="eq-warn"><Icon name="clock" size={16} /> {waiting}</span>}
         <button className="primary" onClick={resolve} disabled={!!waiting || auto || (!!target && (curStep === 'block' || !!paying))}>
           Concluir defesa
         </button>
@@ -552,7 +553,7 @@ function BlockButtons({ uids, onPick }: { uids: string[]; onPick: (uid: string) 
         const r = el.getBoundingClientRect()
         return (
           <button key={u} className="card-btn" style={{ left: r.left + r.width / 2, top: r.top + r.height * 0.78 }} onClick={() => onPick(u)}>
-            🛡 Bloquear
+            <Icon name="shield" size={16} /> Bloquear
           </button>
         )
       })}

@@ -1,4 +1,6 @@
 /** Janelas e barras da partida online que antes ficavam dentro do App. */
+import { Dialog } from '../../shared/Dialog'
+import { Icon } from '../../shared/Icon'
 import { useState } from 'react'
 import type { Card } from '../decks/cards'
 import type { VAct } from '../game/effectRun'
@@ -38,14 +40,14 @@ export function VersionWarning({ text, onClose }: { text: string | null; onClose
   if (!text) return null
   return (
     <div className="ver-warn" role="alert">
-      <span>⚠ {text}</span>
+      <span><Icon name="report" size={16} /> {text}</span>
       {/Seu app|versão nova/.test(text) && (
         <button className="mini primary" onClick={() => location.reload()}>
           Recarregar
         </button>
       )}
       <button className="mini" onClick={onClose} title="Fechar">
-        ✕
+        <Icon name="close" size={18} />
       </button>
     </div>
   )
@@ -64,7 +66,7 @@ export function OppCardMenu({ m, name, atkWhy, onClose, onAttack, onEffect }: { 
       <div className="eq-head">
         <strong>{nm}</strong>
         <span className="muted small">carta do oponente (deck digital)</span>
-        <button className="va-x" onClick={onClose}>✕</button>
+        <button className="va-x" onClick={onClose}><Icon name="close" size={16} /></button>
       </div>
       {!atkWhy ? (
         atk.open ? (
@@ -77,12 +79,12 @@ export function OppCardMenu({ m, name, atkWhy, onClose, onAttack, onEffect }: { 
               <label><input type="checkbox" checked={atk.unblock} onChange={(e) => setAtk({ ...atk, unblock: e.target.checked })} /> Unblockable</label>
             </div>
             <div className="row">
-              <button className="primary attack-btn" onClick={() => onAttack(atk)}>⚔️ Declarar ataque</button>
+              <button className="primary attack-btn" onClick={() => onAttack(atk)}><Icon name="sword" size={16} /> Declarar ataque</button>
               <button onClick={() => setAtk({ ...atk, open: false })}>Voltar</button>
             </div>
           </div>
         ) : (
-          <button className="attack-btn" onClick={() => setAtk({ ...atk, open: true })}>⚔️ Atacar esta carta</button>
+          <button className="attack-btn" onClick={() => setAtk({ ...atk, open: true })}><Icon name="sword" size={16} /> Atacar esta carta</button>
         )
       ) : (
         <span className="muted small">Ataque: {atkWhy}.</span>
@@ -118,7 +120,7 @@ export function ReqBar({ req, oppName, onAnswer, onCancel }: { req: GameReq | nu
       {req.from === 'opp' ? (
         <>
           <span>
-            🙋 <strong>{oppName}</strong> pediu {REQ_NAME[req.kind]}
+            <Icon name="hand" size={16} /> <strong>{oppName}</strong> pediu {REQ_NAME[req.kind]}
             {req.text ? <span className="muted small"> ({req.text})</span> : null}.
           </span>
           <button className="primary" onClick={() => onAnswer(true)}>
@@ -128,7 +130,7 @@ export function ReqBar({ req, oppName, onAnswer, onCancel }: { req: GameReq | nu
         </>
       ) : (
         <>
-          <span>⏳ Pedido enviado: {REQ_NAME[req.kind]}. Aguardando {oppName}…</span>
+          <span><Icon name="clock" size={16} /> Pedido enviado: {REQ_NAME[req.kind]}. Aguardando {oppName}…</span>
           <button onClick={onCancel}>Cancelar</button>
         </>
       )}
@@ -140,22 +142,18 @@ export function ReqBar({ req, oppName, onAnswer, onCancel }: { req: GameReq | nu
 export function GameOverDialog({ result, canRematch, waiting, onRematch, onAnalyze, onShare, onNominate, onClose }: { result: { won: boolean; text: string } | null; canRematch: boolean; waiting: boolean; onRematch: () => void; onAnalyze?: () => void; onShare?: () => void; /** Indicar para os destaques da semana. */ onNominate?: () => void; onClose: () => void }) {
   if (!result) return null
   return (
-    <div className="overlay" onClick={onClose}>
-      <div className={`dialog gameover ${result.won ? 'won' : 'lost'}`}>
-        <h2>{result.won ? '🏆 Vitória!' : 'Derrota'}</h2>
+    <Dialog className={`gameover ${result.won ? 'won' : 'lost'}`} icon={result.won ? 'trophy' : 'flag'} title={result.won ? 'Vitória!' : 'Derrota'} onClose={onClose}>
         <p>{result.text}</p>
-        <div className="row" style={{ justifyContent: 'center' }} onClick={(e) => e.stopPropagation()}>
+        <div className="row" style={{ justifyContent: 'center' }}>
           {canRematch && (
             <button className="primary" disabled={waiting} onClick={onRematch}>
-              {waiting ? 'Aguardando o oponente…' : '🔁 Revanche'}
+              <Icon name="repeat" size={16} /> {waiting ? 'Aguardando o oponente…' : 'Revanche'}
             </button>
           )}
-          {onShare && <button onClick={onShare}>📸 Compartilhar vitória</button>}
-          {onAnalyze && <button onClick={onAnalyze}>📈 Analisar partida</button>}
-          {onNominate && <button onClick={onNominate}>⭐ Indicar para os destaques</button>}
-          <button onClick={onClose}>Fechar</button>
+          {onShare && <button onClick={onShare}><Icon name="image" size={16} /> Compartilhar vitória</button>}
+          {onAnalyze && <button onClick={onAnalyze}><Icon name="trend" size={16} /> Analisar partida</button>}
+          {onNominate && <button onClick={onNominate}><Icon name="star" size={16} /> Indicar para os destaques</button>}
         </div>
-      </div>
-    </div>
+    </Dialog>
   )
 }

@@ -1,3 +1,5 @@
+import { Dialog } from '../../shared/Dialog'
+import { Icon } from '../../shared/Icon'
 import { tr } from '../../i18n'
 import { useState } from 'react'
 import { CardImg } from '../../shared/CardImg'
@@ -42,20 +44,17 @@ export function OppOpen({ opp, byId }: { opp: VState; byId: Map<string, Card> })
 
 export function DailyIntro({ d, log, opp, byId, onStart }: { d: Daily; log: DailyLog; opp: VState; byId: Map<string, Card>; onStart: () => void }) {
   return (
-    <div className="overlay">
-      <div className="dialog dy-dialog">
-        <h2>🧩 Desafio do dia nº {log.n}</h2>
+    <Dialog className="dy-dialog" icon="puzzle" title={`Desafio do dia nº ${log.n}`} onClose={onStart} stay>
         <span className={`dy-level l${d.level}`}>{LEVEL_NAME[d.level]}</span>
         <p>
           <strong>Vença neste turno.</strong> Dá para ganhar mesmo com o oponente se defendendo da melhor forma possível. É o mesmo desafio para todo mundo, e troca à meia-noite.
         </p>
         <OppOpen opp={opp} byId={byId} />
-        <p className="muted small">Essas cartas ficam à mostra no painel da mesa (no celular, botão ☰). A solução não depende de sorte na compra. Cada mesa em que você faz uma jogada conta como tentativa.</p>
+        <p className="muted small">Essas cartas ficam à mostra no painel da mesa (no celular, botão de três riscos). A solução não depende de sorte na compra. Cada mesa em que você faz uma jogada conta como tentativa.</p>
         <button className="primary" onClick={onStart}>
           Começar
         </button>
-      </div>
-    </div>
+    </Dialog>
   )
 }
 
@@ -68,17 +67,17 @@ export function DailyPanel({ d, opp, byId, hint, busy, demo, canSee, onHint, onR
         <span className={`dy-level l${d.level}`}>{LEVEL_NAME[d.level]}</span>
       </div>
       <OppOpen opp={opp} byId={byId} />
-      {hint && <p className="dy-hint small">💡 {hint}</p>}
+      {hint && <p className="dy-hint small"><Icon name="bulb" size={16} /> {hint}</p>}
       <div className="row">
         <button onClick={onRestart} title="A primeira jogada na mesa nova conta como outra tentativa">
-          🔁 Recomeçar
+          <Icon name="repeat" size={16} /> Recomeçar
         </button>
         {!demo && (
           <button onClick={onHint} disabled={busy} title="Diz a próxima jogada, ou avisa se daqui não dá mais para vencer">
-            💡 Dica
+            <Icon name="bulb" size={16} /> Dica
           </button>
         )}
-        {!demo && canSee && <button onClick={onSolution}>👀 Ver a solução</button>}
+        {!demo && canSee && <button onClick={onSolution}>Ver a solução</button>}
       </div>
     </div>
   )
@@ -89,15 +88,13 @@ export function DailyEnd({ won, demo, log, onRestart, onSolution, onExit }: { wo
   const [rank, setRank] = useState(false)
   const [text] = useState(() => shareText(log, link()).split('\n').map(tr).join('\n'))
   return (
-    <div className="overlay">
-      <div className={`dialog gameover dy-end ${won ? 'won' : 'lost'}`}>
-        <h2>{demo ? '👀 Essa era a jogada' : won ? '🧩 Desafio resolvido!' : 'Ainda não foi'}</h2>
+    <Dialog className={`gameover dy-end ${won ? 'won' : 'lost'}`} icon="puzzle" title={demo ? 'Essa era a jogada' : won ? 'Desafio resolvido!' : 'Ainda não foi'} onClose={onExit} stay>
         {demo ? (
           <p>Amanhã tem outro. Se quiser, refaça a jogada com as suas mãos.</p>
         ) : won ? (
           <p>
             {log.solved
-              ? `Você achou a jogada em ${log.tries} ${log.tries === 1 ? 'tentativa' : 'tentativas'}${log.hint ? ', com dica' : ''}.${streak > 1 ? ` 🔥 ${streak} dias seguidos!` : ''}`
+              ? `Você achou a jogada em ${log.tries} ${log.tries === 1 ? 'tentativa' : 'tentativas'}${log.hint ? ', com dica' : ''}.${streak > 1 ? ` ${streak} dias seguidos!` : ''}`
               : 'Muito bem! Como você já tinha visto a solução, este não conta na sequência.'}{' '}
             Volte amanhã para o próximo.
           </p>
@@ -107,15 +104,14 @@ export function DailyEnd({ won, demo, log, onRestart, onSolution, onExit }: { wo
         {won && !demo && <RankNote log={log} />}
         {rank && <DailyRank />}
         <div className="row">
-          {won && !demo && log.solved && <CopyButton text={text} label="📋 Copiar resultado" className="primary" />}
+          {won && !demo && log.solved && <CopyButton text={text} label="Copiar resultado" className="primary" />}
           <button className={won && !demo ? '' : 'primary'} onClick={onRestart}>
-            🔁 {won ? 'Jogar de novo' : 'Tentar de novo'}
+            {won ? 'Jogar de novo' : 'Tentar de novo'}
           </button>
-          {log.solved && !rank && <button onClick={() => setRank(true)}>🏅 Ver o ranking</button>}
-          {!won && <button onClick={onSolution}>👀 Ver a solução</button>}
+          {log.solved && !rank && <button onClick={() => setRank(true)}>Ver o ranking</button>}
+          {!won && <button onClick={onSolution}>Ver a solução</button>}
           <button onClick={onExit}>Voltar ao início</button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   )
 }

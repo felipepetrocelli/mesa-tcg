@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Icon } from '../../shared/Icon'
 import { loadCatalog, loadPackNames } from './cards'
 import { cardSets, markSeen, readSeen, setLabel, unseenSets, type CardSet } from './newCards'
 
@@ -32,7 +33,7 @@ export function NewSetBar({ onOpen }: { onOpen: (set: string) => void }) {
   return (
     <div className="resume-bar new-bar">
       <span>
-        {sets.length === 1 ? `✨ Saiu coleção nova: ${[setLabel(first.code), names[first.packId]].filter(Boolean).join(' ')}.` : `✨ Saíram coleções novas: ${sets.map((s) => setLabel(s.code)).join(', ')}.`}{' '}
+        {sets.length === 1 ? `Saiu coleção nova: ${[setLabel(first.code), names[first.packId]].filter(Boolean).join(' ')}.` : `Saíram coleções novas: ${sets.map((s) => setLabel(s.code)).join(', ')}.`}{' '}
         {`Veja as ${total} cartas e o que trocar nos seus decks.`}
       </span>
       <span className="pending-btns">
@@ -45,8 +46,8 @@ export function NewSetBar({ onOpen }: { onOpen: (set: string) => void }) {
         >
           Ver cartas novas
         </button>
-        <button className="mini" title="Fechar o aviso" onClick={done}>
-          ✕
+        <button className="mini" title="Fechar o aviso" aria-label="Fechar o aviso" onClick={done}>
+          <Icon name="close" size={16} />
         </button>
       </span>
     </div>

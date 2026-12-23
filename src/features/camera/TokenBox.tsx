@@ -1,3 +1,4 @@
+import { Icon } from '../../shared/Icon'
 import { useState } from 'react'
 import type { Token } from '../../shared/types'
 
@@ -49,7 +50,7 @@ export function TokenBox(p: {
           </button>
         )}
         <button className={sel({ kind: 'count', value: 1, color: '#3498db' })} onClick={() => pick({ kind: 'count', value: 1, color: '#3498db' })} title="Contador: clique nele para somar (Shift para diminuir)">
-          🔢 Contador
+          <Icon name="tag" size={16} /> Contador
         </button>
       </div>
       <div className="tb-row">
@@ -67,7 +68,7 @@ export function TokenBox(p: {
       <div className="tb-row">
         <input
           className="tk-input"
-          placeholder="✏️ Texto…"
+          placeholder="Texto…"
           maxLength={24}
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -82,12 +83,12 @@ export function TokenBox(p: {
         )}
       </div>
       <div className="tb-hint muted small" hidden={p.compact && !p.tool}>
-        {p.tool ? '👉 Clique numa carta digital (poder muda o valor; texto e fichas viram etiqueta) ou na câmera. Shift: vários. Esc cancela.' : 'Escolha um marcador e clique numa carta (sua ou do oponente) ou na câmera. Clique numa etiqueta da carta para tirar.'}
+        {p.tool ? 'Clique numa carta digital (poder muda o valor; texto e fichas viram etiqueta) ou na câmera. Shift: vários. Esc cancela.' : 'Escolha um marcador e clique numa carta (sua ou do oponente) ou na câmera. Clique numa etiqueta da carta para tirar.'}
       </div>
       {(p.myCount > 0 || p.oppCount > 0) && (
         <div className="tb-row">
-          {p.myCount > 0 && p.onClearMine && <button onClick={p.onClearMine}>🧹 Limpar minha mesa</button>}
-          {p.oppCount > 0 && p.onClearOpp && <button onClick={p.onClearOpp}>🧹 Limpar mesa do oponente</button>}
+          {p.myCount > 0 && p.onClearMine && <button onClick={p.onClearMine}><Icon name="trash" size={16} /> Limpar minha mesa</button>}
+          {p.oppCount > 0 && p.onClearOpp && <button onClick={p.onClearOpp}><Icon name="trash" size={16} /> Limpar mesa do oponente</button>}
         </div>
       )}
     </div>

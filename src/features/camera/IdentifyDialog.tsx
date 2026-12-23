@@ -1,3 +1,4 @@
+import { Dialog } from '../../shared/Dialog'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { loadCatalog, searchCards, type Card } from '../decks/cards'
 import { CardImg } from '../../shared/CardImg'
@@ -19,20 +20,12 @@ export function IdentifyDialog({ crop, onChoose, onClose }: Props) {
       .then(setAll)
       .catch((e) => setErr(`Não consegui baixar a lista de cartas (${e.message}). Confira a internet.`))
     input.current?.focus()
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', esc)
-    return () => window.removeEventListener('keydown', esc)
-  }, [onClose])
+  }, [])
 
   const results = useMemo(() => (all ? searchCards(all, q) : []), [all, q])
 
   return (
-    <div className="overlay" onClick={onClose}>
-      <div className="dialog" onClick={(e) => e.stopPropagation()}>
-        <div className="dialog-head">
-          <h2>Identificar carta</h2>
-          <button onClick={onClose}>Fechar</button>
-        </div>
+    <Dialog icon="search" title="Identificar carta" onClose={onClose}>
         <div className="identify">
           <div className="crop">
             <img src={crop} alt="Recorte do vídeo" />
@@ -64,7 +57,6 @@ export function IdentifyDialog({ crop, onChoose, onClose }: Props) {
             </div>
           </div>
         </div>
-      </div>
-    </div>
+    </Dialog>
   )
 }

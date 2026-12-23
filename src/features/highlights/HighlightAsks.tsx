@@ -5,6 +5,7 @@ import { LOCALE } from '../../i18n'
 import type { Session } from '../account/account'
 import type { Card } from '../decks/cards'
 import type { Match } from '../game/history'
+import { Icon } from '../../shared/Icon'
 import { Replay } from '../../app/lazy'
 import { useCards } from './useCards'
 import { answerHighlight, fetchHighlightReplay, fetchPendingHighlights, highlightsAvailable } from './highlights'
@@ -49,7 +50,7 @@ export function HighlightAsks({ session, byId: loaded, onAnswer }: { session: Se
       {asks.map((h) => (
         <div key={h.id} className="resume-bar pending-result hl-pending">
           <span>
-            ⭐ <b translate="no">{h.player}</b> quer mostrar a partida de vocês de {when(h.at)} nos destaques. Você autoriza?
+            <Icon name="star" size={16} /> <b translate="no">{h.player}</b> quer mostrar a partida de vocês de {when(h.at)} nos destaques. Você autoriza?
             <br />
             <span className="muted small">Qualquer pessoa vai poder assistir ao replay, com o nome das duas contas e dos decks. Não aparecem a sua mão, o chat, o vídeo nem a voz.</span>
           </span>
@@ -69,8 +70,8 @@ export function HighlightAsks({ session, byId: loaded, onAnswer }: { session: Se
       {msg && (
         <div className="resume-bar small">
           <span>{msg}</span>
-          <button className="mini" title="Fechar o aviso" onClick={() => setMsg(null)}>
-            ✕
+          <button className="mini" title="Fechar o aviso" aria-label="Fechar o aviso" onClick={() => setMsg(null)}>
+            <Icon name="close" size={16} />
           </button>
         </div>
       )}

@@ -1,3 +1,4 @@
+import { Icon } from '../../shared/Icon'
 import { LOCALE } from '../../i18n'
 import { useEffect, useState } from 'react'
 import { call, type Session } from '../account/account'
@@ -27,7 +28,7 @@ export function DeckFriends({ session, draft, onOpen, onPublic }: { session: Ses
       .then((r) => setInbox(r.decks))
       .catch(() => setInbox([]))
   }, [session])
-  if (!session) return <p className="muted small">Entre na sua conta (☁️ Conta) para trocar decks com amigos.</p>
+  if (!session) return <p className="muted small">Entre na sua conta na tela inicial para trocar decks com amigos.</p>
   const send = async () => {
     setMsg(null)
     try {
@@ -102,7 +103,7 @@ export function DeckFriends({ session, draft, onOpen, onPublic }: { session: Ses
             Abrir cópia
           </button>
           <button className="mini" onClick={() => void drop(x.id)} title="Apagar da lista">
-            ✕
+            <Icon name="close" size={18} />
           </button>
         </div>
       ))}

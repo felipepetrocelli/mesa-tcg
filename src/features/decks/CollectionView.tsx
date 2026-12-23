@@ -5,6 +5,9 @@ import { baseOf, deckNeeds, deckProgress, MAX_OWNED } from './collection'
 import { deckSize, importDeck, type Deck } from './decks'
 import { useCollection } from './useCollection'
 import { CardImg } from '../../shared/CardImg'
+import { Icon } from '../../shared/Icon'
+import { Tabs } from '../../shared/Tabs'
+import { useWindow } from '../../shared/windows'
 import { MissingCards } from './MissingCards'
 
 type Props = {
@@ -47,11 +50,7 @@ export function CollectionView({ decks, session, onClose }: Props) {
       .then(setAll)
       .catch((e: Error) => setErr(`Não consegui baixar a lista de cartas (${e.message}).`))
   }, [])
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', esc)
-    return () => window.removeEventListener('keydown', esc)
-  }, [onClose])
+  useWindow(onClose)
 
   const base = useMemo(() => (all ?? []).filter((c) => c.id === c.baseId), [all])
   const byId = useMemo(() => new Map((all ?? []).map((c) => [c.id, c])), [all])
@@ -106,11 +105,11 @@ export function CollectionView({ decks, session, onClose }: Props) {
             <i style={{ width: `${(p.have / p.total) * 100}%` }} />
           </span>
           <small className="muted">
-            {p.missing.length ? `Você tem ${p.have} de ${p.total} · ${p.total - p.have === 1 ? 'falta 1' : `faltam ${p.total - p.have}`}` : '✅ Você tem todas as cartas'}
+            {p.missing.length ? `Você tem ${p.have} de ${p.total} · ${p.total - p.have === 1 ? 'falta 1' : `faltam ${p.total - p.have}`}` : 'Você tem todas as cartas'}
             {deckSize(deck) < 50 && ' · deck ainda incompleto'}
           </small>
         </span>
-        <span aria-hidden="true">{openDeck === key ? '▴' : '▾'}</span>
+        <Icon name={openDeck === key ? 'up' : 'down'} size={16} />
       </button>
       {openDeck === key && <MissingCards deck={deck} owned={owned} byId={byId} onChange={change} />}
     </div>
@@ -119,25 +118,24 @@ export function CollectionView({ decks, session, onClose }: Props) {
   return (
     <div className="db col">
       <header className="db-head">
-        <h2>📚 Minha coleção</h2>
-        <button className={`col-tab ${tab === 'cards' ? 'on' : ''}`} onClick={() => setTab('cards')}>
-          Minhas cartas
-        </button>
-        <button className={`col-tab ${tab === 'decks' ? 'on' : ''}`} onClick={() => setTab('decks')}>
-          O que falta nos decks
-        </button>
+        <h2>
+          <Icon name="library" /> Minha coleção
+        </h2>
+        <Tabs value={tab} onChange={setTab} items={[{ id: 'cards', label: 'Minhas cartas' }, { id: 'decks', label: 'O que falta nos decks' }]} />
         <span className="spacer" />
         <span className="muted small col-sync">
-          {sync === 'saving' ? 'salvando…' : sync === 'saved' ? '☁️ salva na sua conta' : sync === 'error' ? '⚠️ não salvou na conta; guardada neste navegador' : 'guardada só neste navegador'}
+          {sync === 'saving' ? 'salvando…' : sync === 'saved' ? 'salva na sua conta' : sync === 'error' ? 'não salvou na conta; guardada neste navegador' : 'guardada só neste navegador'}
         </span>
-        <button className="col-close" onClick={onClose}>Fechar</button>
+        <button className="dialog-x" onClick={onClose} title="Fechar" aria-label="Fechar">
+          <Icon name="close" />
+        </button>
       </header>
       {err && <div className="error">{err}</div>}
 
       {tab === 'cards' ? (
         <>
           <div className="db-frow">
-            <input className="db-q col-q" value={q} placeholder="🔎 Buscar por nome, código (OP01-016) ou tipo…" onChange={(e) => filter(() => setQ(e.target.value))} />
+            <input className="db-q col-q" value={q} placeholder="Buscar por nome, código (OP01-016) ou tipo…" onChange={(e) => filter(() => setQ(e.target.value))} />
             <select value={set} aria-label="Coleção" onChange={(e) => filter(() => setSet(e.target.value))}>
               <option value="">Todas as coleções</option>
               {sets.map((s) => (
@@ -164,7 +162,7 @@ export function CollectionView({ decks, session, onClose }: Props) {
               </button>
             ))}
             <button className={`chip ${listOpen ? 'on' : ''}`} onClick={() => setListOpen(!listOpen)}>
-              📋 Somar uma lista
+              Somar uma lista
             </button>
           </div>
           {listOpen && (

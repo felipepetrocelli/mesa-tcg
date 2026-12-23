@@ -944,7 +944,7 @@ export default function App() {
     setOppTokens([])
     setMe((cur) => ({ ...initialState(cur.name) }))
     resetVs(null)
-    addLog('sistema', '🔁 Revanche! Nova partida: escolham o deck, embaralhem e comprem.')
+    addLog('sistema', 'Revanche! Nova partida: escolham o deck, embaralhem e comprem.')
   }
   const askReq = (kind: 'rematch' | 'undo', text?: string) => {
     if (!room) return
@@ -1036,7 +1036,7 @@ export default function App() {
       public: true,
     })
     // Aviso para o jogador da câmera resolver a defesa no tabuleiro físico e confirmar.
-    if (room) askOpp(`⚔️ ${c?.name ?? attacker.id} (${pw}${hasKw(attacker, effects.get(attacker.id), 'Double Attack') ? ', Double Attack' : ''}) está atacando ${target == null ? 'o seu Líder' : target === '?' ? 'a carta marcada no seu vídeo' : 'um Personagem seu'}. Faça bloqueio/counter e confirme quando resolver`)
+    if (room) askOpp(`${c?.name ?? attacker.id} (${pw}${hasKw(attacker, effects.get(attacker.id), 'Double Attack') ? ', Double Attack' : ''}) está atacando ${target == null ? 'o seu Líder' : target === '?' ? 'a carta marcada no seu vídeo' : 'um Personagem seu'}. Faça bloqueio/counter e confirme quando resolver`)
   }
   /** Arrastar o atacante: contra deck digital mostra os alvos (como o botão Atacar); contra câmera, solta no vídeo. */
   const dragAtkRef = useRef<VCard | null>(null)
@@ -1700,7 +1700,7 @@ export default function App() {
               <span>Quem começa?</span>
               {dice ? (
                 <button onClick={() => setDice({ ...dice, hidden: false })} disabled={!dice.hidden}>
-                  🎲 Ver dados
+                  <Icon name="dice" size={16} /> Ver dados
                 </button>
               ) : (
                 <button
@@ -1709,7 +1709,7 @@ export default function App() {
                   disabled={status !== 'conectado'}
                   title="Cada jogador rola um dado; quem tirar o maior escolhe quem começa"
                 >
-                  🎲 Jogar dados
+                  <Icon name="dice" size={16} /> Jogar dados
                 </button>
               )}
               </>
@@ -2019,15 +2019,15 @@ export default function App() {
               {physAtk && (
                 <div className="battle-bar cam-atk">
                   <span>
-                    ⚔️ Atacar com <strong>{byId.get(physAtk.id)?.name}</strong> ({powerOf(physAtk, byId.get(physAtk.id), true)}): clique no vídeo do oponente, em cima da carta que você quer atacar (Líder ou Personagem).
+                    <Icon name="sword" size={16} /> Atacar com <strong>{byId.get(physAtk.id)?.name}</strong> ({powerOf(physAtk, byId.get(physAtk.id), true)}): clique no vídeo do oponente, em cima da carta que você quer atacar (Líder ou Personagem).
                   </span>
                   <span className="row">
                     <span className="muted small">Sem vídeo?</span>
                     <button className="mini" onClick={() => physAttack(physAtk, null)}>
-                      ❤️ Líder
+                      <Icon name="heart" size={16} /> Líder
                     </button>
                     <button className="mini" onClick={() => physAttack(physAtk, '')}>
-                      🃏 Personagem
+                      <Icon name="user" size={16} /> Personagem
                     </button>
                     <button onClick={() => setPhysAtk(null)}>Cancelar</button>
                   </span>
@@ -2035,13 +2035,13 @@ export default function App() {
               )}
               {picking && (
                 <div className="battle-bar">
-                  ⚔️ Escolha o alvo de <strong>{byId.get(picking.id)?.name}</strong>: toque ou solte no Líder do oponente ou num Personagem descansado.
+                  <Icon name="sword" size={16} /> Escolha o alvo de <strong>{byId.get(picking.id)?.name}</strong>: toque ou solte no Líder do oponente ou num Personagem descansado.
                   <button onClick={() => setPicking(null)}>Cancelar</button>
                 </div>
               )}
               {battle?.role === 'attacker' && (
                 <div className="battle-bar">
-                  ⏳ Aguardando a defesa de {opp?.name ?? 'oponente'} contra {battle.attack.attackerName} ({battle.attack.power})…
+                  <Icon name="clock" size={16} /> Aguardando a defesa de {opp?.name ?? 'oponente'} contra {battle.attack.attackerName} ({battle.attack.power})…
                   <button className="mini" onClick={() => setBattle(null)} title="Use se a conexão caiu durante a batalha">
                     Cancelar espera
                   </button>
@@ -2054,7 +2054,7 @@ export default function App() {
                 {battle?.role === 'defender' && vs &&
                   (battleHidden ? (
                     <button className="battle-reopen primary" onClick={() => setBattleHidden(false)}>
-                      ⚔️ Defesa pendente: {battle.attack.attackerName} ({battle.attack.power}). Abrir
+                      <Icon name="sword" size={16} /> Defesa pendente: {battle.attack.attackerName} ({battle.attack.power}). Abrir
                     </button>
                   ) : (
                     <BattlePanel
@@ -2177,8 +2177,8 @@ export default function App() {
               part="faces"
               onTimeout={(mine) => {
                 const who = mine ? me.name : (opp?.name ?? 'Oponente')
-                addLog('sistema', `⏰ Acabou o tempo de ${who}.`)
-                if (mine) notify('⏰ Seu tempo acabou!')
+                addLog('sistema', `Acabou o tempo de ${who}.`)
+                if (mine) notify('Seu tempo acabou!')
               }}
             />
             {!waiting && !turnInHand && (
@@ -2266,7 +2266,7 @@ export default function App() {
             className="trigger"
             cardId={triggers[0].id}
             card={byId.get(triggers[0].id)}
-            title={<>✨ [Trigger] de {byId.get(triggers[0].id)?.name ?? triggers[0].id}</>}
+            title={<><Icon name="spark" size={16} /> [Trigger] de {byId.get(triggers[0].id)?.name ?? triggers[0].id}</>}
             sub="Esta carta saiu da sua vida. Use o efeito ou guarde a carta na mão."
             text={effects.get(`trigger:${triggers[0].id}`)}
           >
@@ -2281,9 +2281,9 @@ export default function App() {
                 setTriggers((l) => l.slice(1))
               }}
             >
-              ✨ Ativar o efeito
+              <Icon name="spark" size={16} /> Ativar o efeito
             </button>
-            <button onClick={() => setTriggers((l) => l.slice(1))}>✋ Deixar na mão</button>
+            <button onClick={() => setTriggers((l) => l.slice(1))}><Icon name="hand" size={16} /> Deixar na mão</button>
           </CardChoice>
         )}
       </Queued>

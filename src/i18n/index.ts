@@ -1,3 +1,4 @@
+import { touchWords } from './touch'
 import { makeTranslator, type Translator } from './tr'
 
 export type Lang = 'pt' | 'en'
@@ -21,9 +22,12 @@ export const EN = LANG === 'en'
 /** Para datas e horas. */
 export const LOCALE = EN ? (/^en\b/i.test(navigator.language) ? navigator.language : 'en-US') : 'pt-BR'
 
+/** Tela de toque, sem mouse: "clique" vira "toque" (touch.ts). */
+export const TOUCH = !!globalThis.matchMedia?.('(hover: none)').matches
+
 let translator: Translator = (t) => t
 /** Texto que não passa pelo JSX (aviso do sistema, compartilhar, título da aba, desenho em canvas). */
-export const tr = (text: string) => translator(text)
+export const tr = (text: string) => (TOUCH ? touchWords(translator(text), EN) : translator(text))
 /** Quando a mesma palavra em português pede traduções diferentes ("Entrar" na sala ou na conta). */
 export const pick = (pt: string, en: string) => (EN ? en : pt)
 
