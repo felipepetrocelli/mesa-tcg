@@ -1967,6 +1967,8 @@ export default function App() {
                     setCrop(cropImg)
                   }}
                   recognize
+                  // O vídeo pode chegar antes do tabuleiro de quem joga com deck digital, e aí não há carta para reconhecer.
+                  recognizeWait={3000}
                   onTracks={onOppTracks}
                   onCardClick={(c, cropImg, teach) => {
                     focusTeach.current = teach
