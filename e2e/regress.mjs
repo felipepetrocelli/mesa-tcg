@@ -1505,6 +1505,63 @@ test('histórico: partida apagada volta com Desfazer (22/12)', async (errs) => {
   }
 })
 
+test('grupos e lojas: criar, entrar pelo link, marcar torneio e participar (22/12)', async (errs) => {
+  const { makeEnv } = await import('../worker/test/fakes.ts')
+  const { startSupabase, SUPABASE } = await import('../worker/test/supabase.ts')
+  const db = await startSupabase()
+  const t = makeEnv(SUPABASE)
+  t.DB.data.set('db:mode', 'supabase2')
+  const web = await serveDist({ api: true, env: t.env })
+  const enter = async (user, mobile, path = '') => {
+    const { token } = (await t.call('POST', '/api/register', { user, pass: 'segredo1' })).data
+    const P = await page(browser, { errs, mobile })
+    await P.addInitScript((s) => localStorage.setItem('mesa.account.v1', JSON.stringify(s)), { user, token })
+    await P.goto(web.url + path)
+    return { P, token }
+  }
+  try {
+    const { P: A } = await enter('ana', false)
+    await A.click('text=Grupos e lojas')
+    await A.click('text=Criar grupo ou loja')
+    // Trocar a aba dentro do formulário não pode enviar o formulário.
+    await A.click('.gr-form .seg >> text=Loja')
+    assert.equal(await A.locator('.group .tn-err').count(), 0)
+    await A.fill('.gr-form input >> nth=0', 'Loja do Porto')
+    await A.click('.gr-form button.primary')
+    const code = await A.textContent('.lg-invite code')
+
+    const { P: B, token } = await enter('beto', true, `?grupo=${code}`)
+    await B.click('text=Entrar no grupo')
+    await B.waitForSelector('.group .seg')
+    await t.call('POST', '/api/result', { won: false, vs: 'ana', leader: 'OP01-001', oppLeader: 'OP02-001', turns: 7 }, { authorization: `Bearer ${token}` })
+    await B.click('.group >> text=Atualizar')
+    await B.waitForSelector('.group table')
+    assert.match(await B.textContent('.group table'), /1ana310.*2beto101/)
+
+    await A.click('.group .seg >> text=Torneios')
+    await A.click('.group >> text=Criar torneio')
+    await A.fill('.tourney input >> nth=1', 'Ana')
+    await A.click('.tourney button.primary')
+    await A.waitForSelector('.tn-lobby')
+    await A.click('.tourney .dialog-x')
+    await A.waitForSelector('.gr-list >> text=1 inscrito')
+    await B.click('.group >> text=Atualizar')
+    await B.click('.group .seg >> text=Torneios')
+    assert.equal(await B.locator('.group >> text=Criar torneio').count(), 0, 'na loja só a equipe marca')
+    await B.click('.group >> text=Participar')
+    await B.waitForSelector('.tn-lobby')
+    await B.click('.tourney .dialog-x')
+    await B.waitForSelector('.gr-list >> text=2 inscritos')
+    // A pergunta aparece no alto mesmo com a janela rolada até o fim.
+    await B.click('.group >> text=Sair do grupo')
+    await B.click('.lg-ask button.primary')
+    await B.waitForSelector('text=Criar grupo ou loja')
+  } finally {
+    web.close()
+    await db.stop()
+  }
+})
+
 let fail = 0
 for (const c of cases) {
   if (only && !c.name.includes(only)) continue

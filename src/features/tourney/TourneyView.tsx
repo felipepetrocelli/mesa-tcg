@@ -49,7 +49,10 @@ type Props = {
   onWatch?: (room: string, code: string) => void
   /** Partida contra um robô do torneio (na Prática solo). */
   onPlayBot?: (m: BotMatch) => void
+  /** Aberto pela página de um grupo: o torneio criado entra na lista dele. */
+  group?: TourneyGroup
 }
+export type TourneyGroup = { name: string; add: (code: string, starts: number | null) => Promise<void> }
 
 /** Partida do torneio contra um robô: o resultado volta sozinho para o torneio. */
 export type BotMatch = { code: string; r: number; m: number; me: number; bot: TBot; botName: string; myName: string }
@@ -193,7 +196,7 @@ export function TourneyView(p: Props) {
       }
     >
         {err && <p className="tn-err">{err}</p>}
-        {!code && <Start myName={myName} setMyName={setMyName} onOpen={(c) => setCode(c)} />}
+        {!code && <Start myName={myName} setMyName={setMyName} group={p.group} onOpen={(c) => setCode(c)} />}
         {code && !t && !err && <p className="muted">Carregando o torneio…</p>}
         {code && t && t.status === 'lobby' && (
           <Lobby
@@ -243,10 +246,11 @@ export function TourneyView(p: Props) {
   )
 }
 
-function Start({ myName, setMyName, onOpen }: { myName: string; setMyName: (n: string) => void; onOpen: (code: string) => void }) {
+function Start({ myName, setMyName, group, onOpen }: { myName: string; setMyName: (n: string) => void; group?: TourneyGroup; onOpen: (code: string) => void }) {
   const [name, setName] = useState(() => tr(`Torneio de ${new Date().toLocaleDateString(LOCALE, { day: '2-digit', month: '2-digit' })}`))
   const [format, setFormat] = useState<TFormat>('swiss')
   const [roundMin, setRoundMin] = useState(0)
+  const [when, setWhen] = useState('')
   const [join, setJoin] = useState('')
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -260,6 +264,7 @@ function Start({ myName, setMyName, onOpen }: { myName: string; setMyName: (n: s
       const t = newLobby(name.trim() || 'Torneio', format, myName.trim(), roundMin)
       const code = await createRemote(t)
       rememberTourney(code, t.name)
+      await group?.add(code, when ? new Date(when).getTime() : null)
       onOpen(code)
     } catch (e) {
       setErr((e as Error).message)
@@ -270,6 +275,11 @@ function Start({ myName, setMyName, onOpen }: { myName: string; setMyName: (n: s
     <div className="tn-start">
       <section className="panel">
         <h3>Criar torneio</h3>
+        {group && (
+          <p className="small">
+            <b translate="no">{group.name}</b> · <span>Os membros recebem um aviso e entram pela página do grupo.</span>
+          </p>
+        )}
         <label>
           Nome do torneio
           <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
@@ -300,6 +310,12 @@ function Start({ myName, setMyName, onOpen }: { myName: string; setMyName: (n: s
             ))}
           </select>
         </label>
+        {group && (
+          <label>
+            Dia e hora (opcional)
+            <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
+          </label>
+        )}
         <p className="muted small">Depois de criar, mande o link ou o código para os amigos. O nome de cada um aparece na lista quando entra.</p>
         {err && <p className="tn-err">{err}</p>}
         <button className="primary" disabled={busy || !myName.trim()} onClick={() => void create()}>
