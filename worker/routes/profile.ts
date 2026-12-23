@@ -1,9 +1,11 @@
 import type { Env } from '../core/env.ts'
 import { body, fail, json, query } from '../core/http.ts'
 import type { AuthCtx, Ctx, Route } from '../core/router.ts'
+import { META_DAYS } from '../../shared/meta.ts'
 import { cleanCode, normUser, USER_RE } from '../core/validate.ts'
 import { getGoals } from '../db/goals.ts'
 import { addLeagueLoss } from '../db/leagues.ts'
+import { addMeta, getMeta } from '../db/meta.ts'
 import { champions, getProfile, getRanking, profileOf, recordMatch, seasonOf, type MatchRow } from '../db/profiles.ts'
 import { areFriends } from '../db/social.ts'
 import { addLoss, type LossRow } from '../db/versus.ts'
@@ -24,6 +26,12 @@ export const publicRoutes: Route<Ctx>[] = [
     },
   },
   {
+    // Meta do app: partidas somadas por par de Líderes, sem dizer quem jogou. `days` fora da lista = desde o começo.
+    method: 'GET',
+    path: '/api/meta',
+    handler: async ({ req, env }) => json({ rows: await getMeta(env.DB, META_DAYS.find((d) => String(d) === query(req, 'days')) ?? null) }),
+  },
+  {
     method: 'GET',
     path: '/api/profile',
     handler: async ({ req, env }) => {
@@ -38,11 +46,12 @@ export const publicRoutes: Route<Ctx>[] = [
 /** O placar entre amigos conta cada jogo, sem saber de séries. */
 const lossOnly = ({ at, leader, oppLeader, turns }: LossRow | MatchRow): LossRow => ({ at, leader, oppLeader, turns })
 
-/** Quem perdeu admitiu a derrota: ponto único do que soma por confronto entre duas contas (placar entre amigos e ligas).
+/** Quem perdeu admitiu a derrota: ponto único do que soma por confronto entre duas contas (placar entre amigos, ligas e meta do app).
  * Devolve os nomes das ligas em que contou. */
 export async function onLoss(env: Env, loser: string, winner: string, row: LossRow): Promise<string[]> {
   // Vale a hora em que a derrota foi admitida: o placar ignora uma derrota mais velha que a última da dupla.
   if (await areFriends(env.DB, loser, winner)) await addLoss(env.DB, loser, winner, { ...lossOnly(row), at: Date.now() })
+  await addMeta(env.DB, loser, winner, row)
   return addLeagueLoss(env.DB, loser, winner, row)
 }
 /** Jogos que o perdedor venceu numa melhor de 3 (2 × 0 ou 2 × 1); outra coisa não é fim de série. */
