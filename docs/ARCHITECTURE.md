@@ -169,6 +169,12 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 - Limite conhecido: quem descobre a jogada em outra conta, ou sem login em outro navegador, entra com 1 tentativa; e quem mexe no próprio navegador pode mandar uma vitória falsa.
 - Ranking (`DailyRank`): sem dica primeiro, depois menos tentativas; empatados dividem a posição.
 
+### Dica no treino
+- Botão "Dica" (`TipButton`) na Prática solo e no treino de confronto, em qualquer nível do robô: no turno, na defesa, dentro de um efeito e no [Trigger]. Não aparece em torneio; o desafio do dia e a partida guiada têm as deles.
+- `features/game/advise.ts` roda no worker do robô: escolhe com a busca do robô difícil (`botSearch`, sem ver o que está escondido) e depois joga partidas novas comparando a escolha com a segunda melhor e com não fazer nada. Dali saem a chance de vitória e os motivos, junto com os fatos da mesa (poder, counter que falta, vidas).
+- Usar a dica não muda o resultado guardado: a partida conta no placar do confronto como as outras.
+- Texto novo de motivo ⇒ frase inteira em `advise.ts` e a tradução em `i18n/en/tip.ts`.
+
 ### Treinar um confronto
 `TrainView` escolhe os dois decks, o nível e quem começa; a partida roda no `SoloPractice` (prop `train`), remontado a cada jogo. A taxa sai das linhas de `mesa.stats.v1` com `train: true` (contas em `training.ts`): o confronto é deck + líder dos dois lados + nível do robô. A partida em andamento fica em `mesa.train.save`, separada da Prática solo. Com login, as partidas terminadas vão para a conta (`trainSync.ts`, tabela `training_games`): `acc` na linha diz que já subiu; uma que subiu e sumiu da conta foi zerada em outro aparelho. A partida em andamento fica só no navegador.
 
