@@ -539,6 +539,8 @@ export default {
   'Efeito negado': 'Effect negated',
   'Não bloqueia': 'Can\'t block',
   'DON!! não desviram': 'DON!! don\'t become active',
+  'Fica ativo no fim do turno': 'Becomes active at the end of the turn',
+  'Você não tem em campo a carta que o custo pede: não dá para pagar': 'You don\'t have the card this cost needs on the field: you can\'t pay it',
   'Vai para o lixo no fim do turno': 'Goes to the trash at the end of the turn',
   'Vai para o fundo do deck no fim do turno': 'Goes to the bottom of the deck at the end of the turn',
   'Não desvira': 'Doesn\'t become active',

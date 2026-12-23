@@ -1,5 +1,7 @@
 /** Novidades do app (src/app/news.ts). */
 export default {
+  'Torneio em qualquer aparelho': 'Tournaments on any device',
+  'Quem cria um torneio com login pode começar e jogar em qualquer aparelho. Na loja, a equipe também pode começar': 'Create a tournament while logged in, then start it and play on any device. In a store, the staff can start it too',
   'Novidades': 'What\'s new',
   'Novidades do app': 'What\'s new in the app',
   'O que mudou no app': 'What changed in the app',
@@ -10,6 +12,7 @@ export default {
   'Ver todas ({n})': 'See all ({})',
   'Preço das cartas que faltam': 'Price of missing cards',
   'Em “O que falta nos decks”, clique em “Ver preço” para abrir a carta na Liga One Piece, com os preços em reais': 'In “Missing from decks”, click “See price” to open the card on Liga One Piece, a Brazilian site with prices in reais',
+  'Plano de jogo, cartas principais e situações para treinar com cada Líder dos decks prontos': 'Game plan, key cards and situations to practice with each Leader of the ready-made decks',
   'Uma tela limpa para gravar ou mostrar ao vivo, no OBS ou em outra janela. Na partida, abra “Sala e opções”': 'A clean screen to record or show live, in OBS or in another window. In a match, open “Room and options”',
   'Veja no seu perfil contra quais Líderes você mais ganha e mais perde, online e contra o robô': 'See in your profile which Leaders you beat the most and lose to the most, online and against the bot',
   'Recados no grupo': 'Group messages',

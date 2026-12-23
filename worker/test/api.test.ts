@@ -196,6 +196,22 @@ test('torneio com controle de versão', async () => {
   assert.equal((await call('GET', '/api/tourney/ZZZZZ')).status, 404)
 })
 
+test('torneio: a conta vale em qualquer aparelho, e ninguém põe a conta de outro', async () => {
+  const { call } = makeEnv()
+  const reg = async (user: string) => auth((await call('POST', '/api/register', { user, pass: 'segredo1' })).data.token)
+  const ana = await reg('ana'), beto = await reg('beto')
+  const copa = { name: 'Copa', rounds: [], owner: 'u:ana', pids: ['u:ana'] }
+  assert.equal((await call('POST', '/api/tourney', copa)).status, 403)
+  assert.equal((await call('POST', '/api/tourney', copa, beto)).status, 403)
+  const path = `/api/tourney/${(await call('POST', '/api/tourney', copa, ana)).data.code}`
+  const both = { ...copa, pids: ['u:ana', 'u:beto'] }
+  assert.equal((await call('PUT', path, { v: 1, data: both }, ana)).status, 403)
+  assert.equal((await call('PUT', path, { v: 1, data: both }, beto)).status, 200)
+  // Quem já está lá não atrapalha: visitante sem conta entra e a versão antiga continua recusada.
+  assert.equal((await call('PUT', path, { v: 2, data: { ...both, pids: [...both.pids, 'cid1'] } })).status, 200)
+  assert.equal((await call('PUT', path, { v: 2, data: both }, ana)).status, 409)
+})
+
 test('estatísticas de uso e online', async () => {
   const { call } = makeEnv()
   const adm = (await call('POST', '/api/register', { user: 'admin1', pass: 'segredo1' })).data.token

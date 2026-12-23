@@ -99,6 +99,7 @@ A partida em si o servidor não vê (vai direto entre os navegadores), então o 
 | `features/live/` | transmissão: `LiveDialog` (escolhas e link), `LiveView` (tela limpa), `options` (o que vai no link) |
 | `features/group/` | grupos e lojas (`GroupView`): apresentação, ranking do mês, torneios e membros; `GroupChat`: recados; regras em `/shared/group.ts` |
 | `features/challenges/` | desafios entre amigos: `draft` (a mesa que está sendo montada), `ChallengeEditor` (montagem), `ChallengesView` (lista, mandar e placar), `FriendPuzzle` (a partida), `challenges` (servidor e tentativas) |
+| `features/lessons/` | aulas por líder: `lessons` (progresso), `LessonsView` (lista, aula e perguntas), `LessonPuzzle` (mesa de vencer no turno) |
 | `features/highlights/` | partidas em destaque: `candidate` (quais podem entrar, o que é enviado), `highlights` (servidor), `HighlightsView`, `HighlightAsks` (pedido de autorização), `NominateDialog` |
 | `features/meta/` | meta do app (`MetaView`): Líderes que mais vencem e contra quem perdem; as contas ficam em `/shared/meta.ts` |
 | `features/goals/` | conquistas e missões semanais na tela (`goals`, `Goals`, `GoalsView`); as regras ficam em `/shared/goals.ts` |
@@ -165,6 +166,7 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 - Dono = quem é ajudante há mais tempo (`staff_since`); sem ajudante, o membro mais antigo. Por isso o grupo nunca fica sem dono. Tirado do grupo fica marcado como `fora` e não volta pelo código até alguém deixar.
 - Ranking do mês (Brasília): mesma conta da liga, alimentada pelo mesmo `onLoss`, até 10 partidas por dupla no mês. As partidas ficam 1 ano.
 - Torneio do grupo é um torneio comum (`TourneyView` com a prop `group`); o banco guarda só o código, o nome e o dia. As partidas dele entram no ranking quando os dois jogam pelo app com login. Em loja só a equipe marca; em grupo de amigos, qualquer membro.
+- Quem é quem no torneio: `u:conta` (com login, vale em qualquer aparelho) ou o número do navegador, em `owner` e `pids`. O servidor só deixa cada um pôr a própria conta (`forged`, em `worker/routes/play.ts`). Quem entrou antes do login passa para a conta ao abrir a sala de espera. A equipe do grupo também começa o torneio, sem precisar jogar (prop `staff`).
 - Aviso de torneio novo: o app pede uma página de 25 membros por vez, por causa do limite de chamadas externas do Worker.
 - Recados (`GroupChat`, tabela `group_messages`): só membros, 90 dias, até 10 por minuto e 100 por hora por conta (contados no banco, para não gastar escrita do KV). Apagam: quem escreveu, a equipe do grupo e o admin do app. Quem sai, é tirado ou apaga a conta leva os recados junto.
 - O app busca os recados com a aba aberta, de 6 s até 60 s entre as buscas, conforme o movimento. Pedir a última página marca tudo como visto; `unread` em `group_list` é o contador da lista e da tela inicial. Não há aviso com o app fechado.
@@ -239,6 +241,13 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 
 ### Treinar um confronto
 `TrainView` escolhe os dois decks, o nível e quem começa; a partida roda no `SoloPractice` (prop `train`), remontado a cada jogo. A taxa sai das linhas de `mesa.stats.v1` com `train: true` (contas em `training.ts`): o confronto é deck + líder dos dois lados + nível do robô. A partida em andamento fica em `mesa.train.save`, separada da Prática solo. Com login, as partidas terminadas vão para a conta (`trainSync.ts`, tabela `training_games`): `acc` na linha diz que já subiu; uma que subiu e sumiu da conta foi zerada em outro aparelho. A partida em andamento fica só no navegador.
+
+### Aulas por líder
+- Uma aula para cada Líder dos decks prontos. Texto em `src/data/lessons/pt.ts` e `en.ts` (fora do `npm run i18n`: os dois mudam juntos); situações em `src/data/lessonDrills.json`. Só o que o jogador abre é baixado. Deck pronto novo ⇒ aula nova (`tests/unit/lessons.test.ts` cobra).
+- Quatro situações: ficar ou trocar a mão, a melhor jogada de uma mesa e duas mesas para vencer no turno. As de vencer rodam no `SoloPractice` como as do desafio entre amigos (`daily` + `kit`, em `LessonPuzzle.tsx`), com o resolvedor exato.
+- A resposta das duas perguntas sai de partidas de robôs. O robô não joga tudo bem: antes de aceitar uma mesa, confira se a jogada que perdeu não perdeu só porque o robô a usou mal (ex.: não deu o DON!! que liga a defesa do Líder).
+- `scripts/lesson-boards.ts` acha as situações (`maos`, `turnos`, `linhas`). Mudou regra, efeito ou robô: `mede` joga tudo de novo e `junta` grava as chances.
+- O progresso fica só no navegador (`mesa.lessons.v1`).
 
 ## Próximos passos de organização (por etapas, sem parar o jogo)
 1. ~~Site em módulos por área~~ (feito em 22/12).

@@ -71,4 +71,5 @@ export default {
   'Esse torneio não está neste navegador. Torneios com amigos funcionam no site publicado': 'This tournament isn\'t in this browser. Tournaments with friends work on the published site',
   'Torneio não encontrado': 'Tournament not found',
   'Muitas mudanças ao mesmo tempo. Tente de novo': 'Too many changes at once. Try again',
+  'Quer começar o torneio em outro aparelho? Entre na sua conta aqui e lá': 'Want to start the tournament on another device? Log in to your account here and there',
 } satisfies Record<string, string>

@@ -178,6 +178,42 @@ for (const mobile of [false, true])
     }
   })
 
+// Aulas por líder: ler a aula, responder as duas perguntas, vencer uma mesa seguindo as dicas e voltar com o progresso.
+for (const mobile of [false, true])
+  test(`aulas por líder: perguntas, mesa para vencer e progresso (23/12, ${mobile ? 'celular' : 'PC'})`, async (errs) => {
+    const srv = await serveDist()
+    try {
+      const P = await page(browser, { errs, mobile })
+      await P.addInitScript(() => localStorage.setItem('mesa.botFast', '1'))
+      await P.goto(srv.url)
+      await homeTab(P, 'Treinar')
+      await P.click('button:has-text("Aulas por líder")')
+      await P.waitForSelector('.ls-grid li')
+      assert.equal(await P.locator('.ls-grid li').count(), 20)
+      await P.click('.ls-grid button:has-text("OP18-060")')
+      assert.equal(await P.locator('.ls-keys li').count(), 4)
+      await P.click('.ls-dialog >> text=Treinar as situações')
+      await P.click('.ls-drills button:has-text("Mão inicial")')
+      await P.click('.ls-opts >> text=Ficar com esta mão')
+      assert.match(await P.textContent('.ls-answer'), /Isso mesmo!Fique\./)
+      await P.click('.ls-answer >> text=Próxima situação')
+      await P.click('.ls-opts button:has-text("Saint Killingham")')
+      assert.match(await P.textContent('.ls-answer'), /Não é a melhor/)
+      await P.click('.ls-answer >> text=Próxima situação')
+      await P.click('.dy-dialog .primary')
+      await solveByHints(P, mobile)
+      assert.match(await P.textContent('.dy-end.won'), /Situação resolvida![\s\S]*9000/)
+      await P.click('.dy-end >> text=Voltar à aula')
+      await P.waitForSelector('.ls-drills')
+      assert.equal(await P.locator('.ls-mark.ok').count(), 2)
+      // Voltar à lista: o progresso aparece no Líder, e o treino abre com o deck dele.
+      await P.click('.ls-dialog >> text=Todos os Líderes')
+      assert.match(await P.textContent('.ls-grid button:has-text("OP18-060")'), /2 de 4 situações/)
+    } finally {
+      srv.close()
+    }
+  })
+
 // Desafio entre amigos: montar no PC, conferir, testar, mandar; o amigo resolve no celular e o placar chega em quem criou.
 test('desafio entre amigos: montar, mandar, resolver no celular e ver o placar (23/12)', async (errs) => {
   const srv = spawn(process.execPath, [`${ROOT}/e2e/api-server.mjs`], { stdio: ['ignore', 'pipe', 'inherit'] })
@@ -397,6 +433,28 @@ test('grupos e lojas: criar, entrar pelo link, marcar torneio e participar (22/1
     await B.waitForSelector('.tn-lobby')
     await B.click('.tourney .dialog-x')
     await B.waitForSelector('.gr-list >> text=2 inscritos')
+    // Quem criou abre em outro aparelho, com a mesma conta e outro nome: é a mesma pessoa e pode começar (23/12).
+    const A2 = await page(browser, { errs, mobile: true })
+    await A2.addInitScript((s) => localStorage.setItem('mesa.account.v1', s), await A.evaluate(() => localStorage.getItem('mesa.account.v1')))
+    await A2.goto(`${web.url}?grupo=${code}`)
+    await A2.click('.group .seg >> text=Torneios')
+    await A2.click('.gr-list li >> text=Participar')
+    await A2.click('.tn-startbtn:has-text("Começar torneio com 2 jogadores")')
+    await A2.waitForSelector('.tn-board')
+    assert.equal(await A2.locator('.tn-me select').inputValue(), '0')
+    // Quem ajuda na loja começa o torneio marcado por outra pessoa, sem virar jogador.
+    const tokenA = JSON.parse(await A.evaluate(() => localStorage.getItem('mesa.account.v1'))).token
+    const asA = (path, body) => t.call('POST', path, body, { authorization: `Bearer ${tokenA}` })
+    await asA(`/api/groups/${code}/role`, { user: 'beto', role: 'ajudante' })
+    const cup = { name: 'Copa da loja', format: 'swiss', players: ['Ana', 'Caio'], pids: ['u:ana', 'c1'], owner: 'u:ana', rounds: [], maxRounds: 0, created: Date.now(), status: 'lobby' }
+    const cupCode = (await asA('/api/tourney', cup)).data.code
+    assert.equal((await asA(`/api/groups/${code}/tourneys`, { code: cupCode, starts: null })).status, 200)
+    await B.click('.group >> text=Atualizar')
+    await B.click('.gr-list li:has-text("Copa da loja") >> text=Participar')
+    await B.click('.tn-startbtn:has-text("Começar torneio com 2 jogadores")')
+    await B.waitForSelector('.tn-board')
+    assert.equal(await B.locator('.tn-me select').inputValue(), '-1')
+    await B.click('.tourney .dialog-x')
     // Recados: contador de novos, resposta que chega sozinha, denunciar e bloquear.
     await A.click('.group .seg >> text=Recados')
     await A.fill('.gc-write textarea', 'Sexta às 19h na loja?')

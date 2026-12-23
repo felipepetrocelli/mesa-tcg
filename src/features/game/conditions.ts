@@ -40,6 +40,18 @@ export function fieldMatches(v: VCard, filter: string, c: ContCtx2, mine: boolea
   return !!card && matchFilter(f, card, fieldCtx(v, c, mine, selfUid))
 }
 
+/** Esta carta em campo pode receber o DON!! do efeito? `to` = "1 of your Characters", "your [Shanks] Leader", "this Character"… */
+export function canGiveDon(to: string | undefined, v: VCard, isLeader: boolean, c: ContCtx2, selfUid: string): boolean {
+  if (!to) return true
+  return to.split(/ or (?=1 |this )/).some((alt) => {
+    if (/^this /.test(alt)) return v.uid === selfUid
+    const t = alt.replace(/^(?:up to )?(?:(?:\d+|each|all) )?(?:of )?(?:your )?/, '')
+    if (isLeader ? !/Leader|\bcards$/.test(t) : !/Character|\bcards$/.test(t)) return false
+    // Filtro que o app não sabe ler não impede o jogador.
+    return fieldMatches(v, t, c, true, selfUid) !== false
+  })
+}
+
 /** Separa "A and B" em condições, repetindo o sujeito quando ele fica subentendido. */
 function split(t: string): string[] {
   const parts = t.split(/(?<!\byou) and (?=(?:you and your opponent|you have|you only|you are|your Leader|your opponent|your opponent's|there |the number|this |it is|is active|is rested|\d+ or (?:less|more) cards|a Character with a cost))/)
