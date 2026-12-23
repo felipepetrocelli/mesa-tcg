@@ -36,12 +36,18 @@ export const NO_BLOCK = 'Não bloqueia'
 export const DON_HOLD = 'DON!! não desviram: '
 export const EOT_TRASH = 'Vai para o lixo no fim do turno'
 export const EOT_BOTTOM = 'Vai para o fundo do deck no fim do turno'
+export const EOT_ACTIVE = 'Fica ativo no fim do turno'
 /** Efeitos marcados para o fim do turno: a etiqueta fica no Líder e vira estas ações quando o turno acaba. */
 export const EOT_LATER: Record<string, Action[]> = {
   'No fim do turno: 1 Personagem {FILM} seu vai para o lixo': [{ kind: 'target', op: 'trash', who: 'mine', n: 1, exact: true, sel: '{FILM} type Characters' }],
   'No fim do turno: devolva DON!! até ter o mesmo número que o oponente': [{ kind: 'donMatch' }],
+  'No fim do turno: 1 DON!! ativo do deck de DON!!': [{ kind: 'donAdd', n: 1 }],
+  'No fim do turno: seus Personagens {FILM} ficam ativos': [{ kind: 'target', op: 'active', who: 'mine', n: 5, all: true, sel: '{FILM} type Characters' }],
 }
-const [EOT_FILM, EOT_DON] = Object.keys(EOT_LATER)
+const [EOT_FILM, EOT_DON, EOT_ADD, EOT_FILM_ACTIVE] = Object.keys(EOT_LATER)
+/** "Set up to N of your DON!! cards as active at the end of this turn": só quando o turno acaba. */
+const eotDonActive = (n: number) => `No fim do turno: ative até ${n} DON!!`
+for (let n = 1; n <= 5; n++) EOT_LATER[eotDonActive(n)] = [{ kind: 'donActive', n }]
 
 /** O que vale para qualquer ação, conforme a frase em que ela está. */
 export type ActionMeta = {
@@ -134,7 +140,8 @@ type BaseAction =
   /** O oponente compra N. */
   | { kind: 'oppDraw'; n: number }
   | { kind: 'play'; from: 'hand' | 'trash' | 'deck'; n: number; maxCost?: number; filter: string; rested?: boolean; totalCost?: number }
-  | { kind: 'giveDon'; n: number; each?: boolean; per?: number; active?: boolean; filter?: string }
+  /** to: quem pode receber, no texto da carta ("1 of your Characters", "your [Shanks] Leader"); confira com `canGiveDon`. */
+  | { kind: 'giveDon'; n: number; each?: boolean; per?: number; active?: boolean; filter?: string; to?: string }
   /** "Your Leader's base power becomes N" (Yamato, Newgate…): o Líder passa a ter N de poder base. */
   | { kind: 'leaderBase'; value: number; long?: boolean }
   | { kind: 'donActive'; n: number }
@@ -437,6 +444,10 @@ export function readActions(t: string, timing: Timing): { text: string; found: F
   claim(/This Character can also attack your opponent's active Characters during this turn/, () => ({ kind: 'selfLabel', label: 'Ataca ativos' }))
   claim(/trash 1 of your \{FILM\} type Characters at the end of this turn/, () => ({ kind: 'leaderLabel', label: EOT_FILM }))
   claim(/at the end of this turn, return DON!! cards from your field to your DON!! deck until you have the same number of DON!! cards on your field as your opponent/, () => ({ kind: 'leaderLabel', label: EOT_DON }))
+  claim(/[Ss]et up to ([1-5]) of your DON!! cards as active at the end of this turn/, (m) => ({ kind: 'leaderLabel', label: eotDonActive(Number(m[1])) }))
+  claim(/add up to 1 DON!! card from your DON!! deck and set it as active at the end of this turn/, () => ({ kind: 'leaderLabel', label: EOT_ADD }))
+  claim(/set all of your \{FILM\} type Characters as active at the end of this turn/, () => ({ kind: 'leaderLabel', label: EOT_FILM_ACTIVE }))
+  claim(/[Ss]et this Character as active at the end of this turn/, () => ({ kind: 'selfLabel', label: EOT_ACTIVE }))
   claim(/[Tt]rash this Character at the end of this turn/, () => ({ kind: 'selfLabel', label: EOT_TRASH }))
   claim(/place the 1 Character played by this effect at the bottom of the owner's deck at the end of this turn/, () => ({ kind: 'target', op: 'label', who: 'mine', n: 1, label: EOT_BOTTOM, same: true }))
   claim(/The Character played with this effect gains \[Rush\] during this turn/, () => ({ kind: 'target', op: 'label', who: 'mine', n: 1, label: 'Rush', same: true }))
@@ -770,7 +781,7 @@ export function readActions(t: string, timing: Timing): { text: string; found: F
   scan(/[Pp]lay this Character card from your trash/, () => ({ kind: 'playSelf' }))
   scan(/Select up to (\d+) ((?:\[[^\]]*\]|[^.[])*?) from your trash and play it/, (m) => ({ kind: 'play', from: 'trash', n: Number(m[1]), maxCost: num(/cost of (\d+) or less/.exec(m[2])?.[1]), filter: m[2] }))
   // DON!!
-  scan(/Give up to (\d+) rested DON!! cards?/i, (m) => ({ kind: 'giveDon', n: Number(m[1]) }))
+  scan(/Give up to (\d+) rested DON!! cards?(?: to ((?:\[[^\]]*\]|[^.,:[])+?)(?= and set |[.,:]|$))?/i, (m) => ({ kind: 'giveDon', n: Number(m[1]), ...(m[2]?.startsWith('each of') ? { n: 6, each: true, per: Number(m[1]) } : {}), ...(m[2] && !m[2].startsWith('its owner') ? { to: m[2] } : {}) }))
   scan(/give (?:up to a total of (\d+) of your Leader or Characters |your Leader and all of your Characters )?(?:up to )?(\d+) rested DON!! [Cc]ards? each/i, (m) => ({ kind: 'giveDon', n: Number(m[1] ?? 6), each: true, ...(m[2] !== '1' ? { per: Number(m[2]) } : {}) }))
   scan(/Set up to (\d+) of your DON!! cards as active/i, (m) => ({ kind: 'donActive', n: Number(m[1]) }))
   scan(/add up to (\d+) DON!! cards? (?:as (rested|active) )?from your DON!! deck( and rest)?/i, (m) => ({ kind: 'donAdd', n: Number(m[1]), ...(m[2] === 'rested' || m[3] ? { rested: true } : {}) }))
@@ -825,7 +836,7 @@ export function readActions(t: string, timing: Timing): { text: string; found: F
   scan(/[Tt]rash (?:up to )?(\d+) cards? from the top of your deck/, (m) => ({ kind: 'mill', n: Number(m[1]) }))
   scan(/[Pp]lay up to (\d+) ((?:\[[^\]]*\]|[^.[])*?)from your deck/, (m) => ({ kind: 'play', from: 'deck', n: Number(m[1]), maxCost: num(/cost of (\d+) or less/.exec(m[2])?.[1]), filter: m[2], rested: /rested/.test(m[0]) }))
   // DON!!
-  scan(/[Gg]ive (?:this (?:Leader|Character)(?: or 1 of your Characters)?|up to (\d+) of your [^.]*?) up to (\d+) rested DON!! cards?( each)?/, (m) => ({ kind: 'giveDon', n: m[3] ? Number(m[1] ?? 1) : Number(m[2]), each: !!m[3] }))
+  scan(/[Gg]ive (this (?:Leader|Character)(?: or 1 of your Characters)?|up to (\d+) of your [^.]*?) up to (\d+) rested DON!! cards?( each)?/, (m) => ({ kind: 'giveDon', n: m[4] ? Number(m[2] ?? 1) : Number(m[3]), each: !!m[4], ...(m[4] && m[3] !== '1' ? { per: Number(m[3]) } : {}), to: m[1] }))
   scan(/[Rr]est up to (\d+) of your opponent's DON!! cards?/, (m) => ({ kind: 'oppDon', op: 'rest', n: Number(m[1]) }))
   scan(/your opponent returns (\d+) DON!! cards? from their field to their DON!! deck/i, (m) => ({ kind: 'oppDon', op: 'return', n: Number(m[1]) }))
   scan(/add (?:up to )?(\d+) DON!! cards? from your DON!! deck and rest (?:them|it)/i, (m) => ({ kind: 'donAdd', n: Number(m[1]), rested: true }))

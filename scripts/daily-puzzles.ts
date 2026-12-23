@@ -3,12 +3,13 @@
  * dá para vencer naquele turno contra qualquer defesa, mas a jogada óbvia não basta (src/features/game/lethal.ts confere).
  * Uso: npx tsx scripts/daily-puzzles.ts <cards.json> gera <segundos> <parte> <partes>  > candidatos.jsonl
  *      npx tsx scripts/daily-puzzles.ts <cards.json> escolhe <quantos> candidatos*.jsonl > src/data/dailyPuzzles.json
- *   K0 = primeiro sorteio, para achar mesas novas (a mesma semente repete as mesmas).
+ *   K0 = primeiro sorteio, para achar mesas novas (a mesma semente repete as mesmas). SO = só estes Líderes atacando.
  *   cards.json = https://raw.githubusercontent.com/buhbbl/punk-records/HEAD/english/index/cards_by_id.json
  * A lista publicada não muda de ordem: acrescente os novos no fim, senão o desafio de hoje troca no meio do dia.
  */
 import fs from 'node:fs'
 import type { Card } from '../src/features/decks/cards'
+import { donDeckSize } from '../src/features/game/handCounter'
 import { packPile, type Daily, type DailySide, type Level } from '../src/features/game/daily'
 import { Lethal, TooBig, Unclear } from '../src/features/game/lethal'
 import { levelFor, rootOf, solutionKinds, trickyCards } from '../src/features/game/puzzleCheck'
@@ -66,8 +67,9 @@ function tighten(s: SimState, rng: () => number): ((don: number) => Daily) | nul
   const o = cut(opp, int(1, 4), int(0, 2))
   if (!m.hand.length || m.chars.length + 1 < o.life.length + 1) return null
   return (don) => {
-    const oa = Math.min(o.donActive, don - 1)
-    return { level: 1, turn: don, me: pack({ ...m, donActive: don, donRested: 0 }), opp: pack({ ...o, donActive: oa, donRested: don - 1 - oa }) }
+    const od = Math.min(don - 1, donDeckSize(opp.leader!.id))
+    const oa = Math.min(o.donActive, od)
+    return { level: 1, turn: don, me: pack({ ...m, donActive: don, donRested: 0 }), opp: pack({ ...o, donActive: oa, donRested: od - oa }) }
   }
 }
 
@@ -80,7 +82,7 @@ function check(x: Cards, s: SimState, rng: () => number): Found | null {
   const at = tighten(s, rng)
   if (!at) return null
   try {
-    for (let don = 3; don <= 10; don++) {
+    for (let don = 3; don <= donDeckSize(me.leader!.id); don++) {
       const d = at(don)
       const root = rootOf(d)
       const L = new Lethal(x, 0, { nodes: 6000, ms: 1500, strict: true })
@@ -119,6 +121,7 @@ function gera(x: Cards, seconds: number, part: number, parts: number) {
     for (let i = 0; i < decks.length && Date.now() < end; i++) {
       const seed = k * 1000 + i * 17 + 9
       const j = (i + 1 + (k % (decks.length - 1))) % decks.length
+      if (process.env.SO && !process.env.SO.includes(decks[i].leader) && !process.env.SO.includes(decks[j].leader)) continue
       const g = new Sim(x, { p: [startTurn(setup(decks[i], seed), { first: true, turn: 1 }), setup(decks[j], seed + 7777)], active: 0, turn: 1, winner: null, tried: [], battle: null }, seeded(seed))
       let last = 1
       games++
@@ -127,6 +130,7 @@ function gera(x: Cards, seconds: number, part: number, parts: number) {
         if (g.turn === last || g.battle || g.winner != null) continue
         last = g.turn
         // Um corte sorteado por mesa; a semente repete o mesmo resultado.
+        if (process.env.SO && !process.env.SO.includes(g.p[g.active].leader!.id)) continue
         const f = check(x, g.snapshot(), seeded(seed * 100 + g.turn))
         if (f) console.log(JSON.stringify(f))
       }

@@ -9,6 +9,7 @@ import { colorPt } from '../decks/cardText'
 import { LEVEL_NAME } from '../game/daily'
 import { DRILL_NAME, DRILLS, markLesson, nextDrill, readLessons, type DrillId, type LessonAt } from './lessons'
 import type { LessonPlay } from './LessonPuzzle'
+import '../game/daily.css'
 import './lessons.css'
 
 type Data = { texts: Record<string, Lesson>; drills: Record<string, Drills> }
@@ -144,7 +145,7 @@ export function LessonsView({ texts, drills, byId, myLeader, at, setAt, onPlay, 
           <Quiz
             key="turn"
             ask={<Board d={D.turn.board} byId={byId} />}
-            opts={D.turn.opts.map((o) => ({ label: moveLabel(o.mv, id, name), win: o.win }))}
+            opts={turnLabels(D.turn.opts.map((o) => o.mv), id, name, byId).map((label, i) => ({ label, win: D.turn.opts[i].win }))}
             why={lesson.why.turn}
             note="Chance de vitória em centenas de partidas simuladas a partir desta mesa, começando por cada jogada."
             onAnswer={(ok) => answered('turn', ok)}
@@ -251,6 +252,13 @@ function moveLabel(mv: string, leader: string, name: (id: string) => string) {
     return t === 'L' ? `Atacar o Líder com ${who}` : `Atacar ${name(t)} com ${who}`
   }
   return 'Passar o turno agora'
+}
+
+/** Cartas diferentes de mesmo nome (os Luffys, as Namis) levam o custo junto. */
+function turnLabels(mvs: string[], leader: string, name: (id: string) => string, byId: Map<string, Card>) {
+  const plain = mvs.map((m) => moveLabel(m, leader, name))
+  const same = (l: string) => plain.filter((p) => p === l).length > 1
+  return mvs.map((m, i) => (same(plain[i]) ? moveLabel(m, leader, (id) => `${name(id)} (${byId.get(id)?.cost ?? 0})`) : plain[i]))
 }
 
 /** Pergunta com opções. Depois da resposta, mostra a chance de cada uma e o motivo. */

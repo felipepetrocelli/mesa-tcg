@@ -116,7 +116,57 @@ test('"Reveal 1 card … If that card\'s type includes X": revela de verdade e c
 test('"You may K.O. 1 of your … Characters:" cobra um personagem só', async () => {
   const { parseEffect } = await import('../../src/features/game/effects')
   for (const id of ['ST38-001', 'EB05-049', 'OP05-087', 'OP06-083', 'OP14-079', 'OP14-080']) {
-    const costs = parseEffect(cards[id][0], cards[id][1]).flatMap((s) => s.actions).filter((a) => a.kind === 'target' && a.op === 'ko' && a.who === 'mine')
-    assert.equal(costs.length, 1, id)
+    const costs = parseEffect(cards[id][0], cards[id][1]).map((s) => s.actions.filter((a) => a.kind === 'target' && a.op === 'ko' && a.who === 'mine').length)
+    assert.equal(Math.max(...costs), 1, id)
   }
+})
+
+test('"set up to N of your DON!! cards as active at the end of this turn" espera o fim do turno', async () => {
+  const { parseEffect } = await import('../../src/features/game/effects')
+  const { endOfTurnPrompts } = await import('../../src/features/game/effectRun')
+  const a = parseEffect(cards['OP14-031'][0]).find((g) => g.timing === 'onPlay')!.actions[1]
+  assert.deepEqual(a, { kind: 'leaderLabel', label: 'No fim do turno: ative até 5 DON!!' })
+  const s = state([])
+  s.leader = { ...s.leader!, tags: [{ t: 'No fim do turno: ative até 5 DON!!' }] }
+  assert.deepEqual(endOfTurnPrompts(s, new Map(), 3)[0].segs[0].actions, [{ kind: 'donActive', n: 5 }])
+})
+
+test('evento com [Main] e [Counter]: usado no meu turno, só o [Main] vale', async () => {
+  const { detectEffects } = await import('../../src/features/game/effectRun')
+  const id = 'OP12-037'
+  const prev = { ...state([]), hand: [{ uid: 'e', id }] }
+  const next = { ...prev, hand: [], trash: [{ uid: 'e', id }] }
+  const found = (mine: boolean) => detectEffects(prev, next, 'usou o evento X', new Map([[id, card(id, { category: 'Event' })]]), new Map([[id, cards[id][0]]]), mine).flatMap((p) => p.segs.map((g) => g.timing))
+  assert.deepEqual(found(true), ['main'])
+  assert.deepEqual(found(false), ['counter'])
+})
+
+test('DON!! dado por efeito só vai para quem o texto permite: o do Enel é para Personagem, não para o Líder', async () => {
+  const { canGiveDon } = await import('../../src/features/game/conditions')
+  const { parseEffect } = await import('../../src/features/game/effects')
+  const give = parseEffect(cards['OP15-058'][0]).flatMap((g) => g.actions).find((a) => a.kind === 'giveDon')
+  assert.ok(give && give.kind === 'giveDon')
+  const byId = new Map([['OP15-058', card('OP15-058', { category: 'Leader' } as Partial<Card>)], ['A', card('A')]])
+  const s = { ...state(['A']), leader: { uid: 'L', id: 'OP15-058' } }
+  const c = { s, opp: null, myTurn: true, byId, effects }
+  assert.equal(canGiveDon(give.to, s.leader, true, c, 'L'), false)
+  assert.equal(canGiveDon(give.to, s.chars[0], false, c, 'L'), true)
+})
+
+test('custo de nocautear um Personagem seu: sem Personagem que sirva, não paga e não compra', async () => {
+  const { seeded, Sim } = await import('../../src/features/game/sim')
+  const { candidates, startMove } = await import('../../src/features/game/botSearch')
+  const { rootOf } = await import('../../src/features/game/puzzleCheck')
+  const deckCards = JSON.parse(fs.readFileSync(new URL('../fixtures/deckCards.json', import.meta.url), 'utf8')) as Record<string, Card>
+  const byId = new Map(Object.entries(deckCards).map(([id, c]) => [id, { ...c, id, baseId: id }]))
+  const hand = (chars: string[]) => {
+    const root = rootOf({ level: 1, turn: 5, me: { leader: 'ST38-001', chars, hand: [], life: ['OP18-050'], deck: 'OP18-050x40', don: 0 }, opp: { leader: 'OP13-001', hand: [], life: ['OP18-093'], deck: 'OP18-093x40', don: 0 } })
+    const g = new Sim({ byId, effects }, root, seeded(1))
+    const act = candidates(g).find((m) => m.kind === 'activate')
+    if (act) startMove(g, act)
+    return g.snapshot().p[0].hand.length
+  }
+  assert.equal(hand([]), 0)
+  assert.equal(hand(['OP17-095']), 0, 'Zoro não é Baroque Works')
+  assert.equal(hand(['OP18-050']), 1)
 })

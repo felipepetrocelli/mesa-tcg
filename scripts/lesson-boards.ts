@@ -4,6 +4,8 @@
  * Uso: npx tsx scripts/lesson-boards.ts <cards.json> maos   <parte> <partes>            > maos.jsonl
  *      npx tsx scripts/lesson-boards.ts <cards.json> turnos <segundos> <parte> <partes> > turnos.jsonl
  *      npx tsx scripts/lesson-boards.ts <cards.json> linhas candidatos*.jsonl           > mesas.jsonl  (com a solução escrita)
+ *      npx tsx scripts/lesson-boards.ts <cards.json> mede   <parte> <partes>            > medidas.jsonl  (as situações de src/data/lessonDrills.json, com as regras de hoje)
+ *      npx tsx scripts/lesson-boards.ts <cards.json> junta  medidas*.jsonl              (grava em lessonDrills.json)
  *   K0 = primeiro sorteio, para achar outras; SO = só estes Líderes.
  * A escolha final é à mão: a explicação de cada situação fica em src/data/lessons/.
  */
@@ -171,6 +173,38 @@ function turnos(seconds: number, part: number, parts: number) {
     }
 }
 
+type Drill = { hand: { first: boolean; cards: string[]; keep: number; swap: number }; turn: { board: Daily; opts: { mv: string; win: number }[] }; win: [Daily, Daily] }
+/** Mede de novo as mãos e as jogadas já escolhidas em lessonDrills.json (rode depois de mudar regra ou robô). */
+function mede(part: number, parts: number) {
+  const all = JSON.parse(fs.readFileSync('src/data/lessonDrills.json', 'utf8')) as Record<string, Drill>
+  decks.forEach((d, i) => {
+    const dr = all[d.leader]
+    if (i % parts !== part || !dr || skip(d)) return
+    const { hand, turn } = dr
+    const rate = (h: string[] | null) => +handRate(d, h, hand.first, 800, 5_000_000).toFixed(3)
+    const root = rootOf(turn.board)
+    const can = candidates(new Sim(x, root, seeded(1)))
+    const moves = turn.opts.map((o) => {
+      const mv = can.find((c) => code(c, root) === o.mv)
+      if (!mv) throw new Error(`${d.leader}: não dá para fazer ${o.mv}`)
+      return mv
+    })
+    const r = rates(root, moves, 600, 77)
+    const opts = turn.opts.map((o, k) => ({ mv: o.mv, win: +r[k].toFixed(3) })).sort((a, b) => b.win - a.win)
+    console.log(JSON.stringify({ leader: d.leader, drill: { ...dr, hand: { ...hand, keep: rate(hand.cards), swap: rate(null) }, turn: { ...turn, opts } } }))
+  })
+}
+/** Grava o resultado de `mede` no lugar. */
+function junta(files: string[]) {
+  const f = 'src/data/lessonDrills.json'
+  const all = JSON.parse(fs.readFileSync(f, 'utf8')) as Record<string, Drill>
+  for (const l of files.flatMap((n) => fs.readFileSync(n, 'utf8').split('\n').filter(Boolean))) {
+    const j = JSON.parse(l) as { leader: string; drill: Drill }
+    all[j.leader] = j.drill
+  }
+  fs.writeFileSync(f, `{\n${Object.entries(all).map(([k, v]) => `"${k}":${JSON.stringify(v)}`).join(',\n')}\n}\n`)
+}
+
 /** A solução contra a melhor defesa, em palavras, e as cartas que ela usa. */
 function line(root: SimState) {
   const L = new Lethal(x, 0, { ms: 20_000 })
@@ -214,3 +248,5 @@ function linhas(files: string[]) {
 if (mode === 'maos') maos(Number(rest[0] ?? 0), Number(rest[1] ?? 1))
 else if (mode === 'turnos') turnos(Number(rest[0]), Number(rest[1] ?? 0), Number(rest[2] ?? 1))
 else if (mode === 'linhas') linhas(rest)
+else if (mode === 'mede') mede(Number(rest[0] ?? 0), Number(rest[1] ?? 1))
+else if (mode === 'junta') junta(rest)

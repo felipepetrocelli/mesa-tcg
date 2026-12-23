@@ -17,7 +17,7 @@ import { deckOut, noPlayByFx, settle, isTurnStart, startOfTurnPrompts, turnStart
 import { attackEvents, battleEndEvents, battleEvents, blockEvents, diffMine, diffOpp, isOnce, reactionPrompts, type RxEvent } from './reactions'
 import { applyReplace, botPicksReplace, REPLACE_OPS, replaceOptions, replaceVact } from './replace'
 import { ATK_COST, costOf, hasKw, hasTag, MAX_CHARS, powerOf } from './rules'
-import { fieldMatches } from './conditions'
+import { canGiveDon, fieldMatches } from './conditions'
 import { canTarget, noKoInBattle, wantsLeader, wantsStage } from './targets'
 import { applyMod, discardByFx, placeUnder, draw, endBattle, expireTags, findField, flipLife, leaveField, mapCard, moveTo, noteEv, restByFx, setLifeUp, startTurn, takeLife, toPublic, type Aura, type VCard, type VState } from './virtual'
 
@@ -1165,7 +1165,7 @@ class EffectRunner {
         if (!st.donRested) return fail()
         const per = a.each ? (a.per ?? 1) : a.n
         let n = st
-        for (const c of choose(own([...(st.leader ? [st.leader] : []), ...st.chars], 'field'), a.each ? Math.min(a.n, st.donRested) : 1) ?? []) {
+        for (const c of choose(own([...(st.leader ? [st.leader] : []), ...st.chars].filter((v) => canGiveDon(a.to, v, v.uid === st.leader?.uid, this.ctx(), self)), 'field'), a.each ? Math.min(a.n, st.donRested) : 1) ?? []) {
           const k = Math.min(per, n.donRested)
           if (k) n = { ...mapCard(n, c.uid, (v) => ({ ...v, don: (v.don ?? 0) + k })), donRested: n.donRested - k }
         }
@@ -1183,7 +1183,7 @@ class EffectRunner {
         return this.field(n, got.map((c) => c.uid))
       }
       case 'target':
-        return this.target(a, st, op)
+        return this.target(a, st, op) ? undefined : fail()
       case 'oppAsk':
         // Pedidos sem `do` (mostrar cartas, adivinhar o custo): só aviso.
         return a.do ? opp({ ...a.do, srcId: this.pr.id }) : undefined
@@ -1195,14 +1195,15 @@ class EffectRunner {
     }
   }
 
-  private target(a: TargetA, st: VState, op: VState) {
+  /** false = era um custo e não deu para pagar (o efeito depois de ":" não acontece). */
+  private target(a: TargetA, st: VState, op: VState): boolean {
     const turn = this.sim.turn
     let got: Cand[]
     if (a.same) {
       // "that card", "It": a mesma carta escolhida antes.
       const lp = this.lastPicked
       const v = lp.uids.map((u) => (lp.side === 'mine' ? findField(st, u) : findField(op, u))).find((x): x is VCard => !!x)
-      if (!v || (a.sel && !this.okTarget(a, v, lp.side === 'mine'))) return
+      if (!v || (a.sel && !this.okTarget(a, v, lp.side === 'mine'))) return true
       got = [{ c: v, side: lp.side, where: 'field' }]
     } else {
       const sel = a.sel
@@ -1211,7 +1212,8 @@ class EffectRunner {
       const opps: Cand[] = a.who === 'mine' ? [] : [...(wantsLeader(a, sel) && op.leader ? [op.leader] : []), ...(wantsStage(sel) && op.stage ? [op.stage] : []), ...op.chars].filter((c) => this.okTarget(a, c, false)).map((c) => ({ c, side: 'opp', where: 'field' }))
       const cands = [...opps, ...mine]
       got = this.pick({ a, cands, max: a.all ? cands.length : a.n, exact: a.exact })
-      if (a.exact && got.length !== Math.min(a.n, cands.length)) return
+      if (a.pay && a.exact && !a.all && got.length < a.n) return false
+      if (a.exact && got.length !== Math.min(a.n, cands.length)) return true
     }
     if (got.length) this.lastPicked = { uids: got.map((x) => x.c.uid), side: got[0].side }
     const myTurn = this.sim.active === this.sd
@@ -1235,5 +1237,6 @@ class EffectRunner {
     }
     n = this.withGain(n, a.gain, got.length, a.battle)
     if (n !== this.s) this.set(n, a.op === 'ko' && mineP.length ? 'KO' : undefined)
+    return true
   }
 }
