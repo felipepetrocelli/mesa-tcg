@@ -46,10 +46,8 @@ test('mudança feita durante o envio continua na fila', () => {
   assert.equal(s.updated, 5)
 })
 
-test('link de preço: nome e código da carta, sem a arte alternativa', () => {
-  const u = new URL(priceUrl('ST12-001_p1', 'Roronoa Zoro & Sanji'))
+test('link de preço: busca só pelo código da carta, sem a arte alternativa (23/12)', () => {
+  const u = new URL(priceUrl('EB05-016_p1'))
   assert.equal(u.hostname, 'www.ligaonepiece.com.br')
-  assert.equal(u.searchParams.get('view'), 'cards/card')
-  assert.equal(u.searchParams.get('card'), 'Roronoa Zoro & Sanji (ST12-001)')
-  assert.equal(new URL(priceUrl('OP01-016')).searchParams.get('card'), 'OP01-016')
+  assert.deepEqual(Object.fromEntries(u.searchParams), { view: 'cards/search', card: 'EB05-016', tipo: '1' })
 })
