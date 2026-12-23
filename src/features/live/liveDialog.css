@@ -1,0 +1,15 @@
+/* Janela "Transmitir" */
+.live-dialog { width: min(560px, 100%); }
+.live-opts { display: flex; flex-direction: column; gap: 8px; }
+.live-opt { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
+.live-opt:has(input:checked) { border-color: var(--accent-2); }
+.live-opt input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent-2); }
+.live-opt b, .live-opt small { display: block; }
+.live-opt small { color: var(--muted); line-height: 1.35; }
+.live-off { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--accent-2); border-radius: 10px; }
+.live-off span { flex: 1; line-height: 1.35; }
+.live-steps { margin: 0; padding-left: 22px; line-height: 1.6; }
+.live-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.live-btns button { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; }
+.live-btns [role='status'] { color: var(--ok-2); font-size: var(--fs-sm); }
+.live-url { width: 100%; }

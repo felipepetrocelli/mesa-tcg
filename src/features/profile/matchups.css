@@ -1,0 +1,25 @@
+/* Perfil: histórico contra cada Líder */
+.matchups { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.matchups > p { margin: 0; }
+.matchups .stats-table { margin: 0; font-variant-numeric: tabular-nums; }
+.mu-filters { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+.mu-filters select { min-width: 0; max-width: 100%; }
+.mu-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+.mu-col { min-width: 0; background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+.mu-col h4 { margin: 0 0 8px; font-size: var(--fs-sm); }
+.mu-col p { margin: 0; }
+.mu-col ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.mu-col li { display: flex; align-items: center; gap: 10px; }
+/* Só o desenho do Líder: a parte de cima da carta. */
+.mu-img { flex: none; width: 42px; height: 42px; border-radius: 8px; overflow: hidden; }
+.mu-img > * { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; font-size: 6px; }
+.mu-who { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.mu-rate { flex: none; display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
+.mu-rate b { font-size: var(--fs-md); }
+.good .mu-rate b { color: var(--ok); }
+.bad .mu-rate b { color: var(--bad); }
+.mu-cell { white-space: nowrap; }
+@media (max-width: 700px) {
+  .mu-cols { grid-template-columns: 1fr; }
+  .matchups .stats-bar { width: 44px; }
+}

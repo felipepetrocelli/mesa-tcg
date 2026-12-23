@@ -1,0 +1,19 @@
+/* Novidades do app */
+.dialog.news { width: min(560px, 100%); }
+.news-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.news-list > li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); }
+.news-list > li:first-child { border-top: 0; padding-top: 2px; }
+.news-list button { flex: none; min-height: 40px; }
+.news-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; line-height: 1.35; }
+.news-text strong { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.news-tag { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--accent-2); color: #1a1205; font-size: var(--fs-xs); font-weight: 700; }
+/* Os botões ficam à vista enquanto a lista rola. */
+.news-foot { position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: 8px; padding-top: 10px; background: var(--panel); border-top: 1px solid var(--border); }
+.news-foot button { min-height: 40px; }
+/* Botão da tela inicial: a bolinha avisa que há novidade não vista. */
+.news-open { position: relative; }
+.news-dot { position: absolute; top: -4px; right: -4px; width: 11px; height: 11px; border-radius: 50%; background: var(--accent-2); box-shadow: 0 0 0 2px #182a52; }
+/* Celular estreito: os cinco botões do topo não cabem numa linha; ficam três e dois. */
+@media (max-width: 400px) {
+  .hero-btns > .tut-open, .hero-btns > .fb-open { flex: 1 1 28%; }
+}

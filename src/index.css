@@ -1322,6 +1322,8 @@ body.atk-dragging .video-frame.atk-drop-ok { outline: 3px dashed #ff3b30; outlin
 .bl-last { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin: 6px 0; }
 .bl-last button { width: auto; padding: 3px 10px; font-size: var(--fs-sm); min-height: 0; }
 .fb-report { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-sm); border-left: 3px solid var(--accent); padding-left: 8px; }
+.fb-quote { margin: 4px 0; padding: 6px 10px; background: var(--panel-2); border-radius: 8px; white-space: pre-line; overflow-wrap: anywhere; }
+.fb-drop { align-self: flex-start; }
 .fb-many { color: var(--bad); }
 /* Admin: suspender jogador */
 .suspend-form { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; padding: 10px; border: 1px solid var(--accent-2); border-radius: 8px; }

@@ -9,12 +9,16 @@ import { usePhone } from '../shared/usePhone'
 import { HomeNav, type HomeTab } from './HomeNav'
 import { StartHere, useNewcomer } from './StartHere'
 import { Tile } from './Tile'
+import { markNews, newsDue, readNews, unseenNews, type NewsGo } from './news'
+import { NewsView } from './NewsView'
 import { FriendsPanel } from '../features/online/FriendsPanel'
 import { GoalsPanel } from '../features/goals/Goals'
 import { readDaily, streakOf } from '../features/game/daily'
 import { refreshDaily } from '../features/game/dailySync'
 import { RulesView } from '../features/game/RulesView'
-import type { Session } from '../features/account/account'
+import type { Meetup } from '../../shared/meetups'
+import { accountAvailable, call, type Session } from '../features/account/account'
+import type { GroupSummary } from '../../shared/group'
 import { askNotif, bgNotify, notifOn, notifSupported, setNotif } from '../features/account/bgNotify'
 import { CameraWizard, CAMWIZ_KEY } from '../features/camera/CameraWizard'
 import { hit } from '../features/account/usage'
@@ -32,11 +36,13 @@ import { deckSize, type Deck } from '../features/decks/decks'
 import type { CamDevice } from '../features/camera/media'
 import { normalizeCode } from '../features/online/room'
 import { OpenRooms } from '../features/online/OpenRooms'
+import { AgendaPanel, MeetupBar } from '../features/online/Agenda'
+import { useMeetups } from '../features/online/meetups'
 import { VideoView } from '../features/camera/VideoView'
 import { PendingResults } from '../features/profile/PendingResults'
 import { HighlightAsks } from '../features/highlights/HighlightAsks'
 import { NewSetBar } from '../features/decks/NewSetBar'
-import { CollectionView, HighlightsView, MetaView, NewCardsView, GroupView, LeagueView, TourneyView, RankingView } from './lazy'
+import { CollectionView, HighlightsView, MeetupDialog, MetaView, NewCardsView, GroupView, LeagueView, TourneyView, RankingView } from './lazy'
 import type { TourneyGroup } from '../features/tourney/TourneyView'
 
 type Props = {
@@ -58,6 +64,8 @@ type Props = {
   onJoin: (code: string) => void
   /** Partida rápida: cria a sala com o código combinado pela fila. */
   onHost?: (code: string) => void
+  /** Partida marcada com um amigo: quem marcou cria a sala, o outro espera ele chegar. */
+  onMeetup?: (code: string, host: boolean) => void
   /** Assistir a uma partida (espectador). */
   onWatch?: (code: string) => void
   mode: 'fisico' | 'virtual'
@@ -71,6 +79,8 @@ type Props = {
   account?: React.ReactNode
   /** Abre a janela de personalizar (tapete, verso e figura). */
   onLook?: () => void
+  /** Abre a janela do perfil público. */
+  onShare?: () => void
   /** Partida salva neste navegador para a sala do link. */
   resume?: { text: string; onResume: () => void; onDismiss?: () => void }
   /** Abre a prática solo (você joga pelos dois lados). */
@@ -92,6 +102,8 @@ type Props = {
 
 /** Celular: ao sair de um treino, a tela inicial volta na mesma parte. */
 let lastTab: HomeTab = 'jogar'
+/** As novidades só abrem sozinhas ao abrir o app, não na volta de uma partida. */
+let newsAsked = false
 
 export function Lobby(p: Props) {
   const [code, setCode] = useState(p.initialCode)
@@ -108,6 +120,23 @@ export function Lobby(p: Props) {
   useEffect(() => {
     if (p.mode === 'fisico' && p.preview && !tut && !localStorage.getItem(CAMWIZ_KEY)) setCamWiz(true)
   }, [p.mode, p.preview, tut])
+  // Novidades: abrem sozinhas para quem já conhece o app e não veio fazer outra coisa (link, partida em andamento, câmera).
+  const [fresh, setFresh] = useState(() => unseenNews(readNews()).map((n) => n.id))
+  const [news, setNews] = useState(false)
+  const openNews = () => {
+    markNews()
+    setNews(true)
+  }
+  useEffect(() => {
+    if (newsAsked) return
+    newsAsked = true
+    if (tut) {
+      // Primeira visita: tudo é novo, então nada é novidade.
+      markNews()
+      setFresh([])
+    } else if (!p.resume && !location.search && !(p.mode === 'fisico' && !localStorage.getItem(CAMWIZ_KEY)) && newsDue(readNews(), Date.now())) openNews()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   // Celular: uma parte por vez, trocada na barra de baixo. No PC tudo aparece junto.
   const phone = usePhone()
   const [tab, setTab_] = useState<HomeTab>(lastTab)
@@ -117,13 +146,49 @@ export function Lobby(p: Props) {
   }
   const show = (t: HomeTab) => !phone || tab === t
   const [newcomer, knowsHow] = useNewcomer(!p.session && !p.decks.some((d) => !d.preset))
-  const [rank, setRank] = useState(false)
+  const agenda = useMeetups(p.session ?? null)
+  /** Janela de marcar partida: com quem, ou a partida que muda de horário. */
+  const [meet, setMeet] = useState<{ to?: string; move?: Meetup } | null>(null)
+  const [meetMsg, setMeetMsg] = useState('')
+  const enterMeetup = (m: Meetup) => {
+    if (p.mode !== m.mode) {
+      // Cada modo pede coisas diferentes (câmera, deck): troca e deixa a pessoa conferir antes de entrar.
+      p.setMode(m.mode)
+      setTab('jogar')
+      return setMeetMsg(m.mode === 'fisico' ? 'Mudei para cartas físicas, como vocês combinaram. Confira a câmera e o deck e entre de novo.' : 'Mudei para deck virtual, como vocês combinaram. Confira o deck e entre de novo.')
+    }
+    if (!ready) {
+      setTab('jogar')
+      return setMeetMsg(notReady)
+    }
+    setMeetMsg('')
+    void askNotif()
+    void agenda.enter(m).then((r) => {
+      if (!r) return
+      hit(r.host ? 'room' : 'join', ux())
+      p.onMeetup?.(r.code, r.host)
+    })
+  }
+  const [rank, setRank] = useState<'rank' | 'me' | null>(null)
   const [collection, setCollection] = useState(false)
   /** Cartas novas: a coleção aberta ('' = a mais nova). */
   const [newSet, setNewSet] = useState<string | null>(null)
   const [tourney, setTourney] = useState<string | null>(() => new URLSearchParams(location.search).get('torneio'))
   const [league, setLeague] = useState<string | null>(() => new URLSearchParams(location.search).get('liga'))
   const [group, setGroup] = useState<string | null>(() => new URLSearchParams(location.search).get('grupo'))
+  /** Recados novos nos grupos da conta: confere ao abrir a tela e ao fechar a janela dos grupos. */
+  const [groupNews, setGroupNews] = useState(0)
+  const groupOpen = group !== null
+  const token = p.session?.token
+  useEffect(() => {
+    if (!accountAvailable || groupOpen) return
+    let gone = false
+    const get = token ? call<{ groups: GroupSummary[] }>('/api/groups', { token }).then((r) => r.groups ?? []) : Promise.resolve([])
+    get.then((l) => !gone && setGroupNews(l.reduce((n, x) => n + x.unread, 0)), () => {})
+    return () => {
+      gone = true
+    }
+  }, [token, groupOpen])
   /** Criando um torneio pela página do grupo. */
   const [tourneyGroup, setTourneyGroup] = useState<TourneyGroup>()
   const closeTourney = () => {
@@ -211,6 +276,33 @@ export function Lobby(p: Props) {
     })
   }
 
+  /** Mostra uma parte da tela inicial (no celular, troca a aba antes). */
+  const reveal = (t: HomeTab, sel: string) => {
+    setTab(t)
+    setTimeout(() => document.querySelector(sel)?.scrollIntoView({ block: 'start', behavior: SMOOTH }))
+  }
+  const newsGo: Record<NewsGo, (() => void) | undefined> = {
+    online: () => reveal('jogar', '.lp-online'),
+    missoes: () => reveal('competir', '.lp-goals'),
+    robo: p.onSolo && (() => { hit('bot', ux()); solo('1') }),
+    treino: p.onTrain,
+    desafio: p.onDaily,
+    visual: p.onLook,
+    decks: p.onOpenDecks,
+    colecao: () => setCollection(true),
+    cartas: () => setNewSet(''),
+    meta: () => setMeta(true),
+    destaques: p.byId && (() => setHighlights(true)),
+    liga: () => setLeague(''),
+    historico: p.onHistory,
+    desafiar: p.onChallenges,
+    // Os três precisam de conta: sem login, os do perfil não têm botão e a agenda mostra a parte online.
+    confrontos: p.session && p.byId ? () => setRank('me') : undefined,
+    perfil: p.session ? p.onShare : undefined,
+    agenda: () => reveal('jogar', p.session ? '.mt-panel' : '.lp-online'),
+    grupos: () => setGroup(''),
+  }
+
   const virtual = p.mode === 'virtual'
   const deck = p.decks[p.deckIdx] as Deck | undefined
   const leader = deck?.leader ? p.byId?.get(deck.leader) : undefined
@@ -254,6 +346,10 @@ export function Lobby(p: Props) {
             <button className="tut-open" onClick={() => setRules(true)}>
               <Icon name="book" size={17} /> Regras
             </button>
+            <button className="tut-open news-open" onClick={openNews} title={fresh.length ? 'Há novidades que você ainda não viu' : 'O que mudou no app'}>
+              <Icon name="gift" size={17} /> Novidades
+              {fresh.length > 0 && <i className="news-dot" />}
+            </button>
             <FeedbackButton where="lobby" />
             <LangButton />
           </div>}
@@ -263,6 +359,16 @@ export function Lobby(p: Props) {
       {iosTip && <div className="resume-bar small">No iPhone/iPad: no Safari, toque em Compartilhar (□↑, ou dentro do botão ⋯) e depois em “Adicionar à Tela de Início”. Abra o app pelo ícone novo, entre na sua conta de novo e toque em “Ligar avisos”.</div>}
       {tut && <Tutorial id="lobby" steps={LOBBY_STEPS} onClose={() => setTut(false)} />}
       {rules && <RulesView onClose={() => setRules(false)} />}
+      {news && (
+        <NewsView
+          fresh={fresh}
+          go={newsGo}
+          onClose={() => {
+            setNews(false)
+            setFresh([])
+          }}
+        />
+      )}
 
       {p.resume && (
         <div className="resume-bar">
@@ -277,6 +383,7 @@ export function Lobby(p: Props) {
           )}
         </div>
       )}
+      <MeetupBar agenda={agenda} msg={meetMsg} onEnter={enterMeetup} onMove={(m) => setMeet({ move: m })} />
       <PendingResults session={p.session ?? null} />
       {!highlights && <HighlightAsks session={p.session ?? null} byId={p.byId} />}
       <NewSetBar onOpen={setNewSet} />
@@ -444,7 +551,8 @@ export function Lobby(p: Props) {
             )}
           </div>
           <div className="lp-social">
-            <FriendsPanel byId={p.byId} session={p.session ?? null} mode={p.mode} disabled={!ready} onInvite={p.onCreateCode} open={new URLSearchParams(location.search).has('amigos')} />
+            {p.session && <AgendaPanel agenda={agenda} onNew={() => setMeet({})} onMove={(m) => setMeet({ move: m })} onEnter={enterMeetup} />}
+            <FriendsPanel onSchedule={(to) => setMeet({ to })} byId={p.byId} session={p.session ?? null} mode={p.mode} disabled={!ready} onInvite={p.onCreateCode} open={new URLSearchParams(location.search).has('amigos')} />
           </div>
         </section>
       </div>}
@@ -494,8 +602,8 @@ export function Lobby(p: Props) {
             <Tile icon="trophy" tone="blue" title="Torneio entre amigos" text="Suíço, todos contra todos ou mata-mata" hint="Monte um torneio com seus amigos: rodadas, resultados e classificação" onClick={() => setTourney('')} />
             {p.onChallenges && <Tile icon="puzzle" tone="blue" title="Desafios entre amigos" text="Monte uma jogada e veja quem descobre" hint="Monte uma situação de jogo em que dá para vencer e desafie os amigos a resolver" onClick={p.onChallenges} />}
             <Tile icon="calendar" tone="blue" title="Liga entre amigos" text="Tabela que dura semanas; joguem quando der" hint="Um grupo de amigos com tabela própria, que dura semanas" onClick={() => setLeague('')} />
-            <Tile icon="friends" tone="blue" title="Grupos e lojas" text="Página com membros, ranking do mês e torneios" hint="Crie a página do seu grupo ou da sua loja, ou entre em uma com o código" onClick={() => setGroup('')} />
-            {p.byId && <Tile icon="medal" tone="blue" title="Ranking e perfil" text="Pontos da partida rápida, desafio do dia e suas partidas" hint="Ranking da partida rápida, ranking do desafio do dia e o seu perfil" onClick={() => setRank(true)} />}
+            <Tile icon="friends" tone="blue" title="Grupos e lojas" text="Página com membros, recados, ranking do mês e torneios" badge={groupNews} hint="Crie a página do seu grupo ou da sua loja, ou entre em uma com o código" onClick={() => setGroup('')} />
+            {p.byId && <Tile icon="medal" tone="blue" title="Ranking e perfil" text="Pontos da partida rápida, desafio do dia e suas partidas" hint="Ranking da partida rápida, ranking do desafio do dia e o seu perfil" onClick={() => setRank('rank')} />}
             <Tile icon="trend" tone="blue" title="Meta do app" text="Líderes que mais vencem aqui e contra quem perdem" hint="Taxa de vitória de cada Líder nas partidas online do app" onClick={() => setMeta(true)} />
             {p.byId && <Tile icon="star" tone="blue" title="Partidas em destaque" text="Assista às melhores da semana e vote" hint="Replays autorizados pelos dois jogadores" onClick={() => setHighlights(true)} />}
             {p.onHistory && <Tile icon="history" tone="blue" title="Histórico" text="Reveja partidas e veja estatísticas por deck e líder" hint="Reveja suas partidas jogada a jogada" onClick={p.onHistory} />}
@@ -508,6 +616,7 @@ export function Lobby(p: Props) {
         <HomeNav
           tab={tab}
           busy={!!quick}
+          news={groupNews > 0}
           onTab={(t) => {
             setTab(t)
             window.scrollTo({ top: 0 })
@@ -515,12 +624,13 @@ export function Lobby(p: Props) {
         />
       )}
 
+      {meet && p.session && <MeetupDialog session={p.session} to={meet.to} move={meet.move} mode={p.mode} onDone={agenda.reload} onClose={() => setMeet(null)} />}
       {camWiz && <CameraWizard stream={p.preview} onClose={() => setCamWiz(false)} />}
       {collection && <CollectionView decks={p.decks} session={p.session ?? null} onClose={() => setCollection(false)} />}
       {newSet !== null && (
         <NewCardsView initialSet={newSet} decks={p.decks.filter((d) => !d.preset)} deckIdx={p.deckIdx} onSave={p.onSaveDecks} onClose={() => setNewSet(null)} />
       )}
-      {rank && p.byId && <RankingView byId={p.byId} onClose={() => setRank(false)} />}
+      {rank && p.byId && <RankingView byId={p.byId} start={rank} onShare={p.onShare} onClose={() => setRank(null)} />}
       {meta && <MetaView onClose={() => setMeta(false)} />}
       {highlights && p.byId && (
         <HighlightsView

@@ -50,14 +50,18 @@ export type RoomEvents = {
   onStatus: (s: RoomStatus, detail?: string) => void
   onRemoteStream: (s: MediaStream | null) => void
   onMessage: (m: Msg) => void
-  /** Quantas pessoas estão assistindo (só o anfitrião recebe). */
-  onSpectators?: (n: number) => void
+  /** Quantas pessoas estão assistindo e quantas telas de transmissão estão abertas (só o anfitrião recebe). */
+  onSpectators?: (n: number, live: number) => void
 }
 
 /** Mensagem repassada aos espectadores: de quem veio (anfitrião ou convidado) e o conteúdo. */
 export type SpecMsg = { t: 'spec'; from: 'host' | 'guest'; m: Msg }
 /** Tipos que o espectador precisa logo ao entrar (o estado mais recente de cada jogador). */
-const SNAPSHOT = new Set<Msg['type']>(['hello', 'look', 'state', 'vboard', 'turn', 'clock', 'decklist', 'series'])
+const SNAPSHOT = new Set<Msg['type']>(['hello', 'look', 'state', 'vboard', 'turn', 'clock', 'decklist', 'series', 'tokens'])
+/** Marcadores: de quem é a câmera em que eles estão (cada um pode pôr na sua ou na do outro). */
+export const tokensOwner = (from: 'host' | 'guest', on?: 'sender' | 'receiver') => (on === 'receiver' ? (from === 'host' ? 'guest' : 'host') : from)
+type SpecMeta = { spectator?: boolean; live?: boolean }
+const isLive = (c: DataConnection) => !!(c.metadata as SpecMeta | undefined)?.live
 
 /**
  * Sala 1 contra 1 sobre WebRTC (PeerJS).
@@ -73,6 +77,8 @@ export class Room {
   private localStream: MediaStream
   private ev: RoomEvents
   private closed = false
+  /** Partida marcada: o convidado pode chegar antes e espera o anfitrião abrir a sala. */
+  private waitHost: boolean
   /** Já esteve conectado: quedas viram tentativas automáticas de reconexão. */
   private wasConnected = false
   private retryTimer: ReturnType<typeof setTimeout> | null = null
@@ -90,24 +96,39 @@ export class Room {
   private specs: DataConnection[] = []
   private specCache = new Map<string, SpecMsg>()
   private remote: MediaStream | null = null
+  private specCalls = new Map<string, MediaConnection>()
+  private allowSpec = true
   /** Aceita espectadores (o anfitrião pode fechar a sala para quem só quer assistir). */
-  allowSpectators = true
+  get allowSpectators() {
+    return this.allowSpec
+  }
+  set allowSpectators(on: boolean) {
+    this.allowSpec = on
+    if (!on) for (const c of [...this.specs]) this.refuse(c)
+  }
+  private refuse(conn: DataConnection) {
+    if (conn.open) conn.send({ t: 'spec-off' })
+    setTimeout(() => conn.close(), 300)
+  }
   /** Nome do anfitrião, para o espectador que entra antes do convidado. */
   myName = ''
 
   private relay(from: 'host' | 'guest', m: Msg) {
     if (!this.isHost) return
     const sm: SpecMsg = { t: 'spec', from, m }
-    if (SNAPSHOT.has(m.type)) this.specCache.set(`${from}:${m.type}`, sm)
+    if (SNAPSHOT.has(m.type)) this.specCache.set(`${m.type === 'tokens' ? tokensOwner(from, m.on) : from}:${m.type}`, sm)
     for (const c of this.specs) if (c.open) c.send(sm)
   }
   private attachSpectator(conn: DataConnection) {
     if (!this.allowSpectators) {
-      conn.on('open', () => setTimeout(() => conn.close(), 300))
+      conn.on('open', () => this.refuse(conn))
       return
     }
     this.specs.push(conn)
-    const update = () => this.ev.onSpectators?.(this.specs.filter((c) => c.open).length)
+    const update = () => {
+      const open = this.specs.filter((c) => c.open)
+      this.ev.onSpectators?.(open.length, open.filter(isLive).length)
+    }
     conn.on('open', () => {
       // Foto do momento: nomes, tabuleiros, vidas e turno.
       if (!this.specCache.has('host:hello')) conn.send({ t: 'spec', from: 'host', m: { type: 'hello', name: this.myName } } satisfies SpecMsg)
@@ -115,7 +136,8 @@ export class Room {
         const sm = this.specCache.get(k)
         if (sm) conn.send(sm)
       }
-      this.callSpectator(conn.peer)
+      this.callSpec(conn, 'host', this.localStream)
+      if (this.remote) this.callSpec(conn, 'guest', this.remote)
       update()
     })
     conn.on('close', () => {
@@ -123,15 +145,20 @@ export class Room {
       update()
     })
   }
-  /** Manda o vídeo dos dois jogadores para um espectador. */
-  private callSpectator(peerId: string) {
+  /** Manda o vídeo de um jogador para um espectador (no lugar do anterior, se ele trocou de câmera). */
+  private callSpec(conn: DataConnection, who: 'host' | 'guest', stream: MediaStream) {
     const peer = this.peer
     if (!peer || peer.destroyed) return
-    peer.call(peerId, this.localStream, { metadata: { who: 'host' } })
-    if (this.remote) peer.call(peerId, this.remote, { metadata: { who: 'guest' } })
+    const key = `${conn.peer}:${who}`
+    const old = this.specCalls.get(key)
+    // Na transmissão as cartas precisam sair nítidas desde o começo.
+    const call = peer.call(conn.peer, stream, { metadata: { who }, ...(isLive(conn) ? { sdpTransform: hiBitrateSdp } : {}) })
+    if (call) this.specCalls.set(key, call)
+    old?.close()
   }
 
-  constructor(opts: { isHost: boolean; code: string; localStream: MediaStream; events: RoomEvents }) {
+  constructor(opts: { isHost: boolean; code: string; localStream: MediaStream; events: RoomEvents; waitHost?: boolean }) {
+    this.waitHost = !!opts.waitHost
     this.isHost = opts.isHost
     this.code = normalizeCode(opts.code)
     this.localStream = opts.localStream
@@ -283,7 +310,7 @@ export class Room {
     })
 
     peer.on('connection', (conn) => {
-      if ((conn.metadata as { spectator?: boolean } | undefined)?.spectator) return this.attachSpectator(conn)
+      if ((conn.metadata as SpecMeta | undefined)?.spectator) return this.attachSpectator(conn)
       if (this.data?.open && Date.now() - this.lastHeard > 6000) {
         // A conexão antiga estava morta (o oponente caiu e voltou): troca pela nova.
         const old = this.data
@@ -328,6 +355,9 @@ export class Room {
       } else if (type === 'peer-unavailable' && !this.isHost && this.wasConnected) {
         // O anfitrião caiu ou recarregou: continua tentando.
         this.ev.onStatus('reconectando', 'esperando o oponente voltar…')
+        this.scheduleRetry()
+      } else if (type === 'peer-unavailable' && this.waitHost) {
+        this.ev.onStatus('conectando', 'seu oponente ainda não chegou, a partida abre sozinha quando ele entrar…')
         this.scheduleRetry()
       } else if (type === 'peer-unavailable') {
         this.ev.onStatus('erro', 'Sala não encontrada. Confira o código ou peça um link novo.')
@@ -377,7 +407,7 @@ export class Room {
       if (this.isHost && this.remote !== s) {
         this.remote = s
         // Vídeo novo do convidado: manda também para quem está assistindo.
-        for (const c of this.specs) if (c.open) this.peer?.call(c.peer, s, { metadata: { who: 'guest' } })
+        for (const c of this.specs) if (c.open) this.callSpec(c, 'guest', s)
       }
       void this.tuneVideo()
     })
@@ -460,7 +490,9 @@ export class Room {
 
   /** Troca a câmera/microfone sem derrubar a chamada. */
   async replaceStream(stream: MediaStream) {
+    const changed = stream !== this.localStream
     this.localStream = stream
+    if (changed) for (const c of this.specs) if (c.open) this.callSpec(c, 'host', stream)
     const pc = this.call?.peerConnection
     if (!pc) return
     for (const sender of pc.getSenders()) {
@@ -493,7 +525,10 @@ export class Spectator {
   private closed = false
   private timer: ReturnType<typeof setTimeout> | null = null
   private ev: { onStatus: (s: RoomStatus, detail?: string) => void; onMessage: (m: SpecMsg) => void; onStream: (who: 'host' | 'guest', s: MediaStream) => void }
-  constructor(code: string, ev: Spectator['ev']) {
+  private live: boolean
+  /** `live`: tela de transmissão (os jogadores são avisados). */
+  constructor(code: string, ev: Spectator['ev'], live = false) {
+    this.live = live
     this.code = normalizeCode(code)
     this.ev = ev
   }
@@ -521,15 +556,17 @@ export class Spectator {
   }
   private connect() {
     if (this.closed || !this.peer || this.conn?.open) return
-    const conn = this.peer.connect(PREFIX + this.code, { reliable: true, metadata: { spectator: true } })
+    const conn = this.peer.connect(PREFIX + this.code, { reliable: true, metadata: { spectator: true, live: this.live } satisfies SpecMeta })
     this.conn = conn
+    let off = false
     conn.on('open', () => this.ev.onStatus('conectado'))
     conn.on('data', (d) => {
       if (d && typeof d === 'object' && (d as SpecMsg).t === 'spec') this.ev.onMessage(d as SpecMsg)
+      else if (d && typeof d === 'object' && (d as { t?: string }).t === 'spec-off') off = true
     })
     conn.on('close', () => {
       if (this.closed) return
-      this.ev.onStatus('reconectando', 'a conexão caiu; tentando de novo…')
+      this.ev.onStatus('reconectando', off ? 'quem criou a sala desligou a opção de deixar assistir' : 'a conexão caiu; tentando de novo…')
       this.retry()
     })
   }

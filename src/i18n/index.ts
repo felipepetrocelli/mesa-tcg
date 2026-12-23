@@ -6,6 +6,9 @@ const KEY = 'mesa.lang'
 
 /** Escolha da pessoa; sem escolha, quem já jogava aqui ou tem português no navegador fica em português. */
 function detect(): Lang {
+  // Tela de transmissão: o idioma vem no link, porque o navegador do OBS não tem a escolha da pessoa.
+  const inUrl = new URLSearchParams(globalThis.location?.search ?? '').get('lang')
+  if (inUrl === 'pt' || inUrl === 'en') return inUrl
   try {
     const saved = localStorage.getItem(KEY)
     if (saved === 'pt' || saved === 'en') return saved
@@ -34,7 +37,11 @@ export const pick = (pt: string, en: string) => (EN ? en : pt)
 /** Troca o idioma e recarrega (só aparece fora da partida). */
 export function setLang(l: Lang) {
   localStorage.setItem(KEY, l)
-  location.reload()
+  const url = new URL(location.href)
+  if (url.searchParams.has('lang')) {
+    url.searchParams.delete('lang')
+    location.assign(url)
+  } else location.reload()
 }
 
 /** Antes da primeira tela. Se o dicionário não baixar, o app abre em português. */
