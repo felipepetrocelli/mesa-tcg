@@ -12,8 +12,10 @@ import goals from './goals.ts'
 import groups from './groups.ts'
 import highlights from './highlights.ts'
 import league from './league.ts'
+import matchups from './matchups.ts'
 import meta from './meta.ts'
 import lessons from './lessons.ts'
+import live from './live.ts'
 import look from './look.ts'
 import news from './news.ts'
 import online from './online.ts'
@@ -25,4 +27,4 @@ import server from './server.ts'
 import tip from './tip.ts'
 import tourney from './tourney.ts'
 
-export default { ...account, ...agenda, ...app, ...camera, ...challenges, ...common, ...daily, ...decks, ...game, ...goals, ...groups, ...highlights, ...league, ...lessons, ...look, ...meta, ...news, ...online, ...player, ...rules, ...safety, ...series, ...server, ...tip, ...tourney } as Record<string, string>
+export default { ...account, ...agenda, ...app, ...camera, ...challenges, ...common, ...daily, ...decks, ...game, ...goals, ...groups, ...highlights, ...league, ...lessons, ...live, ...look, ...matchups, ...meta, ...news, ...online, ...player, ...rules, ...safety, ...series, ...server, ...tip, ...tourney } as Record<string, string>

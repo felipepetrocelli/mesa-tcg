@@ -433,6 +433,35 @@ test('grupos e lojas: criar, entrar pelo link, marcar torneio e participar (22/1
     await B.waitForSelector('.tn-lobby')
     await B.click('.tourney .dialog-x')
     await B.waitForSelector('.gr-list >> text=2 inscritos')
+    // Recados: contador de novos, resposta que chega sozinha, denunciar e bloquear.
+    await A.click('.group .seg >> text=Recados')
+    await A.fill('.gc-write textarea', 'Sexta às 19h na loja?')
+    await A.press('.gc-write textarea', 'Enter')
+    await A.waitForSelector('.gc-msg.me >> text=Sexta às 19h na loja?')
+    assert.equal(await A.inputValue('.gc-write textarea'), '')
+    await B.click('.group >> text=Meus grupos')
+    await B.waitForSelector('.gr-unread >> text=1')
+    await B.click('.group .dialog-x')
+    await B.waitForSelector('.home-nav-dot.news')
+    await homeTab(B, 'Competir')
+    await B.waitForSelector('.lp-badge >> text=1')
+    await B.click('text=Grupos e lojas')
+    await B.click('.lg-list button')
+    await B.click('.group .seg >> text=Recados (1)')
+    await B.waitForSelector('.gc-msg >> text=Sexta às 19h na loja?')
+    await B.waitForSelector('.group .seg button.on >> text=/^\\s*Recados$/')
+    await B.fill('.gc-write textarea', 'Vou sim')
+    await B.click('.gc-write button')
+    await A.waitForSelector('.gc-msg:not(.me) >> text=Vou sim', { timeout: 20000 })
+    await A.click('.gc-msg:not(.me) button[title="Denunciar ou bloquear"]')
+    await A.click('.safety-reasons >> text=Propaganda')
+    await A.click('text=Denunciar e bloquear')
+    await A.waitForSelector('.group >> text=foi bloqueado')
+    assert.equal(await A.locator('.gc-msg:not(.me)').count(), 0, 'recado de bloqueado some')
+    assert.equal(await B.locator('.gc-msg').count(), 2)
+    await A.click('.gc-msg.me button[title="Apagar recado"]')
+    await A.click('.gc-msg >> text=Apagar para todos')
+    await A.waitForSelector('.gc-none')
     // A pergunta aparece no alto mesmo com a janela rolada até o fim.
     await B.click('.group >> text=Sair do grupo')
     await B.click('.lg-ask button.primary')
@@ -2172,6 +2201,50 @@ for (const mobile of [false, true])
       web.close()
     }
   })
+
+test('transmissão: tela só com a partida, sem mão, chat nem código, e os dois são avisados (23/12)', async (errs) => {
+  const web = await serveDist()
+  try {
+    const A = await page(browser, { errs }), B = await page(browser, { errs })
+    await digitalRoom(A, B, web.url)
+    const code = (await A.textContent('.room code')).trim()
+    await A.click('.mp-more > summary')
+    await A.click('.mp-more button:has-text("Transmitir")')
+    const [L] = await Promise.all([A.context().waitForEvent('page'), A.click('text=Abrir em outra janela')])
+    L.on('pageerror', (e) => errs.push('transmissão: ' + e.message))
+    // Janela pequena: o palco encolhe inteiro, sem mudar de desenho.
+    await L.setViewportSize({ width: 800, height: 450 })
+    await L.waitForSelector('.lv-field.digital >> nth=1', { timeout: 30000 })
+    const stage = await L.locator('.lv-stage').boundingBox()
+    assert.ok(Math.abs(stage.width - 800) < 2 && Math.abs(stage.height - 450) < 2, 'o palco não coube na janela')
+    for (const f of await L.locator('.lv-field .mat').all()) {
+      const b = await f.boundingBox()
+      assert.ok(b.y >= 0 && b.y + b.height <= 450, 'tabuleiro cortado')
+    }
+    assert.ok(!L.url().includes(code), 'código da sala na barra de endereço')
+    for (const P of [A, B]) await P.waitForSelector('.on-air', { timeout: 10000 })
+    await A.click('.dialog-x')
+    await A.fill('.log input', 'segredo do chat')
+    await A.click('.log button:has-text("Enviar")')
+    await B.waitForSelector('text=segredo do chat')
+    const [P, Q] = await active(A, B)
+    await pass(P)
+    await L.waitForSelector('.lv-turn:has-text("Turno 2")', { timeout: 10000 })
+    assert.ok(await L.locator(`.lv-plate.${Q === A ? 'low' : 'top'}.active`).count(), 'a vez não passou na transmissão')
+    const text = await L.evaluate(() => document.body.innerText)
+    assert.ok(!text.includes('segredo') && !text.includes(code), 'chat ou código na transmissão')
+    // Só o Líder de cada um está em campo: carta a mais seria da mão.
+    assert.equal(await L.locator('.vp-card').count(), 2, 'carta que não está em campo')
+    // Recarregar continua na mesma partida, mesmo sem o código no endereço.
+    await L.reload()
+    await L.waitForSelector('.lv-field.digital >> nth=1', { timeout: 30000 })
+    // Quem criou a sala desliga: a tela para de receber e o aviso some.
+    await A.click('.spec-allow input')
+    for (const X of [A, B]) await X.waitForSelector('.on-air', { state: 'detached', timeout: 10000 })
+  } finally {
+    web.close()
+  }
+})
 
 for (const mobile of [false, true])
   test(`novidades: abre sozinha uma vez para quem já conhece o app, não na primeira visita nem com link (23/12, ${mobile ? 'celular' : 'PC'})`, async (errs) => {

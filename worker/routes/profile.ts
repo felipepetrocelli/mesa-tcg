@@ -7,7 +7,7 @@ import { getGoals } from '../db/goals.ts'
 import { addGroupLoss } from '../db/groups.ts'
 import { addLeagueLoss } from '../db/leagues.ts'
 import { addMeta, getMeta } from '../db/meta.ts'
-import { champions, getProfile, getRanking, profileOf, recordMatch, seasonOf, type MatchRow } from '../db/profiles.ts'
+import { champions, getMatchups, getProfile, getRanking, profileOf, recordMatch, seasonOf, type MatchRow } from '../db/profiles.ts'
 import { areFriends } from '../db/social.ts'
 import { addLoss, type LossRow } from '../db/versus.ts'
 import { playerPage } from '../services/playerPage.ts'
@@ -96,6 +96,12 @@ async function result({ req, env, user }: AuthCtx) {
 
 export const authRoutes: Route<AuthCtx>[] = [
   { method: 'POST', path: '/api/result', handler: result },
+  {
+    // Histórico contra cada Líder: só a própria conta vê.
+    method: 'GET',
+    path: '/api/matchups',
+    handler: async ({ env, user }) => json({ rows: await getMatchups(env.DB, user) }),
+  },
   {
     // Partidas da conta que valem ranking: as que esperam a resposta dela e as que ela já mandou.
     method: 'GET',

@@ -47,6 +47,8 @@ export const LessonsView = later(async () => {
   const [{ LessonsView: View }, { default: texts }, { default: drills }] = await Promise.all([import('../features/lessons/LessonsView'), LANG === 'en' ? import('../data/lessons/en') : import('../data/lessons/pt'), import('../data/lessonDrills.json')])
   return (p: LessonsProps) => <View {...p} texts={texts} drills={drills as unknown as Record<string, Drills>} />
 })
+export const LiveDialog = later(() => import('../features/live/LiveDialog').then((m) => m.LiveDialog))
+export const LiveView = later(() => import('../features/live/LiveView').then((m) => m.LiveView))
 /** Desafio do dia: a mesa da Prática solo com a posição de hoje (a lista de desafios só baixa aqui). */
 export const DailyChallenge = later(async () => {
   const [{ SoloPractice: Solo }, { default: list }, { dailyNumber, dailyOf }] = await Promise.all([import('../features/game/SoloPractice'), import('../data/dailyPuzzles.json'), import('../features/game/daily')])

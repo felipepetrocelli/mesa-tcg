@@ -10,7 +10,7 @@ import { applyReplace, nextReplace, replaceVact, type RepAsk, type RepOpt } from
 import { boardView } from './features/game/contFx'
 import { useMemo, useCallback, useEffect, useRef, useState } from 'react'
 import { Lobby } from './app/Lobby'
-import { ChallengesView, DailyChallenge, DeckBuilder, FriendPuzzle, LessonPuzzle, LessonsView, LookView, ShareProfile, SoloPractice, TrainView, HistoryView, SpectatorView, SharedReplay, ShareStory, Replay, NominateDialog } from './app/lazy'
+import { ChallengesView, DailyChallenge, DeckBuilder, FriendPuzzle, LessonPuzzle, LessonsView, LookView, ShareProfile, SoloPractice, TrainView, HistoryView, SpectatorView, SharedReplay, ShareStory, LiveDialog, Replay, NominateDialog } from './app/lazy'
 import type { TrainSetup } from './features/game/training'
 import type { ChallengesAt } from './features/challenges/ChallengesView'
 import type { PuzzlePlay } from './features/challenges/FriendPuzzle'
@@ -231,6 +231,10 @@ export default function App() {
   const [replayId, setReplayId] = useState<string | null>(() => new URLSearchParams(location.search).get('replay'))
   const [watching, setWatching] = useState<string | null>(null)
   const [spectators, setSpectators] = useState(0)
+  const [allowSpec, setAllowSpec] = useState(true)
+  /** Tela de transmissão aberta nesta partida: os dois jogadores ficam sabendo. */
+  const [onAir, setOnAir] = useState(false)
+  const [showLive, setShowLive] = useState(false)
 
   // Conta: decks salvos na nuvem.
   const [session, setSession] = useState<Session | null>(loadSession)
@@ -332,12 +336,12 @@ export default function App() {
   const [byId, setById] = useState<Map<string, Card>>(new Map())
   useEffect(() => {
     // Os treinos usam sempre o deck virtual, mesmo com "Cartas físicas" marcado na tela inicial.
-    if (mode !== 'virtual' && !oppBoard && !solo && !daily && !challenges && !lessons && !guided && !tmatch && !train && !showTrain && !showHistory && !replayId) return
+    if (mode !== 'virtual' && !oppBoard && !solo && !daily && !challenges && !lessons && !guided && !tmatch && !train && !showTrain && !showHistory && !replayId && !watching) return
     if (byId.size) return
     loadCatalog()
       .then((all) => setById(new Map(all.map((c) => [c.id, c]))))
       .catch(() => {})
-  }, [mode, oppBoard, byId.size, solo, daily, challenges, lessons, guided, tmatch, train, showTrain, showHistory, replayId])
+  }, [mode, oppBoard, byId.size, solo, daily, challenges, lessons, guided, tmatch, train, showTrain, showHistory, replayId, watching])
   const oppRef = useRef<PlayerState | null>(null)
   /** Cartas que o oponente buscou para a mão (janela para eu ver qual foi). */
   const [battleHidden, setBattleHidden] = useState(false)
@@ -500,12 +504,16 @@ export default function App() {
         },
         onRemoteStream: setRemote,
         onMessage,
-        onSpectators: setSpectators,
+        onSpectators: (n, live) => {
+          setSpectators(n)
+          setOnAir(live > 0)
+        },
       },
     })
     r.myName = name.trim()
     r.start()
     ;(window as unknown as { __mesaRoom?: Room }).__mesaRoom = r
+    setAllowSpec(true)
     setRoom(r)
   }
 
@@ -549,6 +557,19 @@ export default function App() {
   useEffect(() => {
     if (status === 'conectado') room?.send({ type: 'look', look: myLook, acc: sessionRef.current?.user })
   }, [status, room, myLook])
+
+  // Só o anfitrião sabe quem está assistindo: ele conta ao convidado, também quando a conexão volta.
+  const airSent = useRef(false)
+  useEffect(() => {
+    if (!room?.isHost || status !== 'conectado' || (!onAir && !airSent.current)) return
+    airSent.current = onAir
+    room.send({ type: 'live', on: onAir })
+  }, [room, status, onAir])
+  useEffect(() => {
+    if (!onAir) return
+    addLog('sistema', 'Esta partida está sendo transmitida.')
+    notify('Esta partida está sendo transmitida.')
+  }, [onAir, addLog, notify])
 
   const updateMe = (s: PlayerState) => {
     if (s.life !== me.life) addLog('eu', `Vida ${me.life} → ${s.life}`)
@@ -1589,6 +1610,10 @@ export default function App() {
     const quick = lastQuick()
     setSafety({ name: opp.name, code: room.code, qid: quick?.code === room.code ? quick.qid : undefined, acc: oppAccRef.current || undefined })
   }
+  const allowWatch = (on: boolean) => {
+    if (room) room.allowSpectators = on
+    setAllowSpec(on)
+  }
   const leave = () => {
     setSafety(null)
     setSeries(SINGLE)
@@ -1597,6 +1622,8 @@ export default function App() {
     setEnded(false)
     setReq(null)
     setInTourney(false)
+    setOnAir(false)
+    setShowLive(false)
     if (room) localStorage.removeItem(gameKey(room.code))
     room?.close()
     setRoom(null)
@@ -1623,7 +1650,7 @@ export default function App() {
 
   const deckDialog = showDecks && <DeckBuilder decks={decks} presets={PRESET_DECKS} onSave={setDecks} onClose={closeDecks} account={accountBox} session={session} />
 
-  msgCtx.current = { actRef, battleRef, byIdRef, cardsRef, effectsRef, fireRxRef, oppAccRef, oppBlkRef, oppBoardRef, oppNameRef, oppRef, reqMsgRef, revealRef, roomRef, seriesMsgRef, turnRef, vsRef, addLog, notify, setOweBlock, setAsks, setBattle, setBattleHidden, setChooseAsk, setClock, setDice, setEmote, setFirst, setGameOver, setHandAsk, setHandPop, setMyTokens, setOpp, setOppLook, setOppBoard, setOppIds, setOppTokens, setRepAsk, setTurn, setVerWarn }
+  msgCtx.current = { actRef, battleRef, byIdRef, cardsRef, effectsRef, fireRxRef, oppAccRef, oppBlkRef, oppBoardRef, oppNameRef, oppRef, reqMsgRef, revealRef, roomRef, seriesMsgRef, turnRef, vsRef, addLog, notify, setOweBlock, setAsks, setBattle, setBattleHidden, setChooseAsk, setClock, setDice, setEmote, setFirst, setGameOver, setHandAsk, setHandPop, setMyTokens, setOnAir, setOpp, setOppLook, setOppBoard, setOppIds, setOppTokens, setRepAsk, setTurn, setVerWarn }
   const newVerEl = newVersion && <VersionWarning text={`Saiu uma versão nova do app. Seu app está numa versão mais antiga: recarregue para atualizar${room ? ' (a partida volta sozinha)' : ''}.`} onClose={() => setNewVersion(false)} />
   setErrorScreen(room ? 'partida online' : watching ? 'assistindo uma partida' : daily ? 'desafio do dia' : puzzle ? 'desafio entre amigos' : lessonPlay ? 'aula por líder' : guided ? 'partida guiada' : tmatch ? 'partida de torneio' : train ? 'treino de confronto' : solo ? 'prática solo' : showDecks ? 'montar deck' : 'início')
   if (!room && watching) {
@@ -2051,7 +2078,7 @@ export default function App() {
           </div>
           {room.isHost && (
             <label className="small spec-allow" title="Quem tiver o código pode assistir pelo botão Assistir da tela inicial, sem jogar">
-              <input type="checkbox" defaultChecked={room.allowSpectators} onChange={(e) => (room.allowSpectators = e.target.checked)} /> {spectators ? `Deixar assistir (${spectators} assistindo)` : 'Deixar assistir com o código'}
+              <input type="checkbox" checked={allowSpec} onChange={(e) => allowWatch(e.target.checked)} /> {spectators ? `Deixar assistir (${spectators} assistindo)` : 'Deixar assistir com o código'}
             </label>
           )}
           <label className="small mp-cam">
@@ -2083,6 +2110,9 @@ export default function App() {
             </button>
             <button onClick={() => setShowDecks(true)} title="Meus decks">
               <Icon name="library" size={17} /> Decks
+            </button>
+            <button onClick={() => setShowLive(true)} title="Tela limpa para gravar ou transmitir a partida">
+              <Icon name="live" size={17} /> Transmitir
             </button>
             <FeedbackButton where={`partida ${room.code}`} compact />
             {opp && accountAvailable && (
@@ -2137,6 +2167,7 @@ export default function App() {
                 {opp && <OppAvatar name={opp.name} avatar={oppLook.avatar} acc={oppLook.acc} size={24} />}
                 {opp ? <span className="hh-name">{opp.name}</span> : waiting ? '' : 'Oponente'}
                 {opp && series.best === 3 && <SeriesMini series={series} seat={seat} />}
+                {onAir && <span className="on-air" title="A tela de transmissão está aberta: outras pessoas podem ver ou gravar esta partida">Ao vivo</span>}
               </h2>
               {opp && !oppBoard && accountAvailable && (
                 <button className="mini safety-open" onClick={openSafety} title={`Denunciar ou bloquear ${opp.name}`} aria-label="Denunciar ou bloquear">
@@ -2527,6 +2558,7 @@ export default function App() {
           }}
         />
       )}
+      {showLive && <LiveDialog code={room.code} seat={room.isHost ? 'host' : 'guest'} allowed={room.isHost ? allowSpec : null} onAllow={() => allowWatch(true)} onClose={() => setShowLive(false)} />}
       <OppAskBox asks={asks} onDone={answerAsk} />
       <Queued show={front === 'trigger'}>
         {triggers.length > 0 && vs && (

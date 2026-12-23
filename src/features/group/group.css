@@ -17,3 +17,24 @@
 @media (max-width: 900px) {
   .group button:not(.dialog-x), .group select, .group input { min-height: 40px; }
 }
+
+/* Recados */
+.gr-unread { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff; font-size: var(--fs-xs); font-weight: 700; line-height: 18px; text-align: center; }
+.gc-list { display: flex; flex-direction: column; gap: 6px; height: min(46vh, 420px); min-height: 200px; overflow-y: auto; overscroll-behavior: contain; padding: 8px; border: 1px solid var(--border); border-radius: 10px; }
+.gc-more { align-self: center; flex: none; }
+.gc-none { margin: auto; text-align: center; }
+.gc-msg { flex: none; display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: 8px; background: var(--panel-2); }
+.gc-msg.me { background: rgba(240, 180, 41, .12); }
+.gc-msg .ava { flex: none; }
+.gc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.gc-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; overflow-wrap: anywhere; }
+.group .gc-text { white-space: pre-line; overflow-wrap: anywhere; user-select: text; }
+.gc-write { display: flex; gap: 8px; align-items: stretch; }
+.gc-write textarea { flex: 1; min-width: 0; font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; resize: none; }
+.gc-write textarea::placeholder { color: var(--muted); }
+.gc-write button { align-self: stretch; height: auto; }
+/* Quatro abas com o contador só cabem no celular sem os ícones. */
+@media (max-width: 480px) {
+  .group .seg .icon, .group .seg svg { display: none; }
+  .group .seg button { padding-inline: 8px; flex: 1 1 auto; justify-content: center; }
+}

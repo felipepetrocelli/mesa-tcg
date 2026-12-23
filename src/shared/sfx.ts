@@ -10,7 +10,12 @@ let ctx: AudioContext | null = null
 let master: GainNode | null = null
 let last = new Map<Sfx, number>()
 
+/** Vale só para esta tela, por cima da escolha salva (tela de transmissão). */
+let forced: boolean | null = null
+export const forceSfx = (on: boolean) => void (forced = on)
+
 export const sfxOn = () => {
+  if (forced != null) return forced
   try {
     return localStorage.getItem('mesa.sfx') !== '0'
   } catch {

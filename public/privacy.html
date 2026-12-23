@@ -50,7 +50,7 @@
         and, if you are logged in, so does your account name, for the friends score, leagues and groups.
       </p>
       <p>
-        Anyone with the room code can watch the match, with the players' video and voice. Whoever created the room can turn this off in the “Spectators” option. We have no way to stop another person from recording their own screen, so
+        Anyone with the room code can watch the match, with the players' video and voice. Whoever created the room can turn this off in the “Allow watching” option. That person can also record or stream the match live using the app's broadcast screen; when it is opened, both players are told and the table shows “Live”. We have no way to stop another person from recording their own screen, so
         show only your playmat and avoid having documents, addresses or other people in the picture.
       </p>
 
@@ -97,7 +97,7 @@
           </tr>
           <tr>
             <th scope="row">Profile and ranking</th>
-            <td>Points, wins, losses and your last 30 online matches, with opponent, Leaders, deck name and turns. Each account has a page that opens from its link, without logging in, with name, picture, stats, Leaders used, achievements and the decks you choose. It doesn't show opponents or matches, and it asks search engines not to list it. Anyone who copies a deck keeps the copy.</td>
+            <td>Points, wins, losses and your last 30 online matches, with opponent, Leaders, deck name and turns. Only you see your total wins and losses against each Leader. Each account has a page that opens from its link, without logging in, with name, picture, stats, Leaders used, achievements and the decks you choose. It doesn't show opponents or matches, and it asks search engines not to list it. Anyone who copies a deck keeps the copy.</td>
             <td>Until you delete your account.</td>
           </tr>
           <tr>
@@ -124,6 +124,11 @@
             <th scope="row">Groups and stores</th>
             <td>The page's name, description, address and link, which anyone with the link or code can see. Members, who helps run it, who was removed, scheduled tournaments and ranking matches, with date, Leaders and turns: only members can see them, and only the people who run the page see who was removed.</td>
             <td>The page, until it is deleted or has no members. Matches, for 1 year. If you leave or delete your account, your matches are removed from the ranking.</td>
+          </tr>
+          <tr>
+            <th scope="row">Group messages</th>
+            <td>The text you wrote, the time and your username, and the last message you saw, to show how many are new. Every member of the group can read them, including people who join later. Messages are not end-to-end encrypted: the people who run the site read a message when it is reported.</td>
+            <td>For 90 days, or until the message is deleted by you or by the people who run the group or the site, the group is deleted, or you leave the group, are removed from it or delete your account.</td>
           </tr>
           <tr>
             <th scope="row">App meta</th>
@@ -207,7 +212,7 @@
           </tr>
           <tr>
             <th scope="row">Reports</th>
-            <td>Who reported, who was reported, the reason, the description, the room code and, in Quick match, a scrambled code that recognizes the reported player's browser, so we can keep matches safe. Only the people who run the site read them, and the reported player isn't told who reported them.</td>
+            <td>Who reported, who was reported, the reason, the description, the room code, the group message, if the report is about one, and, in Quick match, a scrambled code that recognizes the reported player's browser, so we can keep matches safe. Only the people who run the site read them, and the reported player isn't told who reported them.</td>
             <td>Until the report is deleted by the people who run the site.</td>
           </tr>
           <tr>
@@ -236,7 +241,7 @@
         <li>For up to 60 days, your username and the time the account was deleted, only to close sessions open on other devices.</li>
         <li>For up to 14 days, your data in the database backups. They are only used to recover the site after a problem, and in that case your account stays deleted.</li>
         <li>Your “Bugs and suggestions” messages, without your username and without the contact you left.</li>
-        <li>The reports you made or received, without your username. The name the reported player used in the match stays.</li>
+        <li>The reports you made or received, without your username. The name the reported player used in the match stays or, if the report is about a group message, the account name and the message, until the report is deleted.</li>
         <li>If you are suspended, the suspension, without your account: the name used in the match, the reason, the end date and the scrambled code for the browsers.</li>
         <li>Your name in the history of people who played with you, in tournaments, in decks you sent and in matches shared by link. Shared matches and sent decks disappear within the periods in the table. For the rest, make a request as explained in “Your rights”.</li>
         <li>Whatever is saved on your device, until you clear the site's data in your browser.</li>
@@ -261,7 +266,7 @@
       <p>These services receive your IP address and technical browser data when they are used. They have their own policies, and some of them are outside Brazil.</p>
       <ul>
         <li><strong>Cloudflare:</strong> hosts the site and stores what is temporary (open logins, notifications and usage limits), tournaments, last time online, usage counts, Quick match encounters, shared matches, profile photos and a daily backup of the database, deleted after 14 days.</li>
-        <li><strong>Supabase:</strong> stores accounts, profiles, rankings, decks, friends, blocks, reports, suspensions, friends scores, leagues, scheduled matches, groups and stores, card collections, table looks, the status of profile photos, achievements and missions, daily challenge, friend challenges, practice matches, card corrections, bugs and suggestions and app errors, in a database in São Paulo.</li>
+        <li><strong>Supabase:</strong> stores accounts, profiles, rankings, decks, friends, blocks, reports, suspensions, friends scores, leagues, scheduled matches, groups and stores, group messages, card collections, table looks, the status of profile photos, achievements and missions, daily challenge, friend challenges, practice matches, card corrections, bugs and suggestions and app errors, in a database in São Paulo.</li>
         <li><strong>PeerJS and Google:</strong> help the two devices find each other for the match. PeerJS may also relay the encrypted video and voice.</li>
         <li><strong>GitHub, DotGG, OPTCG API and Limitless TCG:</strong> provide card texts and images.</li>
         <li><strong>Google, Mozilla, Apple or Microsoft:</strong> deliver notifications, depending on your browser.</li>
