@@ -27,7 +27,8 @@ export async function page(browser, { mobile = false, decks = null, errs = [] } 
     if (!localStorage.getItem('mesa.news.v1')) localStorage.setItem('mesa.news.v1', '{"seen":[],"at":9e15}')
     if (d) localStorage.setItem('mesa.decks.v1', JSON.stringify(d))
   }, decks)
-  await c.route(/dotgg|optcgapi|digitaloceanspaces|limitless/, (r) => r.abort())
+  // SHOTS=pasta: fotos das telas, com as imagens das cartas.
+  if (!process.env.SHOTS) await c.route(/dotgg|optcgapi|digitaloceanspaces|limitless/, (r) => r.abort())
   const p = await c.newPage()
   p.on('pageerror', (e) => errs.push(e.message))
   p.on('console', (m) => m.type() === 'error' && !/Failed to load resource|ERR_FAILED|net::/.test(m.text()) && errs.push('console: ' + m.text()))

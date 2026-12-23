@@ -4,7 +4,9 @@ import { sendError, sendWorkerError } from '../account/errorReport'
 import type { BotMove } from './bot'
 import type { Think, ThinkMsg } from './bot.worker.ts'
 import type { Tip, TipAsk } from './advise'
+import type { Daily } from './daily'
 import type { Step } from './lethal'
+import type { Verdict } from './puzzleCheck'
 import type { Cards, Defense, FxAsk, FxChoice, FxPoint, SimState, TrigPoint } from './sim'
 
 let worker: Promise<Worker> | null = null
@@ -27,7 +29,7 @@ function getWorker(): Promise<Worker> {
   return worker
 }
 
-async function ask<T>(what: Think, x: Cards, s: SimState, ms: number): Promise<T | null> {
+async function ask<T>(what: Think, x: Cards, s: SimState | null, ms: number): Promise<T | null> {
   if (broken) return null
   try {
     const w = await getWorker()
@@ -80,3 +82,6 @@ export const puzzleMove = (x: Cards, s: SimState) => ask<{ step: Step | null }>(
 export const puzzleDefense = (x: Cards, s: SimState) => ask<Defense>({ type: 'puzzle', ask: { kind: 'defense' } }, x, s, PUZZLE_MS)
 export const puzzleEffect = (x: Cards, s: SimState, pt: FxPoint, a: FxAsk) => ask<FxChoice>({ type: 'puzzle', ask: { kind: 'effect', pt, ask: a } }, x, s, PUZZLE_MS)
 export const puzzleTrigger = (x: Cards, s: SimState, pt: TrigPoint) => ask<boolean>({ type: 'puzzle', ask: { kind: 'trigger', pt } }, x, s, PUZZLE_MS)
+/** Mesa criada por um jogador: tem solução? */
+const CHECK_MS = 14_000
+export const puzzleCheck = (x: Cards, board: Daily) => ask<Verdict>({ type: 'check', board }, x, null, CHECK_MS)

@@ -8,6 +8,8 @@ export default {
   'Abrir': 'Open',
   'Abrir: {}': 'Open: {}',
   'Ver todas ({n})': 'See all ({})',
+  'Uma página para o seu grupo ou loja, com membros, ranking do mês e torneios marcados': 'A page for your group or store, with members, a monthly ranking and scheduled tournaments',
+  'Monte uma mesa em que dá para vencer no turno, mande para os amigos e veja quem descobre': 'Set up a board that can be won this turn, send it to your friends and see who figures it out',
   'Dica no treino': 'Training hint',
   'Joguem uma série com placar. Combine na tela de espera da sala, ou crie um torneio ou uma liga assim': 'Play a series with a running score. Set it up on the room\'s waiting screen, or create a tournament or league that way',
   'Travou contra o robô? Clique em “Dica” e veja o que o robô difícil faria no seu lugar, e por quê': 'Stuck against the bot? Click “Hint” to see what the hard bot would do in your place, and why',

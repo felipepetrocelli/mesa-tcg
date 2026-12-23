@@ -1,7 +1,7 @@
 import type { IconName } from '../shared/Icon'
 
 /** Para onde o botão da novidade leva (a tela inicial sabe abrir cada um). */
-export type NewsGo = 'online' | 'robo' | 'treino' | 'desafio' | 'visual' | 'decks' | 'colecao' | 'cartas' | 'meta' | 'destaques' | 'liga' | 'historico' | 'missoes'
+export type NewsGo = 'online' | 'robo' | 'treino' | 'desafio' | 'visual' | 'decks' | 'colecao' | 'cartas' | 'meta' | 'destaques' | 'liga' | 'historico' | 'missoes' | 'desafiar' | 'grupos'
 export type NewsItem = {
   /** Fica salvo no navegador de quem já viu: não mude nem reaproveite. */
   id: string
@@ -14,9 +14,11 @@ export type NewsItem = {
 
 /**
  * Novidades para o jogador, da mais nova para a mais antiga. Só o que ele usa (correção e ajuste interno não entram).
- * Função nova ⇒ uma entrada no começo, no mesmo envio que publica a função. Passou de umas 15? Tire as últimas.
+ * Função nova ⇒ uma entrada no começo, no mesmo envio que publica a função. Passou de umas 20? Tire as últimas.
  */
 export const NEWS: NewsItem[] = [
+  { id: 'grupos', icon: 'friends', title: 'Grupos e lojas', text: 'Uma página para o seu grupo ou loja, com membros, ranking do mês e torneios marcados.', go: 'grupos' },
+  { id: 'desafios-amigos', icon: 'puzzle', title: 'Desafios entre amigos', text: 'Monte uma mesa em que dá para vencer no turno, mande para os amigos e veja quem descobre.', go: 'desafiar' },
   { id: 'melhor-de-3', icon: 'repeat', title: 'Melhor de 3', text: 'Joguem uma série com placar. Combine na tela de espera da sala, ou crie um torneio ou uma liga assim.', go: 'online' },
   { id: 'dica-treino', icon: 'bulb', title: 'Dica no treino', text: 'Travou contra o robô? Clique em “Dica” e veja o que o robô difícil faria no seu lugar, e por quê.', go: 'robo' },
   { id: 'personalizar', icon: 'palette', title: 'Sua mesa, do seu jeito', text: 'Escolha o tapete, o verso das cartas e a figura do seu perfil. O oponente também vê.', go: 'visual' },

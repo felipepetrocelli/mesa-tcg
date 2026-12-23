@@ -9,9 +9,9 @@
  */
 import fs from 'node:fs'
 import type { Card } from '../src/features/decks/cards'
-import { dailyStart, packPile, type Daily, type DailySide, type Level } from '../src/features/game/daily'
-import { applyStep, Lethal, TooBig, Unclear } from '../src/features/game/lethal'
-import { counterEvent } from '../src/features/game/counterEvent'
+import { packPile, type Daily, type DailySide, type Level } from '../src/features/game/daily'
+import { Lethal, TooBig, Unclear } from '../src/features/game/lethal'
+import { levelFor, rootOf, solutionKinds, trickyCards } from '../src/features/game/puzzleCheck'
 import { seeded, shuffleWith, Sim, type Cards, type SimState } from '../src/features/game/sim'
 import { newGame, startGame, startTurn, type VCard, type VState } from '../src/features/game/virtual'
 
@@ -34,8 +34,6 @@ function load(): Cards {
 
 /** Marcas de efeitos de turnos passados: a mesa pronta não tem como mostrar isso. */
 const marked = (c: VCard | null) => !!c && !!(c.tags?.length || c.cm || c.lb || c.bb || c.boost || c.cnt)
-/** Cartas do defensor com escolhas no meio da batalha: o jogador não teria como prever. */
-const TRICKY = /\[On Block\]|\[On Your Opponent's Attack\]|instead|\[Opponent's Turn\][^.]*(?:draw|look)/i
 
 function pack(s: VState): DailySide {
   const f = (c: VCard) => c.id + (c.rested ? '*' : '')
@@ -51,8 +49,6 @@ function pack(s: VState): DailySide {
     ...(s.donRested ? { donRested: s.donRested } : {}),
   }
 }
-
-export const rootOf = (d: Daily): SimState => ({ p: dailyStart(d), active: 0, turn: d.turn, winner: null, tried: [], battle: null })
 
 /**
  * Aperta a mesa até sobrar só a conta certa: menos vida, menos cartas na mão e o MENOR número de DON!! que ainda vence.
@@ -80,9 +76,7 @@ function check(x: Cards, s: SimState, rng: () => number): Found | null {
   const D = s.active === 0 ? 1 : 0
   const opp = s.p[D]
   if (s.turn < 7 || [me.leader, me.stage, ...me.chars, opp.leader, opp.stage, ...opp.chars].some(marked) || [...me.life, ...opp.life].some((c) => c.up)) return null
-  if ([opp.leader, opp.stage, ...opp.chars].some((c) => c && TRICKY.test(x.effects.get(c.id) ?? ''))) return null
-  const cx = { s: new Sim(x, s, seeded(1)).cont(D), opp: null, myTurn: false, byId: x.byId, effects: x.effects, turn: s.turn }
-  if ([...opp.hand, ...opp.life].some((c) => counterEvent(c, x.byId.get(c.id), opp.leader, cx)?.extra)) return null
+  if (trickyCards(x, s).length) return null
   const at = tighten(s, rng)
   if (!at) return null
   try {
@@ -110,27 +104,6 @@ function check(x: Cards, s: SimState, rng: () => number): Found | null {
     if (e instanceof TooBig || e instanceof Unclear) return null
     throw e
   }
-}
-
-/** Joga a solução contra a melhor defesa e anota o tipo de cada jogada (p, a, x, d). */
-export function solutionKinds(x: Cards, L: Lethal, root: SimState): string[] {
-  const g = new Sim(x, root, seeded(1))
-  const out: string[] = []
-  for (let i = 0; i < 40 && g.winner == null; i++) {
-    const s = { ...g.snapshot(), tried: [] }
-    // Escolhas dentro dos efeitos: o resolvedor responde pelos dois lados.
-    for (const sd of [0, 1] as const) g.decider[sd] = { effect: (sim, pt, ask) => L.choose({ ...sim.snapshot(), tried: [] }, pt, ask), trigger: (sim, pt) => L.trigger({ ...sim.snapshot(), tried: [] }, pt) ?? true }
-    if (s.battle) {
-      g.defend(L.refute(s) ?? g.baseDefense())
-      continue
-    }
-    const st = L.solve(s)
-    if (!st) break
-    out.push(st.mv.kind === 'play' ? 'p' : st.mv.kind === 'activate' ? 'a' : st.mv.kind === 'don' ? 'd' : st.mv.target === 'leader' ? 'x' : 'c')
-    applyStep(g, st)
-  }
-  if (g.winner !== 0) out.push('?')
-  return out
 }
 
 function gera(x: Cards, seconds: number, part: number, parts: number) {
@@ -166,7 +139,7 @@ function escolhe(x: Cards, n: number, files: string[]) {
   // Tem mais do que somar DON!!: joga carta, ativa efeito, ataca Personagem.
   const rich = (f: Found) => /[pacd]/.test(f.kinds)
   const ok = all.filter((f) => !f.kinds.includes('?') && f.len <= 12 && (f.len >= 3 || (f.len === 2 && rich(f))) && f.ways / f.steps <= 0.35)
-  const level = (f: Found): Level => (f.ways / f.steps <= 0.08 && f.len >= 3 ? 3 : f.ways / f.steps <= 0.16 ? 2 : 1)
+  const level = (f: Found): Level => levelFor(f.ways, f.steps, f.len)
   const rng = seeded(20261222)
   const used = new Map<string, number>()
   const byLevel = new Map<Level, Found[]>([1, 2, 3].map((l) => [l as Level, shuffleWith(ok.filter((f) => level(f) === l), rng).sort((a, b) => Number(rich(b)) - Number(rich(a)))]))

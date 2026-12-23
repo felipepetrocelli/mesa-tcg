@@ -47,7 +47,7 @@
         Vídeo, voz e jogadas vão criptografados do seu aparelho para o do oponente. Quando a conexão direta não é possível, eles podem passar por
         um servidor intermediário, que só repassa os dados. Como em toda conexão direta pela internet, o aparelho do outro jogador fica sabendo o
         seu endereço IP. A lista do seu deck também vai para ele, para ajudar no reconhecimento das cartas,
-        e, se você entrou na sua conta, o nome dela, para o placar entre amigos e as ligas.
+        e, se você entrou na sua conta, o nome dela, para o placar entre amigos, as ligas e os grupos.
       </p>
       <p>
         Quem tem o código da sala pode assistir à partida, com o vídeo e a voz dos jogadores. Quem criou a sala pode desligar isso na opção “Espectadores”. Não temos como impedir que outra pessoa grave a própria tela, então
@@ -136,6 +136,11 @@
             <td>Até 1 ano depois do fim da liga. Ao sair dela ou apagar a conta, suas partidas saem da tabela.</td>
           </tr>
           <tr>
+            <th scope="row">Grupos e lojas</th>
+            <td>Nome, descrição, endereço e link da página, que qualquer pessoa com o link ou o código vê. Membros, quem ajuda a cuidar, quem foi tirado, torneios marcados e partidas do ranking, com data, líderes e turnos: só os membros veem, e a lista de quem foi tirado só quem cuida vê.</td>
+            <td>A página, até ser apagada ou ficar sem membros. As partidas, por 1 ano. Ao sair ou apagar a conta, suas partidas saem do ranking.</td>
+          </tr>
+          <tr>
             <th scope="row">Meta do app</th>
             <td>Quantas partidas cada Líder venceu e perdeu contra cada outro, somadas por dia. É público e não diz quem jogou.</td>
             <td>Sem prazo. Como não tem o seu nome, continua na soma depois que você apaga a conta.</td>
@@ -149,6 +154,11 @@
             <th scope="row">Desafio do dia</th>
             <td>Quais desafios você resolveu, em quantas tentativas e se usou dica ou viu a solução. Seu nome, as tentativas e o uso de dica aparecem no ranking do desafio, que é público.</td>
             <td>Até você apagar a conta.</td>
+          </tr>
+          <tr>
+            <th scope="row">Desafios entre amigos</th>
+            <td>Os desafios que você cria (nome, mesa e data) e, nos que você recebe ou joga com a conta, suas tentativas, se usou dica ou viu a solução e se resolveu. Quem tem o link vê a mesa, o nome do desafio e o nome de quem criou. O placar só aparece para quem criou e para quem recebeu ou jogou.</td>
+            <td>1 ano depois de criado, ou até quem criou apagar o desafio ou a conta. Ao tirar o desafio da sua lista ou apagar a conta, você sai do placar.</td>
           </tr>
           <tr>
             <th scope="row">Treino de confronto</th>
@@ -246,7 +256,7 @@
       <p>Estes serviços recebem o seu endereço IP e dados técnicos do navegador quando são usados. Eles têm políticas próprias, e parte deles fica fora do Brasil.</p>
       <ul>
         <li><strong>Cloudflare:</strong> hospeda o site e guarda o que é temporário (logins abertos, avisos e limites de uso), os torneios, a última vez online, a contagem de uso, os encontros na Partida rápida, as partidas compartilhadas, as fotos de perfil e uma cópia de segurança diária do banco de dados, apagada depois de 14 dias.</li>
-        <li><strong>Supabase:</strong> guarda contas, perfis, rankings, decks, amigos, bloqueios, denúncias, suspensões, placar entre amigos, ligas, coleção de cartas, visual da mesa, situação da foto de perfil, conquistas e missões, desafio do dia, treinos, correções de cartas, bugs e sugestões e erros do app, num banco de dados em São Paulo.</li>
+        <li><strong>Supabase:</strong> guarda contas, perfis, rankings, decks, amigos, bloqueios, denúncias, suspensões, placar entre amigos, ligas, grupos e lojas, coleção de cartas, visual da mesa, situação da foto de perfil, conquistas e missões, desafio do dia, desafios entre amigos, treinos, correções de cartas, bugs e sugestões e erros do app, num banco de dados em São Paulo.</li>
         <li><strong>PeerJS e Google:</strong> ajudam os dois aparelhos a se encontrarem para a partida. O PeerJS também pode repassar o vídeo e a voz criptografados.</li>
         <li><strong>GitHub, DotGG, OPTCG API e Limitless TCG:</strong> entregam os textos e as imagens das cartas.</li>
         <li><strong>Google, Mozilla, Apple ou Microsoft:</strong> entregam os avisos, conforme o seu navegador.</li>
