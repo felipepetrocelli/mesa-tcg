@@ -5,7 +5,7 @@ export function Tabs<T extends string>({ items, value, onChange, className = '' 
   return (
     <div className={`seg ${className}`}>
       {items.map((t) => (
-        <button key={t.id} className={value === t.id ? 'on' : ''} aria-pressed={value === t.id} onClick={() => onChange(t.id)}>
+        <button key={t.id} type="button" className={value === t.id ? 'on' : ''} aria-pressed={value === t.id} onClick={() => onChange(t.id)}>
           {t.icon && <Icon name={t.icon} size={16} />} {t.label}
         </button>
       ))}

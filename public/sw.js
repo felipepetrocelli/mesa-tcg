@@ -144,8 +144,17 @@ const EN = [
   [/^Sua partida com (.+) é agora\. .*$/, 'Your match with $1 is now. Tap to join the room.'],
   [/^Partida chegando$/, 'Match coming up'],
   [/^Você joga com (.+): (.+)\. A sala já está aberta\.$/, 'You play $1: $2. The room is open.'],
+  [/^Convite para um grupo$/, 'Invitation to a group'],
+  [/^(\S+) chamou você para "(.*)"\.$/, '$1 invited you to "$2".'],
+  [/^Torneio novo em (.+)$/, 'New tournament in $1'],
+  [/^"(.*)": veja na página do grupo e entre\.$/, '"$1": see it on the group page and join.'],
   [/^Partida em destaque$/, 'Featured match'],
   [/^(.+) quer mostrar uma partida de vocês nos destaques da semana\. .*$/, '$1 wants to feature one of your matches this week. Do you approve?'],
+  [/^Desafio de um amigo$/, 'Challenge from a friend'],
+  [/^(.+) montou uma jogada para você resolver: "(.*)"\.$/, '$1 built a play for you to solve: "$2".'],
+  [/^Seu desafio foi resolvido$/, 'Your challenge was solved'],
+  [/^(.+) resolveu "(.*)" em 1 tentativa\.$/, '$1 solved "$2" in 1 try.'],
+  [/^(.+) resolveu "(.*)" em (\d+) tentativas\.$/, '$1 solved "$2" in $3 tries.'],
 ]
 async function english() {
   const r = await caches.match('/lang', { cacheName: 'playmat-live-lang' }).catch(() => null)

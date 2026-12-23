@@ -39,7 +39,8 @@ import { VideoView } from '../features/camera/VideoView'
 import { PendingResults } from '../features/profile/PendingResults'
 import { HighlightAsks } from '../features/highlights/HighlightAsks'
 import { NewSetBar } from '../features/decks/NewSetBar'
-import { CollectionView, HighlightsView, MeetupDialog, MetaView, NewCardsView, LeagueView, TourneyView, RankingView } from './lazy'
+import { CollectionView, HighlightsView, MeetupDialog, MetaView, NewCardsView, GroupView, LeagueView, TourneyView, RankingView } from './lazy'
+import type { TourneyGroup } from '../features/tourney/TourneyView'
 
 type Props = {
   /** Lista de amigos (precisa de login). */
@@ -83,6 +84,8 @@ type Props = {
   onGuided?: () => void
   /** Desafio do dia. */
   onDaily?: () => void
+  /** Desafios montados pelos jogadores. */
+  onChallenges?: () => void
   /** Treinar um confronto: vários jogos contra um deck do robô, com a taxa de vitória. */
   onTrain?: () => void
   onHistory?: () => void
@@ -148,6 +151,13 @@ export function Lobby(p: Props) {
   const [newSet, setNewSet] = useState<string | null>(null)
   const [tourney, setTourney] = useState<string | null>(() => new URLSearchParams(location.search).get('torneio'))
   const [league, setLeague] = useState<string | null>(() => new URLSearchParams(location.search).get('liga'))
+  const [group, setGroup] = useState<string | null>(() => new URLSearchParams(location.search).get('grupo'))
+  /** Criando um torneio pela página do grupo. */
+  const [tourneyGroup, setTourneyGroup] = useState<TourneyGroup>()
+  const closeTourney = () => {
+    setTourney(null)
+    setTourneyGroup(undefined)
+  }
   const [highlights, setHighlights] = useState(() => new URLSearchParams(location.search).has('destaques'))
   const [meta, setMeta] = useState(false)
   const [installable, setInstallable] = useState(canInstall)
@@ -512,7 +522,9 @@ export function Lobby(p: Props) {
           <h2>Competir e acompanhar</h2>
           <div className="lp-tiles">
             <Tile icon="trophy" tone="blue" title="Torneio entre amigos" text="Suíço, todos contra todos ou mata-mata" hint="Monte um torneio com seus amigos: rodadas, resultados e classificação" onClick={() => setTourney('')} />
+            {p.onChallenges && <Tile icon="puzzle" tone="blue" title="Desafios entre amigos" text="Monte uma jogada e veja quem descobre" hint="Monte uma situação de jogo em que dá para vencer e desafie os amigos a resolver" onClick={p.onChallenges} />}
             <Tile icon="calendar" tone="blue" title="Liga entre amigos" text="Tabela que dura semanas; joguem quando der" hint="Um grupo de amigos com tabela própria, que dura semanas" onClick={() => setLeague('')} />
+            <Tile icon="friends" tone="blue" title="Grupos e lojas" text="Página com membros, ranking do mês e torneios" hint="Crie a página do seu grupo ou da sua loja, ou entre em uma com o código" onClick={() => setGroup('')} />
             {p.byId && <Tile icon="medal" tone="blue" title="Ranking e perfil" text="Pontos da partida rápida, desafio do dia e suas partidas" hint="Ranking da partida rápida, ranking do desafio do dia e o seu perfil" onClick={() => setRank(true)} />}
             <Tile icon="trend" tone="blue" title="Meta do app" text="Líderes que mais vencem aqui e contra quem perdem" hint="Taxa de vitória de cada Líder nas partidas online do app" onClick={() => setMeta(true)} />
             {p.byId && <Tile icon="star" tone="blue" title="Partidas em destaque" text="Assista às melhores da semana e vote" hint="Replays autorizados pelos dois jogadores" onClick={() => setHighlights(true)} />}
@@ -554,10 +566,24 @@ export function Lobby(p: Props) {
         />
       )}
       {league !== null && <LeagueView session={p.session ?? null} initialCode={league} byId={p.byId} onClose={() => setLeague(null)} />}
+      {group !== null && (
+        <GroupView
+          session={p.session ?? null}
+          initialCode={group}
+          byId={p.byId}
+          covered={tourney !== null}
+          onTourney={(code, g) => {
+            setTourneyGroup(g)
+            setTourney(code)
+          }}
+          onClose={() => setGroup(null)}
+        />
+      )}
       {tourney !== null && (
         <TourneyView
           myName={p.name}
           initialCode={tourney}
+          group={tourneyGroup}
           ready={ready}
           notReadyText={notReady.replace(' para continuar.', ' na tela inicial.')}
           onPlay={(room, host) => {
@@ -566,7 +592,7 @@ export function Lobby(p: Props) {
             if (host) (p.onHost ?? (() => p.onCreate()))(room)
             else p.onJoin(room)
           }}
-          onClose={() => setTourney(null)}
+          onClose={closeTourney}
           onName={p.setName}
           onWatch={
             p.onWatch &&
