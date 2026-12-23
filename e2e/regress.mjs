@@ -1565,10 +1565,10 @@ test('salas abertas: abrir, entrar com um toque, bloquear e não ver mais (22/12
     // Sala comum é privada; o dono pode mostrar e esconder enquanto espera.
     await A.click('text=Criar sala')
     await A.waitForSelector('.status.aguardando', { timeout: 20000 })
-    assert.equal(await A.locator('.wait-open input').isChecked(), false)
+    assert.equal(await A.locator('.wait-open:has-text("salas abertas") input').isChecked(), false)
     await reload(B)
     assert.equal(await B.locator('.lp-rooms li').count(), 0, 'sala privada apareceu na lista')
-    await A.check('.wait-open input')
+    await A.check('.wait-open:has-text("salas abertas") input')
     await A.waitForSelector('text=Aparece para todos com o seu nome')
     await reload(B)
     assert.match(await B.locator('.lp-rooms li').innerText(), /Ana/)
@@ -1578,11 +1578,11 @@ test('salas abertas: abrir, entrar com um toque, bloquear e não ver mais (22/12
       await P.screenshot({ path: `${process.env.SHOTS}/${f}.png` })
     }
     const off = A.waitForResponse((r) => r.request().method() === 'DELETE')
-    await A.uncheck('.wait-open input')
+    await A.uncheck('.wait-open:has-text("salas abertas") input')
     await off
     await reload(B)
     assert.equal(await B.locator('.lp-rooms li').count(), 0)
-    await A.check('.wait-open input')
+    await A.check('.wait-open:has-text("salas abertas") input')
     await A.waitForSelector('text=Aparece para todos com o seu nome')
     await reload(B)
     await reload(C)
