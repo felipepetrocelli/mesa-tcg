@@ -1,3 +1,4 @@
+import type { PlayerPage } from '../../../shared/player'
 import type { Suspension } from '../../../shared/reports'
 import type { Deck } from '../decks/decks'
 
@@ -150,6 +151,7 @@ export async function fetchRanking(season?: string): Promise<RankResp> {
   const r = await call<Partial<RankResp> & { list: RankRow[] }>(`/api/ranking${season ? `?season=${encodeURIComponent(season)}` : ''}`)
   return { list: r.list, season: r.season ?? 'all', current: r.current ?? '', champions: r.champions ?? [] }
 }
+export const fetchPlayer = (user: string) => call<PlayerPage>(`/api/player?u=${encodeURIComponent(user)}`)
 export async function fetchProfile(user: string): Promise<Profile> {
   return call<Profile>(`/api/profile?u=${encodeURIComponent(user)}`)
 }

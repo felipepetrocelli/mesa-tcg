@@ -19,7 +19,7 @@ const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julh
 const seasonName = (s: string) => (/^\d{4}-\d{2}$/.test(s) ? `${MESES[Number(s.slice(5)) - 1]} de ${s.slice(0, 4)}` : s)
 
 /** Ranking da partida rápida e perfil (com login) com o histórico de partidas online. */
-export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClose: () => void }) {
+export function RankingView({ byId, onShare, onClose }: { byId: Map<string, Card>; /** Abre a janela do perfil público. */ onShare?: () => void; onClose: () => void }) {
   const session = loadSession()
   const look = useMyLook()
   const [target, setTarget] = useState<Target | null>(null)
@@ -164,6 +164,11 @@ export function RankingView({ byId, onClose }: { byId: Map<string, Card>; onClos
                       {prof.wins + prof.losses} partidas online · {pct(prof.wins, prof.losses)}% de vitórias
                     </div>
                   </div>
+                  {tab === 'me' && onShare && (
+                    <button className="small-btn prof-report" onClick={onShare} title="Um link com seus decks, conquistas e números">
+                      <Icon name="link" size={16} /> Compartilhar
+                    </button>
+                  )}
                   {prof.user !== session?.user && (
                     <button className="small-btn prof-report" onClick={() => setTarget({ acc: prof.user, name: prof.user })} title={`Denunciar ou bloquear ${prof.user}`}>
                       <Icon name="report" size={16} /> Denunciar

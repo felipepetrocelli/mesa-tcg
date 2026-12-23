@@ -33,7 +33,9 @@ import * as profile from './routes/profile.ts'
 import * as push from './routes/push.ts'
 import * as safety from './routes/safety.ts'
 import * as training from './routes/training.ts'
+import { playerFromPath } from '../shared/player.ts'
 import { daily } from './services/backup.ts'
+import { servePlayer } from './services/playerPage.ts'
 
 export { Matchmaker } from './durable/matchmaker.ts'
 export { Ranked } from './durable/ranked.ts'
@@ -95,6 +97,8 @@ export default {
         return fail(`Erro no servidor: ${(e as Error).message}`, 500)
       }
     }
+    const player = playerFromPath(url.pathname)
+    if (player !== null) return servePlayer(req, env, player)
     return env.ASSETS.fetch(req)
   },
   /** Uma vez por dia (crons no wrangler.jsonc): limpeza e backup. O acesso também evita que o plano gratuito do Supabase pause o projeto por falta de uso. */
