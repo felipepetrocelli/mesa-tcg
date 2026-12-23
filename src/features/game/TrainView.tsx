@@ -32,13 +32,13 @@ function problem(d: Deck | undefined): string | null {
 }
 
 /** Escolha do confronto (seu deck, deck do robô, nível, quem começa) e a taxa de vitória em cada um já treinado. */
-export function TrainView({ decks, deckIdx, byId, onStart, onClose }: { decks: Deck[]; deckIdx: number; byId: Map<string, Card>; onStart: (s: TrainSetup, resume?: boolean) => void; onClose: () => void }) {
+export function TrainView({ pick, decks, deckIdx, byId, onStart, onClose }: { /** Deck já escolhido (vindo de uma aula). */ pick?: number; decks: Deck[]; deckIdx: number; byId: Map<string, Card>; onStart: (s: TrainSetup, resume?: boolean) => void; onClose: () => void }) {
   const [last] = useState(loadLast)
   const find = (name: string | undefined, or: number) => {
     const i = decks.findIndex((d) => d.name === name)
     return i >= 0 ? i : or
   }
-  const [mine, setMine] = useState(() => find(last.mine, decks[deckIdx] ? deckIdx : 0))
+  const [mine, setMine] = useState(() => (pick != null && decks[pick] ? pick : find(last.mine, decks[deckIdx] ? deckIdx : 0)))
   const [foe, setFoe] = useState(() => find(last.foe, Math.max(0, decks.findIndex((d, i) => d.preset && i !== mine))))
   const [level, setLevel] = useState<BotLevel>(last.level ?? 'normal')
   const [start, setStart] = useState<TrainStart>(last.start ?? 'alt')
