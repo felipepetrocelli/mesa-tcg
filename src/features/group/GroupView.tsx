@@ -13,6 +13,7 @@ import { UserAvatar } from '../profile/Avatar'
 import { champion, type Tourney } from '../tourney/tourney'
 import { loadRemote } from '../tourney/tourneyStore'
 import type { TourneyGroup } from '../tourney/TourneyView'
+import { GroupChat } from './GroupChat'
 
 const fmt = (t: number) => new Date(t).toLocaleString(LOCALE, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
@@ -28,7 +29,7 @@ const EMPTY: GroupInfo = { kind: 'grupo', name: '', about: '', place: '', link: 
 /** Pergunta antes de uma ação que muda a página de todo mundo. */
 type Ask = { text: string; yes: string; run: () => Promise<unknown> }
 type Shown = { group: Group; admin: boolean }
-type Tab = 'ranking' | 'torneios' | 'membros'
+type Tab = 'ranking' | 'recados' | 'torneios' | 'membros'
 
 type Props = {
   session: Session | null
@@ -41,7 +42,7 @@ type Props = {
   onClose: () => void
 }
 
-/** Grupos e lojas: criar, entrar e a página do grupo com ranking, torneios e membros. */
+/** Grupos e lojas: criar, entrar e a página do grupo com ranking, recados, torneios e membros. */
 export function GroupView({ session, initialCode, byId, covered, onTourney, onClose }: Props) {
   const [list, setList] = useState<GroupSummary[] | null>(null)
   const [cur, setCur] = useState<Shown | null>(null)
@@ -86,6 +87,8 @@ export function GroupView({ session, initialCode, byId, covered, onTourney, onCl
   }, [session, api, loadList, initialCode])
 
   const g = cur?.group
+  const unread = list?.find((x) => x.code === g?.code)?.unread ?? 0
+  const readAll = () => setList((l) => l?.map((x) => (x.code === g?.code && x.unread ? { ...x, unread: 0 } : x)) ?? null)
   /** Mudança na página aberta, mantendo o mês escolhido no ranking. */
   const change = (path: string, method: string, data?: unknown) => show(api(`/${g!.code}${path}?season=${g!.inside?.season ?? ''}`, method, data))
   const back = () => {
@@ -194,6 +197,7 @@ export function GroupView({ session, initialCode, byId, covered, onTourney, onCl
               <Tabs
                 items={[
                   { id: 'ranking', label: 'Ranking', icon: 'medal' },
+                  { id: 'recados', label: unread ? `Recados (${unread > 99 ? '99+' : unread})` : 'Recados', icon: 'chat' },
                   { id: 'torneios', label: 'Torneios', icon: 'trophy' },
                   { id: 'membros', label: 'Membros', icon: 'friends' },
                 ]}
@@ -212,6 +216,7 @@ export function GroupView({ session, initialCode, byId, covered, onTourney, onCl
                   onRemoveGame={(x) => setAsk({ text: `Tirar do ranking a vitória de ${x.winner} contra ${x.loser}?`, yes: 'Tirar partida', run: () => change(`/games/${x.id}`, 'DELETE') })}
                 />
               )}
+              {tab === 'recados' && <GroupChat key={g.code} code={g.code} me={session!.user} staff={isStaff(g.me)} paused={covered} api={api} onSeen={readAll} />}
               {tab === 'torneios' && (
                 <Tourneys
                   g={g}
@@ -230,14 +235,14 @@ export function GroupView({ session, initialCode, byId, covered, onTourney, onCl
                   busy={busy}
                   onRole={(user, role) => {
                     const go = () => change('/role', 'POST', { user, role })
-                    if (role === 'fora') setAsk({ text: `Tirar ${user} do grupo? As partidas de ${user} saem do ranking e a pessoa não consegue voltar pelo código.`, yes: 'Tirar do grupo', run: go })
-                    else if (role === 'ajudante') setAsk({ text: `Tornar ${user} ajudante? Ajudantes editam a página, marcam torneios e tiram membros.`, yes: 'Tornar ajudante', run: go })
+                    if (role === 'fora') setAsk({ text: `Tirar ${user} do grupo? As partidas e os recados de ${user} saem da página e a pessoa não consegue voltar pelo código.`, yes: 'Tirar do grupo', run: go })
+                    else if (role === 'ajudante') setAsk({ text: `Tornar ${user} ajudante? Ajudantes editam a página, marcam torneios, apagam recados e tiram membros.`, yes: 'Tornar ajudante', run: go })
                     else void run(go)
                   }}
                 />
               )}
               <div className="lg-foot">
-                <button className="small-btn" disabled={busy} onClick={() => setAsk({ text: 'Sair do grupo? Suas partidas saem do ranking dele.', yes: 'Sair do grupo', run: () => api(`/${g.code}/leave`, 'POST').then(back) })}>
+                <button className="small-btn" disabled={busy} onClick={() => setAsk({ text: 'Sair do grupo? Suas partidas e seus recados saem dele.', yes: 'Sair do grupo', run: () => api(`/${g.code}/leave`, 'POST').then(back) })}>
                   Sair do grupo
                 </button>
                 {g.me !== 'dono' && (
@@ -287,6 +292,11 @@ export function GroupView({ session, initialCode, byId, covered, onTourney, onCl
                       <span className="muted small">
                         {x.kind === 'loja' ? 'Loja' : 'Grupo de amigos'} · {plural(x.members, 'membro', 'membros')}
                       </span>
+                      {x.unread > 0 && (
+                        <span className="gr-unread" title="Recados novos" aria-label={plural(x.unread, 'recado novo', 'recados novos')}>
+                          {x.unread > 99 ? '99+' : x.unread}
+                        </span>
+                      )}
                     </button>
                   </li>
                 ))}
@@ -398,7 +408,7 @@ function InfoForm({ start, isNew, busy, onSave, onCancel }: { start: GroupInfo; 
         Link (opcional)
         <input value={i.link} maxLength={200} inputMode="url" placeholder="Ex.: instagram.com/sualoja" onChange={(e) => set({ link: e.target.value })} />
       </label>
-      <p className="muted small">Quem tiver o link ou o código vê estas informações. O ranking, os torneios e a lista de membros são só para quem entrar.</p>
+      <p className="muted small">Quem tiver o link ou o código vê estas informações. O ranking, os recados, os torneios e a lista de membros são só para quem entrar.</p>
       <div className="gr-row">
         <button className="primary" disabled={busy || !i.name.trim()}>
           {isNew ? 'Criar página' : 'Salvar'}

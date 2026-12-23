@@ -5,7 +5,11 @@ export type GroupKind = 'grupo' | 'loja'
 /** 'dono' é calculado (quem é ajudante há mais tempo; sem ajudante, o membro mais antigo). 'fora' = tirado, não volta pelo código. */
 export type GroupRole = 'dono' | 'ajudante' | 'membro' | 'fora'
 export type GroupInfo = { kind: GroupKind; name: string; about: string; place: string; link: string }
-export type GroupSummary = { code: string; kind: GroupKind; name: string; members: number }
+/** `unread`: recados novos desde a última visita. */
+export type GroupSummary = { code: string; kind: GroupKind; name: string; members: number; unread: number }
+export type ChatMessage = { id: number; user: string; text: string; at: number }
+/** Uma página de recados, do mais antigo para o mais novo. `more`: há anteriores. */
+export type ChatPage = { messages: ChatMessage[]; more: boolean }
 export type GroupTourney = { code: string; name: string; by: string | null; created: number; starts: number | null }
 /** O que qualquer pessoa com o código vê. */
 export type GroupCard = GroupInfo & { code: string; members: number; me: GroupRole | null }
@@ -27,6 +31,19 @@ export type Group = GroupCard & { inside: GroupInside | null }
 /** Partidas de cada dupla que contam por mês (o mesmo número está em group_loss, no banco). */
 export const GROUP_PER_PAIR = 10
 export const GROUP_MAX = 200
+/** Tamanho de um recado (o mesmo número está na tabela group_messages). */
+export const CHAT_MAX = 500
+
+/** Texto de um recado: sem caracteres de controle nem os que invertem a escrita, e sem linhas vazias demais. Vazio se não sobrar nada visível. */
+export function cleanChat(s: unknown): string {
+  const t = String(s ?? '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/\t/g, ' ')
+    .replace(/(?![\n\u200d\u{E0020}-\u{E007F}])[\p{Cc}\p{Cf}\p{Cs}\p{Co}]/gu, '')
+    .replace(/\n\s*\n\s*\n/g, '\n\n')
+    .trim()
+  return /[\p{L}\p{N}\p{P}\p{S}]/u.test(t) ? t : ''
+}
 
 export const isStaff = (r: GroupRole | null) => r === 'dono' || r === 'ajudante'
 /** Em loja só a equipe marca torneio; em grupo de amigos, qualquer membro. */

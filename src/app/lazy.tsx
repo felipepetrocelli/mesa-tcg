@@ -21,8 +21,11 @@ export const SoloPractice = later(() => import('../features/game/SoloPractice').
 export const TrainView = later(() => import('../features/game/TrainView').then((m) => m.TrainView))
 export const TourneyView = later(() => import('../features/tourney/TourneyView').then((m) => m.TourneyView))
 export const LeagueView = later(() => import('../features/league/LeagueView').then((m) => m.LeagueView))
+export const MeetupDialog = later(() => import('../features/online/MeetupDialog').then((m) => m.MeetupDialog))
 export const GroupView = later(() => import('../features/group/GroupView').then((m) => m.GroupView))
 export const RankingView = later(() => import('../features/profile/RankingView').then((m) => m.RankingView))
+export const ShareProfile = later(() => import('../features/profile/ShareProfile').then((m) => m.ShareProfile))
+export const PlayerView = later(() => import('../features/profile/PlayerView').then((m) => m.PlayerView))
 export const MetaView = later(() => import('../features/meta/MetaView').then((m) => m.MetaView))
 export const HighlightsView = later(() => import('../features/highlights/HighlightsView').then((m) => m.HighlightsView))
 export const NominateDialog = later(() => import('../features/highlights/NominateDialog').then((m) => m.NominateDialog))
@@ -35,6 +38,8 @@ export const HistoryView = later(() => import('../features/game/HistoryView').th
 export const Replay = later(() => import('../features/game/HistoryView').then((m) => m.Replay))
 export const SharedReplay = later(() => import('../features/game/HistoryView').then((m) => m.SharedReplay))
 export const SpectatorView = later(() => import('../features/online/SpectatorView').then((m) => m.SpectatorView))
+export const LiveDialog = later(() => import('../features/live/LiveDialog').then((m) => m.LiveDialog))
+export const LiveView = later(() => import('../features/live/LiveView').then((m) => m.LiveView))
 /** Desafio do dia: a mesa da Prática solo com a posição de hoje (a lista de desafios só baixa aqui). */
 export const DailyChallenge = later(async () => {
   const [{ SoloPractice: Solo }, { default: list }, { dailyNumber, dailyOf }] = await Promise.all([import('../features/game/SoloPractice'), import('../data/dailyPuzzles.json'), import('../features/game/daily')])

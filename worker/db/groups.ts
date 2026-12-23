@@ -1,4 +1,5 @@
-import type { Group, GroupInfo, GroupRole, GroupSummary } from '../../shared/group.ts'
+import type { ChatPage, Group, GroupInfo, GroupRole, GroupSummary } from '../../shared/group.ts'
+import type { ReportedMessage } from '../../shared/reports.ts'
 import type { Db } from './open.ts'
 import type { LossRow } from './versus.ts'
 
@@ -26,6 +27,16 @@ export const removeGroupGame = (db: Db, code: string, by: string, id: number) =>
 export const addGroupTourney = (db: Db, code: string, by: string, tourney: string, name: string, starts: number | null) =>
   sql(db)<boolean>('group_tourney_add', { p_code: code, p_by: by, p_tourney: tourney, p_name: name, p_starts: starts })
 export const removeGroupTourney = (db: Db, code: string, by: string, tourney: string) => sql(db)<boolean>('group_tourney_remove', { p_code: code, p_by: by, p_tourney: tourney })
+
+/** null: não é membro. Sem `before`, traz os últimos recados e marca todos como vistos. */
+export const getChat = (db: Db, code: string, user: string, before: number | null) => sql(db)<ChatPage | null>('group_chat_get', { p_code: code, p_name: user, p_before: before })
+/** null: enviado; senão, a mensagem para o jogador. */
+export const sendChat = (db: Db, code: string, user: string, text: string) => sql(db)<string | null>('group_chat_send', { p_code: code, p_name: user, p_text: text })
+/** `by` nulo: quem cuida do app. */
+export const removeChat = (db: Db, code: string, by: string | null, id: number) => sql(db)<boolean>('group_chat_remove', { p_code: code, p_by: by, p_id: id })
+/** Recado para denunciar, com o autor; null se já foi apagado ou se `user` não é membro. */
+export const chatMessage = (db: Db, code: string, user: string, id: number) =>
+  sql(db)<(ReportedMessage & { user: string }) | null>('group_chat_one', { p_code: code, p_name: user, p_id: id })
 
 /** Derrota marcada na página do grupo por quem perdeu. false: não contou (limite da dupla no mês ou partida repetida). */
 export const addManualGroupLoss = async (db: Db, code: string, loser: string, winner: string) =>

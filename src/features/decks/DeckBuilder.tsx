@@ -13,6 +13,7 @@ import { deckProgress, baseOf } from './collection'
 import { useCollection } from './useCollection'
 import { MissingCards } from './MissingCards'
 import { HandTest } from './HandTest'
+import { DeckVersions } from './DeckVersions'
 import { CardImg } from '../../shared/CardImg'
 import { Dialog } from '../../shared/Dialog'
 import { Icon, type IconName } from '../../shared/Icon'
@@ -31,13 +32,14 @@ type Props = {
   session?: Session | null
 }
 
-type Panel = 'io' | 'account' | 'friends' | 'missing' | 'hand' | 'more' | 'filters' | 'meta'
+type Panel = 'io' | 'account' | 'friends' | 'missing' | 'hand' | 'versions' | 'more' | 'filters' | 'meta'
 const PANELS: Record<Panel, [string, IconName]> = {
   io: ['Importar ou exportar', 'swap'],
   account: ['Conta', 'user'],
   friends: ['Decks dos amigos', 'friends'],
   missing: ['O que falta neste deck', 'library'],
   hand: ['Testar mão inicial', 'hand'],
+  versions: ['Versões do deck', 'history'],
   more: ['Opções do deck', 'more'],
   filters: ['Filtros', 'filter'],
   meta: ['Mais usadas no meta', 'chart'],
@@ -232,9 +234,13 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account, ses
     setFilter({ cat: '' })
   }
   const save = (asNew = false) => {
-    const d = { ...draft, name: draft.name.trim() || 'Sem nome', updated: Date.now() }
+    // As versões são as do deck salvo (uma partida pode ter terminado com esta tela aberta); deck novo começa sem nenhuma.
+    const { versions: _, ...mine } = draft
+    const kept = editIdx != null && !asNew ? decks[editIdx].versions : undefined
+    const d: Deck = { ...mine, name: draft.name.trim() || 'Sem nome', updated: Date.now(), ...(kept && { versions: kept }) }
     const list = decks.slice()
     if (editIdx == null || asNew) {
+      delete d.page
       if (asNew && editIdx != null && d.name === decks[editIdx].name) d.name = `${d.name} (2)`
       list.unshift(d)
       setEditIdx(0)
@@ -419,6 +425,11 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account, ses
         {size > 0 && (
           <button title="Compra mãos deste deck e mostra a chance de abrir com as cartas que importam" onClick={() => setPanel('hand')}>
             <Icon name="hand" size={17} /> Testar mão
+          </button>
+        )}
+        {editIdx != null && (
+          <button title="Mostra as listas que este deck já teve e quanto cada uma ganhou" onClick={() => setPanel('versions')}>
+            <Icon name="history" size={17} /> Versões
           </button>
         )}
         <button onClick={() => setPanel('io')}>
@@ -659,6 +670,17 @@ export function DeckBuilder({ decks, presets = [], onSave, onClose, account, ses
             <MissingCards deck={draft} owned={owned} byId={byId} onChange={setOwned} />
           ) : panel === 'hand' ? (
             <HandTest key={JSON.stringify([draft.leader, draft.cards])} deck={draft} byId={byId} />
+          ) : panel === 'versions' && editIdx != null ? (
+            <DeckVersions
+              deck={decks[editIdx]}
+              byId={byId}
+              onOpen={(v, n) => {
+                if (dirty && !confirm('Trocar as cartas sem salvar as mudanças?')) return
+                change({ ...draft, leader: v.leader, cards: { ...v.cards } })
+                setPanel(null)
+                note(`Versão ${n} aberta. Clique em "Salvar" para usar.`)
+              }}
+            />
           ) : panel === 'friends' ? (
             <DeckFriends
               session={session ?? null}

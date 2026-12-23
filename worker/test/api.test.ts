@@ -53,7 +53,7 @@ test('decks salvos, amigos e deck compartilhado', async () => {
   const a = (await call('POST', '/api/register', { user: 'ana', pass: 'segredo1' })).data.token
   const b = (await call('POST', '/api/register', { user: 'beto', pass: 'segredo1' })).data.token
   assert.deepEqual((await call('GET', '/api/decks', undefined, auth(a))).data, { decks: [] })
-  const decks = [{ name: 'Vermelho', leader: 'OP01-001', cards: { 'OP01-016': 4 }, public: true }, { name: 'Secreto', cards: {} }]
+  const decks = [{ name: 'Vermelho', leader: 'OP01-001', cards: { 'OP01-016': 4 }, public: true, versions: [{ id: 'a', at: 1, leader: 'OP01-001', cards: { 'OP01-016': 3 }, res: { x: [1, 2, 0, 0] } }] }, { name: 'Secreto', cards: {} }]
   assert.equal((await call('PUT', '/api/decks', { decks }, auth(a))).status, 200)
   assert.deepEqual((await call('GET', '/api/decks', undefined, auth(a))).data, { decks })
   assert.equal((await call('PUT', '/api/decks', 'x{', auth(a))).status, 400)

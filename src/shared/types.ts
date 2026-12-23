@@ -57,6 +57,8 @@ export type Msg =
   | { type: 'block'; uid: string; id: string; attackerUid: string }
   /** Reação rápida (Boa jogada!, GG, emoji). */
   | { type: 'emote'; text: string }
+  /** O anfitrião avisa: tem (ou não tem mais) uma tela de transmissão aberta nesta partida. */
+  | { type: 'live'; on: boolean }
   /** Pedidos que o outro aceita ou recusa: revanche (nova partida) e desfazer a última ação. */
   | { type: 'req'; kind: 'rematch' | 'undo' | 'bo3'; op: 'ask' | 'yes' | 'no' | 'cancel'; text?: string }
   | { type: 'dice'; rounds: [number, number][]; at: number }

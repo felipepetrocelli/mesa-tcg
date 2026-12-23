@@ -82,6 +82,9 @@
 @keyframes wait-dots { 50% { opacity: .45; } }
 .opp-cam { position: relative; }
 
+/* Aviso de que a tela de transmissão está aberta. */
+.on-air { flex: none; margin-left: 6px; padding: 1px 8px; border-radius: 6px; background: var(--accent); color: #fff; font-size: var(--fs-xs); font-weight: 700; line-height: 1.6; white-space: nowrap; }
+
 /* ——— Tapete ——— */
 /* De quem é a vez: a borda do tapete acende. */
 .mat { transition: border-color .25s, box-shadow .25s; }
