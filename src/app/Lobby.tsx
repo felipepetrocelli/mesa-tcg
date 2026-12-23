@@ -132,7 +132,7 @@ export function Lobby(p: Props) {
   useEffect(() => {
     if (!accountAvailable || groupOpen) return
     let gone = false
-    const get = token ? call<{ groups: GroupSummary[] }>('/api/groups', { token }).then((r) => r.groups) : Promise.resolve([])
+    const get = token ? call<{ groups: GroupSummary[] }>('/api/groups', { token }).then((r) => r.groups ?? []) : Promise.resolve([])
     get.then((l) => !gone && setGroupNews(l.reduce((n, x) => n + x.unread, 0)), () => {})
     return () => {
       gone = true
