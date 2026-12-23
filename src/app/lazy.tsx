@@ -38,6 +38,8 @@ export const HistoryView = later(() => import('../features/game/HistoryView').th
 export const Replay = later(() => import('../features/game/HistoryView').then((m) => m.Replay))
 export const SharedReplay = later(() => import('../features/game/HistoryView').then((m) => m.SharedReplay))
 export const SpectatorView = later(() => import('../features/online/SpectatorView').then((m) => m.SpectatorView))
+export const LiveDialog = later(() => import('../features/live/LiveDialog').then((m) => m.LiveDialog))
+export const LiveView = later(() => import('../features/live/LiveView').then((m) => m.LiveView))
 /** Desafio do dia: a mesa da Prática solo com a posição de hoje (a lista de desafios só baixa aqui). */
 export const DailyChallenge = later(async () => {
   const [{ SoloPractice: Solo }, { default: list }, { dailyNumber, dailyOf }] = await Promise.all([import('../features/game/SoloPractice'), import('../data/dailyPuzzles.json'), import('../features/game/daily')])

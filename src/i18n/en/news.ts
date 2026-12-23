@@ -8,6 +8,7 @@ export default {
   'Abrir': 'Open',
   'Abrir: {}': 'Open: {}',
   'Ver todas ({n})': 'See all ({})',
+  'Uma tela limpa para gravar ou mostrar ao vivo, no OBS ou em outra janela. Na partida, abra “Sala e opções”': 'A clean screen to record or show live, in OBS or in another window. In a match, open “Room and options”',
   'Veja no seu perfil contra quais Líderes você mais ganha e mais perde, online e contra o robô': 'See in your profile which Leaders you beat the most and lose to the most, online and against the bot',
   'Recados no grupo': 'Group messages',
   'Converse com os membros na aba “Recados” da página do grupo: combine partidas e avise dos torneios': 'Chat with the members in the “Messages” tab of the group page: set up matches and announce tournaments',

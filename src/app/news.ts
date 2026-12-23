@@ -17,6 +17,7 @@ export type NewsItem = {
  * Função nova ⇒ uma entrada no começo, no mesmo envio que publica a função. Passou de umas 20? Tire as últimas.
  */
 export const NEWS: NewsItem[] = [
+  { id: 'transmissao', icon: 'live', title: 'Transmitir a partida', text: 'Uma tela limpa para gravar ou mostrar ao vivo, no OBS ou em outra janela. Na partida, abra “Sala e opções”.', go: 'online' },
   { id: 'contra-cada-lider', icon: 'chart', title: 'Contra cada Líder', text: 'Veja no seu perfil contra quais Líderes você mais ganha e mais perde, online e contra o robô.', go: 'confrontos' },
   { id: 'recados-grupo', icon: 'chat', title: 'Recados no grupo', text: 'Converse com os membros na aba “Recados” da página do grupo: combine partidas e avise dos torneios.', go: 'grupos' },
   { id: 'versoes-deck', icon: 'history', title: 'Versões do deck', text: 'Mudou a lista? A antiga fica guardada. Em “Versões”, no montador, veja qual ganha mais e volte se quiser.', go: 'decks' },

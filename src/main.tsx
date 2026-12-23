@@ -5,7 +5,8 @@ import './shared/dialog.css'
 import './index.css'
 import { startLang } from './i18n'
 import App from './App.tsx'
-import { PlayerView } from './app/lazy'
+import { LiveView, PlayerView } from './app/lazy'
+import { isLiveUrl } from './features/live/options'
 import { playerFromPath } from '../shared/player'
 import { GoalsToast } from './features/goals/Goals'
 import { enableMouseDrag } from './shared/mouseDrag'
@@ -18,6 +19,8 @@ watchErrors()
 enableMouseDrag()
 if (isIOS()) enableLongPress()
 registerPwa()
+/** A tela de transmissão não é o app: não pede câmera, não abre janelas e não mexe em nada da pessoa. */
+const live = isLiveUrl()
 
 /** Link público de um jogador (/j/nome): abre só a página dele. */
 const player = location.protocol === 'file:' ? null : playerFromPath(location.pathname)
@@ -25,7 +28,11 @@ const player = location.protocol === 'file:' ? null : playerFromPath(location.pa
 void startLang().then(() =>
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      {player !== null ? (
+      {live ? (
+        <CrashGuard>
+          <LiveView />
+        </CrashGuard>
+      ) : player !== null ? (
         <CrashGuard>
           <PlayerView user={player} />
         </CrashGuard>
