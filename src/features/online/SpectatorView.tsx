@@ -9,6 +9,8 @@ import type { PublicBoard } from '../game/virtual'
 import { Icon } from '../../shared/Icon'
 import { LogText } from '../../shared/LogText'
 import { OppBoardView } from '../game/VirtualPlay'
+import { readSeries, type Series } from '../../../shared/series'
+import { SeriesScore } from './SeriesBar'
 
 type Who = 'host' | 'guest'
 type Side = { name: string; board: PublicBoard | null; state: PlayerState | null; stream: MediaStream | null; look: OppLook }
@@ -27,6 +29,7 @@ export function SpectatorView({ code, byId, onExit }: { code: string; byId: Map<
   const [status, setStatus] = useState<{ s: RoomStatus; d?: string }>({ s: 'conectando' })
   const [sides, setSides] = useState<Record<Who, Side>>({ host: EMPTY, guest: EMPTY })
   const [turn, setTurn] = useState<{ activeIsHost: boolean; turn: number } | null>(null)
+  const [series, setSeries] = useState<Series | null>(null)
   const [log, setLog] = useState<{ who: Who | null; text: string }[]>([])
   const [sound, setSound] = useState(false)
   const audio = useRef<HTMLAudioElement[]>([])
@@ -56,6 +59,9 @@ export function SpectatorView({ code, byId, onExit }: { code: string; byId: Map<
               if (!t || t.turn !== m.turn) add(null, `Turno ${m.turn} começou.`)
               return { activeIsHost: m.activeIsHost, turn: m.turn }
             })
+            break
+          case 'series':
+            if (from === 'host') setSeries(readSeries(m.s))
             break
           case 'vlog':
           case 'chat':
@@ -147,6 +153,7 @@ export function SpectatorView({ code, byId, onExit }: { code: string; byId: Map<
               <button onClick={onExit}><Icon name="exit" size={17} /> Sair</button>
             </span>
           </div>
+          {series && <SeriesScore series={series} seat={0} names={[nm('host'), nm('guest')]} />}
           <div className="solo-turn">{turn ? <span>Turno {turn.turn}: <strong className="my-turn">{active ? nm(active) : ''}</strong></span> : <span>A partida ainda não começou.</span>}</div>
           <div className="panel log">
             <div className="log-list">

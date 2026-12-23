@@ -59,7 +59,10 @@ import { attackEvents, battleEndEvents, blockEvents, diffMine, reactionPrompts, 
 import { loadHistory, pushFrame, saveMatch, type Match } from './features/game/history'
 import { ChoicePrompt } from './features/game/ChoicePrompt'
 import { CardChoice, frontOf, Queued } from './features/game/CardChoice'
-import { reportFromRoom, setResult, updateRemote } from './features/tourney/tourney'
+import { reportGames, setResult } from './features/tourney/tourney'
+import { curMatch, reportFromRoom, updateRemote } from './features/tourney/tourneyStore'
+import { awaitsNext, gameEnded, mergeSeries, newSeries, nextGame, picksFirst, readSeries, recordGame, seriesDone, seriesFrom, SINGLE, toBest3, type Seat, type Series } from '../shared/series'
+import { FirstPick, SeriesMini, SeriesScore } from './features/online/SeriesBar'
 import type { BotMatch } from './features/tourney/TourneyView'
 import { ATK_COST, attackBan, hasKw, hasTag, powerOf, type AttackMsg, type BattleResult } from './features/game/rules'
 import { useWakeLock } from './shared/wakeLock'
@@ -72,8 +75,8 @@ import { initialState, type LogEntry, type Msg, type PlayerState, type Token } f
 import { Fold, RemoteAudio } from './shared/Fold'
 import { MIN_TURNS } from '../shared/highlights'
 import { winStory, type Story } from './features/share/story'
-import { GameOverDialog, HandPopWindow, OppCardMenu, REQ_NAME, ReqBar, VersionWarning, type CamAttack, type GameReq, type OppMenuTarget } from './features/online/GameDialogs'
-import { gameKey, latestGame, loadGame, type SavedGame, type Turn } from './features/game/savedGame'
+import { GameOverDialog, HandPopWindow, NextGameButton, OppCardMenu, REQ_NAME, ReqBar, VersionWarning, type CamAttack, type GameReq, type OppMenuTarget } from './features/online/GameDialogs'
+import { canResume, gameKey, latestGame, loadGame, type SavedGame, type Turn } from './features/game/savedGame'
 
 type Panels = { side: boolean; card: boolean; log: boolean; myCam: boolean; oppCam: boolean; oppRecog: boolean; tokens: boolean }
 const DEFAULT_PANELS: Panels = { side: true, card: true, log: true, myCam: true, oppCam: false, oppRecog: true, tokens: true }
@@ -119,6 +122,25 @@ export default function App() {
   const [dice, setDice] = useState<{ rounds: [number, number][]; key: number; hidden?: boolean } | null>(null)
   /** Quem começa, já escolhido nos dados (a partida começa quando todos decidirem a mão). */
   const [first, setFirst] = useState<boolean | null>(null)
+  /** Placar da sala: partida única ou melhor de 3. O ref vale já no clique ou na mensagem, antes de a tela redesenhar. */
+  const [series, setSeriesRaw] = useState<Series>(SINGLE)
+  const seriesRef = useRef(series)
+  const setSeries = (s: Series) => {
+    seriesRef.current = s
+    setSeriesRaw(s)
+  }
+  /** Partida de torneio: quem manda no formato é o torneio. */
+  const [inTourney, setInTourney] = useState(false)
+  /** O app do oponente sabe jogar melhor de 3? */
+  const [oppBo3, setOppBo3] = useState(false)
+  /** Quem já pediu o próximo jogo da série. */
+  const [ready, setReadyRaw] = useState({ me: false, opp: false })
+  const readyRef = useRef(ready)
+  const setReady = (r: typeof ready) => {
+    readyRef.current = r
+    setReadyRaw(r)
+  }
+  const seriesMsgRef = useRef<MsgCtx['seriesMsgRef']['current']>(null)
   /** Aviso de versões diferentes do app entre os dois jogadores. */
   const [verWarn, setVerWarn] = useState<string | null>(null)
   /** Saiu uma versão nova do app enquanto esta aba estava aberta. */
@@ -403,6 +425,14 @@ export default function App() {
     history.replaceState(null, '', url)
     const fresh = initialState(name.trim())
     const saved = loadGame(normalizeCode(code), isHost)
+    const cur = curMatch()
+    const tour = cur && normalizeCode(cur.room) === normalizeCode(code) ? cur : null
+    setInTourney(!!tour)
+    // Melhor de 3 em andamento volta de onde parou; no torneio, com os jogos que a chave já tem.
+    const s = saved?.series?.best === 3 && !seriesDone(saved.series) ? saved.series : tour?.g ? seriesFrom(tour.g) : (saved?.series ?? SINGLE)
+    setSeries(s)
+    setReady({ me: false, opp: false })
+    setEnded(gameEnded(s))
     if (saved && (saved.vs || saved.turn)) {
       setMe({ ...saved.me, name: fresh.name })
       undoStack.current = []
@@ -471,7 +501,8 @@ export default function App() {
   turnRef.current = turn
   useEffect(() => {
     if (status !== 'conectado' || !room) return
-    room.send({ type: 'hello', name: meRef.current.name, v: BUILD, acc: sessionRef.current?.user, blk: true })
+    room.send({ type: 'hello', name: meRef.current.name, v: BUILD, acc: sessionRef.current?.user, blk: true, bo3: true })
+    room.send({ type: 'series', s: seriesRef.current })
     room.send({ type: 'state', state: meRef.current })
     if (room.isHost && turnRef.current) room.send({ type: 'turn', ...turnRef.current })
     room.send({ type: 'tokens', tokens: myTokensRef.current, on: 'sender' })
@@ -539,7 +570,18 @@ export default function App() {
   }, [turn])
   // Ordem do começo: 1) os dois entram, 2) dados e quem começa, 3) mão inicial e mulligan, 4) turno 1.
   // Os dois com deck digital: os dados rolam sozinhos assim que o oponente entra (o anfitrião joga).
-  const autoDice = !!room?.isHost && status === 'conectado' && mode === 'virtual' && !!oppBoard && !turn && !dice && first == null
+  // Melhor de 3: do jogo 2 em diante, quem perdeu o anterior escolhe quem começa (sem dados).
+  const seat: Seat = room?.isHost ? 0 : 1
+  const picker = !turn && first == null && status === 'conectado' ? picksFirst(series) : null
+  const chooseFirst = (meFirst: boolean) => {
+    if (!room) return
+    const f = meFirst ? room.isHost : !room.isHost
+    setFirst(f)
+    room.send({ type: 'first', activeIsHost: f })
+    addLog('sistema', meFirst ? `${me.name} escolheu começar.` : `${me.name} escolheu que ${opp?.name ?? 'o oponente'} começa.`)
+    room.send({ type: 'vlog', text: meFirst ? `${me.name} escolheu começar.` : `${me.name} escolheu que você começa.` })
+  }
+  const autoDice = picker == null && !!room?.isHost && status === 'conectado' && mode === 'virtual' && !!oppBoard && !turn && !dice && first == null
   // Quem começa já foi escolhido: o anfitrião começa o turno 1 quando todos com deck digital decidiram a mão.
   const handsReady = (mode !== 'virtual' || !!vs?.started) && (!oppBoard || oppBoard.started !== false)
   useEffect(() => {
@@ -881,13 +923,13 @@ export default function App() {
   const gameOverRef = useRef(false)
   useEffect(() => {
     if (!room) return
-    const g: SavedGame = { at: Date.now(), isHost: room.isHost, me, vs, turn, battle, log: log.slice(-150), ...(gameOverRef.current ? { over: true } : {}) }
+    const g: SavedGame = { at: Date.now(), isHost: room.isHost, me, vs, turn, battle, log: log.slice(-150), ...(gameOverRef.current ? { over: true } : {}), series }
     try {
       localStorage.setItem(gameKey(room.code), JSON.stringify(g))
     } catch {
       /* sem espaço: segue sem salvar */
     }
-  }, [room, me, vs, turn, battle, log])
+  }, [room, me, vs, turn, battle, log, series])
   const [picking, setPicking] = useState<VCard | null>(null)
   // Jogador da câmera contra deck digital: menu de ações numa carta do oponente.
   const [oppMenu, setOppMenu] = useState<OppMenuTarget | null>(null)
@@ -931,7 +973,9 @@ export default function App() {
   }, [gameOver, room])
   /** Pedido em andamento (revanche ou desfazer): de mim (aguardando) ou do oponente (aceitar/recusar). */
   const [req, setReq] = useState<GameReq | null>(null)
-  const rematch = () => {
+  /** Mesa limpa para outra partida com o mesmo oponente. */
+  const resetTable = () => {
+    setReady({ me: false, opp: false })
     setGameOver(null)
     setEnded(false)
     setTurn(null)
@@ -945,10 +989,77 @@ export default function App() {
     setMyTokens([])
     setOppTokens([])
     setMe((cur) => ({ ...initialState(cur.name) }))
+    setClock((c) => ({ ...c, usedHost: 0, usedGuest: 0, runningHost: null, since: null }))
     resetVs(null)
+  }
+  const rematch = () => {
+    setSeries(newSeries(seriesRef.current, 1))
+    resetTable()
     addLog('sistema', 'Revanche! Nova partida: escolham o deck, embaralhem e comprem.')
   }
-  const askReq = (kind: 'rematch' | 'undo', text?: string) => {
+  /** Os dois estão prontos: abre o próximo jogo da melhor de 3. */
+  const startNext = () => {
+    const s = nextGame(seriesRef.current)
+    setSeries(s)
+    resetTable()
+    addLog('sistema', `Melhor de 3: começa o jogo ${s.game}. Use o mesmo deck.`)
+  }
+  const askNext = () => {
+    const s = seriesRef.current
+    if (!room || !awaitsNext(s) || readyRef.current.me) return
+    room.send({ type: 'next', n: s.n, game: s.game + 1 })
+    if (readyRef.current.opp) startNext()
+    else setReady({ ...readyRef.current, me: true })
+  }
+  /** Os dois aceitaram a melhor de 3. */
+  const startBest3 = () => {
+    const s = toBest3(seriesRef.current)
+    setSeries(s)
+    if (awaitsNext(s)) return startNext()
+    // Outra série depois de uma que acabou.
+    if (gameOver || ended) resetTable()
+    addLog('sistema', 'Melhor de 3: vence quem ganhar 2 jogos. Este é o jogo 1.')
+  }
+  seriesMsgRef.current = (m) => {
+    if (!room) return
+    if (m.type === 'hello') {
+      setOppBo3(!!m.bo3)
+      if (m.bo3 || seriesRef.current.best === 1) return
+      // App antigo do outro lado: não dá para contar os jogos.
+      if (!inTourney) setSeries(newSeries(seriesRef.current, 1))
+      addLog('sistema', `O app de ${m.name} ainda não tem melhor de 3. Peça para recarregar a página.`)
+      return
+    }
+    const mine = seriesRef.current
+    if (m.type === 'next') {
+      if (m.n !== mine.n || m.game !== mine.game + 1) return
+      if (readyRef.current.me) return startNext()
+      setReady({ ...readyRef.current, opp: true })
+      notify(`${opp?.name ?? 'O oponente'} está pronto para o jogo ${m.game}.`)
+      return
+    }
+    const theirs = readSeries(m.s)
+    const s = theirs && mergeSeries(mine, theirs, room.isHost)
+    if (!s || s === mine) return
+    // Perdi o aviso do fim deste jogo (recarreguei a página na hora): encerra aqui também.
+    if (s.n === mine.n && s.game === mine.game && gameEnded(s) && !gameEnded(mine) && s.last !== null) {
+      const won = s.last === seat
+      setGameOver((g) => g ?? { won, text: won ? 'Você venceu este jogo.' : 'Você perdeu este jogo.' })
+      return
+    }
+    setSeries(s)
+    if (gameEnded(mine) && !gameEnded(s)) resetTable()
+    if (s.best === 3 && mine.best === 1) addLog('sistema', 'Esta partida é uma melhor de 3: vence quem ganhar 2 jogos.')
+  }
+  // Quem criou a sala manda o placar a cada mudança: acerta o outro lado e aparece para quem assiste.
+  useEffect(() => {
+    if (room?.isHost && status === 'conectado') room.send({ type: 'series', s: series })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [series])
+  const names: [string, string] = [me.name, opp?.name ?? 'Oponente']
+  const canBest3 = oppBo3 && !inTourney && status === 'conectado'
+  const askBest3 = () => askReq('bo3', seriesRef.current.best === 1 ? (gameEnded(seriesRef.current) ? 'a partida que acabou vale como jogo 1' : turn ? 'esta partida vale como jogo 1' : undefined) : undefined)
+  const askReq = (kind: GameReq['kind'], text?: string) => {
     if (!room) return
     room.send({ type: 'req', kind, op: 'ask', text })
     setReq({ kind, from: 'me', text })
@@ -957,6 +1068,7 @@ export default function App() {
     if (!req || req.from !== 'opp') return
     room?.send({ type: 'req', kind: req.kind, op: yes ? 'yes' : 'no' })
     if (yes && req.kind === 'rematch') rematch()
+    if (yes && req.kind === 'bo3') startBest3()
     if (yes && req.kind === 'undo') addLog('sistema', `Você deixou ${opp?.name ?? 'o oponente'} desfazer a última ação.`)
     setReq(null)
   }
@@ -970,12 +1082,16 @@ export default function App() {
       setReq((r) => (r?.from === 'me' && r.kind === m.kind ? null : r))
       if (m.op === 'no') notify(`${who} recusou: ${REQ_NAME[m.kind]}.`)
       else if (m.kind === 'rematch') rematch()
+      else if (m.kind === 'bo3') startBest3()
       else undo()
     }
   }
   const [tut, setTut] = useState(false)
   useEffect(() => {
     if (gameOver) sfx(gameOver.won ? 'win' : 'lose')
+    // O mesmo fim de jogo pode chegar duas vezes: o placar conta uma.
+    const after = gameOver && room ? recordGame(seriesRef.current, gameOver.won ? seat : seat ? 0 : 1) : seriesRef.current
+    if (after !== seriesRef.current) setSeries(after)
     // Com login: a partida entra no perfil; se foi partida rápida entre duas contas, conta no ranking quando os dois resultados batem.
     if (gameOver && room && session) {
       const { won } = gameOver
@@ -992,6 +1108,8 @@ export default function App() {
         oppLeader: oppBoard?.leader?.id ?? '',
         deck: vsRef.current?.deckName ?? '',
         turns: turnRef.current?.turn ?? 0,
+        // Fim de uma melhor de 3: jogos que o perdedor da série venceu (para as ligas desse formato).
+        ...(after.best === 3 && seriesDone(after) && !ended && { bo3: Math.min(...after.w) }),
       })
         .then(async (p) => {
           if (p.leagues?.length) notify(`Resultado registrado na liga: ${p.leagues.join(', ')}.`)
@@ -1009,8 +1127,8 @@ export default function App() {
     }
     // Partida de torneio: manda o resultado para a chave sozinho.
     if (gameOver && room)
-      reportFromRoom(room.code, gameOver.won)
-        .then((t) => t && notify(`Resultado registrado no torneio "${t.name}".`))
+      reportFromRoom(room.code, gameOver.won, after)
+        .then((t) => t && notify(after.best === 3 && !seriesDone(after) ? `Placar da melhor de 3 atualizado no torneio "${t.name}".` : `Resultado registrado no torneio "${t.name}".`))
         .catch(() => notify('Não consegui registrar o resultado no torneio. Marque na tela do torneio.'))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameOver])
@@ -1387,6 +1505,7 @@ export default function App() {
     if (dragAtk && !oppBoard) return { text: `Solte ${byId.get(dragAtk.id)?.name ?? 'o atacante'} no vídeo do oponente, em cima do Líder ou do Personagem que você quer atacar.` }
     if (picking) return { text: `Escolha o alvo de ${byId.get(picking.id)?.name ?? 'seu ataque'}: o Líder do oponente ou um Personagem descansado. Esc cancela.` }
     if (triggers.length) return { text: 'Você revelou um [Trigger]: decida se usa o efeito.', alert: true }
+    if (picker != null) return { text: picker === seat ? 'Você perdeu o jogo anterior: escolha quem começa.' : `${names[1]} perdeu o jogo anterior e escolhe quem começa.` }
     if (!turn && first == null) return { text: mode === 'virtual' && oppBoard ? 'Os dados rolam sozinhos: quem tirar o maior escolhe quem começa. Depois vem a mão inicial.' : 'Clique em "Jogar dados": quem tirar o maior escolhe quem começa. Depois vem a mão inicial.' }
     if (vs && !vs.started) return { text: vs.hand.length ? 'Veja sua mão: mantenha ou faça mulligan (uma vez só).' : 'Escolha o deck e clique em Embaralhar e comprar 5.' }
     if (!turn) return { text: diceWait ?? 'Começando…' }
@@ -1433,6 +1552,12 @@ export default function App() {
   }
   const leave = () => {
     setSafety(null)
+    setSeries(SINGLE)
+    setReady({ me: false, opp: false })
+    setGameOver(null)
+    setEnded(false)
+    setReq(null)
+    setInTourney(false)
     if (room) localStorage.removeItem(gameKey(room.code))
     room?.close()
     setRoom(null)
@@ -1459,7 +1584,7 @@ export default function App() {
 
   const deckDialog = showDecks && <DeckBuilder decks={decks} presets={PRESET_DECKS} onSave={setDecks} onClose={closeDecks} account={accountBox} session={session} />
 
-  msgCtx.current = { actRef, battleRef, byIdRef, cardsRef, effectsRef, fireRxRef, oppAccRef, oppBlkRef, oppBoardRef, oppNameRef, oppRef, reqMsgRef, revealRef, roomRef, turnRef, vsRef, addLog, notify, setOweBlock, setAsks, setBattle, setBattleHidden, setChooseAsk, setClock, setDice, setEmote, setFirst, setGameOver, setHandAsk, setHandPop, setMyTokens, setOpp, setOppLook, setOppBoard, setOppIds, setOppTokens, setRepAsk, setTurn, setVerWarn }
+  msgCtx.current = { actRef, battleRef, byIdRef, cardsRef, effectsRef, fireRxRef, oppAccRef, oppBlkRef, oppBoardRef, oppNameRef, oppRef, reqMsgRef, revealRef, roomRef, seriesMsgRef, turnRef, vsRef, addLog, notify, setOweBlock, setAsks, setBattle, setBattleHidden, setChooseAsk, setClock, setDice, setEmote, setFirst, setGameOver, setHandAsk, setHandPop, setMyTokens, setOpp, setOppLook, setOppBoard, setOppIds, setOppTokens, setRepAsk, setTurn, setVerWarn }
   const newVerEl = newVersion && <VersionWarning text={`Saiu uma versão nova do app. Seu app está numa versão mais antiga: recarregue para atualizar${room ? ' (a partida volta sozinha)' : ''}.`} onClose={() => setNewVersion(false)} />
   setErrorScreen(room ? 'partida online' : watching ? 'assistindo uma partida' : daily ? 'desafio do dia' : guided ? 'partida guiada' : tmatch ? 'partida de torneio' : train ? 'treino de confronto' : solo ? 'prática solo' : showDecks ? 'montar deck' : 'início')
   if (!room && watching) {
@@ -1510,7 +1635,7 @@ export default function App() {
     return (
       <>
         <SoloPractice
-          key={tmatch ? `t${tmatch.code}${tmatch.r}${tmatch.m}` : train ? `treino${train.n}` : guided ? 'guiada' : 'solo'}
+          key={tmatch ? `t${tmatch.code}${tmatch.r}${tmatch.m}${tmatch.g ?? ''}` : train ? `treino${train.n}` : guided ? 'guiada' : 'solo'}
           decks={playDecks}
           byId={byId}
           onOpenDecks={() => setShowDecks(true)}
@@ -1534,8 +1659,16 @@ export default function App() {
                   bot: tmatch.bot,
                   botName: tmatch.botName,
                   myName: tmatch.myName,
+                  best3: tmatch.g && { score: tmatch.g, first: tmatch.first, decks: tmatch.decks, onNext: (first, decks) => setTmatch((t) => t && { ...t, first, decks, g: t.after }) },
                   onResult: (won) => {
-                    const { code, r, m, me } = tmatch
+                    const { code, r, m, me, g } = tmatch
+                    if (g) {
+                      // Melhor de 3: placar meu × robô; na chave ele fica na ordem da mesa.
+                      const after: [number, number] = won ? [g[0] + 1, g[1]] : [g[0], g[1] + 1]
+                      setTmatch((t) => t && { ...t, after })
+                      void updateRemote(code, (t) => reportGames(t, r, m, t.rounds[r]?.[m]?.a === me ? after : [after[1], after[0]])).catch(() => {})
+                      return
+                    }
                     void updateRemote(code, (t) => {
                       const x = t.rounds[r]?.[m]
                       if (!x || x.b === null || x.w !== null) return t
@@ -1573,15 +1706,15 @@ export default function App() {
           const last = fromUrl ? null : latestGame()
           const c = fromUrl || last?.code || ''
           const g = fromUrl ? (loadGame(c, true) ?? loadGame(c, false)) : (last?.g ?? null)
-          if (!g || g.over || (!g.vs && !g.turn)) return undefined
+          if (!g || !canResume(g)) return undefined
           const host = g.isHost
           return {
-            text: `Você tem uma partida em andamento na sala ${c}${g.turn ? ` (turno ${g.turn.turn})` : ''}.`,
+            text: g.over ? `Você tem uma melhor de 3 em andamento na sala ${c}.` : `Você tem uma partida em andamento na sala ${c}${g.turn ? ` (turno ${g.turn.turn})` : ''}.`,
             onResume: () => void startRoom(host, c),
             onDismiss: () => {
               // Fechar o aviso: a partida não é mais oferecida (fica marcada como encerrada).
               try {
-                localStorage.setItem(gameKey(c), JSON.stringify({ ...g, over: true }))
+                localStorage.setItem(gameKey(c), JSON.stringify({ ...g, over: true, series: undefined }))
               } catch {
                 /* segue */
               }
@@ -1702,6 +1835,8 @@ export default function App() {
                 <span>
                   {first === room.isHost ? 'Você começa.' : `${opp?.name ?? 'O oponente'} começa.`} {diceWait ?? ''}
                 </span>
+              ) : picker != null ? (
+                <span>{picker === seat ? 'Você perdeu o jogo anterior: escolha quem começa.' : `${names[1]} perdeu o jogo anterior e escolhe quem começa.`}</span>
               ) : (
               <>
               <span>Quem começa?</span>
@@ -1763,6 +1898,7 @@ export default function App() {
           {statusDetail ? `: ${statusDetail}` : ''}
         </span>
       </div>
+      {!waiting && <SeriesScore series={series} seat={seat} names={names} />}
       {/* Deck virtual, antes do turno 1: quem começa fica aqui. Com câmera, turno e dados ficam numa janela que dá para mover. */}
       {!turnInHand && mode === 'virtual' && !waiting && <span className="turnbar">{turnInner}</span>}
       {!turnInHand && mode !== 'virtual' && !waiting && (
@@ -1828,6 +1964,11 @@ export default function App() {
             part="limit"
             onLimit={setClockLimit}
           />
+          {canBest3 && series.best === 1 && !ended && !req && (
+            <button onClick={askBest3} title="Vence quem ganhar 2 jogos. A partida atual vale como jogo 1.">
+              <Icon name="trophy" size={17} /> Propor melhor de 3
+            </button>
+          )}
           <div className="mp-row">
             <button onClick={() => setMode(mode === 'virtual' ? 'fisico' : 'virtual')} title="Alternar entre cartas físicas (câmera) e deck virtual">
               <Icon name={mode === 'virtual' ? 'camera' : 'cards'} size={17} /> {mode === 'virtual' ? 'Usar cartas físicas' : 'Usar deck virtual'}
@@ -1845,7 +1986,8 @@ export default function App() {
         </div>
       </details>
       <div className="mp-end">
-        {ended && !gameOver && status === 'conectado' && !req && (
+        {ended && !gameOver && awaitsNext(series) && <NextGameButton series={series} names={names} ready={ready} onNext={askNext} disabled={status !== 'conectado'} />}
+        {ended && !gameOver && !awaitsNext(series) && status === 'conectado' && !req && (
           <button className="primary" onClick={() => askReq('rematch')} title="Pedir ao oponente para jogar de novo, na mesma sala">
             <Icon name="repeat" size={17} /> Revanche
           </button>
@@ -1886,6 +2028,7 @@ export default function App() {
               <h2>
                 {opp && <OppAvatar name={opp.name} avatar={oppLook.avatar} acc={oppLook.acc} size={24} />}
                 {opp ? <span className="hh-name">{opp.name}</span> : waiting ? '' : 'Oponente'}
+                {opp && series.best === 3 && <SeriesMini series={series} seat={seat} />}
               </h2>
               {opp && !oppBoard && accountAvailable && (
                 <button className="mini safety-open" onClick={openSafety} title={`Denunciar ou bloquear ${opp.name}`} aria-label="Denunciar ou bloquear">
@@ -1937,6 +2080,15 @@ export default function App() {
                         <span>
                           <b>Mostrar na lista de salas abertas</b>
                           <small>{!openRoom ? 'Agora só entra quem tem o código.' : listed ? 'Aparece para todos com o seu nome.' : listErr || 'Colocando a sala na lista…'}</small>
+                        </span>
+                      </label>
+                    )}
+                    {room.isHost && !inTourney && series.w[0] + series.w[1] === 0 && (
+                      <label className="wait-open">
+                        <input type="checkbox" checked={series.best === 3} onChange={(e) => setSeries(newSeries(series, e.target.checked ? 3 : 1))} />
+                        <span>
+                          <b>Jogar melhor de 3</b>
+                          <small>{series.best === 3 ? 'Vence quem ganhar 2 jogos. O placar fica na tela.' : 'Agora é uma partida só.'}</small>
                         </span>
                       </label>
                     )}
@@ -2154,7 +2306,7 @@ export default function App() {
                 onAttackDrag={onAttackDrag}
                 attacking={!!battle || !!picking || !!physAtk}
                 inBattle={!!battle}
-                startLock={room && !turn && first == null ? (status !== 'conectado' ? 'Esperando o oponente entrar na sala.' : 'Primeiro os dados decidem quem começa.') : undefined}
+                startLock={room && !turn && first == null ? (status !== 'conectado' ? 'Esperando o oponente entrar na sala.' : picker != null ? (picker === seat ? 'Primeiro escolha quem começa.' : `${names[1]} escolhe quem começa.`) : 'Primeiro os dados decidem quem começa.') : undefined}
                 handExtra={
                   turnInHand ? (
                     <div className="hand-extra">
@@ -2359,16 +2511,11 @@ export default function App() {
           myName={me.name}
           oppName={opp?.name ?? 'Oponente'}
           waitMsg={null}
-          onChoose={(meFirst) => {
-            const f = meFirst ? room.isHost : !room.isHost
-            setFirst(f)
-            room.send({ type: 'first', activeIsHost: f })
-            addLog('sistema', meFirst ? `${me.name} escolheu começar.` : `${me.name} escolheu que ${opp?.name ?? 'o oponente'} começa.`)
-            room.send({ type: 'vlog', text: meFirst ? `${me.name} escolheu começar.` : `${me.name} escolheu que você começa.` })
-          }}
+          onChoose={chooseFirst}
           onClose={() => setDice({ ...dice, hidden: true })}
         />
       )}
+      {picker === seat && !gameOver && <FirstPick series={series} oppName={names[1]} onChoose={chooseFirst} />}
       {oppMenu && (
         <OppCardMenu
           key={oppMenu.c.uid}
@@ -2390,7 +2537,7 @@ export default function App() {
           setReq(null)
         }}
       />
-      <GameOverDialog result={gameOver} canRematch={!!room && status === 'conectado'} waiting={req?.from === 'me'} onRematch={() => askReq('rematch')} onAnalyze={vs && oppBoard ? () => setReview(matchRef.current) : undefined} onShare={gameOver?.won ? shareWin : undefined} onNominate={vs && oppBoard && session && oppAccRef.current && oppAccRef.current !== session.user && (turn?.turn ?? 0) >= MIN_TURNS ? () => setNominee(matchRef.current) : undefined} onClose={() => setGameOver(null)} />
+      <GameOverDialog result={gameOver} end={{ series, seat, names, ready, onNext: askNext, onBest3: canBest3 ? askBest3 : null }} canRematch={!!room && status === 'conectado'} waiting={req?.from === 'me'} onRematch={() => askReq('rematch')} onAnalyze={vs && oppBoard ? () => setReview(matchRef.current) : undefined} onShare={gameOver?.won ? shareWin : undefined} onNominate={vs && oppBoard && session && oppAccRef.current && oppAccRef.current !== session.user && (turn?.turn ?? 0) >= MIN_TURNS ? () => setNominee(matchRef.current) : undefined} onClose={() => setGameOver(null)} />
       {story && <ShareStory story={story} onClose={() => setStory(null)} />}
       {review && <Replay m={review} byId={byId} analysis onClose={() => setReview(null)} />}
       {nominee && session && <NominateDialog m={nominee} session={session} byId={byId} onClose={() => setNominee(null)} />}
