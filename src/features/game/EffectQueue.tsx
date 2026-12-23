@@ -1,3 +1,5 @@
+import { TipButton } from './TipButton'
+import type { Tip } from './advise'
 import { Icon } from '../../shared/Icon'
 import { useEffect, useRef, useState } from 'react'
 import type { Card } from '../decks/cards'
@@ -52,6 +54,8 @@ type Props = {
   battle?: BotBattle | null
   /** Robô difícil: decide por simulação (null = fica com a regra fixa). */
   think?: (pt: Omit<FxPoint, 'prompt' | 'queue'>, ask: FxAsk) => Promise<FxChoice | null>
+  /** Dica do treino: o que o robô difícil escolheria nesta parte do efeito. */
+  tip?: (pt: Omit<FxPoint, 'prompt' | 'queue'>, ask: FxAsk) => Promise<Tip | null>
 }
 
 type Cand = { c: VCard; side: 'mine' | 'opp'; where: 'field' | 'hand' | 'trash' | 'deck' | 'life' }
@@ -1080,6 +1084,38 @@ export function EffectQueue(p: Props) {
   /** Parte opcional que o robô pode usar ou não: dá para pagar e a condição não é falsa. */
   const mayUse = (seg: Segment) =>
     (isOptional(seg) || seg.actions.some((a) => a.kind === 'swapBase')) && condOf(seg)?.ok !== false && canPaySeg(seg)
+  /** Dica: a escolha aberta agora ou, se nenhuma está, a próxima parte que vale a pena usar. */
+  const tipNow = async (): Promise<Tip | null> => {
+    const at = (key: string, ask: FxAsk, gone: number[] = []) => {
+      const [si, ai] = key.split(':').map(Number)
+      return p.tip!({ segs: allSegs, si, ai, done, failed: gone, used: done.length > 0, revealed: revealed.current, last: lastPicked.current }, ask)
+    }
+    const plain = (text: string, why: string[]): Tip => ({ text, why, odds: [], close: false, uids: [] })
+    if (choosing) {
+      const ask = askPick(choosing.a, autoPick(choosing), choosing.cands.map((x) => x.c), choosing.max, !!choosing.exact, { byId, effects })
+      return ask ? at(flat[choosing.idx].key, ask) : plain('Aqui tanto faz a carta escolhida.', [])
+    }
+    const gone: number[] = []
+    let no: Tip | null = null
+    for (const f of flat) {
+      if (done.includes(f.key) || gone.includes(f.si) || condOf(f.seg)?.ok === false || blockedWhy(f)) continue
+      const started = flat.some((q) => q.si === f.si && done.includes(q.key))
+      if (!started && mayUse(f.seg)) {
+        const t = await at(f.key, { kind: 'use', base: !skipSeg(f.seg) }, gone)
+        if (!t || (t.choice?.kind === 'use' && t.choice.use)) return t
+        no = t
+        gone.push(f.si)
+        continue
+      }
+      if (!started && isOptional(f.seg)) {
+        gone.push(f.si)
+        continue
+      }
+      if (f.a.kind === 'choose') return at(f.key, { kind: 'opt', n: f.a.opts.length, base: chooseOpt(f.a, cx(), p.battle ?? null, srcOf) }, gone)
+      return plain(`Fazer: ${actionLabel(f.a)}.`, [started ? 'É a continuação do que você já usou. Se abrir uma escolha de cartas, peça outra dica.' : 'Esta parte é obrigatória. Se abrir uma escolha de cartas, peça outra dica.'])
+    }
+    return no ?? plain('Nada mais a fazer aqui: conclua o efeito.', [])
+  }
   useEffect(() => {
     if (!p.auto) return
     // Pensar demora: se a janela mudou enquanto isso, a resposta velha não vale.
@@ -1383,6 +1419,7 @@ export function EffectQueue(p: Props) {
         </div>
       )}
       <div className="row eq-foot">
+        {p.tip && !overflow && !lifeEdit && <TipButton at={`${prompt.key}|${done.join()}|${choosing ? choosing.idx : ''}`} ask={tipNow} />}
         <button className="primary" onClick={finish} disabled={!!choosing || !!overflow || !!lifeEdit || p.auto}>
           {done.length ? 'Concluir efeito' : 'Não usar / já resolvi'}
         </button>

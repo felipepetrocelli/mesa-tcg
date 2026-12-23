@@ -4,6 +4,7 @@ import { LOCALE } from '../../i18n'
 import { Icon, type IconName } from '../../shared/Icon'
 import { useEffect, useState } from 'react'
 import { REASONS, suspendedUntil, type Reason, type SuspensionRow } from '../../../shared/reports'
+import type { ErrorRow } from '../../../shared/errors'
 import { BASE, call, loadSession } from './account'
 import { loadCatalog } from '../decks/cards'
 import { AdminDatabase } from './AdminDatabase'
@@ -190,6 +191,7 @@ function FeedbackDialog({ where, onClose, start }: { where: string; onClose: () 
 
 function Inbox({ token }: { token: string }) {
   const [rows, setRows] = useState<Row[] | null>(null)
+  const [errors, setErrors] = useState<ErrorRow[]>([])
   const [err, setErr] = useState('')
   const [filter, setFilter] = useState<'open' | 'all'>('open')
   const [suspended, setSuspended] = useState<SuspensionRow[]>([])
@@ -197,8 +199,11 @@ function Inbox({ token }: { token: string }) {
   const [suspending, setSuspending] = useState<string | null>(null)
 
   const load = () =>
-    call<{ list: Row[] }>('/api/feedback', { token })
-      .then((r) => setRows(r.list))
+    call<{ list: Row[]; errors?: ErrorRow[] }>('/api/feedback', { token })
+      .then((r) => {
+        setRows(r.list)
+        setErrors(r.errors ?? [])
+      })
       .catch((e: Error) => setErr(e.message))
   useEffect(() => {
     void load()
@@ -211,7 +216,9 @@ function Inbox({ token }: { token: string }) {
   const update = async (id: string, change: { done?: boolean; remove?: boolean }) => {
     try {
       await call('/api/feedback', { method: 'PUT', token, body: JSON.stringify({ id, ...change }) })
-      setRows((rs) => (rs ?? []).flatMap((r) => (r.id !== id ? [r] : change.remove ? [] : [{ ...r, done: !!change.done }])))
+      const apply = <T extends { id: string; done: boolean }>(rs: T[]) => rs.flatMap((r) => (r.id !== id ? [r] : change.remove ? [] : [{ ...r, done: !!change.done }]))
+      setRows((rs) => apply(rs ?? []))
+      setErrors(apply)
     } catch (e) {
       setErr((e as Error).message)
     }
@@ -219,12 +226,13 @@ function Inbox({ token }: { token: string }) {
 
   if (err) return <p className="fb-err">{err}</p>
   if (!rows) return <p>Carregando…</p>
-  const shown = rows.filter((r) => filter === 'all' || !r.done)
+  const all = [...rows, ...errors].sort((a, b) => b.at - a.at)
+  const shown = all.filter((r) => filter === 'all' || !r.done)
   return (
     <div className="fb-inbox">
       <div className="row small">
         <span>
-          {rows.filter((r) => !r.done).length} em aberto · {rows.length} no total
+          {all.filter((r) => !r.done).length} em aberto · {all.length} no total
         </span>
         <span className="spacer" />
         <label>
@@ -233,7 +241,7 @@ function Inbox({ token }: { token: string }) {
         <button onClick={() => void load()} title="Atualizar" aria-label="Atualizar"><Icon name="refresh" size={16} /></button>
       </div>
       {shown.length === 0 && <p className="muted">Nada por aqui.</p>}
-      {shown.map((r) => (
+      {shown.map((r) => 'message' in r ? <ErrorItem key={r.id} r={r} update={update} /> : (
         <div key={r.id} className={`fb-row${r.done ? ' done' : ''}`}>
           <div className="fb-meta">
             <b>{r.kind === 'denuncia' ? 'Denúncia' : r.kind === 'bug' ? 'Bug' : 'Ideia'}</b> · {new Date(r.at).toLocaleString(LOCALE)} · {r.user ?? 'sem conta'}
@@ -267,6 +275,31 @@ function Inbox({ token }: { token: string }) {
           </div>
         </div>
       ))}
+    </div>
+  )
+}
+
+/** Erro que o app avisou sozinho: um item por defeito, com quantas vezes aconteceu. */
+function ErrorItem({ r, update }: { r: ErrorRow; update: (id: string, change: { done?: boolean; remove?: boolean }) => Promise<void> }) {
+  return (
+    <div className={`fb-row${r.done ? ' done' : ''}`}>
+      <div className="fb-meta">
+        <b>Erro automático</b> · {new Date(r.at).toLocaleString(LOCALE)}
+        {r.times > 1 && <> · {r.times} avisos desde {new Date(r.first).toLocaleDateString(LOCALE)}</>}
+      </div>
+      <div>
+        {r.crash ? <b className="fb-many">O app travou</b> : 'Algo falhou, mas o app continuou aberto'} · tela: {r.screen}
+      </div>
+      <code className="fb-code">{r.message}</code>
+      <details className="small muted">
+        <summary>detalhes técnicos</summary>
+        <pre className="fb-stack">{r.stack}</pre>
+        {r.browser} · versão {r.commit || 'desconhecida'}
+      </details>
+      <div className="row">
+        <button onClick={() => void update(r.id, { done: !r.done })}>{r.done ? 'Reabrir' : 'Resolvido'}</button>
+        <button onClick={() => void update(r.id, { remove: true })}>Apagar</button>
+      </div>
     </div>
   )
 }

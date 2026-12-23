@@ -1,6 +1,9 @@
 /** Ponte entre a tela e o robô difícil (bot.worker.ts). Resposta null = use o robô de regras fixas. */
+import type { ErrorLike } from '../../../shared/errors'
+import { sendError, sendWorkerError } from '../account/errorReport'
 import type { BotMove } from './bot'
 import type { Think, ThinkMsg } from './bot.worker.ts'
+import type { Tip, TipAsk } from './advise'
 import type { Step } from './lethal'
 import type { Cards, Defense, FxAsk, FxChoice, FxPoint, SimState, TrigPoint } from './sim'
 
@@ -15,7 +18,10 @@ function getWorker(): Promise<Worker> {
   // Como no reconhecimento: embutido no arquivo único, arquivo separado no site.
   worker ??= (import.meta.env.MODE === 'arquivo' ? import('./bot.worker.ts?worker&inline') : import('./bot.worker.ts?worker')).then(({ default: W }) => {
     const w = new W()
-    w.addEventListener('error', () => (broken = true))
+    w.addEventListener('error', (e) => {
+      broken = true
+      sendWorkerError(e)
+    })
     return w
   })
   return worker
@@ -39,9 +45,10 @@ async function ask<T>(what: Think, x: Cards, s: SimState, ms: number): Promise<T
         w.removeEventListener('error', fail)
         res(r)
       }
-      const on = (e: MessageEvent<{ id: number; r: T | null }>) => {
+      const on = (e: MessageEvent<{ id: number; r: T | null; fail?: ErrorLike }>) => {
         if (e.data.id !== id) return
         late = 0
+        if (e.data.fail) sendError(e.data.fail)
         end(e.data.r)
       }
       const fail = () => end(null)
@@ -65,6 +72,8 @@ export const thinkMove = (x: Cards, s: SimState, ms: number) => ask<BotMove>({ t
 export const thinkDefense = (x: Cards, s: SimState, ms: number) => ask<Defense>({ type: 'defense' }, x, s, ms)
 export const thinkEffect = (x: Cards, s: SimState, pt: FxPoint, a: FxAsk, ms: number) => ask<FxChoice>({ type: 'effect', pt, ask: a }, x, s, ms)
 export const thinkTrigger = (x: Cards, s: SimState, pt: TrigPoint, ms: number) => ask<boolean>({ type: 'trigger', pt }, x, s, ms)
+/** Dica do treino: o que o robô difícil faria no lugar do jogador, e por quê (advise.ts). */
+export const thinkTip = (x: Cards, s: SimState, a: TipAsk, ms: number) => ask<Tip>({ type: 'tip', ask: a }, x, s, ms)
 /** Desafio do dia: resposta exata do resolvedor (lethal.ts), não por sorteio. */
 const PUZZLE_MS = 5000
 export const puzzleMove = (x: Cards, s: SimState) => ask<{ step: Step | null }>({ type: 'puzzle', ask: { kind: 'move' } }, x, s, PUZZLE_MS)
