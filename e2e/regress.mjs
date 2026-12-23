@@ -337,7 +337,7 @@ test('desafio e treino na conta, em dois aparelhos, e ranking (22/12)', async (e
     await PC.waitForFunction(() => !document.querySelector('.train-list'))
     assert.equal((await PC.evaluate(() => JSON.parse(localStorage.getItem('mesa.stats.v1')))).length, 2, 'as partidas continuam nas estatísticas')
     await PC.goto(url)
-    await PC.click('button:has-text("Ranking"):not(.quick-btn)')
+    await PC.click('button:has-text("Ranking e perfil"):not(.quick-btn)')
     await PC.click('.rank .seg >> text=Desafio')
     await PC.click('.dy-rank >> text=Geral')
     await PC.waitForSelector('.dy-rank tbody tr')
@@ -345,6 +345,63 @@ test('desafio e treino na conta, em dois aparelhos, e ranking (22/12)', async (e
     if (process.env.SHOTS) await PC.screenshot({ path: `${process.env.SHOTS}/pc.png` })
   } finally {
     srv.kill()
+  }
+})
+
+test('grupos e lojas: criar, entrar pelo link, marcar torneio e participar (22/12)', async (errs) => {
+  const { makeEnv } = await import('../worker/test/fakes.ts')
+  const { startSupabase, SUPABASE } = await import('../worker/test/supabase.ts')
+  const db = await startSupabase()
+  const t = makeEnv(SUPABASE)
+  t.DB.data.set('db:mode', 'supabase2')
+  const web = await serveDist({ api: true, env: t.env })
+  const enter = async (user, mobile, path = '') => {
+    const { token } = (await t.call('POST', '/api/register', { user, pass: 'segredo1' })).data
+    const P = await page(browser, { errs, mobile })
+    await P.addInitScript((s) => localStorage.setItem('mesa.account.v1', JSON.stringify(s)), { user, token })
+    await P.goto(web.url + path)
+    return { P, token }
+  }
+  try {
+    const { P: A } = await enter('ana', false)
+    await A.click('text=Grupos e lojas')
+    await A.click('text=Criar grupo ou loja')
+    // Trocar a aba dentro do formulário não pode enviar o formulário.
+    await A.click('.gr-form .seg >> text=Loja')
+    assert.equal(await A.locator('.group .tn-err').count(), 0)
+    await A.fill('.gr-form input >> nth=0', 'Loja do Porto')
+    await A.click('.gr-form button.primary')
+    const code = await A.textContent('.lg-invite code')
+
+    const { P: B, token } = await enter('beto', true, `?grupo=${code}`)
+    await B.click('text=Entrar no grupo')
+    await B.waitForSelector('.group .seg')
+    await t.call('POST', '/api/result', { won: false, vs: 'ana', leader: 'OP01-001', oppLeader: 'OP02-001', turns: 7 }, { authorization: `Bearer ${token}` })
+    await B.click('.group >> text=Atualizar')
+    await B.waitForSelector('.group table')
+    assert.match(await B.textContent('.group table'), /1ana310.*2beto101/)
+
+    await A.click('.group .seg >> text=Torneios')
+    await A.click('.group >> text=Criar torneio')
+    await A.fill('.tourney input >> nth=1', 'Ana')
+    await A.click('.tourney button.primary')
+    await A.waitForSelector('.tn-lobby')
+    await A.click('.tourney .dialog-x')
+    await A.waitForSelector('.gr-list >> text=1 inscrito')
+    await B.click('.group >> text=Atualizar')
+    await B.click('.group .seg >> text=Torneios')
+    assert.equal(await B.locator('.group >> text=Criar torneio').count(), 0, 'na loja só a equipe marca')
+    await B.click('.group >> text=Participar')
+    await B.waitForSelector('.tn-lobby')
+    await B.click('.tourney .dialog-x')
+    await B.waitForSelector('.gr-list >> text=2 inscritos')
+    // A pergunta aparece no alto mesmo com a janela rolada até o fim.
+    await B.click('.group >> text=Sair do grupo')
+    await B.click('.lg-ask button.primary')
+    await B.waitForSelector('text=Criar grupo ou loja')
+  } finally {
+    web.close()
+    await db.stop()
   }
 })
 
@@ -1740,7 +1797,7 @@ test('janelas: cabem no celular, o Voltar e o Esc fecham sem sair do app, o Tab 
       const P = await page(browser, { errs, mobile })
       await P.goto(web.url)
       const closed = () => P.waitForFunction(() => !document.querySelector('.overlay'), null, { timeout: 3000 })
-      for (const [tab, sel] of [['Jogar', 'button:has-text("Regras")'], ['Jogar', 'button:has-text("Bugs e sugestões")'], ['Competir', '.lp-tiles button:has-text("Ranking")'], ['Competir', '.lp-tiles button:has-text("Torneio")'], ['Competir', '.lp-tiles button:has-text("Histórico")'], ['Treinar', 'button:has-text("Treinar um confronto")']]) {
+      for (const [tab, sel] of [['Jogar', 'button:has-text("Regras")'], ['Jogar', 'button:has-text("Bugs e sugestões")'], ['Competir', '.lp-tiles button:has-text("Ranking e perfil")'], ['Competir', '.lp-tiles button:has-text("Torneio")'], ['Competir', '.lp-tiles button:has-text("Histórico")'], ['Treinar', 'button:has-text("Treinar um confronto")']]) {
         await homeTab(P, tab)
         await P.locator(sel).first().click()
         await P.waitForSelector('.overlay .dialog-x')

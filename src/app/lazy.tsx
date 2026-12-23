@@ -21,6 +21,7 @@ export const SoloPractice = later(() => import('../features/game/SoloPractice').
 export const TrainView = later(() => import('../features/game/TrainView').then((m) => m.TrainView))
 export const TourneyView = later(() => import('../features/tourney/TourneyView').then((m) => m.TourneyView))
 export const LeagueView = later(() => import('../features/league/LeagueView').then((m) => m.LeagueView))
+export const GroupView = later(() => import('../features/group/GroupView').then((m) => m.GroupView))
 export const RankingView = later(() => import('../features/profile/RankingView').then((m) => m.RankingView))
 export const MetaView = later(() => import('../features/meta/MetaView').then((m) => m.MetaView))
 export const HighlightsView = later(() => import('../features/highlights/HighlightsView').then((m) => m.HighlightsView))
