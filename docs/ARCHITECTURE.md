@@ -112,6 +112,13 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 - **Textos de toque**: escreva "clique"; em tela de toque o app troca sozinho por "toque" e "segure" (`i18n/touch.ts`).
 - **Movimento**: animação nova não precisa de regra própria para quem pediu menos movimento; o fim do `index.css` desliga todas. Rolagem por código usa `SMOOTH` de `shared/motion.ts`.
 
+### Velocidade no celular
+- `public/sw.js` guarda no aparelho os arquivos de `/assets/`, a página inicial, as fotos das cartas (até 250, uns 60 MB) e o catálogo. A lista do que vai de onde está no começo do arquivo. Fonte de imagem ou de dados nova ⇒ confira se ela passa por ali.
+- Arquivo de `/assets/` que não existe mais volta da Cloudflare como a página inicial, com status 200. Por isso o `sw.js` confere o tipo antes de guardar, e não há `Cache-Control: immutable` no servidor.
+- **Animação que não para** (brilho, pulso): só `opacity` e `transform`. Animar `box-shadow` redesenha a tela a cada quadro; o modelo é o `glow-in` do `index.css`.
+- O reconhecimento (`recog.worker`, 2 MB) só liga com a câmera. Carta fora do índice é baixada e indexada no aparelho (~240 KB cada): saiu coleção nova, rode `scripts/add-to-index.ts`.
+- `preloadCards.ts` baixa antes as fotos do deck do jogador, só no Wi-Fi.
+
 ### Coleção
 - Quantas cópias o jogador tem de cada carta, pelo código base (arte alternativa conta igual). Navegador: `mesa.collection.v1`; conta: `coll:<conta>`.
 - `src/features/decks/collection.ts` tem as regras (sem tela) e `useCollection.ts` guarda e sincroniza. O envio diz em qual versão se baseia; se outro aparelho salvou antes, o servidor devolve a versão atual e o app junta as duas.
@@ -160,6 +167,12 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 - O jogo acontece no navegador, então o servidor não confere a jogada. O que ele garante: cada tentativa é avisada na **primeira jogada** (recarregar, limpar o navegador ou trocar de aparelho não apaga), a conta só aumenta, só vale o desafio do dia pelo relógio do servidor, a primeira vitória é definitiva, e vitória sem tentativa aberta, jogada sem login ou depois de ver a solução não entra no ranking.
 - Limite conhecido: quem descobre a jogada em outra conta, ou sem login em outro navegador, entra com 1 tentativa; e quem mexe no próprio navegador pode mandar uma vitória falsa.
 - Ranking (`DailyRank`): sem dica primeiro, depois menos tentativas; empatados dividem a posição.
+
+### Dica no treino
+- Botão "Dica" (`TipButton`) na Prática solo e no treino de confronto, em qualquer nível do robô: no turno, na defesa, dentro de um efeito e no [Trigger]. Não aparece em torneio; o desafio do dia e a partida guiada têm as deles.
+- `features/game/advise.ts` roda no worker do robô: escolhe com a busca do robô difícil (`botSearch`, sem ver o que está escondido) e depois joga partidas novas comparando a escolha com a segunda melhor e com não fazer nada. Dali saem a chance de vitória e os motivos, junto com os fatos da mesa (poder, counter que falta, vidas).
+- Usar a dica não muda o resultado guardado: a partida conta no placar do confronto como as outras.
+- Texto novo de motivo ⇒ frase inteira em `advise.ts` e a tradução em `i18n/en/tip.ts`.
 
 ### Treinar um confronto
 `TrainView` escolhe os dois decks, o nível e quem começa; a partida roda no `SoloPractice` (prop `train`), remontado a cada jogo. A taxa sai das linhas de `mesa.stats.v1` com `train: true` (contas em `training.ts`): o confronto é deck + líder dos dois lados + nível do robô. A partida em andamento fica em `mesa.train.save`, separada da Prática solo. Com login, as partidas terminadas vão para a conta (`trainSync.ts`, tabela `training_games`): `acc` na linha diz que já subiu; uma que subiu e sumiu da conta foi zerada em outro aparelho. A partida em andamento fica só no navegador.
