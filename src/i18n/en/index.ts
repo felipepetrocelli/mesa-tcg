@@ -8,6 +8,7 @@ import daily from './daily.ts'
 import decks from './decks.ts'
 import game from './game.ts'
 import goals from './goals.ts'
+import groups from './groups.ts'
 import highlights from './highlights.ts'
 import league from './league.ts'
 import meta from './meta.ts'
@@ -20,4 +21,4 @@ import server from './server.ts'
 import tip from './tip.ts'
 import tourney from './tourney.ts'
 
-export default { ...account, ...app, ...camera, ...challenges, ...common, ...daily, ...decks, ...game, ...goals, ...highlights, ...league, ...look, ...meta, ...online, ...rules, ...safety, ...series, ...server, ...tip, ...tourney } as Record<string, string>
+export default { ...account, ...app, ...camera, ...challenges, ...common, ...daily, ...decks, ...game, ...goals, ...groups, ...highlights, ...league, ...look, ...meta, ...online, ...rules, ...safety, ...series, ...server, ...tip, ...tourney } as Record<string, string>

@@ -26,6 +26,7 @@ import * as deploy from './routes/deploy.ts'
 import * as feedback from './routes/feedback.ts'
 import * as friends from './routes/friends.ts'
 import * as goals from './routes/goals.ts'
+import * as groups from './routes/groups.ts'
 import * as highlights from './routes/highlights.ts'
 import * as leagues from './routes/leagues.ts'
 import * as looks from './routes/looks.ts'
@@ -49,6 +50,7 @@ const publicRoutes: Route<Ctx>[] = [
   ...feedback.publicRoutes,
   ...deploy.publicRoutes,
   ...safety.publicRoutes,
+  ...groups.publicRoutes,
   ...highlights.publicRoutes,
   ...looks.publicRoutes,
   ...profile.publicRoutes,
@@ -61,6 +63,7 @@ const authRoutes: Route<AuthCtx>[] = [
   ...auth.authRoutes,
   ...friends.authRoutes,
   ...leagues.authRoutes,
+  ...groups.authRoutes,
   ...highlights.authRoutes,
   ...play.authRoutes,
   ...feedback.authRoutes,
