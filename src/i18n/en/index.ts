@@ -16,6 +16,7 @@ import player from './player.ts'
 import rules from './rules.ts'
 import safety from './safety.ts'
 import server from './server.ts'
+import tip from './tip.ts'
 import tourney from './tourney.ts'
 
-export default { ...account, ...app, ...camera, ...common, ...daily, ...decks, ...game, ...goals, ...highlights, ...league, ...look, ...meta, ...online, ...player, ...rules, ...safety, ...server, ...tourney } as Record<string, string>
+export default { ...account, ...app, ...camera, ...common, ...daily, ...decks, ...game, ...goals, ...highlights, ...league, ...look, ...meta, ...online, ...player, ...rules, ...safety, ...server, ...tip, ...tourney } as Record<string, string>
