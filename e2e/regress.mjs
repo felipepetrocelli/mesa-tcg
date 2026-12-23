@@ -395,6 +395,28 @@ test('grupos e lojas: criar, entrar pelo link, marcar torneio e participar (22/1
     await B.waitForSelector('.tn-lobby')
     await B.click('.tourney .dialog-x')
     await B.waitForSelector('.gr-list >> text=2 inscritos')
+    // Quem criou abre em outro aparelho, com a mesma conta e outro nome: é a mesma pessoa e pode começar (23/12).
+    const A2 = await page(browser, { errs, mobile: true })
+    await A2.addInitScript((s) => localStorage.setItem('mesa.account.v1', s), await A.evaluate(() => localStorage.getItem('mesa.account.v1')))
+    await A2.goto(`${web.url}?grupo=${code}`)
+    await A2.click('.group .seg >> text=Torneios')
+    await A2.click('.gr-list li >> text=Participar')
+    await A2.click('.tn-startbtn:has-text("Começar torneio com 2 jogadores")')
+    await A2.waitForSelector('.tn-board')
+    assert.equal(await A2.locator('.tn-me select').inputValue(), '0')
+    // Quem ajuda na loja começa o torneio marcado por outra pessoa, sem virar jogador.
+    const tokenA = JSON.parse(await A.evaluate(() => localStorage.getItem('mesa.account.v1'))).token
+    const asA = (path, body) => t.call('POST', path, body, { authorization: `Bearer ${tokenA}` })
+    await asA(`/api/groups/${code}/role`, { user: 'beto', role: 'ajudante' })
+    const cup = { name: 'Copa da loja', format: 'swiss', players: ['Ana', 'Caio'], pids: ['u:ana', 'c1'], owner: 'u:ana', rounds: [], maxRounds: 0, created: Date.now(), status: 'lobby' }
+    const cupCode = (await asA('/api/tourney', cup)).data.code
+    assert.equal((await asA(`/api/groups/${code}/tourneys`, { code: cupCode, starts: null })).status, 200)
+    await B.click('.group >> text=Atualizar')
+    await B.click('.gr-list li:has-text("Copa da loja") >> text=Participar')
+    await B.click('.tn-startbtn:has-text("Começar torneio com 2 jogadores")')
+    await B.waitForSelector('.tn-board')
+    assert.equal(await B.locator('.tn-me select').inputValue(), '-1')
+    await B.click('.tourney .dialog-x')
     // A pergunta aparece no alto mesmo com a janela rolada até o fim.
     await B.click('.group >> text=Sair do grupo')
     await B.click('.lg-ask button.primary')

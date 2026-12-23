@@ -17,9 +17,9 @@ export type Tourney = {
   best?: 3
   /** 'lobby': esperando os amigos entrarem (sem rodadas ainda). Sem campo = já começou (torneios antigos). */
   status?: 'lobby' | 'running'
-  /** Navegador de quem criou (só ele começa o torneio e tira jogadores da sala). */
+  /** Quem criou: `u:conta` ou, sem login, o navegador. Começa o torneio e tira jogadores da sala (a equipe do grupo também pode). */
   owner?: string
-  /** Navegador de cada jogador, na mesma ordem de players (para reconhecer quem volta). */
+  /** Conta (`u:conta`) ou navegador de cada jogador, na mesma ordem de players (para reconhecer quem volta). */
   pids?: string[]
   /** Robôs que completam o torneio, pelo pid ("bot:…"): deck (null = um deck pronto sorteado a cada partida) e nível. */
   bots?: Record<string, TBot>
@@ -148,23 +148,40 @@ export function clientId(): string {
   return id
 }
 
-/** Sala de espera: quem cria entra primeiro; os outros entram pelo link ou código. */
-export function newLobby(name: string, format: TFormat, ownerName: string, roundMin = 0, best: 1 | 3 = 1): Tourney {
-  const cid = clientId()
-  return { roundMin, ...(best === 3 && { best }), name, format, players: [ownerName], pids: [cid], owner: cid, rounds: [], maxRounds: 0, created: Date.now(), status: 'lobby' }
+/** Quem sou eu nos torneios: com login, a conta (vale em qualquer aparelho) e também este navegador; sem login, só ele. O primeiro é o que fica gravado. */
+export const tourneyIds = (user?: string | null): string[] => (user ? [`u:${user}`, clientId()] : [clientId()])
+
+/** Meu lugar na lista de jogadores (-1 = não estou). */
+export function seatOf(t: Tourney, ids: string[]): number {
+  for (const id of ids) {
+    const i = t.pids?.indexOf(id) ?? -1
+    if (i >= 0) return i
+  }
+  return -1
 }
 
-/** Entra na sala de espera (ou só atualiza o nome, se já estava). */
-export function joinLobby(t: Tourney, name: string, cid: string): Tourney {
+/** Sala de espera: quem cria entra primeiro; os outros entram pelo link ou código. */
+export function newLobby(name: string, format: TFormat, ownerName: string, id: string, roundMin = 0, best: 1 | 3 = 1): Tourney {
+  return { roundMin, ...(best === 3 && { best }), name, format, players: [ownerName], pids: [id], owner: id, rounds: [], maxRounds: 0, created: Date.now(), status: 'lobby' }
+}
+
+/** Ainda falta gravar a minha conta: entrei ou criei o torneio neste navegador antes de fazer login. */
+export const needsAccount = (t: Tourney, ids: string[]) => ids.slice(1).some((id) => t.owner === id || (t.pids?.includes(id) && !t.pids.includes(ids[0])))
+
+/** Entra na sala de espera (ou só atualiza o nome e passa o lugar para a conta, se já estava). */
+export function joinLobby(t: Tourney, name: string, ids: string[]): Tourney {
   if (t.status !== 'lobby') return t
   const pids = t.pids ?? t.players.map(() => '')
-  const i = pids.indexOf(cid)
+  const i = seatOf(t, ids)
   const taken = new Set(t.players.filter((_, k) => k !== i).map((n) => n.toLowerCase()))
   let nm = name.trim().slice(0, 24) || 'Jogador'
   for (let k = 2; taken.has(nm.toLowerCase()); k++) nm = `${name.trim().slice(0, 21)} ${k}`
-  if (i >= 0) return t.players[i] === nm ? t : { ...t, players: t.players.map((x, k) => (k === i ? nm : x)) }
+  if (i >= 0) {
+    const owner = t.owner && ids.includes(t.owner) ? ids[0] : t.owner
+    return { ...t, owner, players: t.players.map((x, k) => (k === i ? nm : x)), pids: pids.map((x, k) => (k === i ? ids[0] : x)) }
+  }
   if (t.players.length >= 64) return t
-  return { ...t, players: [...t.players, nm], pids: [...pids, cid] }
+  return { ...t, players: [...t.players, nm], pids: [...pids, ids[0]] }
 }
 
 export function removePlayer(t: Tourney, i: number): Tourney {

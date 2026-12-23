@@ -138,6 +138,7 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 - Dono = quem é ajudante há mais tempo (`staff_since`); sem ajudante, o membro mais antigo. Por isso o grupo nunca fica sem dono. Tirado do grupo fica marcado como `fora` e não volta pelo código até alguém deixar.
 - Ranking do mês (Brasília): mesma conta da liga, alimentada pelo mesmo `onLoss`, até 10 partidas por dupla no mês. As partidas ficam 1 ano.
 - Torneio do grupo é um torneio comum (`TourneyView` com a prop `group`); o banco guarda só o código, o nome e o dia. As partidas dele entram no ranking quando os dois jogam pelo app com login. Em loja só a equipe marca; em grupo de amigos, qualquer membro.
+- Quem é quem no torneio: `u:conta` (com login, vale em qualquer aparelho) ou o número do navegador, em `owner` e `pids`. O servidor só deixa cada um pôr a própria conta (`forged`, em `worker/routes/play.ts`). Quem entrou antes do login passa para a conta ao abrir a sala de espera. A equipe do grupo também começa o torneio, sem precisar jogar (prop `staff`).
 - Aviso de torneio novo: o app pede uma página de 25 membros por vez, por causa do limite de chamadas externas do Worker.
 
 ### Melhor de 3
