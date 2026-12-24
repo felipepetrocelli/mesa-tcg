@@ -54,4 +54,8 @@ export default {
   'Vença neste turno. Pode recomeçar à vontade': 'Win this turn. Restart as often as you like',
   'Pode errar e recomeçar à vontade': 'Feel free to make mistakes and restart',
   'Refaça a jogada com as suas mãos para completar a situação': 'Now play it yourself to complete the situation',
+  'O progresso fica guardado só neste navegador. Entre na sua conta para levar a outros aparelhos': 'Your progress is saved only in this browser. Log in to take it to your other devices',
+  'Buscando o progresso da sua conta': 'Getting your progress from your account',
+  'O progresso fica guardado na sua conta': 'Your progress is saved to your account',
+  'Não consegui falar com a sua conta agora. O progresso sobe na próxima vez': 'Couldn\'t reach your account right now. Your progress will be uploaded next time',
 } satisfies Record<string, string>
