@@ -36,7 +36,7 @@ function opensTurn(frames: Frame[], f: Frame): boolean {
   if (k === frames.length - 1) return true
   const who = f.w ?? 'a'
   const base = frames[k]?.[who]
-  // Basta um quadro do turno já aberto: depois, um efeito pode devolver carta ou DON!! e a conta voltar ao que era.
+  // Basta um quadro do turno já ter a compra ou o DON!!: um efeito pode devolvê-los depois.
   return !frames.slice(k + 1).some((x) => {
     const b = x[who]
     return !!b && (base ? b.deckCount < base.deckCount || b.donDeck < base.donDeck : hasDon(b))
