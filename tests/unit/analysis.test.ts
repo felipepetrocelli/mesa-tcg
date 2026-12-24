@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Card } from '../../src/features/decks/cards'
 import { analyze, winChance } from '../../src/features/game/analysis'
-import type { Frame, Match } from '../../src/features/game/history'
+import type { Frame } from '../../src/features/game/frames'
+import type { Match } from '../../src/features/game/history'
 import type { PublicBoard } from '../../src/features/game/virtual'
 
 const byId = new Map<string, Card>([

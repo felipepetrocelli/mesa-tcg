@@ -934,6 +934,19 @@ button.don-chip:hover { outline: 2px solid var(--accent-2); }
 .an-all button { display: flex; justify-content: space-between; gap: 8px; width: 100%; margin-top: 4px; padding: 5px 10px; font-size: var(--fs-sm); }
 .replay-ctl { display: flex; gap: 6px; align-items: center; }
 .replay-ctl input[type='range'] { flex: 1; }
+.dialog.pf-dialog { width: min(520px, 100%); }
+.pf-dialog p { margin: 0; }
+.pf-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pf-field select { width: auto; margin: 0; min-width: 180px; }
+.pf-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.pf-table th, .pf-table td { padding: 6px 8px; text-align: center; border-bottom: 1px solid var(--border); }
+.pf-table tbody th { text-align: left; overflow-wrap: anywhere; }
+.pf-table thead th { color: var(--muted); font-size: var(--fs-sm); font-weight: 400; }
+.pf-known { display: flex; flex-direction: column; gap: 8px; font-size: var(--fs-sm); }
+.pf-known p { display: flex; gap: 8px; }
+.pf-known p svg { flex: none; margin-top: 1px; }
+.pf-same svg { color: var(--ok-2); }
+.pf-known ul { margin: 0; padding-left: 42px; color: var(--muted); }
 
 /* Espectador */
 .spec-play { display: flex; flex-direction: column; gap: 8px; }

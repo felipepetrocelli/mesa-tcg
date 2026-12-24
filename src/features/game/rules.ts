@@ -9,6 +9,8 @@ import type { VCard } from './virtual'
 
 export const MAX_CHARS = 5
 export const DECK_SIZE = 50
+/** Modo selado: tamanho oficial do deck. */
+export const SEALED_SIZE = 40
 export const MAX_COPIES = 4
 /** Cartas com "you may have any number of this card in your deck" (sem limite de cópias). */
 export const ANY_NUMBER = new Set(['OP01-075', 'OP08-072', 'OP16-042', 'OP18-093'])
@@ -24,23 +26,25 @@ export const DECK_LIMITS: Record<string, { ok: (c: Card) => boolean; why: string
 
 const base = (id: string) => id.split('_')[0]
 
-export function validateDeck(d: Pick<Deck, 'leader' | 'cards'>, byId: Map<string, Card>): string[] {
+export function validateDeck(d: Pick<Deck, 'leader' | 'cards' | 'sealed'>, byId: Map<string, Card>): string[] {
   const errs: string[] = []
   const leader = d.leader ? byId.get(d.leader) : undefined
   if (!leader) errs.push('Falta o líder.')
   else if (leader.category !== 'Leader') errs.push(`${leader.name} não é um líder.`)
   const total = Object.values(d.cards).reduce((a, b) => a + b, 0)
-  if (total !== DECK_SIZE) errs.push(`O deck tem ${total} cartas; precisa ter exatamente ${DECK_SIZE}.`)
+  const size = d.sealed ? SEALED_SIZE : DECK_SIZE
+  if (total !== size) errs.push(`O deck tem ${total} cartas; precisa ter exatamente ${size}.`)
   const copies = new Map<string, number>()
   for (const [id, n] of Object.entries(d.cards)) copies.set(base(id), (copies.get(base(id)) ?? 0) + n)
-  for (const [id, n] of copies) if (n > maxCopies(id)) errs.push(`${byId.get(id)?.name ?? id} (${id}): ${n} cópias, máximo ${MAX_COPIES}.`)
+  // Selado: sem limite de cópias e com cartas de qualquer cor.
+  if (!d.sealed) for (const [id, n] of copies) if (n > maxCopies(id)) errs.push(`${byId.get(id)?.name ?? id} (${id}): ${n} cópias, máximo ${MAX_COPIES}.`)
   const limit = d.leader ? DECK_LIMITS[base(d.leader)] : undefined
   for (const id of Object.keys(d.cards)) {
     const c = byId.get(id)
     if (!c) continue
     if (limit && !limit.ok(c)) errs.push(`${c.name} (${id}): com este Líder o deck não pode ter ${limit.why}.`)
     if (c.category === 'Leader') errs.push(`${c.name} é líder e não pode ficar no deck.`)
-    else if (leader && !c.colors.some((col) => leader.colors.includes(col)))
+    else if (!d.sealed && leader && !c.colors.some((col) => leader.colors.includes(col)))
       errs.push(`${c.name} (${id}) não tem a cor do líder (${leader.colors.join('/')}).`)
   }
   return errs

@@ -19,6 +19,8 @@ export type StatRow = {
   train?: true
   level?: BotLevel
   first?: boolean
+  /** Modo selado: a rodada ou 'online' (`Match.sealed`). */
+  sealed?: string
   /** Conta em que a partida de treino já está guardada (`game/trainSync.ts`). */
   acc?: string
 }
@@ -53,7 +55,7 @@ export function watchPlayed(f: (p: Played) => void) {
 /** Grava o resultado (uma vez por partida; atualiza se a mesma partida for salva de novo). */
 export function recordResult(m: Match) {
   if (!m.result) return
-  const row: StatRow = { id: m.id, at: m.at, kind: m.kind, deck: m.me.deck, leader: m.me.leader, ...(m.me.list ? { list: m.me.list } : {}), oppDeck: m.opp.deck, oppLeader: m.opp.leader, result: m.result, turns: m.turns, ...(m.train ? { train: true, level: m.level, first: m.first } : {}) }
+  const row: StatRow = { id: m.id, at: m.at, kind: m.kind, deck: m.me.deck, leader: m.me.leader, ...(m.me.list ? { list: m.me.list } : {}), oppDeck: m.opp.deck, oppLeader: m.opp.leader, result: m.result, turns: m.turns, ...(m.train ? { train: true, level: m.level, first: m.first } : {}), ...(m.sealed ? { sealed: m.sealed, level: m.level, first: m.first } : {}) }
   const list = loadStats()
   const old = list.find((r) => r.id === m.id)
   const acc = old?.acc

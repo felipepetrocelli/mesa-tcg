@@ -6,11 +6,14 @@ import { BASE, type Session } from '../account/account'
 import { canNominate } from '../highlights/candidate'
 import { NominateDialog } from '../highlights/NominateDialog'
 import { StatsView } from '../profile/StatsView'
-import { useEffect, useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useState } from 'react'
 import type { Card } from '../decks/cards'
 import { deleteMatch, loadHistory, restoreMatch, type Match } from './history'
+import { withoutHidden } from './frames'
 import { analyze } from './analysis'
 import { MatchAnalysis } from './MatchAnalysis'
+import { PlayFrom, turnPoints } from './playFrom'
+import { PlayFromDialog } from './PlayFromDialog'
 import { ShareStory } from '../../app/lazy'
 import { winStory, type Story } from '../share/story'
 import { CardImg } from '../../shared/CardImg'
@@ -146,7 +149,7 @@ function ShareButton({ m }: { m: Match }) {
     if (BASE === null) return setMsg('Compartilhar só funciona no site publicado.')
     setMsg('Enviando…')
     try {
-      const r = await fetch(`${BASE}/api/replay`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ match: { ...m, accs: undefined } }) })
+      const r = await fetch(`${BASE}/api/replay`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ match: { ...withoutHidden(m), accs: undefined } }) })
       const d = (await r.json()) as { id?: string; error?: string }
       if (!r.ok || !d.id) throw new Error(d.error ?? `Erro ${r.status}`)
       const url = `${location.origin}${location.pathname}?replay=${d.id}`
@@ -175,6 +178,10 @@ export function Replay({ m, byId, onBack, onClose, shared, analysis, fromStart }
   const last = Math.max(0, m.frames.length - 1)
   const [i, setI] = useState(fromStart ? 0 : last)
   const [playing, setPlaying] = useState(false)
+  /** Jogar de novo a partir de um turno: só com os dois tabuleiros digitais. */
+  const from = useContext(PlayFrom)
+  const canPlay = useMemo(() => !!from && turnPoints(m).length > 0, [from, m])
+  const [picking, setPicking] = useState(false)
   useEffect(() => {
     if (!playing) return
     const t = setInterval(() => setI((x) => (x >= last ? (setPlaying(false), x) : x + 1)), 900)
@@ -303,8 +310,14 @@ export function Replay({ m, byId, onBack, onClose, shared, analysis, fromStart }
                 </option>
               ))}
             </select>
+            {canPlay && (
+              <button className="primary replay-play" disabled={!byId.size} title="Continue a partida a partir de um turno, contra o robô" onClick={() => (setPlaying(false), setPicking(true))}>
+                <Icon name="robot" size={17} /> Jogar daqui
+              </button>
+            )}
           </div>
         )}
+        {from && picking && <PlayFromDialog m={m} at={i} decks={from.decks} byId={byId} onStart={from.start} onClose={() => setPicking(false)} />}
     </Dialog>
   )
 }

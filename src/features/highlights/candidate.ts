@@ -2,6 +2,7 @@
 import { MIN_TURNS } from '../../../shared/highlights'
 import type { Card } from '../decks/cards'
 import { analyze } from '../game/analysis'
+import { withoutHidden } from '../game/frames'
 import type { Match } from '../game/history'
 
 /** Partida online terminada, longa o bastante, jogada nesta conta contra outra conta (só as gravadas de 22/12/2026 em diante sabem as contas). */
@@ -36,5 +37,5 @@ export function publicMatch({ accs, ...m }: Match): Match {
   const swap = (t: string) => (names.size ? t.replace(found, (n) => names.get(n)!) : t)
   const kept = [0]
   for (const l of m.log) kept.push(kept[kept.length - 1] + (l.said ? 0 : 1))
-  return { ...m, me: mine, opp: theirs, log: m.log.filter((l) => !l.said).map((l) => ({ ...l, text: swap(l.text) })), frames: m.frames.map((f) => ({ ...f, n: kept[Math.min(f.n, m.log.length)] })) }
+  return { ...m, me: mine, opp: theirs, log: m.log.filter((l) => !l.said).map((l) => ({ ...l, text: swap(l.text) })), frames: withoutHidden(m).frames.map((f) => ({ ...f, n: kept[Math.min(f.n, m.log.length)] })) }
 }

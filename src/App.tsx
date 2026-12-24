@@ -51,6 +51,7 @@ import { myAvatar, syncLook, useMyLook } from './features/profile/look'
 import type { OppLook } from './features/online/roomMessages'
 import { OppBoardView, VirtualPlay, type Act } from './features/game/VirtualPlay'
 import { loadDecks, saveDecks, type Deck } from './features/decks/decks'
+import { loadRun, runDeck, saveRun, type SealedRun } from './features/sealed/sealed'
 import { addResult, deviceId, keepVersions, listId } from './features/decks/versions'
 import { watchPlayed } from './features/profile/stats'
 import { PRESET_DECKS } from './data/presetDecks'
@@ -62,7 +63,9 @@ import { EffectQueue, OppAskBox } from './features/game/EffectQueue'
 import { applyVact, atkCostPrompt, detectEffects, endOfTurnPrompts, promptFor, withCont, type Prompt, type VAct } from './features/game/effectRun'
 import { deckOut, gameStartPrompt, settle, startOfTurnPrompts, turnStart } from './features/game/fieldRules'
 import { attackEvents, battleEndEvents, blockEvents, diffMine, reactionPrompts, type RxEvent } from './features/game/reactions'
-import { loadHistory, pushFrame, saveMatch, type Match } from './features/game/history'
+import { PlayFrom, type FromStart } from './features/game/playFrom'
+import { hiddenOf, pushFrame } from './features/game/frames'
+import { loadHistory, saveMatch, type Match } from './features/game/history'
 import { ChoicePrompt } from './features/game/ChoicePrompt'
 import { CardChoice, frontOf, Queued } from './features/game/CardChoice'
 import { reportGames, setResult } from './features/tourney/tourney'
@@ -226,6 +229,20 @@ export default function App() {
     hit('bot', { leader: setup.mine.leader, mode: 'virtual' })
     setTrain((cur) => ({ setup, n: (cur?.n ?? 0) + 1, resume }))
   }
+  /** Modo selado: a janela e a rodada (boosters e deck), guardada só neste navegador. */
+  const [showSealed, setShowSealed] = useState(false)
+  const [sealedRun, setSealedRunRaw] = useState(loadRun)
+  const setSealedRun = (r: SealedRun | null) => {
+    setSealedRunRaw(r)
+    saveRun(r)
+  }
+  /** Partida que continua de um turno do replay (n muda a cada recomeço). */
+  const [from, setFrom] = useState<{ start: FromStart; n: number } | null>(null)
+  const startFromReplay = (start: FromStart) => {
+    hit('bot', { leader: start.p[0].leader?.id, mode: 'virtual' })
+    // As janelas de onde ela saiu continuam abertas por baixo: ao sair, o jogador volta para elas.
+    setFrom((cur) => ({ start, n: (cur?.n ?? 0) + 1 }))
+  }
   const [showHistory, setShowHistory] = useState(false)
   useEffect(() => startUsage(), [])
   const [replayId, setReplayId] = useState<string | null>(() => new URLSearchParams(location.search).get('replay'))
@@ -326,8 +343,12 @@ export default function App() {
       }}
     />
   )
-  // Decks do jogador + decks prontos (os prontos não vão para a nuvem).
-  const playDecks = useMemo(() => [...decks, ...PRESET_DECKS], [decks])
+  // Decks do jogador + decks prontos + o selado (só os do jogador vão para a nuvem). O selado fica no fim: ele vem e vai sem mudar o número dos outros.
+  const sealedDeck = useMemo(() => runDeck(sealedRun), [sealedRun])
+  const plainDecks = useMemo(() => [...decks, ...PRESET_DECKS], [decks])
+  const playDecks = useMemo(() => (sealedDeck ? [...plainDecks, sealedDeck] : plainDecks), [plainDecks, sealedDeck])
+  /** Partida rápida vale ranking: na mesa dela o selado não aparece. */
+  const tableDecks = useMemo(() => (room && lastQuick()?.code === room.code ? plainDecks : playDecks), [room, plainDecks, playDecks])
   const activeDeck: Deck | null = deckIdx >= 0 ? (playDecks[deckIdx] ?? null) : null
   const [vs, setVs] = useState<VState | null>(null)
   const vsRef = useRef<VState | null>(null)
@@ -1156,6 +1177,7 @@ export default function App() {
     if (gameOver && room && session) {
       const { won } = gameOver
       const rival = oppNameRef.current || 'o oponente'
+      const sealedGame = !!(vsRef.current?.sealed || oppBoard?.sealed)
       const counted = (total: number) => notify(`Ranking: ${won ? '+3 pontos' : '−1 ponto'} (total ${total}).`)
       const notCounted = () => notify('Ranking: os dois resultados não bateram. A partida não valeu pontos.')
       reportResult(session, {
@@ -1164,8 +1186,9 @@ export default function App() {
         opp: oppNameRef.current,
         // Só o primeiro fim de cada partida conta no placar entre amigos.
         vs: ended ? undefined : oppAccRef.current,
-        leader: vsRef.current?.leader?.id ?? '',
-        oppLeader: oppBoard?.leader?.id ?? '',
+        // Selado: sem os Líderes, para não entrar no meta nem no histórico contra cada Líder.
+        leader: sealedGame ? '' : (vsRef.current?.leader?.id ?? ''),
+        oppLeader: sealedGame ? '' : (oppBoard?.leader?.id ?? ''),
         deck: vsRef.current?.deckName ?? '',
         turns: turnRef.current?.turn ?? 0,
         // Fim de uma melhor de 3: jogos que o perdedor da série venceu (para as ligas desse formato).
@@ -1440,7 +1463,7 @@ export default function App() {
     const fresh = matchLogId.current === Infinity ? [] : log.filter((e) => e.id > matchLogId.current)
     if (log.length) matchLogId.current = log[log.length - 1].id
     const mlog = fresh.length ? [...m.log, ...fresh.map((e) => ({ from: e.from, text: e.text, ...(e.said && { said: true }) }))] : m.log
-    const frame = { t: turn.turn, a: vs ? toPublic(vs) : null, h: vs ? vs.hand.map((c) => c.id) : [], b: oppBoard, n: mlog.length, w: turn.activeIsHost === room.isHost ? ('a' as const) : ('b' as const) }
+    const frame = { t: turn.turn, a: vs ? toPublic(vs) : null, h: vs ? vs.hand.map((c) => c.id) : [], b: oppBoard, n: mlog.length, w: turn.activeIsHost === room.isHost ? ('a' as const) : ('b' as const), ...(vs && { x: { a: hiddenOf(vs) } }) }
     // Cartas físicas: vale a lista de quando a partida começou, mesmo que o deck seja editado no meio.
     const physList = m.me.list && m.me.deck === activeDeck?.name ? m.me.list : activeDeck ? listId(activeDeck) : undefined
     m = {
@@ -1449,6 +1472,7 @@ export default function App() {
       accs: session && oppAccRef.current ? [session.user, oppAccRef.current] : m.accs,
       me: { name: me.name, deck: vs?.deckName ?? activeDeck?.name ?? '', leader: vs?.leader?.id ?? m.me.leader, list: vs ? vs.list : physList },
       opp: { name: oppNameRef.current, deck: oppBoard?.deckName ?? m.opp.deck, leader: oppBoard?.leader?.id ?? m.opp.leader },
+      sealed: vs?.sealed || oppBoard?.sealed ? 'online' : m.sealed,
       result: gameOver ? (gameOver.won ? 'win' : 'loss') : m.result,
       frames: pushFrame(m.frames, frame),
       log: mlog,
@@ -1659,7 +1683,7 @@ export default function App() {
 
   msgCtx.current = { actRef, battleRef, byIdRef, cardsRef, effectsRef, fireRxRef, oppAccRef, oppBlkRef, oppBoardRef, oppNameRef, oppRef, reqMsgRef, revealRef, roomRef, seriesMsgRef, turnRef, vsRef, addLog, notify, setOweBlock, setAsks, setBattle, setBattleHidden, setChooseAsk, setClock, setDice, setEmote, setFirst, setGameOver, setHandAsk, setHandPop, setMyTokens, setOnAir, setOpp, setOppLook, setOppBoard, setOppIds, setOppTokens, setRepAsk, setTurn, setVerWarn }
   const newVerEl = newVersion && <VersionWarning text={`Saiu uma versão nova do app. Seu app está numa versão mais antiga: recarregue para atualizar${room ? ' (a partida volta sozinha)' : ''}.`} onClose={() => setNewVersion(false)} />
-  setErrorScreen(room ? 'partida online' : watching ? 'assistindo uma partida' : daily ? 'desafio do dia' : puzzle ? 'desafio entre amigos' : lessonPlay ? 'aula por líder' : guided ? 'partida guiada' : tmatch ? 'partida de torneio' : train ? 'treino de confronto' : solo ? 'prática solo' : showDecks ? 'montar deck' : 'início')
+  setErrorScreen(room ? 'partida online' : watching ? 'assistindo uma partida' : daily ? 'desafio do dia' : puzzle ? 'desafio entre amigos' : lessonPlay ? 'aula por líder' : guided ? 'partida guiada' : from ? 'partida a partir do replay' : tmatch ? 'partida de torneio' : train ? (train.setup.sealed ? 'modo selado' : 'treino de confronto') : solo ? 'prática solo' : showDecks ? 'montar deck' : 'início')
   if (!room && watching) {
     return (
       <>
@@ -1718,6 +1742,19 @@ export default function App() {
     )
   }
 
+  if (!room && from) {
+    return (
+      <PlayFrom value={{ decks: playDecks, start: startFromReplay }}>
+        <SoloPractice key={from.n} decks={playDecks} byId={byId} onOpenDecks={() => {}} onExit={() => setFrom(null)} from={{ start: from.start, onAgain: () => startFromReplay(from.start) }} />
+        <HoverPreview />
+        {newVerEl}
+        <DragArrow />
+        <FxLayer byId={byId} />
+        <MobileNav />
+      </PlayFrom>
+    )
+  }
+
   if (!room && (solo || guided || tmatch || train)) {
     const exit = () => {
       if (tmatch) {
@@ -1732,7 +1769,7 @@ export default function App() {
       setTrain(null)
     }
     return (
-      <>
+      <PlayFrom value={tmatch ? null : { decks: playDecks, start: startFromReplay }}>
         <SoloPractice
           key={tmatch ? `t${tmatch.code}${tmatch.r}${tmatch.m}${tmatch.g ?? ''}` : train ? `treino${train.n}` : guided ? 'guiada' : 'solo'}
           decks={playDecks}
@@ -1784,13 +1821,13 @@ export default function App() {
       <DragArrow />
         <FxLayer byId={byId} />
         <MobileNav />
-      </>
+      </PlayFrom>
     )
   }
 
   if (!room) {
     return (
-      <>
+      <PlayFrom value={{ decks: playDecks, start: startFromReplay }}>
       <Lobby
         name={name}
         setName={setName}
@@ -1859,6 +1896,8 @@ export default function App() {
         onChallenges={() => setChallenges('lista')}
         onLessons={() => setLessons({})}
         onTrain={() => setShowTrain(true)}
+        onSealed={() => setShowSealed(true)}
+        sealed={showSealed ? { run: sealedRun, onRun: setSealedRun, onPlay: startTrain, onClose: () => setShowSealed(false) } : undefined}
         onTourneyBot={setTmatch}
         onHistory={() => setShowHistory(true)}
         byId={byId}
@@ -1906,7 +1945,7 @@ export default function App() {
           }}
         />
       )}
-      {showTrain && <TrainView pick={typeof showTrain === 'object' ? showTrain.deck : undefined} decks={playDecks} deckIdx={deckIdx} byId={byId} onStart={startTrain} onClose={() => setShowTrain(false)} />}
+      {showTrain && <TrainView pick={typeof showTrain === 'object' ? showTrain.deck : undefined} decks={plainDecks} deckIdx={deckIdx} byId={byId} onStart={startTrain} onClose={() => setShowTrain(false)} />}
       {showHistory && <HistoryView byId={byId} session={session} onClose={() => setShowHistory(false)} />}
       {replayId && (
         <SharedReplay
@@ -1924,7 +1963,7 @@ export default function App() {
         {newVerEl}
       <DragArrow />
       {toast && <div className="toast">{toast}</div>}
-      </>
+      </PlayFrom>
     )
   }
 
@@ -2455,7 +2494,7 @@ export default function App() {
                 reset={resetVs}
                 onConcede={canConcede ? () => setConfirmLoss(true) : undefined}
                 byId={byId}
-                decks={playDecks}
+                decks={tableDecks}
                 deckIdx={deckIdx}
                 setDeckIdx={setDeckIdx}
                 onOpenDecks={() => setShowDecks(true)}

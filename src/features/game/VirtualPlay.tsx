@@ -356,7 +356,7 @@ export function VirtualPlay({ state: s, act, reset, byId, decks, deckIdx, setDec
     const d = decks[deckIdx] ?? decks[0]
     const errs = d && byId.size ? validateDeck(d, byId) : []
     const fmt = getFormat()
-    const fmtWarn = d && byId.size && !errs.length ? formatIssues(d, byId, fmt) : []
+    const fmtWarn = d && byId.size && !errs.length && !d.sealed ? formatIssues(d, byId, fmt) : []
     return (
       <div className="panel vplay vp-prep">
         {d?.leader && <CardImg key={d.leader} id={d.leader} alt="" className="prep-leader" card={byId.get(d.leader)} />}
