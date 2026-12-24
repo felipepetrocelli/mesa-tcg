@@ -3,7 +3,6 @@
 .ava img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .half-head h2 { display: flex; align-items: center; gap: 6px; }
 .hh-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.opp-half.is-virtual .opp-hand { padding-left: 150px; }
 
 /* Arte de cada id de shared/look.ts */
 [data-mat='noite'] { --mat: url('../../assets/look/mat-noite.svg'); }

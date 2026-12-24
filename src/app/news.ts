@@ -17,6 +17,7 @@ export type NewsItem = {
  * Função nova ⇒ uma entrada no começo, no mesmo envio que publica a função. Passou de umas 20? Tire as últimas.
  */
 export const NEWS: NewsItem[] = [
+  { id: 'nome-e-relogio', icon: 'clock', title: 'Nome e relógio na mesa', text: 'Com o relógio ligado em “Sala e opções”, o tempo que resta a cada jogador fica ao lado do nome dele, junto da mesa.', go: 'online' },
   { id: 'modo-selado', icon: 'gift', title: 'Modo selado', text: 'Abra 6 boosters virtuais, monte um deck só com o que sair e jogue contra o robô ou com um amigo.', go: 'selado' },
   { id: 'jogar-do-turno', icon: 'robot', title: 'Jogar de novo de um turno', text: 'No replay, clique em “Jogar daqui” e continue a partida contra o robô, para testar outra jogada.', go: 'historico' },
   { id: 'aulas-conta', icon: 'book', title: 'Aulas em todos os aparelhos', text: 'Com login, o progresso das aulas por líder fica na sua conta: comece no computador e continue no celular.', go: 'aulas' },

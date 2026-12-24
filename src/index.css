@@ -407,8 +407,8 @@ button.don-chip:hover { outline: 2px solid var(--accent-2); }
 .play { --cw: clamp(44px, 6.4vh, 100px); }
 .opp-half.is-virtual { --cw: clamp(38px, 5.4vh, 88px); }
 .opp-half.is-virtual { position: relative; }
-.half-head.inline { position: absolute; top: 0; left: 0; z-index: 1; }
-.opp-half.is-virtual .opp-hand { padding-left: 120px; min-height: 26px; }
+.half-head.inline { flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; }
+.opp-half.is-virtual .opp-hand { min-height: 26px; }
 .mat.mine { grid-template-areas: 'life chars chars chars chars' 'life leader stage . deck' 'cost cost cost cost trash'; }
 .mat.theirs { grid-template-areas: 'trash cost cost cost cost' 'deck . stage leader life' 'chars chars chars chars life'; }
 .a-dondeck { display: none; }
@@ -667,11 +667,7 @@ button.mini, .a-btns .mini { font-size: var(--fs-xs); padding: 2px 8px; }
 .vback .vb-n, .vback .vb-l { background: rgba(10, 12, 30, 0.72); padding: 0 6px; border-radius: 6px; line-height: 1.25; }
 .life-card { background: url('./assets/card-back-h.webp') center / cover no-repeat; border: 1px solid #1d1f3d; }
 .mini-back { background: url('./assets/card-back.webp') center / cover no-repeat; border: 1px solid #1d1f3d; }
-.clock { display: flex; flex-direction: column; gap: 4px; }
-.clock label { display: flex; gap: 6px; align-items: center; }
-.clock select { padding: 2px 6px; margin: 0; }
-.clock-faces { display: flex; gap: 6px; }
-.cf { flex: 1; text-align: center; padding: 4px 6px; border-radius: 8px; background: #1b2433; border: 1px solid var(--border); font-variant-numeric: tabular-nums; font-weight: 700; font-size: var(--fs-sm); opacity: 0.7; }
+.cf { display: inline-flex; align-items: center; gap: 4px; flex: none; width: max-content; padding: 1px 8px; border-radius: 8px; background: #1b2433; border: 1px solid var(--border); color: var(--text); font-variant-numeric: tabular-nums; font-weight: 700; font-size: var(--fs-sm); line-height: 1.5; }
 .cf.run { opacity: 1; border-color: var(--ok-2); box-shadow: 0 0 8px #2ecc7155; }
 .cf.low { color: #ff6b5f; }
 .vactions { padding-right: 40px !important; }
