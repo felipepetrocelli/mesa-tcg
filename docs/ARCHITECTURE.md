@@ -107,6 +107,7 @@ A partida em si o servidor não vê (vai direto entre os navegadores), então o 
 | `features/group/` | grupos e lojas (`GroupView`): apresentação, ranking do mês, torneios e membros; `GroupChat`: recados; regras em `/shared/group.ts` |
 | `features/challenges/` | desafios entre amigos: `draft` (a mesa que está sendo montada), `ChallengeEditor` (montagem), `ChallengesView` (lista, mandar e placar), `FriendPuzzle` (a partida), `challenges` (servidor e tentativas) |
 | `features/lessons/` | aulas por líder: `lessons` (situações), `lessonSync` (progresso, no navegador e na conta), `LessonsView` (lista, aula e perguntas), `LessonPuzzle` (mesa de vencer no turno) |
+| `features/sealed/` | modo selado: `sealed` (boosters, montagem automática e a rodada salva, sem tela) e `SealedView` (abrir, montar e jogar) |
 | `features/highlights/` | partidas em destaque: `candidate` (quais podem entrar, o que é enviado), `highlights` (servidor), `HighlightsView`, `HighlightAsks` (pedido de autorização), `NominateDialog` |
 | `features/meta/` | meta do app (`MetaView`): Líderes que mais vencem e contra quem perdem; as contas ficam em `/shared/meta.ts` |
 | `features/goals/` | conquistas e missões semanais na tela (`goals`, `Goals`, `GoalsView`); as regras ficam em `/shared/goals.ts` |
@@ -156,6 +157,13 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 ### Cartas novas
 - A coleção nova aparece sozinha: o catálogo (punk-records) vem da internet a cada abertura, e `newCards.ts` compara as coleções dele com as que o jogador já viu (`mesa.sets.v1`, só no navegador). Não é preciso publicar nada quando sai uma coleção. A faixa da tela inicial é `NewSetBar`; a tela, `NewCardsView`.
 - Trocas (`suggestSwaps`): contas sobre líder, tipo, texto do efeito, custo, poder e counter, mais a lista do meta (`data/metaLists`) quando ela já tem cartas da coleção. Essa lista é atualizada à mão. O que o meta usa com o líder nunca sai para entrar carta fora do meta. Nada muda no deck sem o jogador clicar.
+
+### Modo selado
+- Regra oficial ("Rules for Sealed"): 6 boosters, 40 cartas, qualquer cor, sem limite de cópias nem lista de banidas; o Líder não sai dos boosters. `validateDeck` segue isso quando o deck tem `sealed`. Boosters de graça, sem compra nem moeda.
+- O conteúdo do booster (`openPack`) usa médias relatadas por caixa: a Bandai não publica as chances.
+- Uma rodada por vez, só neste navegador (`mesa.sealed.v1`). O deck pronto entra no fim de `playDecks` e nunca em `decks`: não vai para a conta nem aparece em "Meus decks" (`isMine`). Lista que só aceita deck de 50 usa `plainDecks`.
+- Contra o robô é a mesa do treino de confronto com `setup.sealed` (a rodada): placar e partida guardada são separados dos do treino. O robô abre os próprios boosters e monta com `autoBuild`.
+- Com amigo, só em sala por código. Partida rápida e salas abertas recusam o selado. O tabuleiro leva `sealed`, e aí o resultado vai sem os Líderes, para não entrar no meta nem no histórico contra cada Líder.
 
 ### Liga entre amigos
 - Só quem perdeu registra: no fim da partida no app (`onLoss`, em `worker/routes/profile.ts`, entra em todas as ligas da dupla) ou pelo botão "Perdi" da tela da liga, para partidas sem o app. Contam no máximo `per_pair` partidas por dupla.

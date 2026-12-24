@@ -6,7 +6,7 @@ import type { StatRow } from '../profile/stats'
 
 /** Quem começa: alternado, sorteado, sempre você ou sempre o robô. */
 export type TrainStart = 'alt' | 'draw' | 'me' | 'bot'
-export type TrainSetup = { mine: Deck; foe: Deck; level: BotLevel; start: TrainStart }
+export type TrainSetup = { mine: Deck; foe: Deck; level: BotLevel; start: TrainStart; /** Partida do modo selado: a rodada. O placar é o dela, fora dos confrontos. */ sealed?: string }
 
 type Matchup = Pick<StatRow, 'deck' | 'leader' | 'oppDeck' | 'oppLeader' | 'level'>
 /** Um confronto é o par de decks (nome e líder) num nível do robô. */

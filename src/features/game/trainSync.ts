@@ -1,7 +1,7 @@
 /** Partidas de treino na conta. Neste navegador elas são linhas de `mesa.stats.v1`; `acc` marca as que já estão na conta. */
 import { TRAIN_BATCH, type TrainGame } from '../../../shared/training'
 import { accountAvailable, call, loadSession, type Session } from '../account/account'
-import { mergeTrain } from './training'
+import { mergeTrain, rowsOf, setupMatchup, type TrainSetup } from './training'
 import { clearStats, loadStats, saveStats, untrain, type StatRow } from '../profile/stats'
 
 /** As partidas de treino de quem está usando o app: as desta conta e as jogadas sem conta. */
@@ -9,6 +9,9 @@ export function loadTrain(): StatRow[] {
   const user = accountAvailable ? loadSession()?.user : undefined
   return loadStats().filter((r) => r.train && (!user || !r.acc || r.acc === user))
 }
+/** Partidas que contam no placar desta mesa: as do confronto ou, no modo selado, as da rodada. Da mais nova para a mais antiga. */
+export const setupRows = (s: TrainSetup): StatRow[] => (s.sealed ? sealedRows(s.sealed) : rowsOf(loadTrain(), setupMatchup(s)))
+export const sealedRows = (run: string): StatRow[] => loadStats().filter((r) => r.sealed === run).sort((a, b) => b.at - a.at)
 const post = <T>(s: Session, path: string, data: object) => call<T>(path, { method: 'POST', token: s.token, body: JSON.stringify(data) })
 const toGame = (r: StatRow): TrainGame => ({ id: r.id, at: r.at, deck: r.deck, leader: r.leader, oppDeck: r.oppDeck, oppLeader: r.oppLeader, result: r.result, turns: r.turns, level: r.level ?? 'normal', first: r.first === true })
 

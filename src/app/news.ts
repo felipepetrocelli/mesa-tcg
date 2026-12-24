@@ -1,7 +1,7 @@
 import type { IconName } from '../shared/Icon'
 
 /** Para onde o botão da novidade leva (a tela inicial sabe abrir cada um). */
-export type NewsGo = 'online' | 'robo' | 'treino' | 'desafio' | 'visual' | 'decks' | 'colecao' | 'cartas' | 'meta' | 'destaques' | 'liga' | 'historico' | 'missoes' | 'desafiar' | 'grupos' | 'perfil' | 'agenda' | 'confrontos' | 'aulas'
+export type NewsGo = 'online' | 'robo' | 'treino' | 'desafio' | 'visual' | 'decks' | 'colecao' | 'cartas' | 'meta' | 'destaques' | 'liga' | 'historico' | 'missoes' | 'desafiar' | 'grupos' | 'perfil' | 'agenda' | 'confrontos' | 'aulas' | 'selado'
 export type NewsItem = {
   /** Fica salvo no navegador de quem já viu: não mude nem reaproveite. */
   id: string
@@ -17,6 +17,7 @@ export type NewsItem = {
  * Função nova ⇒ uma entrada no começo, no mesmo envio que publica a função. Passou de umas 20? Tire as últimas.
  */
 export const NEWS: NewsItem[] = [
+  { id: 'modo-selado', icon: 'gift', title: 'Modo selado', text: 'Abra 6 boosters virtuais, monte um deck só com o que sair e jogue contra o robô ou com um amigo.', go: 'selado' },
   { id: 'jogar-do-turno', icon: 'robot', title: 'Jogar de novo de um turno', text: 'No replay, clique em “Jogar daqui” e continue a partida contra o robô, para testar outra jogada.', go: 'historico' },
   { id: 'aulas-conta', icon: 'book', title: 'Aulas em todos os aparelhos', text: 'Com login, o progresso das aulas por líder fica na sua conta: comece no computador e continue no celular.', go: 'aulas' },
   { id: 'defesa-ao-lado', icon: 'shield', title: 'Mesa à vista na defesa', text: 'A janela de defesa abre ao lado, sem cobrir as cartas. E o botão “Desistir” fica junto da mão: o oponente vence na hora.', go: 'online' },

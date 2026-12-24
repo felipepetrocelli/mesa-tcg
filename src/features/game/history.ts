@@ -23,6 +23,8 @@ export type Match = {
   watched?: boolean
   /** Partida do "Treinar um confronto": entra na taxa de vitória do confronto. */
   train?: boolean
+  /** Modo selado: a rodada (contra o robô) ou 'online'. Fica fora das contas por Líder. */
+  sealed?: string
   /** Online com login dos dois lados: a minha conta e a do oponente (para indicar aos destaques). */
   accs?: [string, string]
   /** Você começou a partida. */

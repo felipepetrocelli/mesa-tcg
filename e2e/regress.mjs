@@ -2018,6 +2018,133 @@ test('celular: segurar a carta, travar e trocar o idioma (22/12)', async (errs) 
   assert.equal(await P.locator('.hover-preview').count(), 0)
 })
 
+for (const mobile of [false, true])
+  test(`modo selado: abrir boosters, montar, jogar contra o robô e voltar com o placar (23/12, ${mobile ? 'celular' : 'PC'})`, async (errs) => {
+    const web = await serveDist()
+    const shot = async (P, n) => process.env.SHOTS && (await P.waitForTimeout(2500), await P.screenshot({ path: `${process.env.SHOTS}/selado-${mobile ? 'celular' : 'pc'}-${n}.png` }))
+    try {
+      const R = await page(browser, { errs, mobile })
+      R.on('dialog', (d) => void d.accept())
+      await R.addInitScript(() => localStorage.setItem('mesa.botFast', '1'))
+      const run = () => R.evaluate(() => JSON.parse(localStorage.getItem('mesa.sealed.v1')))
+      const inside = async () => {
+        const b = await R.locator('.dialog.sealed').boundingBox(), v = R.viewportSize()
+        assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.width <= v.width + 1 && b.y + b.height <= v.height + 1, 'janela fora da tela')
+        assert.ok(await R.evaluate(() => { const d = document.querySelector('.dialog.sealed .dialog-body'); return d.scrollWidth <= d.clientWidth + 1 }), 'rola para o lado')
+      }
+      const open = async () => {
+        await homeTab(R, 'Treinar')
+        await R.click('.lp-tiles >> text=Modo selado')
+        await R.waitForSelector('.dialog.sealed')
+      }
+      await R.goto(web.url)
+      await open()
+      await R.waitForSelector('.sl-start select')
+      await inside()
+      await shot(R, '1-comeco')
+      await R.click('text=Pegar meus 6 boosters')
+      await R.waitForSelector('.sl-pack')
+      await shot(R, '2-booster')
+      await R.click('.sl-pack')
+      await R.waitForSelector('.sl-grid.open')
+      assert.equal(await R.locator('.sl-grid.open .sl-card').count(), 12)
+      await inside()
+      await shot(R, '3-aberto')
+      // Recarregar no meio não troca as cartas nem fecha os boosters já abertos.
+      const before = await run()
+      await R.goto(web.url)
+      await open()
+      await R.waitForSelector('text=Boosters abertos: 1 de 6')
+      assert.deepEqual((await run()).packs, before.packs)
+      await R.click('text=Abrir todos de uma vez')
+      await R.waitForSelector('.sl-scroll .sl-card')
+      await inside()
+      await shot(R, '4-lider')
+      assert.ok(await R.locator('.sl-foot button.primary').isDisabled(), 'dá para jogar sem deck')
+      await R.locator('.sl-scroll .sl-card .sl-img').first().click()
+      await R.click('text=Montar para mim')
+      await R.waitForSelector('text=Deck (40/40)')
+      await shot(R, '5-cartas')
+      // Tirar uma carta trava o jogo; pôr de volta libera.
+      const out = R.locator(`.sl-card[data-card-id="${await R.locator('.sl-card.in').first().getAttribute('data-card-id')}"] .col-ctl button`)
+      await out.first().click()
+      await R.waitForSelector('text=Deck (39/40)')
+      assert.ok(await R.locator('.sl-foot button.primary').isDisabled(), 'jogou com 39 cartas')
+      await out.last().click()
+      await R.waitForSelector('text=Deck (40/40)')
+      await R.click('text=Deck (40/40)')
+      await inside()
+      await shot(R, '6-deck')
+      await R.click('text=Jogar contra o robô')
+      await R.click('text=/Manter mão e colocar \\d+ vidas/')
+      await R.waitForFunction(() => window.__solo?.turn >= 1, null, { timeout: 20000 })
+      const g = await R.evaluate(() => window.__solo)
+      for (const s of g.p) assert.equal(s.deck.length + s.hand.length + s.life.length + s.trash.length + s.chars.length + (s.stage ? 1 : 0), 40)
+      const r = await run()
+      const got = {}
+      for (const id of r.foePacks.flat()) got[id] = (got[id] ?? 0) + 1
+      for (const [id, n] of Object.entries(r.foe.cards)) assert.ok(n <= got[id], `o robô usou ${id} sem ter aberto`)
+      await shot(R, '7-partida')
+      if (mobile) await R.click('.mob-nav')
+      await R.click('.solo-side >> text=Desistir')
+      await R.waitForSelector('.gameover.lost .train-score')
+      await R.click('.gameover >> text=Voltar ao selado')
+      await R.waitForSelector('.sl-foot .train-score')
+      const row = await R.evaluate(() => JSON.parse(localStorage.getItem('mesa.stats.v1'))[0])
+      assert.equal(row.sealed, r.id)
+      assert.equal(row.train, undefined, 'entrou no treino de confronto')
+      // Com um amigo: o deck fica escolhido, a sala por código vale e a partida rápida não.
+      await R.click('text=Jogar com um amigo')
+      await R.waitForSelector('.lp-online')
+      await R.fill('#lp-name', 'Felipe')
+      assert.match(await R.locator('.lp-deck select').evaluate((x) => x.selectedOptions[0].textContent), /^Selado .*40 cartas/)
+      await R.waitForSelector('text=Você está com o deck selado')
+      assert.ok(await R.locator('.lp-cta:has-text("Criar sala")').isEnabled())
+      for (const b of await R.locator('.quick-btn, .lp-rooms > button').all()) if (/rápida|Abrir a minha/.test(await b.innerText())) assert.ok(await b.isDisabled(), 'selado contra desconhecido')
+      assert.equal(await R.evaluate(() => JSON.parse(localStorage.getItem('mesa.decks.v1') ?? '[]').length), 0, 'o selado entrou em Meus decks')
+      await shot(R, '8-amigo')
+    } finally {
+      web.close()
+    }
+  })
+
+test('modo selado em sala: os dois com deck de 40 cartas, e a partida sai marcada (23/12)', async (errs) => {
+  const web = await serveDist()
+  try {
+    const [A, B] = [await page(browser, { errs }), await page(browser, { errs })]
+    for (const [P, name] of [[A, 'Felipe'], [B, 'Rival']]) {
+      await P.goto(web.url)
+      await P.click('.lp-tiles >> text=Modo selado')
+      await P.click('text=Pegar meus 6 boosters')
+      await P.click('text=Abrir todos de uma vez')
+      await P.locator('.sl-scroll .sl-card .sl-img').first().click()
+      await P.click('text=Montar para mim')
+      await P.waitForSelector('text=Deck (40/40)')
+      await P.click('text=Jogar com um amigo')
+      await P.fill('#lp-name', name)
+    }
+    await A.click('text=Criar sala')
+    await A.waitForSelector('.status.aguardando', { timeout: 20000 })
+    await B.fill('input[placeholder="Código da sala"]', (await A.textContent('.room code')).trim())
+    await B.click('.join button:text-is("Entrar")')
+    await A.waitForSelector('.status.conectado', { timeout: 30000 })
+    for (let i = 0; i < 60 && !(await A.locator('.dice-btns').count()) && !(await B.locator('.dice-btns').count()); i++) await A.waitForTimeout(250)
+    await A.waitForTimeout(1500)
+    const C = (await A.locator('.dice-btns button:text-is("Eu começo")').count()) ? A : B
+    await C.click('.dice-btns button:text-is("Eu começo")')
+    await A.waitForTimeout(800)
+    assert.equal(await A.locator('.rule-errs').count(), 0, 'o deck selado foi recusado na mesa')
+    await keepHands(A, B)
+    await A.waitForTimeout(1500)
+    await A.click('button:has-text("Desistir")')
+    await A.click('.end-confirm >> text=Sim, desistir')
+    await B.waitForSelector('.gameover.won', { timeout: 5000 })
+    await A.waitForFunction(() => JSON.parse(localStorage.getItem('mesa.stats.v1') ?? '[]')[0]?.sealed === 'online', null, { timeout: 15000 })
+  } finally {
+    web.close()
+  }
+})
+
 /** Finge que saiu a OP-19: as cartas da OP-18 com outro código, num pacote novo. */
 async function fakeNewSet(P) {
   const re = (id) => id.replace('OP18-', 'OP19-')

@@ -7,6 +7,10 @@ export const SOLO_SAVE = 'mesa.solo.save'
 /** Treino de confronto: guardado à parte, para um não apagar o outro. */
 export const TRAIN_SAVE = 'mesa.train.save'
 
+/** Partida do modo selado contra o robô. */
+export const SEALED_SAVE = 'mesa.sealed.save'
+export const trainKey = (s?: TrainSetup) => (s?.sealed ? SEALED_SAVE : TRAIN_SAVE)
+
 export type SoloSave = { at: number; g: Snap; bot: boolean; train?: TrainSetup }
 
 export function loadSolo(key: string): SoloSave | null {

@@ -1,5 +1,6 @@
 /** Novidades do app (src/app/news.ts). */
 export default {
+  'Abra 6 boosters virtuais, monte um deck só com o que sair e jogue contra o robô ou com um amigo': 'Open 6 virtual boosters, build a deck using only what you pull and play against the bot or a friend',
   'Jogar de novo de um turno': 'Replay from any turn',
   'No replay, clique em “Jogar daqui” e continue a partida contra o robô, para testar outra jogada': 'In a replay, click “Play from here” and continue the match against the bot, to try another play',
   'Aulas em todos os aparelhos': 'Lessons on all your devices',
