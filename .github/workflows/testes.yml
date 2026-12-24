@@ -1,4 +1,4 @@
-# Testes automáticos a cada envio para o GitHub: regras dos efeitos, bugs já reportados e um campeonato curto de robôs.
+# Testes automáticos a cada envio para o GitHub: regras dos efeitos, bugs já reportados, duas contas jogando e um campeonato curto de robôs.
 name: Testes
 on:
   push:
@@ -24,5 +24,5 @@ jobs:
         run: npx playwright-core install --with-deps chromium
       - name: Build de teste (PeerJS local)
         run: npm run build:e2e
-      - name: Bugs já reportados + campeonato de robôs
+      - name: Bugs já reportados + duas contas + campeonato de robôs
         run: npm run test:e2e

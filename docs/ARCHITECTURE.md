@@ -53,6 +53,12 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 - Achar a linha do código: `node scripts/error-where.mjs <versão> < detalhes.txt`.
 - Tela nova em `App.tsx` ⇒ acrescente o nome dela em `setErrorScreen`.
 
+### Teste com duas contas
+- `e2e/accounts.mjs`: ana e beto criam a conta, viram amigos, entram em duas ligas e num grupo e jogam 7 partidas: partida rápida até o último golpe, revanche, partida em que a internet de quem perdeu cai, melhor de 3 e partida da agenda. No fim, ranking, ligas, grupo e placar entre amigos são conferidos nas telas dos dois.
+- Usa o servidor de verdade (`worker/`) com Postgres em memória e PeerJS local; não toca nos dados dos jogadores. Roda em todo PR e em todo push no `main` (`testes.yml`). A Cloudflare publica o `main` sem esperar por ele: **só junte o PR com "Testes" verde**.
+- Os passos dependem um do outro: o primeiro que falha para o teste e salva fotos das duas telas. Função nova que muda resultado ou placar ⇒ um passo aqui.
+- A mesma dupla com o mesmo perdedor em menos de 30 s conta como partida repetida no servidor; por isso o teste envelhece as partidas já gravadas (`settled`).
+
 ### Publicação do site
 - A Cloudflare publica cada push no `main`, uma compilação por vez: `npm run build` (com os testes) e depois o envio. Com vários pushes seguidos ela pode pular os do meio e publicar só o último.
 - `.github/workflows/publicacao.yml` roda `scripts/watch-deploy.mjs` a cada push no `main`: espera o commit aparecer em `/version.json`. Se a Cloudflare der erro ou passar de 40 minutos, o app avisa os admins no aparelho (`POST /api/deploy/alert`) e a execução fica vermelha, o que faz o GitHub mandar e-mail.

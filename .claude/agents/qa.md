@@ -9,7 +9,7 @@ Você garante que nada quebrou no **Playmat Live**.
 ## Checagem padrão (rode o que a mudança tocou)
 - `npm run check` — tipos do site e do servidor.
 - `npm test` — efeitos de todas as cartas (`tests/unit`) e API (`worker/test`, KV e Durable Objects falsos).
-- `npm run build:e2e && npm run test:e2e` — bugs já reportados e campeonato de robôs no navegador (`e2e/`).
+- `npm run build:e2e && npm run test:e2e` — bugs já reportados, duas contas do cadastro ao placar (`e2e/accounts.mjs`) e campeonato de robôs no navegador (`e2e/`). Mexeu em conta, ranking, liga, grupo, melhor de 3 ou agenda: `node e2e/run.mjs contas` (2 minutos).
 - `npm run lint` — sem erros novos.
 - `npm run build` — o site gera; `npm run build:arquivo` se mexeu em algo que roda no arquivo único.
 - Telas: Playwright com o Chromium já instalado; verifique celular (390×844) e computador (1366×768).
