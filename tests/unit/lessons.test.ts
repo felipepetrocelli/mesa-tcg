@@ -11,7 +11,7 @@ import { dailyStart, type Daily } from '../../src/features/game/daily'
 import { Lethal } from '../../src/features/game/lethal'
 import { rootOf } from '../../src/features/game/puzzleCheck'
 import type { Cards } from '../../src/features/game/sim'
-import { DRILLS, nextDrill, withDone } from '../../src/features/lessons/lessons'
+import { DRILLS, mergeDone, nextDrill, withDone } from '../../src/features/lessons/lessons'
 
 const read = (p: string) => JSON.parse(fs.readFileSync(new URL(p, import.meta.url), 'utf8'))
 const texts: Record<string, [string | null, string | null]> = read('../fixtures/effects.json')
@@ -73,6 +73,7 @@ test('progresso: cada situação conta uma vez, e a próxima é a primeira que f
   let l = withDone({}, 'OP01-001', 'hand')
   l = withDone(l, 'OP01-001', 'hand')
   assert.deepEqual(l, { 'OP01-001': ['hand'] })
+  assert.deepEqual(mergeDone(l, { 'OP01-001': ['win0', 'hand'], 'OP01-002': ['turn'] }), { 'OP01-001': ['hand', 'win0'], 'OP01-002': ['turn'] })
   assert.equal(nextDrill(['hand'], 'hand'), 'turn')
   assert.equal(nextDrill(['turn', 'win0', 'win1'], 'win1'), 'hand')
   assert.equal(nextDrill([...DRILLS], 'win1'), null)

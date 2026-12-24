@@ -214,6 +214,54 @@ for (const mobile of [false, true])
     }
   })
 
+// Com a API de verdade: o progresso das aulas vai de um aparelho para o outro, e outra conta no mesmo navegador não o herda.
+test('aulas na conta, em dois aparelhos (23/12)', async (errs) => {
+  const srv = spawn(process.execPath, [`${ROOT}/e2e/api-server.mjs`], { stdio: ['ignore', 'pipe', 'inherit'] })
+  try {
+    const url = await new Promise((ok, no) => (srv.stdout.once('data', (d) => ok(String(d).trim())), srv.once('exit', () => no(new Error('a API não subiu')))))
+    const register = async (user) => (await fetch(`${url}api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user, pass: 'segredo1' }) })).json()
+    const [ana, beto] = [await register('ana'), await register('beto')]
+    const login = (P, u) => P.evaluate((s) => localStorage.setItem('mesa.account.v1', JSON.stringify(s)), { user: u.user, token: u.token })
+    const list = async (P, note) => {
+      await P.goto(`${url}?aulas`)
+      await P.waitForSelector(`.ls-dialog >> text=${note}`)
+      return P.textContent('.ls-grid button:has-text("OP18-060")')
+    }
+    // Sem conta, no PC: fica no navegador. Ao entrar, sobe.
+    const PC = await page(browser, { errs })
+    assert.match(await list(PC, 'O progresso fica guardado só neste navegador'), /0 de 4/)
+    await PC.click('.ls-grid button:has-text("OP18-060")')
+    await PC.click('.ls-dialog >> text=Treinar as situações')
+    await PC.click('.ls-drills button:has-text("Mão inicial")')
+    await PC.click('.ls-opts >> text=Ficar com esta mão')
+    await PC.waitForSelector('.ls-answer')
+    await login(PC, ana)
+    assert.match(await list(PC, 'O progresso fica guardado na sua conta'), /1 de 4/)
+    // No celular ele chega, e o acerto feito lá volta para o PC.
+    const M = await page(browser, { errs, mobile: true })
+    await M.goto(url)
+    await login(M, ana)
+    assert.match(await list(M, 'O progresso fica guardado na sua conta'), /1 de 4/)
+    if (process.env.SHOTS) await M.locator('.ls-dialog >> text=O progresso fica guardado na sua conta').scrollIntoViewIfNeeded()
+    if (process.env.SHOTS) await M.waitForTimeout(1500).then(() => M.screenshot({ path: `${process.env.SHOTS}/aulas-celular.png` }))
+    await M.click('.ls-grid button:has-text("OP18-060")')
+    await M.click('.ls-dialog >> text=Treinar as situações')
+    await M.click('.ls-drills button:has-text("A melhor jogada")')
+    const saved = M.waitForResponse((r) => /api\/lessons/.test(r.url()))
+    await M.click('.ls-opts >> text=Ativar o efeito de')
+    assert.match(await M.textContent('.ls-answer'), /Isso mesmo!/)
+    await saved
+    assert.match(await list(PC, 'O progresso fica guardado na sua conta'), /2 de 4/)
+    // Beto entra no mesmo PC: começa do zero, e a Ana recupera o dela depois.
+    await login(PC, beto)
+    assert.match(await list(PC, 'O progresso fica guardado na sua conta'), /0 de 4/)
+    await login(PC, ana)
+    assert.match(await list(PC, 'O progresso fica guardado na sua conta'), /2 de 4/)
+  } finally {
+    srv.kill()
+  }
+})
+
 // Desafio entre amigos: montar no PC, conferir, testar, mandar; o amigo resolve no celular e o placar chega em quem criou.
 test('desafio entre amigos: montar, mandar, resolver no celular e ver o placar (23/12)', async (errs) => {
   const srv = spawn(process.execPath, [`${ROOT}/e2e/api-server.mjs`], { stdio: ['ignore', 'pipe', 'inherit'] })
