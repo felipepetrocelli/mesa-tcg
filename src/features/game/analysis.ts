@@ -3,7 +3,8 @@
  * e aponta os turnos em que ela mais mudou. Só olha o que o replay já guarda, então vale para partidas antigas também.
  */
 import type { Card } from '../decks/cards'
-import type { Frame, Match } from './history'
+import type { Frame } from './frames'
+import type { Match } from './history'
 import type { PublicBoard, VCard } from './virtual'
 
 /** Poder impresso dos Personagens em campo, em milhares. */
@@ -137,6 +138,17 @@ function factsOf(m: Match, frames: Frame[], s: Span, prev: Span | undefined, who
     else if (s.t > 2 && !ended) out.push(`${nm[who]} não atacou`)
   }
   if (s.last[who].donActive >= 2 && !ended) out.push(`${nm[who]} terminou com ${s.last[who].donActive} DON!! sem usar`)
+  return out
+}
+
+/** Os turnos da partida e de quem é cada um (só os que têm os dois tabuleiros). */
+export function turnsOf(frames: Frame[]): (Span & { who: Who })[] {
+  const out: (Span & { who: Who })[] = []
+  let who: Who | undefined
+  spans(frames).forEach((s, i, sp) => {
+    const w = owner(frames, s, sp[i - 1], who)
+    if (w) out.push({ ...s, who: (who = w) })
+  })
   return out
 }
 

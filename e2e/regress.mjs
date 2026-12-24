@@ -1338,6 +1338,82 @@ test('análise no fim da partida: robôs, histórico no celular e online (22/12)
   assert.match(await Q.locator('.an-body').innerText(), /→ 100%/)
 })
 
+test('jogar a partir de um turno do replay: mesa igual, fora das estatísticas, recomeça e completa partida antiga (23/12)', async (errs) => {
+  const web = await serveDist()
+  try {
+    const R = await page(browser, { errs })
+    await R.addInitScript(() => {
+      localStorage.setItem('mesa.soloBot', '2')
+      localStorage.setItem('mesa.botFast', '1')
+    })
+    await R.goto(web.url)
+    await R.click('.mode-pick >> text=Deck virtual')
+    await R.click('.lp-train >> text=Contra o robô')
+    await R.check('.solo-bot-both input')
+    await R.click('.opp-half >> text=Embaralhar e comprar 5')
+    await R.click('.my-half >> text=Embaralhar e comprar 5')
+    // Do fim da partida, pela análise.
+    await R.click('.gameover button:has-text("Analisar partida")', { timeout: 150000 })
+    await R.waitForSelector('.replay-play')
+    const { m, stats } = await R.evaluate(() => ({ m: JSON.parse(localStorage.getItem('mesa.history.v1'))[0], stats: localStorage.getItem('mesa.stats.v1') }))
+    const ids = (l) => l.map((c) => c.id)
+    const check = async (P, t, exact) => {
+      await P.waitForFunction((n) => window.__solo?.turn === n, t)
+      const g = await P.evaluate(() => window.__solo)
+      const f = m.frames.find((x) => x.t === t)
+      assert.deepEqual(ids(g.p[0].hand), f.h)
+      assert.deepEqual([ids(g.p[0].chars), ids(g.p[1].chars)], [ids(f.a.chars), ids(f.b.chars)])
+      assert.deepEqual([g.p[0].life.length, g.p[1].life.length, g.p[1].hand.length], [f.a.lifeCount, f.b.lifeCount, f.b.handCount])
+      if (exact) assert.deepEqual([ids(g.p[0].deck), ids(g.p[1].hand)], [f.x.a.d, f.x.b.h])
+    }
+    // Um turno meu, para a mesa ficar parada esperando a jogada.
+    const t = m.frames.find((f) => f.w === 'a' && f.t >= 3).t
+    const pick = async (P) => {
+      await P.click('.replay-play')
+      await P.selectOption('.pf-dialog select >> nth=0', { label: `Turno ${t} (seu)` })
+      if (process.env.SHOTS) await P.waitForTimeout(1500), await P.screenshot({ path: `${process.env.SHOTS}/janela-${P === R ? 'pc' : 'celular'}.png` })
+      await P.click('.pf-dialog button:has-text("Jogar daqui")')
+    }
+    await pick(R)
+    await check(R, t, true)
+    if (process.env.SHOTS) await R.waitForTimeout(3000), await R.screenshot({ path: `${process.env.SHOTS}/mesa-pc.png` })
+    // O robô responde: passa o turno e ele joga até devolver a vez (ou vencer).
+    await soloPass(R)
+    await R.waitForFunction((n) => window.__solo.turn === n + 2 || window.__solo.winner != null, t, { timeout: 60000 }).catch(async () => {
+      // Pode estar me pedindo defesa ou [Trigger]: basta o robô ter jogado.
+      assert.ok(await R.evaluate((n) => window.__solo.turn === n + 1 && window.__solo.log.length > 3, t), 'o robô não jogou')
+    })
+    await R.evaluate(() => (window.confirm = () => true))
+    for (let i = 0; i < 20 && !(await R.locator('.gameover').count()); i++) {
+      await R.locator('.solo-side button:has-text("Desistir")').click({ timeout: 1500 }).catch(() => {})
+      await R.waitForTimeout(300)
+    }
+    await R.click(`.gameover button:has-text("Tentar de novo do turno ${t}")`)
+    await check(R, t, true)
+    await R.waitForTimeout(1800)
+    const after = await R.evaluate(() => ({ h: JSON.parse(localStorage.getItem('mesa.history.v1')).length, stats: localStorage.getItem('mesa.stats.v1'), save: localStorage.getItem('mesa.solo.save') }))
+    assert.deepEqual(after, { h: 1, stats, save: null }, 'o treino entrou no histórico, nas estatísticas ou na partida salva')
+    // Partida gravada antes desta função, no celular: o app diz o que completou.
+    const C = await page(browser, { errs, mobile: true })
+    const old = JSON.stringify([{ ...m, watched: undefined, frames: m.frames.map((f) => ({ ...f, x: undefined })) }])
+    await C.addInitScript((h) => localStorage.setItem('mesa.history.v1', h), old)
+    await C.goto(web.url)
+    await homeTab(C, 'Competir')
+    await C.locator('button:has-text("Histórico")').first().click()
+    await C.locator('.hist-open').first().click()
+    await C.click('.replay-play')
+    assert.match(await C.locator('.pf-known').innerText(), /O app completou/)
+    const box = await C.locator('.pf-dialog').boundingBox()
+    assert.ok(box.x >= 0 && box.x + box.width <= C.viewportSize().width && box.y + box.height <= C.viewportSize().height, 'a janela não cabe no celular')
+    await C.click('.pf-dialog .dialog-x')
+    await pick(C)
+    await check(C, t, false)
+    if (process.env.SHOTS) await C.waitForTimeout(3000), await C.screenshot({ path: `${process.env.SHOTS}/mesa-celular.png` })
+  } finally {
+    web.close()
+  }
+})
+
 test('aba aberta avisa quando sai versão nova (21/12)', async (errs) => {
   const f = `${ROOT}/dist-e2e/version.json`
   fs.writeFileSync(f, JSON.stringify({ build: '1' }))
@@ -1928,9 +2004,10 @@ test('celular: segurar a carta, travar e trocar o idioma (22/12)', async (errs) 
   })
   const w = P.locator('.hover-preview.touch')
   await w.locator('button[aria-label="Inglês"]').tap()
-  assert.match(await w.innerText(), /If you have 2 or less Life cards/, 'a bandeira não trocou o texto')
+  // O texto da carta vem da internet: pode chegar depois do toque.
+  await w.getByText(/If you have 2 or less Life cards/).first().waitFor({ timeout: 15000 }).catch(() => assert.fail('a bandeira não trocou o texto'))
   await w.locator('button[aria-label="Português"]').tap()
-  assert.match(await w.innerText(), /Se você tiver 2 ou menos/)
+  await w.getByText(/Se você tiver 2 ou menos/).first().waitFor({ timeout: 5000 })
   await w.locator('text=Travar').tap()
   await P.touchscreen.tap(200, 750)
   await P.waitForTimeout(200)

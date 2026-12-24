@@ -1,12 +1,9 @@
 /** Histórico de partidas: cada mudança do tabuleiro vira um quadro, para rever a partida jogada a jogada. */
-import type { PublicBoard } from './virtual'
+import type { Frame } from './frames'
 import type { BotLevel } from '../../../shared/goals'
 import { recordGoal } from '../goals/goals'
 import { recordResult } from '../profile/stats'
 
-/** Um momento da partida: meu tabuleiro (com a mão), o do oponente e quantas linhas do registro já existiam. */
-/** w: de quem é o turno (partidas gravadas antes de 22/12/2026 não têm). */
-export type Frame = { t: number; a: PublicBoard | null; h: string[]; b: PublicBoard | null; n: number; w?: 'a' | 'b' }
 /** said: mensagem do chat (não vai para os destaques). */
 export type LogLine = { from: 'eu' | 'oponente' | 'sistema'; text: string; said?: boolean }
 
@@ -82,12 +79,4 @@ export function restoreMatch(m: Match) {
   } catch {
     /* nada */
   }
-}
-
-/** Acrescenta um quadro se o tabuleiro mudou. */
-export function pushFrame(frames: Frame[], f: Frame): Frame[] {
-  const last = frames[frames.length - 1]
-  const key = (x: Frame) => JSON.stringify([x.t, x.a, x.h, x.b])
-  if (last && key(last) === key(f)) return frames
-  return [...frames, f]
 }

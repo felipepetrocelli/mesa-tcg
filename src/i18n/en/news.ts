@@ -1,5 +1,7 @@
 /** Novidades do app (src/app/news.ts). */
 export default {
+  'Jogar de novo de um turno': 'Replay from any turn',
+  'No replay, clique em “Jogar daqui” e continue a partida contra o robô, para testar outra jogada': 'In a replay, click “Play from here” and continue the match against the bot, to try another play',
   'Aulas em todos os aparelhos': 'Lessons on all your devices',
   'Com login, o progresso das aulas por líder fica na sua conta: comece no computador e continue no celular': 'Logged in, your Leader lesson progress is saved to your account: start on your computer and continue on your phone',
   'Mesa à vista na defesa': 'See the board while defending',
