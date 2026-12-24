@@ -117,6 +117,7 @@ A partida em si o servidor não vê (vai direto entre os navegadores), então o 
 | `data/` | cartas, índice de reconhecimento, decks prontos, banlist |
 
 Layout da tela da partida (todos os modos): `features/game/match.css`, carregado depois do `index.css`. O tamanho das cartas (`--cw`) sai de uma conta com a altura e a largura da janela, para os dois tabuleiros e a mão caberem sem rolar; mudou a altura de alguma parte da mesa, ajuste a conta. O teste "mesa cabe na tela" do `e2e/regress.mjs` confere.
+Nome e relógio: os do oponente ficam em cima do tapete dele (`OppBoardView`, prop `head`), os meus na ponta da mão (`VirtualPlay`, prop `nameTag`) ou ao lado do meu vídeo. O relógio (`ChessClock.tsx`) só aparece quando ligado em "Sala e opções"; quem recarrega recebe o tempo do outro ao conectar, e ele para no fim da partida.
 
 Regras: arquivo novo vai na pasta da sua área; uma área pode usar `shared/` e outras áreas, mas `shared/` não importa de `features/`.
 Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scripts/reorg-src.mjs` (move o que sobrou e corrige os imports), depois `npm run check`.

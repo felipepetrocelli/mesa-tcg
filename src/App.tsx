@@ -40,14 +40,14 @@ import { EmoteBubble, EmoteButton, type EmoteShow } from './features/online/Emot
 import { FriendsPanel } from './features/online/FriendsPanel'
 import { zoneAt } from './features/camera/zones'
 import { isTurnLine, LogText } from './shared/LogText'
-import { CLOCK_OFF, ChessClock, switchClock, type ClockState } from './features/game/ChessClock'
+import { CLOCK_OFF, ClockAlarm, ClockFace, ClockLimit, sendClock, switchClock, type ClockState } from './features/game/ChessClock'
 import { Icon } from './shared/Icon'
 import './features/game/match.css'
 import { Movable } from './shared/Movable'
 import { accountAvailable, AuthError, fetchCloudDecks, fetchPending, fetchProfile, forgetSession, loadSession, mergeDecks, pushCloudDecks, reportResult, signOut, type Session } from './features/account/account'
 import { DEFAULT_LOOK } from '../shared/look'
-import { OppAvatar } from './features/profile/Avatar'
-import { syncLook, useMyLook } from './features/profile/look'
+import { Avatar, OppAvatar } from './features/profile/Avatar'
+import { myAvatar, syncLook, useMyLook } from './features/profile/look'
 import type { OppLook } from './features/online/roomMessages'
 import { OppBoardView, VirtualPlay, type Act } from './features/game/VirtualPlay'
 import { loadDecks, saveDecks, type Deck } from './features/decks/decks'
@@ -279,7 +279,8 @@ export default function App() {
     }
   }, [sessionUser])
   // Tapete, verso e figura: os da conta valem em qualquer aparelho.
-  const { look: myLook } = useMyLook()
+  const lookState = useMyLook()
+  const myLook = lookState.look
   const [oppLook, setOppLook] = useState<OppLook>(DEFAULT_LOOK)
   useEffect(() => void syncLook(session), [session])
   // Ao entrar (ou abrir o site já logado): junta os decks da nuvem com os deste navegador.
@@ -570,6 +571,8 @@ export default function App() {
     room.send({ type: 'series', s: seriesRef.current })
     room.send({ type: 'state', state: meRef.current })
     if (room.isHost && turnRef.current) room.send({ type: 'turn', ...turnRef.current })
+    // Quem recarregou a página perdeu o relógio: recebe de volta com o tempo já usado.
+    if (clockRef.current.limitMin && !endedRef.current) sendClock(room, switchClock(clockRef.current, null))
     room.send({ type: 'tokens', tokens: myTokensRef.current, on: 'sender' })
     if (modeRef.current === 'virtual') room.send({ type: 'vboard', board: vsRef.current ? toPublic(vsRef.current) : emptyBoard() })
     addLog('sistema', 'Conectado ao oponente.')
@@ -1393,18 +1396,20 @@ export default function App() {
   const [clock, setClock] = useState<ClockState>(CLOCK_OFF)
   const clockRef = useRef(clock)
   clockRef.current = clock
+  const endedRef = useRef(ended)
+  endedRef.current = ended
   const lastClockTurn = useRef<string>('')
   useEffect(() => {
     if (!room) return
-    const key = turn ? `${turn.turn}:${turn.activeIsHost}` : ''
+    const key = ended ? 'fim' : turn ? `${turn.turn}:${turn.activeIsHost}` : ''
     if (key === lastClockTurn.current) return
-    const passedByMe = !!turn && lastClockTurn.current !== '' && turn.activeIsHost !== room.isHost
+    const passedByMe = !!turn && !ended && lastClockTurn.current !== '' && turn.activeIsHost !== room.isHost
     lastClockTurn.current = key
-    const next = switchClock(clockRef.current, turn ? turn.activeIsHost : null)
+    const next = switchClock(clockRef.current, turn && !ended ? turn.activeIsHost : null)
     setClock(next)
     // Quem acabou de passar manda o tempo usado, para os dois relógios ficarem iguais.
-    if (passedByMe && next.limitMin) room.send({ type: 'clock', limitMin: next.limitMin, usedHost: next.usedHost, usedGuest: next.usedGuest })
-  }, [turn, room])
+    if (passedByMe && next.limitMin) sendClock(room, next)
+  }, [turn, room, ended])
   const setClockLimit = (min: number) => {
     const t = turnRef.current
     const next: ClockState = { limitMin: min, usedHost: 0, usedGuest: 0, since: min && t ? Date.now() : null, runningHost: min && t ? t.activeIsHost : null }
@@ -1649,6 +1654,7 @@ export default function App() {
     setInTourney(false)
     setOnAir(false)
     setShowLive(false)
+    setClock(CLOCK_OFF)
     if (room) localStorage.removeItem(gameKey(room.code))
     room?.close()
     setRoom(null)
@@ -2063,6 +2069,12 @@ export default function App() {
     </button>
   )
   const waiting = status === 'aguardando'
+  const myTag = (
+    <>
+      <Avatar name={me.name} avatar={myAvatar(lookState)} size={22} />
+      <span className="hh-name" translate="no">{me.name}</span>
+    </>
+  )
 
   const topContent = (
     <>
@@ -2131,14 +2143,7 @@ export default function App() {
               ))}
             </select>
           </label>
-          <ChessClock
-            clock={clock}
-            isHost={room.isHost}
-            myName={me.name}
-            oppName={opp?.name ?? 'Oponente'}
-            part="limit"
-            onLimit={setClockLimit}
-          />
+          <ClockLimit clock={clock} onLimit={setClockLimit} />
           {canBest3 && series.best === 1 && !ended && !req && (
             <button onClick={askBest3} title="Vence quem ganhar 2 jogos. A partida atual vale como jogo 1.">
               <Icon name="trophy" size={17} /> Propor melhor de 3
@@ -2194,46 +2199,61 @@ export default function App() {
     </>
   )
 
+  const oppHead = (
+    <div className={`half-head ${oppBoard ? 'inline' : ''}`}>
+      <h2>
+        {opp && <OppAvatar name={opp.name} avatar={oppLook.avatar} acc={oppLook.acc} size={24} />}
+        {opp ? <span className="hh-name" translate="no">{opp.name}</span> : waiting ? '' : 'Oponente'}
+        {opp && series.best === 3 && <SeriesMini series={series} seat={seat} />}
+        {onAir && <span className="on-air" title="A tela de transmissão está aberta: outras pessoas podem ver ou gravar esta partida">Ao vivo</span>}
+      </h2>
+      {opp && <ClockFace clock={clock} host={!room.isHost} />}
+      {opp && !oppBoard && accountAvailable && (
+        <button className="mini safety-open" onClick={openSafety} title={`Denunciar ou bloquear ${opp.name}`} aria-label="Denunciar ou bloquear">
+          <Icon name="report" size={16} />
+        </button>
+      )}
+      {opp && !oppBoard && <Counters state={opp} editable={false} />}
+      <span className="spacer" />
+      {!oppBoard && !waiting && (
+        <span className="seg">
+          {(
+            [
+              ['cam', 'Câmera', 'Só o vídeo do oponente'],
+              ['overlay', 'Câmera com cartas digitais', 'As cartas reconhecidas aparecem nítidas por cima do vídeo'],
+              ['digital', 'Tabuleiro digital', 'Só as cartas reconhecidas, num tabuleiro; o vídeo fica pequeno no canto'],
+            ] as const
+          ).map(([k, label, tip]) => (
+            <button key={k} className={oppView === k ? 'on' : ''} title={tip} onClick={() => chooseOppView(k)}>
+              {label}
+            </button>
+          ))}
+        </span>
+      )}
+    </div>
+  )
+
   return (
     <div className={`table ${tokTool ? 'placing-cards' : ''}`}>
       {!panels.side && <header className="topbar">{topContent}</header>}
 
       <main className={`board2 ${panels.side ? '' : 'no-side'}`}>
         <RemoteAudio stream={remote} />
+        <ClockAlarm
+          clock={clock}
+          isHost={room.isHost}
+          onTimeout={(mine) => {
+            const who = mine ? me.name : (opp?.name ?? 'Oponente')
+            addLog('sistema', `Acabou o tempo de ${who}.`)
+            if (mine) notify('Seu tempo acabou!')
+          }}
+        />
         <section className={`play ${turn ? (myTurn ? 'turn-mine' : 'turn-theirs') : ''}`}>
           <div className={`half opp-half ${oppBoard ? 'is-virtual' : 'is-cam'}`}>
-            <div className={`half-head ${oppBoard ? 'inline' : ''}`}>
-              <h2>
-                {opp && <OppAvatar name={opp.name} avatar={oppLook.avatar} acc={oppLook.acc} size={24} />}
-                {opp ? <span className="hh-name">{opp.name}</span> : waiting ? '' : 'Oponente'}
-                {opp && series.best === 3 && <SeriesMini series={series} seat={seat} />}
-                {onAir && <span className="on-air" title="A tela de transmissão está aberta: outras pessoas podem ver ou gravar esta partida">Ao vivo</span>}
-              </h2>
-              {opp && !oppBoard && accountAvailable && (
-                <button className="mini safety-open" onClick={openSafety} title={`Denunciar ou bloquear ${opp.name}`} aria-label="Denunciar ou bloquear">
-                  <Icon name="report" size={16} />
-                </button>
-              )}
-              {opp && !oppBoard && <Counters state={opp} editable={false} />}
-              <span className="spacer" />
-              {!oppBoard && !waiting && (
-                <span className="seg">
-                  {(
-                    [
-                      ['cam', 'Câmera', 'Só o vídeo do oponente'],
-                      ['overlay', 'Câmera com cartas digitais', 'As cartas reconhecidas aparecem nítidas por cima do vídeo'],
-                      ['digital', 'Tabuleiro digital', 'Só as cartas reconhecidas, num tabuleiro; o vídeo fica pequeno no canto'],
-                    ] as const
-                  ).map(([k, label, tip]) => (
-                    <button key={k} className={oppView === k ? 'on' : ''} title={tip} onClick={() => chooseOppView(k)}>
-                      {label}
-                    </button>
-                  ))}
-                </span>
-              )}
-            </div>
+            {!oppBoard && oppHead}
             {oppBoard ? (
               <OppBoardView
+                head={oppHead}
                 b={oppBoard}
                 theirTurn={!!turn && !myTurn}
                 look={oppLook}
@@ -2334,7 +2354,8 @@ export default function App() {
           {mode === 'fisico' && (
             <div className="half my-half my-cam">
               <div className="half-head">
-                <h2>{me.name}</h2>
+                <h2>{myTag}</h2>
+                <ClockFace clock={clock} host={room.isHost} />
                 <Counters state={me} editable onChange={updateMe} />
               </div>
               <VideoView
@@ -2460,6 +2481,12 @@ export default function App() {
               <VirtualPlay
                 strict={!!oppBoard}
                 look={myLook}
+                nameTag={
+                  <>
+                    <strong className="hand-name">{myTag}</strong>
+                    <ClockFace clock={clock} host={room.isHost} />
+                  </>
+                }
                 onActivate={(c) => pushPrompt(promptFor(c, ['activateMain', 'main', 'oppAttack'], effects, turn?.turn))}
                 onEffect={(c) => pushPrompt(promptFor(c, ['activateMain', 'main', 'oppAttack'], effects, turn?.turn))}
                 state={vsShown}
@@ -2511,18 +2538,6 @@ export default function App() {
           <aside className="side2">
             <div className="side-top">{topContent}</div>
             {guide && <div className={`guide ${guide.alert ? 'alert' : ''}`}>{guide.text}</div>}
-            <ChessClock
-              clock={clock}
-              isHost={room.isHost}
-              myName={me.name}
-              oppName={opp?.name ?? 'Oponente'}
-              part="faces"
-              onTimeout={(mine) => {
-                const who = mine ? me.name : (opp?.name ?? 'Oponente')
-                addLog('sistema', `Acabou o tempo de ${who}.`)
-                if (mine) notify('Seu tempo acabou!')
-              }}
-            />
             {!waiting && !turnInHand && (
               <Fold title="Marcadores" open={panels.tokens} onToggle={() => togglePanel('tokens')}>
                 {tokenBoxEl()}
