@@ -22,9 +22,10 @@ import online from './online.ts'
 import player from './player.ts'
 import rules from './rules.ts'
 import safety from './safety.ts'
+import sealed from './sealed.ts'
 import series from './series.ts'
 import server from './server.ts'
 import tip from './tip.ts'
 import tourney from './tourney.ts'
 
-export default { ...account, ...agenda, ...app, ...camera, ...challenges, ...common, ...daily, ...decks, ...game, ...goals, ...groups, ...highlights, ...league, ...lessons, ...live, ...look, ...matchups, ...meta, ...news, ...online, ...player, ...rules, ...safety, ...series, ...server, ...tip, ...tourney } as Record<string, string>
+export default { ...account, ...agenda, ...app, ...camera, ...challenges, ...common, ...daily, ...decks, ...game, ...goals, ...groups, ...highlights, ...league, ...lessons, ...live, ...look, ...matchups, ...meta, ...news, ...online, ...player, ...rules, ...safety, ...sealed, ...series, ...server, ...tip, ...tourney } as Record<string, string>

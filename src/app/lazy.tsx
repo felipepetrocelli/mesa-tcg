@@ -22,6 +22,7 @@ export const CollectionView = later(() => import('../features/decks/CollectionVi
 export const NewCardsView = later(() => import('../features/decks/NewCardsView').then((m) => m.NewCardsView))
 export const SoloPractice = later(() => import('../features/game/SoloPractice').then((m) => m.SoloPractice))
 export const TrainView = later(() => import('../features/game/TrainView').then((m) => m.TrainView))
+export const SealedView = later(() => import('../features/sealed/SealedView').then((m) => m.SealedView))
 export const TourneyView = later(() => import('../features/tourney/TourneyView').then((m) => m.TourneyView))
 export const LeagueView = later(() => import('../features/league/LeagueView').then((m) => m.LeagueView))
 export const MeetupDialog = later(() => import('../features/online/MeetupDialog').then((m) => m.MeetupDialog))

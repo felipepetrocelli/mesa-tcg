@@ -23,9 +23,9 @@ Navegador (React + Vite)                       Cloudflare
 |---|---|---|
 | `index.ts` | junta as rotas e exporta os Durable Objects | sem regra de negócio |
 | `core/` | `env.ts` bindings, `http.ts` respostas, `router.ts`, `validate.ts`, `crypto.ts` | genérico, sem assunto do jogo |
-| `routes/` | `auth`, `oauth`, `profile`, `goals` (conquistas e missões), `daily` (desafio do dia e ranking), `challenges` (desafios entre amigos), `training` (treino de confronto), `friends`, `leagues`, `meetups` (agenda), `groups` (grupos e lojas), `highlights` (partidas em destaque), `decks`, `collection`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `safety` (denunciar, bloquear e suspender), `looks` (visual, foto e aprovação), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
-| `../shared/` | `goals.ts`: conquistas e missões semanais (listas e contas), usado pelo site e pelo servidor; `league.ts`: pontos e classificação da liga; `group.ts`: funções, permissões e ranking dos grupos; `series.ts`: placar da melhor de 3 | sem tela e sem banco; ids de missão e conquista ficam salvos, não mudam. `meta.ts`: contas do meta do app. `matchups.ts`: contas do histórico contra cada Líder. `challenge.ts`: formato e limites da mesa de um desafio entre amigos. `daily.ts` e `training.ts`: número do desafio e formatos do desafio e do treino na conta. `highlights.ts`: ordem das partidas em destaque. `reports.ts`: motivos de denúncia, formato do bloqueio e da suspensão |
-| `db/` | `sql.ts` (Supabase), `open.ts` (qual banco vale), `migrate.ts` (cópia do KV), `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `versus` (placar entre amigos), `leagues` e `groups` (ligas e grupos; só Supabase), `meetups` (agenda; só Supabase), `highlights` (destaques; só Supabase, replay no KV), `blocks` (bloqueados), `suspensions` (suspensos; só Supabase), `daily`, `training` e `challenges` (só Supabase), `goals`, `learned` (correções do reconhecimento), `feedback`, `errors` (erros automáticos; só Supabase) | rotas não montam chave na mão |
+| `routes/` | `auth`, `oauth`, `profile`, `goals` (conquistas e missões), `daily` (desafio do dia e ranking), `challenges` (desafios entre amigos), `training` (treino de confronto), `lessons` (progresso das aulas), `friends`, `leagues`, `meetups` (agenda), `groups` (grupos e lojas), `highlights` (partidas em destaque), `decks`, `collection`, `feedback`, `content` (replay, reconhecimento, importar deck), `play` (fila, torneio, estatísticas), `safety` (denunciar, bloquear e suspender), `looks` (visual, foto e aprovação), `push` | cada arquivo exporta `publicRoutes` e/ou `authRoutes` |
+| `../shared/` | `goals.ts`: conquistas e missões semanais (listas e contas), usado pelo site e pelo servidor; `league.ts`: pontos e classificação da liga; `group.ts`: funções, permissões e ranking dos grupos; `series.ts`: placar da melhor de 3 | sem tela e sem banco; ids de missão e conquista ficam salvos, não mudam. `meta.ts`: contas do meta do app. `matchups.ts`: contas do histórico contra cada Líder. `challenge.ts`: formato e limites da mesa de um desafio entre amigos. `daily.ts` e `training.ts`: número do desafio e formatos do desafio e do treino na conta. `lessons.ts`: situações das aulas. `highlights.ts`: ordem das partidas em destaque. `reports.ts`: motivos de denúncia, formato do bloqueio e da suspensão |
+| `db/` | `sql.ts` (Supabase), `open.ts` (qual banco vale), `migrate.ts` (cópia do KV), `keys.ts` (todas as chaves do KV), `store.ts` (JSON, limite por hora), `users`, `profiles`, `decks`, `collection`, `social`, `versus` (placar entre amigos), `leagues` e `groups` (ligas e grupos; só Supabase), `meetups` (agenda; só Supabase), `highlights` (destaques; só Supabase, replay no KV), `blocks` (bloqueados), `suspensions` (suspensos; só Supabase), `daily`, `training`, `lessons` e `challenges` (só Supabase), `goals`, `learned` (correções do reconhecimento), `feedback`, `errors` (erros automáticos; só Supabase) | rotas não montam chave na mão |
 | `durable/` | `Matchmaker` (com `openRooms`: salas abertas), `Ranked`, `Tournament`, `Stats` | classe nova ⇒ nova `migration` no `wrangler.jsonc` |
 | `services/` | `push.ts` (Web Push VAPID), `reminders.ts` (lembretes da agenda), `playerPage.ts` (perfil público e prévia do link), `deckImport.ts` + `deckText.ts`, `oauth.ts` (Google) | integrações externas |
 | `test/` | `fakes.ts` (KV e DO em memória), `supabase.ts` (Postgres em memória com as migrações) + testes | rodam com `npm run test:worker` |
@@ -33,7 +33,7 @@ Navegador (React + Vite)                       Cloudflare
 Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a sessão (`Authorization: Bearer`) → rota com login → senão 404.
 
 ### Dados
-- **Supabase (Postgres)**: contas, perfis, partidas, ranking, decks, amigos, feedback, conquistas e missões, coleção, placar entre amigos, ligas, desafio do dia, desafios entre amigos, treinos, correções do reconhecimento. Tabelas e funções em `supabase/migrations/`; guia em `docs/supabase.md`.
+- **Supabase (Postgres)**: contas, perfis, partidas, ranking, decks, amigos, feedback, conquistas e missões, coleção, placar entre amigos, ligas, desafio do dia, desafios entre amigos, treinos, progresso das aulas, correções do reconhecimento. Tabelas e funções em `supabase/migrations/`; guia em `docs/supabase.md`.
 - **KV**: o que é temporário ou arquivo (sessões, limites por hora, login em andamento, avisos, replays) e o backup diário do Supabase (14 dias, `services/backup.ts`).
 - **Durable Objects**: o que é disputado ao vivo (fila, partidas rápidas esperando os dois resultados, torneio, quem está online, contadores).
 - O navegador nunca fala com o Supabase: só o Worker, com a chave secreta.
@@ -112,7 +112,8 @@ A partida em si o servidor não vê (vai direto entre os navegadores), então o 
 | `features/live/` | transmissão: `LiveDialog` (escolhas e link), `LiveView` (tela limpa), `options` (o que vai no link) |
 | `features/group/` | grupos e lojas (`GroupView`): apresentação, ranking do mês, torneios e membros; `GroupChat`: recados; regras em `/shared/group.ts` |
 | `features/challenges/` | desafios entre amigos: `draft` (a mesa que está sendo montada), `ChallengeEditor` (montagem), `ChallengesView` (lista, mandar e placar), `FriendPuzzle` (a partida), `challenges` (servidor e tentativas) |
-| `features/lessons/` | aulas por líder: `lessons` (progresso), `LessonsView` (lista, aula e perguntas), `LessonPuzzle` (mesa de vencer no turno) |
+| `features/lessons/` | aulas por líder: `lessons` (situações), `lessonSync` (progresso, no navegador e na conta), `LessonsView` (lista, aula e perguntas), `LessonPuzzle` (mesa de vencer no turno) |
+| `features/sealed/` | modo selado: `sealed` (boosters, montagem automática e a rodada salva, sem tela) e `SealedView` (abrir, montar e jogar) |
 | `features/highlights/` | partidas em destaque: `candidate` (quais podem entrar, o que é enviado), `highlights` (servidor), `HighlightsView`, `HighlightAsks` (pedido de autorização), `NominateDialog` |
 | `features/meta/` | meta do app (`MetaView`): Líderes que mais vencem e contra quem perdem; as contas ficam em `/shared/meta.ts` |
 | `features/goals/` | conquistas e missões semanais na tela (`goals`, `Goals`, `GoalsView`); as regras ficam em `/shared/goals.ts` |
@@ -162,6 +163,13 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 ### Cartas novas
 - A coleção nova aparece sozinha: o catálogo (punk-records) vem da internet a cada abertura, e `newCards.ts` compara as coleções dele com as que o jogador já viu (`mesa.sets.v1`, só no navegador). Não é preciso publicar nada quando sai uma coleção. A faixa da tela inicial é `NewSetBar`; a tela, `NewCardsView`.
 - Trocas (`suggestSwaps`): contas sobre líder, tipo, texto do efeito, custo, poder e counter, mais a lista do meta (`data/metaLists`) quando ela já tem cartas da coleção. Essa lista é atualizada à mão. O que o meta usa com o líder nunca sai para entrar carta fora do meta. Nada muda no deck sem o jogador clicar.
+
+### Modo selado
+- Regra oficial ("Rules for Sealed"): 6 boosters, 40 cartas, qualquer cor, sem limite de cópias nem lista de banidas; o Líder não sai dos boosters. `validateDeck` segue isso quando o deck tem `sealed`. Boosters de graça, sem compra nem moeda.
+- O conteúdo do booster (`openPack`) usa médias relatadas por caixa: a Bandai não publica as chances.
+- Uma rodada por vez, só neste navegador (`mesa.sealed.v1`). O deck pronto entra no fim de `playDecks` e nunca em `decks`: não vai para a conta nem aparece em "Meus decks" (`isMine`). Lista que só aceita deck de 50 usa `plainDecks`.
+- Contra o robô é a mesa do treino de confronto com `setup.sealed` (a rodada): placar e partida guardada são separados dos do treino. O robô abre os próprios boosters e monta com `autoBuild`.
+- Com amigo, só em sala por código. Partida rápida e salas abertas recusam o selado. O tabuleiro leva `sealed`, e aí o resultado vai sem os Líderes, para não entrar no meta nem no histórico contra cada Líder.
 
 ### Liga entre amigos
 - Só quem perdeu registra: no fim da partida no app (`onLoss`, em `worker/routes/profile.ts`, entra em todas as ligas da dupla) ou pelo botão "Perdi" da tela da liga, para partidas sem o app. Contam no máximo `per_pair` partidas por dupla.
@@ -255,12 +263,18 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 ### Treinar um confronto
 `TrainView` escolhe os dois decks, o nível e quem começa; a partida roda no `SoloPractice` (prop `train`), remontado a cada jogo. A taxa sai das linhas de `mesa.stats.v1` com `train: true` (contas em `training.ts`): o confronto é deck + líder dos dois lados + nível do robô. A partida em andamento fica em `mesa.train.save`, separada da Prática solo. Com login, as partidas terminadas vão para a conta (`trainSync.ts`, tabela `training_games`): `acc` na linha diz que já subiu; uma que subiu e sumiu da conta foi zerada em outro aparelho. A partida em andamento fica só no navegador.
 
+### Jogar a partir de um turno
+- Botão "Jogar daqui" do `Replay` (histórico, fim da partida contra o robô, link e destaques). `playFrom.ts` monta a mesa no começo do turno e `PlayFromDialog.tsx` pergunta o turno e o nível; a partida roda no `SoloPractice` (prop `from`), fora do histórico, das estatísticas e das missões. O contexto `PlayFrom` diz onde o botão aparece: sala online e torneio ficam de fora.
+- Só começos de turno: no meio dele o replay não sabe se havia batalha ou efeito aberto.
+- O quadro que abre o turno guarda em `x` as cartas escondidas que o navegador conhece (contra o robô, os dois lados; online, só o meu). **`x` não sai do aparelho**: o que é mandado para fora passa por `withoutHidden`.
+- Sem `x` (partida antiga, link, oponente online), o app completa: a lista jogada, a do deck com o mesmo nome ou a mais usada do Líder. A mão do oponente começa pelas cartas que apareceram até 3 turnos depois. A janela diz o que é igual e o que foi completado; mudou a conta, mude o texto.
+
 ### Aulas por líder
 - Uma aula para cada Líder dos decks prontos. Texto em `src/data/lessons/pt.ts` e `en.ts` (fora do `npm run i18n`: os dois mudam juntos); situações em `src/data/lessonDrills.json`. Só o que o jogador abre é baixado. Deck pronto novo ⇒ aula nova (`tests/unit/lessons.test.ts` cobra).
 - Quatro situações: ficar ou trocar a mão, a melhor jogada de uma mesa e duas mesas para vencer no turno. As de vencer rodam no `SoloPractice` como as do desafio entre amigos (`daily` + `kit`, em `LessonPuzzle.tsx`), com o resolvedor exato.
 - A resposta das duas perguntas sai de partidas de robôs. O robô não joga tudo bem: antes de aceitar uma mesa, confira se a jogada que perdeu não perdeu só porque o robô a usou mal (ex.: não deu o DON!! que liga a defesa do Líder).
 - `scripts/lesson-boards.ts` acha as situações (`maos`, `turnos`, `linhas`). Mudou regra, efeito ou robô: `mede` joga tudo de novo e `junta` grava as chances.
-- O progresso fica só no navegador (`mesa.lessons.v1`).
+- O progresso fica no navegador (`mesa.lessons.v1`) e, com login, na conta (`lessonSync.ts`, tabela `lesson_drills`). Situação feita não se desfaz, então juntar é somar: o navegador manda tudo o que tem ao abrir as aulas e a cada acerto. `mesa.lessons.acc` diz de qual conta é o registro, para não misturar duas pessoas no mesmo navegador.
 
 ## Próximos passos de organização (por etapas, sem parar o jogo)
 1. ~~Site em módulos por área~~ (feito em 22/12).
