@@ -61,7 +61,7 @@ button.on { background: var(--accent-2); color: #111; border-color: var(--accent
 .video-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); padding: 16px; text-align: center; }
 .video-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .video-label { color: var(--muted); font-size: var(--fs-sm); }
-.video-tools { display: flex; gap: 4px; }
+.video-tools { display: flex; flex-wrap: wrap; gap: 4px; }
 .video-tools button { padding: 2px 8px; font-size: var(--fs-sm); }
 .hint { color: var(--muted); font-size: var(--fs-xs); }
 
@@ -596,8 +596,11 @@ button.mini, .a-btns .mini { font-size: var(--fs-xs); padding: 2px 8px; }
 .float-stack.movable .movable-body { flex-direction: column; align-items: stretch; flex-wrap: nowrap; }
 .float-stack.movable { pointer-events: auto; background: rgba(12, 18, 32, 0.6); border-radius: 12px; padding: 6px; }
 /* Controles do vídeo do oponente no topo, com opção de esconder */
-.opp-cam .video:not(.pip) .video-bar { top: 8px; bottom: auto; }
-.video-bar-hide { padding: 1px 7px; font-size: var(--fs-sm); }
+.opp-cam .video:not(.pip) .video-bar { top: 8px; bottom: auto; width: auto; }
+/* O X fica sempre na ponta direita, onde depois aparece o botão que traz os controles de volta. */
+.opp-cam .video-bar:has(.video-bar-hide) { flex-wrap: nowrap; align-items: flex-start; }
+.opp-cam .video-bar .video-tools { flex: 1; justify-content: flex-end; }
+.video-bar-hide { order: 1; flex: none; padding: 1px 7px; font-size: var(--fs-sm); }
 .video-bar-show { position: absolute; top: 8px; right: 8px; z-index: 3; padding: 2px 9px; opacity: 0.7; background: rgba(8, 13, 24, 0.78); }
 .video-bar-show:hover { opacity: 1; }
 /* Carta ampliada com o texto ao lado */
