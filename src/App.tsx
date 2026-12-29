@@ -80,7 +80,7 @@ import { Room, newRoomCode, normalizeCode, type RoomStatus } from './features/on
 import { DiceRoll, rollDice } from './features/game/DiceRoll'
 import { BUILD, watchNewVersion } from './features/online/version'
 import { handleRoomMessage, modText, type MsgCtx } from './features/online/roomMessages'
-import { initialState, type LogEntry, type Msg, type PlayerState, type Token } from './shared/types'
+import { initialState, startLife, type LogEntry, type Msg, type PlayerState, type Token } from './shared/types'
 import { Fold, RemoteAudio } from './shared/Fold'
 import { MIN_TURNS } from '../shared/highlights'
 import { winStory, type Story } from './features/share/story'
@@ -356,14 +356,19 @@ export default function App() {
   const undoStack = useRef<VState[]>([])
   const [oppBoard, setOppBoard] = useState<PublicBoard | null>(null)
   const [byId, setById] = useState<Map<string, Card>>(new Map())
+  /** Vida com que o meu Líder começa. */
+  const leaderLife = startLife(activeDeck?.leader ? byId.get(activeDeck.leader) : null)
+  const leaderLifeRef = useRef(leaderLife)
+  leaderLifeRef.current = leaderLife
   useEffect(() => {
     // Os treinos usam sempre o deck virtual, mesmo com "Cartas físicas" marcado na tela inicial.
-    if (mode !== 'virtual' && !oppBoard && !solo && !daily && !challenges && !lessons && !guided && !tmatch && !train && !showTrain && !showHistory && !replayId && !watching) return
+    // Na sala, as cartas físicas também precisam do catálogo: a Vida inicial é a do Líder.
+    if (mode !== 'virtual' && !oppBoard && !solo && !daily && !challenges && !lessons && !guided && !tmatch && !train && !showTrain && !showHistory && !replayId && !watching && !room) return
     if (byId.size) return
     loadCatalog()
       .then((all) => setById(new Map(all.map((c) => [c.id, c]))))
       .catch(() => {})
-  }, [mode, oppBoard, byId.size, solo, daily, challenges, lessons, guided, tmatch, train, showTrain, showHistory, replayId, watching])
+  }, [mode, oppBoard, byId.size, solo, daily, challenges, lessons, guided, tmatch, train, showTrain, showHistory, replayId, watching, room])
   const oppRef = useRef<PlayerState | null>(null)
   /** Cartas que o oponente buscou para a mão (janela para eu ver qual foi). */
   const [battleHidden, setBattleHidden] = useState(false)
@@ -485,7 +490,7 @@ export default function App() {
     const url = new URL(location.href)
     url.searchParams.set('sala', code)
     history.replaceState(null, '', url)
-    const fresh = initialState(name.trim())
+    const fresh = initialState(name.trim(), leaderLifeRef.current)
     const saved = loadGame(normalizeCode(code), isHost)
     const cur = curMatch()
     const tour = cur && normalizeCode(cur.room) === normalizeCode(code) ? cur : null
@@ -660,7 +665,7 @@ export default function App() {
     setFirst(f)
     room.send({ type: 'first', activeIsHost: f })
     addLog('sistema', meFirst ? `${me.name} escolheu começar.` : `${me.name} escolheu que ${opp?.name ?? 'o oponente'} começa.`)
-    room.send({ type: 'vlog', text: meFirst ? `${me.name} escolheu começar.` : `${me.name} escolheu que você começa.` })
+    room.send({ type: 'vlog', text: meFirst ? 'escolheu começar.' : `escolheu que ${opp?.name ?? 'o oponente'} começa.` })
   }
   const autoDice = picker == null && !!room?.isHost && status === 'conectado' && mode === 'virtual' && !!oppBoard && !turn && !dice && first == null
   // Quem começa já foi escolhido: o anfitrião começa o turno 1 quando todos com deck digital decidiram a mão.
@@ -775,6 +780,14 @@ export default function App() {
     lastNotified.current = turn.turn
     notify(`Sua vez! Turno ${turn.turn}`)
   }, [myTurnNow, turn, notify])
+
+  // Modo câmera: antes do turno 1, a Vida acompanha o Líder do deck escolhido (depois, só muda quem joga).
+  useEffect(() => {
+    if (mode !== 'fisico' || !room || turnRef.current || endedRef.current || meRef.current.life === leaderLife) return
+    const next = { ...meRef.current, life: leaderLife }
+    setMe(next)
+    room.send({ type: 'state', state: next })
+  }, [mode, room, leaderLife])
 
   // Modo câmera: no começo do meu turno os DON!! entram sozinhos (+1 no 1º turno de quem começa, depois +2, até 10)
   // e todos ficam ativos (desvirar).
@@ -935,7 +948,7 @@ export default function App() {
     if (!s.started) {
       if (!turnChanged) return
       // Começou o turno sem fechar a mão inicial: mantém a mão e coloca as vidas automaticamente.
-      const life = (s.leader ? byId.get(s.leader.id)?.cost : null) ?? 5
+      const life = startLife(s.leader ? byId.get(s.leader.id) : null)
       s = startGame(s, life)
       act(s, { text: `manteve a mão automaticamente e colocou ${life} vidas.`, public: true })
     }
@@ -1069,7 +1082,10 @@ export default function App() {
     setPhysAtk(null)
     setMyTokens([])
     setOppTokens([])
-    setMe((cur) => ({ ...initialState(cur.name) }))
+    // O oponente e quem assiste recebem já os contadores zerados, sem esperar o meu primeiro turno.
+    const fresh = initialState(meRef.current.name, leaderLifeRef.current)
+    setMe(fresh)
+    room?.send({ type: 'state', state: fresh })
     setClock((c) => ({ ...c, usedHost: 0, usedGuest: 0, runningHost: null, since: null }))
     resetVs(null)
   }

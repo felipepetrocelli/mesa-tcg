@@ -617,6 +617,51 @@ test('ataque arrastado até o vídeo da câmera; Concluído apaga a marca (17/12
   assert.equal(await A.locator('[data-tok^="atk"]').count() + (await B.locator('[data-tok^="atk"]').count()), 0, 'marca ficou depois do Concluído')
 })
 
+test('cartas físicas: a Vida começa com a do Líder e o próximo jogo zera os contadores para todos (29/12)', async (errs) => {
+  const deck = { ...camDeck(), leader: 'EB05-010' } // Nico Robin: Vida 4
+  const A = await page(browser, { errs, decks: [deck] }), B = await page(browser, { errs, decks: [deck] }), C = await page(browser, { errs })
+  let code = ''
+  for (const [P, name] of [[A, 'Ana'], [B, 'Beto']]) {
+    await P.goto(APP)
+    await P.click('.mode-pick >> text=Cartas físicas')
+    await P.fill('input[placeholder="Ex.: Felipe"]', name)
+    const sel = P.locator('select').filter({ has: P.locator('option', { hasText: 'Meu deck' }) }).first()
+    await sel.selectOption({ label: (await sel.locator('option', { hasText: 'Meu deck' }).first().textContent()) ?? '' })
+    if (P === A) {
+      await A.click('text=Criar sala')
+      await A.waitForSelector('.status.aguardando', { timeout: 20000 })
+      await A.check('.wait-open:has-text("Jogar melhor de 3") input')
+      code = (await A.textContent('.room code')).trim()
+    } else {
+      await B.fill('input[placeholder="Código da sala"]', code)
+      await B.click('.join button:text-is("Entrar")')
+      await A.waitForSelector('.status.conectado', { timeout: 30000 })
+    }
+  }
+  await C.goto(APP)
+  await C.fill('input[placeholder="Código da sala"]', code)
+  await C.click('.join button:has-text("Assistir")')
+  // O que quem assiste vê: Vida e DON!! dos dois.
+  const seen = (host, guest) =>
+    C.waitForFunction((w) => ['.my-half', '.opp-half'].every((s, i) => document.querySelector(`.spec-half${s} .spec-head`)?.textContent.includes(w[i])), [host, guest], { timeout: 15000 })
+  await seen('Vida 4 · DON!! 0/0', 'Vida 4 · DON!! 0/0')
+  await A.click('button:has-text("Jogar dados")')
+  const pick = '.dice-btns button:enabled'
+  await Promise.any([A, B].map((P) => P.waitForSelector(pick, { timeout: 20000 })))
+  const W = (await A.locator(pick).count()) ? A : B
+  await W.locator(pick, { hasText: W === A ? /Eu começo/ : /começa/ }).first().click()
+  await seen('Vida 4 · DON!! 1/1', 'Vida 4 · DON!! 0/0')
+  await lose(A)
+  await A.click('.gameover button:has-text("Jogar o jogo 2")')
+  await B.click('.gameover button:has-text("Jogar o jogo 2")')
+  await A.waitForSelector('.first-pick')
+  await seen('Vida 4 · DON!! 0/0', 'Vida 4 · DON!! 0/0')
+  await A.click('.first-pick .ec-btns button >> nth=1')
+  await C.waitForSelector('.log-item:has-text("escolheu que Beto começa.")')
+  assert.equal((await C.locator('.log-item:has-text("escolheu que Beto começa.")').last().textContent()).trim(), 'Ana escolheu que Beto começa.')
+  await seen('Vida 4 · DON!! 0/0', 'Vida 4 · DON!! 1/1')
+})
+
 test('celular: segurar e arrastar com o dedo ataca (17/12)', async (errs) => {
   const A = await page(browser, { errs, mobile: true }), B = await page(browser, { errs, mobile: true })
   await digitalRoom(A, B)

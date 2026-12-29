@@ -158,6 +158,8 @@ export default {
   '{} escolheu começar': '{} chose to go first',
   '{} escolheu que {} começa': '{1} chose that {2} goes first',
   '{} escolheu que você começa': '{} chose that you go first',
+  'escolheu começar': 'chose to go first',
+  'escolheu que {} começa': 'chose that {} goes first',
   'só no seu turno': 'only on your turn',
   'ninguém ataca no 1º turno de cada jogador': 'nobody attacks on each player\'s first turn',
   'já há uma batalha': 'a battle is already going on',
