@@ -710,6 +710,34 @@ test('iPhone: segurar a carta abre a carta grande; câmera que cai volta sozinha
   await c.close()
 })
 
+test('sem câmera: explica, tem "Tentar de novo" e a imagem abre sozinha quando a webcam é conectada (29/12)', async (errs) => {
+  const P = await page(browser, { errs })
+  await P.addInitScript(() => {
+    window.__cam = false
+    window.__asks = 0
+    navigator.mediaDevices.getUserMedia = async () => {
+      window.__asks++
+      if (!window.__cam) throw new DOMException('Requested device not found', 'NotFoundError')
+      const cv = Object.assign(document.createElement('canvas'), { width: 1280, height: 720 })
+      setInterval(() => cv.getContext('2d').fillRect(0, 0, 1280, 720), 100)
+      return cv.captureStream(10)
+    }
+  })
+  await P.goto(APP)
+  await P.waitForSelector('text=não encontrou nenhuma câmera')
+  if (process.env.SHOTS) await P.locator('.lp-cam-body').screenshot({ path: `${process.env.SHOTS}/sem-camera.png` })
+  const before = await P.evaluate(() => window.__asks)
+  await P.click('.lp-cam-body button:has-text("Tentar de novo")')
+  await P.waitForFunction((n) => window.__asks > n, before)
+  await P.waitForSelector('text=não encontrou nenhuma câmera')
+  await P.evaluate(() => {
+    window.__cam = true
+    navigator.mediaDevices.dispatchEvent(new Event('devicechange'))
+  })
+  await P.waitForFunction(() => document.querySelector('.lp-cam-body video')?.videoWidth === 1280, null, { timeout: 5000 })
+  assert.equal(await P.locator('.lp-cam-body .error').count(), 0)
+})
+
 test('partida online só digital não liga o reconhecimento da câmera, que baixa vários MB (23/12)', async (errs) => {
   const A = await page(browser, { errs, mobile: true }), B = await page(browser, { errs, mobile: true })
   const workers = []

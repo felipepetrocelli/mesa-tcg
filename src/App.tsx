@@ -75,7 +75,7 @@ import { FirstPick, SeriesMini, SeriesScore } from './features/online/SeriesBar'
 import type { BotMatch } from './features/tourney/TourneyView'
 import { ATK_COST, attackBan, hasKw, hasTag, powerOf, type AttackMsg, type BattleResult } from './features/game/rules'
 import { useWakeLock } from './shared/wakeLock'
-import { listCameras, openCamera, stopStream, voiceOnlyStream, voiceOnlyStreams, type CamDevice } from './features/camera/media'
+import { cameraErrorText, listCameras, openCamera, stopStream, voiceOnlyStream, voiceOnlyStreams, type CamDevice } from './features/camera/media'
 import { Room, newRoomCode, normalizeCode, type RoomStatus } from './features/online/room'
 import { DiceRoll, rollDice } from './features/game/DiceRoll'
 import { BUILD, watchNewVersion } from './features/online/version'
@@ -436,15 +436,7 @@ export default function App() {
       .catch((e: Error) => {
         if (cancelled) return
         listCameras().then(setCameras).catch(() => {})
-        setCamError(
-          e.name === 'NotAllowedError'
-            ? 'Acesso à câmera negado. Libere a câmera nas permissões do navegador (ícone de cadeado ao lado do endereço).'
-            : e.name === 'NotFoundError'
-              ? 'Nenhuma câmera encontrada. Confira se a webcam está conectada e se não está sendo usada por outro programa (Zoom, Teams, Discord, OBS).'
-              : e.name === 'NotReadableError'
-                ? 'A câmera está sendo usada por outro programa (Zoom, Teams, Discord, OBS). Feche-o e recarregue a página.'
-                : `Não consegui abrir a câmera: ${e.message}`,
-        )
+        setCamError(cameraErrorText(e))
       })
     return () => {
       cancelled = true
@@ -452,6 +444,45 @@ export default function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cameraId, camTry])
+
+  /** Sem imagem: procura a câmera de novo (botão, câmera conectada depois, permissão liberada). */
+  const retryCamera = useCallback(() => {
+    setCamError(null)
+    setCamTry((n) => n + 1)
+  }, [])
+  useEffect(() => {
+    const md = navigator.mediaDevices
+    if (!md?.addEventListener) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // Conectar uma webcam avisa várias vezes seguidas: espera assentar.
+    const changed = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        if (camError && !local) retryCamera()
+        else if (local) listCameras().then(setCameras).catch(() => {})
+      }, 600)
+    }
+    let off = false
+    let perm: PermissionStatus | undefined
+    const allowed = () => {
+      if (perm?.state === 'granted') changed()
+    }
+    md.addEventListener('devicechange', changed)
+    navigator.permissions
+      ?.query({ name: 'camera' as PermissionName })
+      .then((p) => {
+        if (off) return
+        perm = p
+        p.addEventListener('change', allowed)
+      })
+      .catch(() => {})
+    return () => {
+      off = true
+      clearTimeout(timer)
+      md.removeEventListener('devicechange', changed)
+      perm?.removeEventListener('change', allowed)
+    }
+  }, [camError, local, retryCamera])
 
   useWakeLock(!!room)
 
@@ -1836,6 +1867,7 @@ export default function App() {
         setCameraId={chooseCamera}
         preview={local}
         camError={camError}
+        onRetryCam={retryCamera}
         initialCode={params.get('sala') ?? ''}
         resume={(() => {
           const fromUrl = normalizeCode(params.get('sala') ?? '')
