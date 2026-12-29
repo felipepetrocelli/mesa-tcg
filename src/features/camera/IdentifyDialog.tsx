@@ -6,10 +6,12 @@ import { CardImg } from '../../shared/CardImg'
 type Props = {
   crop: string
   onChoose: (c: Card) => void
+  /** É um DON!! ou não é carta: não ler mais. */
+  onIgnore: () => void
   onClose: () => void
 }
 
-export function IdentifyDialog({ crop, onChoose, onClose }: Props) {
+export function IdentifyDialog({ crop, onChoose, onIgnore, onClose }: Props) {
   const [all, setAll] = useState<Card[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [q, setQ] = useState('')
@@ -30,6 +32,8 @@ export function IdentifyDialog({ crop, onChoose, onClose }: Props) {
           <div className="crop">
             <img src={crop} alt="Recorte do vídeo" />
             <p className="muted small">Recorte do vídeo do oponente</p>
+            <button className="ignore" onClick={onIgnore}>É DON!! ou não é carta</button>
+            <p className="muted small">O app para de ler essa imagem na mesa.</p>
           </div>
           <div className="search">
             <input

@@ -5,8 +5,8 @@ import { englishImg, type Card } from '../decks/cards'
 import { FACELESS, ZONES, zoneAt } from './zones'
 import type { Token } from '../../shared/types'
 
-/** Ensina ao app qual é a carta clicada; devolve false se não havia carta detectada ali. */
-export type Teach = (card: Card) => boolean
+/** Ensina ao app qual é a carta clicada (null = não ler: DON!!, verso); devolve false se não havia carta detectada ali. */
+export type Teach = (card: Card | null) => boolean
 
 type Props = {
   stream: MediaStream | null

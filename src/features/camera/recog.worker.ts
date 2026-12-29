@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 import featsData from '../../data/cardFeats.json'
 import pathsData from '../../data/cardPaths.json'
-import { detectCards, warpCard, feature, quantize, flipQuad, rotQuad, makeSat, rectFeature, type Img, type Quad } from './vision'
+import { detectCards, warpCard, feature, contrast, quantize, flipQuad, rotQuad, makeSat, rectFeature, type Img, type Quad, type Detection } from './vision'
 import { edgeRectsMulti, rectQuad, iou, type EdgeRect } from './edgeDetect'
 
 const FEAT_LEN: number = featsData.featLen
@@ -24,6 +24,14 @@ const PREFER_BONUS = 0.05
 const baseOf = (id: string) => id.split('_')[0]
 const bonus = (id: string) => (prefer.size && prefer.has(baseOf(id)) ? PREFER_BONUS : 0)
 
+/** "Carta" ensinada pelo jogador para o que não deve ser lido (DON!!, verso, objeto na mesa). */
+export const NOT_CARD = '-'
+/** Abaixo disso o recorte é liso (playmat vazio, sombra). A impressão digital iguala o contraste, então até um liso "parece" uma carta. */
+const MIN_CONTRAST = 9
+/** Nota a partir da qual uma carta vale sozinha, mesmo sem outra evidência. */
+const SURE = 0.76
+const isFlat = (full: Img, q: Quad) => contrast(warpCard(full, q, 0.05)) < MIN_CONTRAST
+
 export type Match = { id: string; score: number }
 export type RecogResult = {
   quad: Quad
@@ -31,7 +39,12 @@ export type RecogResult = {
   top: Match[]
   /** Impressão digital (int8) da melhor orientação, para ensinar o app. */
   feat: number[]
+  /** Com a lista do deck do oponente: parecido demais com nada (DON!! e versos ficam nessa faixa). Não mostrar. */
+  weak?: boolean
 }
+
+/** Cartas certas do deck passam de 0,8 com o bônus; DON!!, verso e carta de fora ficam abaixo. */
+const isWeak = (m: Match) => prefer.size > 0 && m.id !== NOT_CARD && m.score < (prefer.has(baseOf(m.id)) ? 0.78 : 0.8)
 
 function dot(f: Float32Array, arr: Int8Array, o: number) {
   let s = 0
@@ -147,7 +160,7 @@ function edgeMode(small: Img, full: Img, sc: number): RecogResult[] {
     if (poolIds.size && poolIds.size <= 600) for (const x of slideSearch(full, cw, ch, kept.map((k) => k.r), poolIds, prefer.size ? 0.8 : 0.84)) kept.push(x)
     slideMs = performance.now() - t0
   }
-  return kept.map((x) => ({ quad: rectQuad(x.r), landscape: x.r.landscape, top: x.top, feat: Array.from(quantize(x.f)) }))
+  return kept.filter((x) => !isFlat(full, x.q)).map((x) => ({ quad: rectQuad(x.r), landscape: x.r.landscape, top: x.top, feat: Array.from(quantize(x.f)) }))
 }
 
 export let slideMs = 0
@@ -198,12 +211,15 @@ function slideSearch(full: Img, cw: number, ch: number, taken: Box[], pool: Set<
 }
 
 
+const mid = (q: Quad) => ({ x: (q[0].x + q[2].x) / 2, y: (q[0].y + q[2].y) / 2 })
+
 /** Reconhece as cartas de um quadro (small = reduzido para detectar, full = original para comparar). Exportado para testes. */
 export function recognizeFrame(small: Img, full: Img): RecogResult[] {
   const sc = full.width / small.width
   const out: RecogResult[] = []
-  for (const d of detectCards(small, undefined, bgRef)) {
+  const read = (d: Detection): RecogResult | null => {
     const q = d.quad.map((p) => ({ x: p.x * sc, y: p.y * sc })) as Quad
+    if (isFlat(full, q)) return null
     const cands = d.landscape ? [rotQuad(q), flipQuad(rotQuad(q)), q, flipQuad(q)] : [q, flipQuad(q)]
     let best: Match[] | null = null
     let bestF: Float32Array | null = null
@@ -212,8 +228,21 @@ export function recognizeFrame(small: Img, full: Img): RecogResult[] {
       const mm = match(f)
       if (!best || mm[0].score > best[0].score) { best = mm; bestF = f }
     }
-    out.push({ quad: q, landscape: d.landscape, top: best!, feat: Array.from(quantize(bestF!)) })
+    return { quad: q, landscape: d.landscape, top: best!, feat: Array.from(quantize(bestF!)), weak: isWeak(best![0]) }
   }
+  for (const d of detectCards(small, undefined, bgRef)) {
+    const r = read(d)
+    if (r) out.push(r)
+  }
+  // A foto do "playmat vazio" pode ter saído com carta na mesa, e essa carta não aparece como mudança.
+  // Procura também pela cor do fundo e aproveita o que foi reconhecido com segurança.
+  if (bgRef)
+    for (const d of detectCards(small)) {
+      const c = mid(d.quad)
+      if (out.some((r) => Math.hypot(mid(r.quad).x - c.x * sc, mid(r.quad).y - c.y * sc) < Math.sqrt(d.area) * sc * 0.4)) continue
+      const r = read(d)
+      if (r && r.top[0].score >= SURE) out.push(r)
+    }
   // Nada reconhecido pelo método da cor de fundo (ex.: playmat ilustrado): tenta pelo contorno das cartas.
   if (!out.some((r) => r.top[0].score >= 0.7)) {
     const e = edgeMode(small, full, sc)
@@ -314,6 +343,13 @@ self.onmessage = (e: MessageEvent<In>) => {
   ;(self as unknown as Worker).postMessage({ id, results: out })
 }
 
+/** Testes: foto do playmat vazio e correções do jogador. */
+export function setBgRefForTest(img: Img | null) {
+  bgRef = img
+}
+export function setLearnedForTest(entries: { id: string; feat: number[] }[]) {
+  learned = entries.map((x) => ({ id: x.id, feat: Int8Array.from(x.feat), bonus: LEARNED_BONUS }))
+}
 /** Testes: dá prioridade a uma lista de cartas (como o deck do oponente). */
 export function setPreferForTest(list: string[]) {
   prefer = new Set(list)

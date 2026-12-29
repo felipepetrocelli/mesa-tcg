@@ -636,6 +636,15 @@ export default function App() {
     room?.send({ type: 'identify', cardId: c.id, name: c.name, by: me.name })
     addLog('eu', `identificou ${c.name} (${c.id})`)
   }
+  const ignoreCard = () => {
+    setCrop(null)
+    if (teachRef.current?.(null)) {
+      setFocusCrop(null)
+      setFocus(null)
+      addLog('sistema', 'Anotado: o app não vai mais ler essa imagem.')
+    } else addLog('sistema', 'Não havia nada marcado nesse ponto do vídeo. Clique bem no meio do contorno.')
+    teachRef.current = null
+  }
   const closeIdentify = useCallback(() => {
     teachRef.current = null
     setCrop(null)
@@ -2738,7 +2747,7 @@ export default function App() {
       {story && <ShareStory story={story} onClose={() => setStory(null)} />}
       {review && <Replay m={review} byId={byId} analysis onClose={() => setReview(null)} />}
       {nominee && session && <NominateDialog m={nominee} session={session} byId={byId} onClose={() => setNominee(null)} />}
-      {crop && <IdentifyDialog crop={crop} onChoose={chooseCard} onClose={closeIdentify} />}
+      {crop && <IdentifyDialog crop={crop} onChoose={chooseCard} onIgnore={ignoreCard} onClose={closeIdentify} />}
     </div>
   )
 }

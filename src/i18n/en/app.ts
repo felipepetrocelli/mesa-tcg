@@ -15,6 +15,8 @@ export default {
   'Conectado ao oponente': 'Connected to your opponent',
   'Vida {} → {}': 'Life {} → {}',
   '({} empate{} antes)': '({} tie{} before)',
+  'Anotado: o app não vai mais ler essa imagem': 'Got it: the app won\'t read this image anymore',
+  'Não havia nada marcado nesse ponto do vídeo. Clique bem no meio do contorno': 'Nothing was marked at that spot in the video. Click right in the middle of the outline',
   'Anotado: essa carta é {} ({}). O reconhecimento vai lembrar': 'Got it: that card is {} ({}). Recognition will remember it',
   'Mantenha a mão (ou faça mulligan) para começar': 'Keep your hand (or mulligan) to start',
   'Esperando {} decidir a mão': 'Waiting for {} to decide on their hand',
