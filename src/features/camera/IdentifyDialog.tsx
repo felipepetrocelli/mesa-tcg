@@ -31,7 +31,7 @@ export function IdentifyDialog({ crop, onChoose, onIgnore, onClose }: Props) {
         <div className="identify">
           <div className="crop">
             <img src={crop} alt="Recorte do vídeo" />
-            <p className="muted small">Recorte do vídeo do oponente</p>
+            <p className="muted small">Recorte do vídeo</p>
             <button className="ignore" onClick={onIgnore}>É DON!! ou não é carta</button>
             <p className="muted small">O app para de ler essa imagem na mesa.</p>
           </div>

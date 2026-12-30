@@ -58,6 +58,8 @@ type Props = {
   setCameraId: (id: string) => void
   preview: MediaStream | null
   camError: string | null
+  /** Procura a câmera de novo. */
+  onRetryCam: () => void
   initialCode: string
   onCreate: () => void
   /** Cria a sala já aparecendo na lista de salas abertas. */
@@ -259,7 +261,14 @@ export function Lobby(p: Props) {
           ))}
         </select>
       </label>
-      {p.camError && p.mode === 'fisico' && <div className="error">{p.camError}</div>}
+      {p.camError && p.mode === 'fisico' && (
+        <>
+          <div className="error">{p.camError}</div>
+          <button className="small-btn" onClick={p.onRetryCam}>
+            <Icon name="repeat" size={16} /> Tentar de novo
+          </button>
+        </>
+      )}
       {p.camError && p.mode === 'virtual' && <p className="muted small">Sem câmera: você entra só com voz e o tabuleiro virtual.</p>}
       <p className="muted small">
         Encaixe a câmera para que o playmat preencha a imagem e coloque cada carta na zona indicada. Isso monta o tabuleiro virtual que o oponente
@@ -269,7 +278,7 @@ export function Lobby(p: Props) {
         Assistente de câmera
       </button>
       </div>
-      <VideoView stream={p.preview} muted label="Prévia" placeholder="Permita o acesso à câmera" zones />
+      <VideoView stream={p.preview} muted label="Prévia" placeholder={p.camError ? 'Sem imagem da câmera' : 'Permita o acesso à câmera'} zones />
     </div>
   )
 

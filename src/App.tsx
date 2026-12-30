@@ -76,12 +76,12 @@ import { FirstPick, SeriesMini, SeriesScore } from './features/online/SeriesBar'
 import type { BotMatch } from './features/tourney/TourneyView'
 import { ATK_COST, attackBan, hasKw, hasTag, powerOf, type AttackMsg, type BattleResult } from './features/game/rules'
 import { useWakeLock } from './shared/wakeLock'
-import { listCameras, openCamera, stopStream, voiceOnlyStream, voiceOnlyStreams, type CamDevice } from './features/camera/media'
+import { cameraErrorText, listCameras, openCamera, stopStream, voiceOnlyStream, voiceOnlyStreams, type CamDevice } from './features/camera/media'
 import { Room, newRoomCode, normalizeCode, type RoomStatus } from './features/online/room'
 import { DiceRoll, rollDice } from './features/game/DiceRoll'
 import { BUILD, watchNewVersion } from './features/online/version'
 import { handleRoomMessage, modText, type MsgCtx } from './features/online/roomMessages'
-import { initialState, type LogEntry, type Msg, type PlayerState, type Token } from './shared/types'
+import { initialState, startLife, type LogEntry, type Msg, type PlayerState, type Token } from './shared/types'
 import { Fold, RemoteAudio } from './shared/Fold'
 import { MIN_TURNS } from '../shared/highlights'
 import { winStory, type Story } from './features/share/story'
@@ -168,6 +168,9 @@ export default function App() {
   const [oppTracks, setOppTracks] = useState<{ tracks: Tracked[]; size: { w: number; h: number } }>({ tracks: [], size: { w: 1280, h: 720 } })
   const onOppTracks = useCallback((tracks: Tracked[], size: { w: number; h: number }) => setOppTracks({ tracks, size }), [])
   const focusTeach = useRef<Teach | null>(null)
+  /** A carta que estou corrigindo é da minha mesa (não avisa o oponente). */
+  const teachMine = useRef(false)
+  const focusMine = useRef(false)
   const logId = useRef(0)
 
   // Deck virtual
@@ -357,14 +360,19 @@ export default function App() {
   const undoStack = useRef<VState[]>([])
   const [oppBoard, setOppBoard] = useState<PublicBoard | null>(null)
   const [byId, setById] = useState<Map<string, Card>>(new Map())
+  /** Vida com que o meu Líder começa. */
+  const leaderLife = startLife(activeDeck?.leader ? byId.get(activeDeck.leader) : null)
+  const leaderLifeRef = useRef(leaderLife)
+  leaderLifeRef.current = leaderLife
   useEffect(() => {
     // Os treinos usam sempre o deck virtual, mesmo com "Cartas físicas" marcado na tela inicial.
-    if (mode !== 'virtual' && !oppBoard && !solo && !daily && !challenges && !lessons && !guided && !tmatch && !train && !showTrain && !showHistory && !replayId && !watching) return
+    // Na sala, as cartas físicas também precisam do catálogo: a Vida inicial é a do Líder.
+    if (mode !== 'virtual' && !oppBoard && !solo && !daily && !challenges && !lessons && !guided && !tmatch && !train && !showTrain && !showHistory && !replayId && !watching && !room) return
     if (byId.size) return
     loadCatalog()
       .then((all) => setById(new Map(all.map((c) => [c.id, c]))))
       .catch(() => {})
-  }, [mode, oppBoard, byId.size, solo, daily, challenges, lessons, guided, tmatch, train, showTrain, showHistory, replayId, watching])
+  }, [mode, oppBoard, byId.size, solo, daily, challenges, lessons, guided, tmatch, train, showTrain, showHistory, replayId, watching, room])
   const oppRef = useRef<PlayerState | null>(null)
   /** Cartas que o oponente buscou para a mão (janela para eu ver qual foi). */
   const [battleHidden, setBattleHidden] = useState(false)
@@ -437,15 +445,7 @@ export default function App() {
       .catch((e: Error) => {
         if (cancelled) return
         listCameras().then(setCameras).catch(() => {})
-        setCamError(
-          e.name === 'NotAllowedError'
-            ? 'Acesso à câmera negado. Libere a câmera nas permissões do navegador (ícone de cadeado ao lado do endereço).'
-            : e.name === 'NotFoundError'
-              ? 'Nenhuma câmera encontrada. Confira se a webcam está conectada e se não está sendo usada por outro programa (Zoom, Teams, Discord, OBS).'
-              : e.name === 'NotReadableError'
-                ? 'A câmera está sendo usada por outro programa (Zoom, Teams, Discord, OBS). Feche-o e recarregue a página.'
-                : `Não consegui abrir a câmera: ${e.message}`,
-        )
+        setCamError(cameraErrorText(e))
       })
     return () => {
       cancelled = true
@@ -453,6 +453,45 @@ export default function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cameraId, camTry])
+
+  /** Sem imagem: procura a câmera de novo (botão, câmera conectada depois, permissão liberada). */
+  const retryCamera = useCallback(() => {
+    setCamError(null)
+    setCamTry((n) => n + 1)
+  }, [])
+  useEffect(() => {
+    const md = navigator.mediaDevices
+    if (!md?.addEventListener) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // Conectar uma webcam avisa várias vezes seguidas: espera assentar.
+    const changed = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        if (camError && !local) retryCamera()
+        else if (local) listCameras().then(setCameras).catch(() => {})
+      }, 600)
+    }
+    let off = false
+    let perm: PermissionStatus | undefined
+    const allowed = () => {
+      if (perm?.state === 'granted') changed()
+    }
+    md.addEventListener('devicechange', changed)
+    navigator.permissions
+      ?.query({ name: 'camera' as PermissionName })
+      .then((p) => {
+        if (off) return
+        perm = p
+        p.addEventListener('change', allowed)
+      })
+      .catch(() => {})
+    return () => {
+      off = true
+      clearTimeout(timer)
+      md.removeEventListener('devicechange', changed)
+      perm?.removeEventListener('change', allowed)
+    }
+  }, [camError, local, retryCamera])
 
   useWakeLock(!!room)
 
@@ -486,7 +525,7 @@ export default function App() {
     const url = new URL(location.href)
     url.searchParams.set('sala', code)
     history.replaceState(null, '', url)
-    const fresh = initialState(name.trim())
+    const fresh = initialState(name.trim(), leaderLifeRef.current)
     const saved = loadGame(normalizeCode(code), isHost)
     const cur = curMatch()
     const tour = cur && normalizeCode(cur.room) === normalizeCode(code) ? cur : null
@@ -634,8 +673,18 @@ export default function App() {
     teachRef.current = null
     setFocus(c)
     setRecent((r) => [c, ...r.filter((x) => x.id !== c.id)].slice(0, 12))
+    if (teachMine.current) return
     room?.send({ type: 'identify', cardId: c.id, name: c.name, by: me.name })
     addLog('eu', `identificou ${c.name} (${c.id})`)
+  }
+  /** Clique numa carta reconhecida no vídeo (do oponente ou no meu). */
+  const pickSeen = (c: Card, cropImg: string, teach: Teach, mine: boolean) => {
+    focusTeach.current = teach
+    focusMine.current = mine
+    setFocusCrop(cropImg)
+    setFocus(c)
+    setRecent((r) => [c, ...r.filter((x) => x.id !== c.id)].slice(0, 12))
+    if (!panels.card) togglePanel('card')
   }
   const ignoreCard = () => {
     setCrop(null)
@@ -670,7 +719,7 @@ export default function App() {
     setFirst(f)
     room.send({ type: 'first', activeIsHost: f })
     addLog('sistema', meFirst ? `${me.name} escolheu começar.` : `${me.name} escolheu que ${opp?.name ?? 'o oponente'} começa.`)
-    room.send({ type: 'vlog', text: meFirst ? `${me.name} escolheu começar.` : `${me.name} escolheu que você começa.` })
+    room.send({ type: 'vlog', text: meFirst ? 'escolheu começar.' : `escolheu que ${opp?.name ?? 'o oponente'} começa.` })
   }
   const autoDice = picker == null && !!room?.isHost && status === 'conectado' && mode === 'virtual' && !!oppBoard && !turn && !dice && first == null
   // Quem começa já foi escolhido: o anfitrião começa o turno 1 quando todos com deck digital decidiram a mão.
@@ -777,6 +826,12 @@ export default function App() {
     room.send({ type: 'decklist', name: activeDeck?.name ?? '', ids })
   }, [activeDeck, room, status])
 
+  // A mesma lista ajuda a ler a minha mesa, quando ligo "Ler minhas cartas".
+  const inPhysRoom = !!room && mode === 'fisico'
+  useEffect(() => {
+    setPreferredCards(inPhysRoom && activeDeck ? [...(activeDeck.leader ? [activeDeck.leader] : []), ...Object.keys(activeDeck.cards)] : [], 'mine')
+  }, [activeDeck, inPhysRoom])
+
   // Avisa quando começa o meu turno.
   const myTurnNow = !!room && !!turn && turn.activeIsHost === room.isHost
   const lastNotified = useRef(0)
@@ -785,6 +840,14 @@ export default function App() {
     lastNotified.current = turn.turn
     notify(`Sua vez! Turno ${turn.turn}`)
   }, [myTurnNow, turn, notify])
+
+  // Modo câmera: antes do turno 1, a Vida acompanha o Líder do deck escolhido (depois, só muda quem joga).
+  useEffect(() => {
+    if (mode !== 'fisico' || !room || turnRef.current || endedRef.current || meRef.current.life === leaderLife) return
+    const next = { ...meRef.current, life: leaderLife }
+    setMe(next)
+    room.send({ type: 'state', state: next })
+  }, [mode, room, leaderLife])
 
   // Modo câmera: no começo do meu turno os DON!! entram sozinhos (+1 no 1º turno de quem começa, depois +2, até 10)
   // e todos ficam ativos (desvirar).
@@ -945,7 +1008,7 @@ export default function App() {
     if (!s.started) {
       if (!turnChanged) return
       // Começou o turno sem fechar a mão inicial: mantém a mão e coloca as vidas automaticamente.
-      const life = (s.leader ? byId.get(s.leader.id)?.cost : null) ?? 5
+      const life = startLife(s.leader ? byId.get(s.leader.id) : null)
       s = startGame(s, life)
       act(s, { text: `manteve a mão automaticamente e colocou ${life} vidas.`, public: true })
     }
@@ -1079,7 +1142,10 @@ export default function App() {
     setPhysAtk(null)
     setMyTokens([])
     setOppTokens([])
-    setMe((cur) => ({ ...initialState(cur.name) }))
+    // O oponente e quem assiste recebem já os contadores zerados, sem esperar o meu primeiro turno.
+    const fresh = initialState(meRef.current.name, leaderLifeRef.current)
+    setMe(fresh)
+    room?.send({ type: 'state', state: fresh })
     setClock((c) => ({ ...c, usedHost: 0, usedGuest: 0, runningHost: null, since: null }))
     resetVs(null)
   }
@@ -1846,6 +1912,7 @@ export default function App() {
         setCameraId={chooseCamera}
         preview={local}
         camError={camError}
+        onRetryCam={retryCamera}
         initialCode={params.get('sala') ?? ''}
         resume={(() => {
           const fromUrl = normalizeCode(params.get('sala') ?? '')
@@ -2333,6 +2400,7 @@ export default function App() {
                   className={oppView === 'digital' && !waiting ? 'big pip' : 'big'}
                   onPick={(cropImg, teach) => {
                     teachRef.current = teach
+                    teachMine.current = false
                     setCrop(cropImg)
                   }}
                   recognize
@@ -2340,11 +2408,7 @@ export default function App() {
                   recognizeWait={3000}
                   onTracks={onOppTracks}
                   onCardClick={(c, cropImg, teach) => {
-                    focusTeach.current = teach
-                    setFocusCrop(cropImg)
-                    setFocus(c)
-                    setRecent((r) => [c, ...r.filter((x) => x.id !== c.id)].slice(0, 12))
-                    if (!panels.card) togglePanel('card')
+                    pickSeen(c, cropImg, teach, false)
                   }}
                 />
                 {oppView === 'digital' && !waiting && (
@@ -2375,6 +2439,10 @@ export default function App() {
                 label="Sua mesa (como o oponente vê)"
                 className="big"
                 zones
+                recognize
+                recognizeKey="mesa.readMine"
+                side="mine"
+                onCardClick={(c, cropImg, teach) => pickSeen(c, cropImg, teach, true)}
                 tokens={myTokens}
                 tool={tokTool}
                 onToolUsed={() => setTokTool(null)}
@@ -2566,6 +2634,7 @@ export default function App() {
                   focusCrop
                     ? () => {
                         teachRef.current = focusTeach.current
+                        teachMine.current = focusMine.current
                         setCrop(focusCrop)
                       }
                     : undefined

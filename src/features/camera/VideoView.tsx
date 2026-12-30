@@ -1,9 +1,10 @@
 import { Icon } from '../../shared/Icon'
 import { useEffect, useRef, useState } from 'react'
-import { setEmptyMat, useRecognition, type Tracked } from './useRecognition'
+import { hasEmptyMat, setEmptyMat, useRecognition, type Tracked } from './useRecognition'
 import { englishImg, type Card } from '../decks/cards'
 import { FACELESS, ZONES, zoneAt } from './zones'
 import type { Token } from '../../shared/types'
+import { CardLangFlags } from '../../shared/cardLang'
 
 /** Ensina ao app qual é a carta clicada (null = não ler: DON!!, verso); devolve false se não havia carta detectada ali. */
 export type Teach = (card: Card | null) => boolean
@@ -23,6 +24,10 @@ type Props = {
   className?: string
   /** Liga o reconhecimento automático das cartas neste vídeo. */
   recognize?: boolean
+  /** De quem é a mesa deste vídeo (padrão: do oponente). Define a lista de deck e a foto de playmat vazio usadas na leitura. */
+  side?: 'opp' | 'mine'
+  /** Leitura opcional: começa desligada e a escolha do jogador fica guardada com esta chave. */
+  recognizeKey?: string
   /** Espera (ms) antes de ligar o reconhecimento. */
   recognizeWait?: number
   /** Clique numa área sem carta reconhecida: recorte (dataURL) da região clicada e função para ensinar o app. */
@@ -92,12 +97,19 @@ export function VideoView(p: Props) {
     })
   const seen = useRef<{ x: number; y: number; at: number; key: number }[]>([])
   const [fit, setFit] = useState<{ s: number; x: number; y: number } | null>(null)
-  const [auto, setAuto] = useState(true)
-  const [emptyMat, setEmptyMat_] = useState(false)
+  const side = p.side ?? 'opp'
+  const optKey = p.recognizeKey
+  const [auto, setAutoState] = useState(() => !optKey || localStorage.getItem(optKey) === '1')
+  const toggleAuto = () => {
+    if (optKey) localStorage.setItem(optKey, auto ? '0' : '1')
+    setHover(null)
+    setAutoState(!auto)
+  }
+  const [emptyMat, setEmptyMat_] = useState(() => hasEmptyMat(side))
   const [hover, setHover] = useState<{ t: Tracked; x: number; y: number } | null>(null)
   const [showZones, setShowZones] = useState(!!p.zones)
   const recognizing = !!p.recognize && auto && !!stream
-  const { tracks, busyMs, teachAt } = useRecognition(ref, recognizing, p.recognizeWait)
+  const { tracks, busyMs, teachAt } = useRecognition(ref, recognizing, p.recognizeWait, side)
 
   useEffect(() => {
     const v = ref.current
@@ -291,6 +303,8 @@ export function VideoView(p: Props) {
     const v = ref.current
     if (!v?.videoWidth) return true
     const z = zoneAt((t.quad[0].x + t.quad[2].x) / 2 / v.videoWidth, (t.quad[0].y + t.quad[2].y) / 2 / v.videoHeight)
+    // Na minha mesa, a carta de cima do lixo aparece quando a leitura é segura.
+    if (side === 'mine' && (z === 'deck' || z === 'trash')) return t.confident
     return !z || !FACELESS.has(z)
   })
 
@@ -431,19 +445,26 @@ export function VideoView(p: Props) {
               <Icon name="panelShow" size={16} /> Zonas
             </button>
             {p.recognize && (
-              <button className={auto ? 'on' : ''} onClick={() => setAuto((a) => !a)} title="Reconhecer cartas automaticamente">
-                <Icon name="search" size={16} /> Auto {auto ? `(${recognized.length})` : 'desligado'}
-              </button>
+              optKey ? (
+                <button className={auto ? 'on' : ''} aria-pressed={auto} onClick={toggleAuto} title="Passe o mouse numa carta sua (no celular, segure) para ver a carta e o texto dela">
+                  <Icon name="search" size={16} /> Ler minhas cartas{auto ? ` (${recognized.length})` : ''}
+                </button>
+              ) : (
+                <button className={auto ? 'on' : ''} onClick={toggleAuto} title="Reconhecer cartas automaticamente">
+                  <Icon name="search" size={16} /> Auto {auto ? `(${recognized.length})` : 'desligado'}
+                </button>
+              )
             )}
-            {p.recognize && (
+            {optKey && auto && <CardLangFlags />}
+            {p.recognize && (auto || !optKey) && (
               <button
                 className={emptyMat ? 'on' : ''}
                 onClick={() => {
                   if (emptyMat) {
-                    void setEmptyMat(null)
+                    void setEmptyMat(null, side)
                     setEmptyMat_(false)
                   } else {
-                    void setEmptyMat(ref.current)
+                    void setEmptyMat(ref.current, side)
                     setEmptyMat_(true)
                   }
                 }}
