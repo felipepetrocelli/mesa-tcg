@@ -1,18 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { RecogResult, Side } from './recog.worker.ts'
+import type { Match, RecogResult, Side } from './recog'
 import type { Quad, Pt } from './vision'
 import { loadCatalog, englishImg, type Card } from '../decks/cards'
+import { G } from '../../games'
+import { GAME, gameKey, ONE_PIECE } from '../../games/current'
+import { assetUrl } from '../../games/kit'
+import { gameOfCard } from '../../../shared/games'
 import { BASE } from '../account/account'
 import { sendWorkerError } from '../account/errorReport'
 
 /** Carrega o worker de reconhecimento (com o índice de ~1,8 MB) só quando a câmera precisa dele.
- *  No arquivo único ele vem embutido; no site é um arquivo separado baixado sob demanda. */
+ *  No arquivo único ele vem embutido; no site é um arquivo separado baixado sob demanda.
+ *  O índice de One Piece vai dentro do worker dele; o dos outros jogos é um arquivo de public/<jogo>/. */
 class LazyWorker {
   private w: Worker | null = null
   private q: [unknown, Transferable[]][] = []
   private ls: ((e: MessageEvent) => void)[] = []
   constructor() {
-    const load = import.meta.env.MODE === 'arquivo' ? import('./recog.worker.ts?worker&inline') : import('./recog.worker.ts?worker')
+    const load =
+      import.meta.env.MODE === 'arquivo'
+        ? ONE_PIECE ? import('./recog.worker.ts?worker&inline') : import('./recogGame.worker.ts?worker&inline')
+        : ONE_PIECE ? import('./recog.worker.ts?worker') : import('./recogGame.worker.ts?worker')
     load.then(({ default: W }) => {
       const w = new W()
       w.addEventListener('error', sendWorkerError)
@@ -46,6 +54,8 @@ export type Tracked = {
   confident: boolean
   misses: number
   votes: Map<string, number>
+  /** Outros jogos: carta → código que vale por todas as impressões com o mesmo desenho. */
+  faces?: Map<string, string>
   feat: number[]
   taught: boolean
 }
@@ -58,7 +68,7 @@ const CONFIDENT = 0.76
 const INTERVAL: Record<Side, number> = { opp: 1200, mine: 2500 }
 /** Número de cada pedido ao worker. É um só para os dois vídeos, para a resposta de um não cair no outro. */
 let reqId = 0
-const LEARNED_KEY = 'mesa.learned.v1'
+const LEARNED_KEY = gameKey('mesa.learned.v1')
 const MAX_LEARNED = 400
 
 type Learned = { id: string; feat: number[] }
@@ -70,7 +80,7 @@ const readLearned = (): Learned[] => {
   }
 }
 
-const EXTRA_KEY = 'mesa.extra.v1'
+const EXTRA_KEY = gameKey('mesa.extra.v1')
 type ExtraCache = Record<string, number[] | 0> // 0 = imagem indisponível (não tentar de novo)
 const readExtra = (): ExtraCache => {
   try {
@@ -80,7 +90,7 @@ const readExtra = (): ExtraCache => {
   }
 }
 
-/** Correções enviadas por outros jogadores (site publicado). */
+/** Correções enviadas por outros jogadores (site publicado), só as do jogo escolhido. */
 let sharedLearned: Learned[] = []
 const allLearned = () => [...readLearned(), ...sharedLearned.map((x) => ({ ...x, s: true }))]
 const fromB64 = (b: string) => Array.from(atob(b), (ch) => ((ch.charCodeAt(0) << 24) >> 24))
@@ -88,21 +98,50 @@ const fromB64 = (b: string) => Array.from(atob(b), (ch) => ((ch.charCodeAt(0) <<
 /** Cartas do deck de cada mesa. Ficam guardadas aqui: a lista também chega em partida só digital, que não usa a câmera. */
 const preferred: Record<Side, string[]> = { opp: [], mine: [] }
 let shared: LazyWorker | null = null
+/** Cartas com foto já pedida ao worker ou guardada: não pede de novo. */
+let asked = new Set<string>()
+const allCards = () => loadCatalog().catch((): Card[] => [])
+
+/** Conta ao worker as cartas do deck de uma mesa. */
+function sendPreferred(w: LazyWorker, side: Side) {
+  const ids = preferred[side]
+  w.postMessage({ type: 'prefer', ids, side })
+  if (ONE_PIECE || !ids.length) return
+  void allCards().then((all) => {
+    if (preferred[side] !== ids) return
+    // O jogador pode ter na mesa outra impressão da carta que está na lista.
+    const deck = new Set(ids)
+    const prints = new Map<string, string[]>()
+    for (const c of all) if (deck.has(c.id)) prints.set(c.same ?? c.id, [])
+    for (const c of all) prints.get(c.same ?? c.id)?.push(c.id)
+    w.postMessage({ type: 'prefer', ids, side, prints: [...prints.values()] })
+    // Carta antiga, fora do índice: o worker tira a impressão digital da foto (as que ele já conhece ele pula).
+    extend(w, ids.filter((id) => gameOfCard(id) === GAME))
+  })
+}
+function extend(w: LazyWorker, ids: string[]) {
+  // Jogo sem fotos no app: só lê o que está no índice.
+  const items = ids.filter((id) => !asked.has(id)).flatMap((id) => (englishImg(id) ? [{ id, url: englishImg(id)! }] : []))
+  for (const x of items) asked.add(x.id)
+  if (items.length) w.postMessage({ type: 'extend', items })
+}
+
 const getWorker = () => {
   if (!shared) {
     const w = new LazyWorker()
     shared = w
+    if (!ONE_PIECE) w.postMessage({ type: 'index', url: G.index && new URL(assetUrl(G.index), location.href).href, art: G.artWindow })
     w.postMessage({ type: 'learned', entries: allLearned() })
-    for (const side of ['opp', 'mine'] as const) w.postMessage({ type: 'prefer', ids: preferred[side], side })
     if (BASE !== null)
-      fetch(`${BASE}/api/learned`)
+      fetch(`${BASE}/api/learned${ONE_PIECE ? '' : `?game=${GAME}`}`)
         .then((r) => (r.ok ? r.json() : { entries: [] }))
         .then((d: { entries: { id: string; f: string }[] }) => {
-          sharedLearned = d.entries.map((x) => ({ id: x.id, feat: fromB64(x.f) }))
+          sharedLearned = d.entries.filter((x) => (gameOfCard(x.id) ?? 'onepiece') === GAME).map((x) => ({ id: x.id, feat: fromB64(x.f) }))
           if (sharedLearned.length) w.postMessage({ type: 'learned', entries: allLearned() })
         })
         .catch(() => {})
     const cache = readExtra()
+    asked = new Set(Object.keys(cache))
     w.postMessage({
       type: 'extra',
       entries: Object.entries(cache).flatMap(([id, feat]) => (feat ? [{ id, feat }] : [])),
@@ -120,18 +159,15 @@ const getWorker = () => {
       dirty = false
     }
     w.addEventListener('message', (e) => {
-      if (e.data?.type === 'extending') pending = e.data.n
+      if (e.data?.type === 'extending') pending += e.data.n
       if (e.data?.type !== 'extended') return
       cache[e.data.id] = e.data.feat ?? 0
       dirty = true
       if (--pending % 25 === 0 || pending <= 0) save()
     })
-    loadCatalog()
-      .then((all) => {
-        const items = all.filter((c) => !(c.id in cache)).map((c) => ({ id: c.id, url: englishImg(c.id) }))
-        if (items.length) w.postMessage({ type: 'extend', items })
-      })
-      .catch(() => {})
+    for (const side of ['opp', 'mine'] as const) sendPreferred(w, side)
+    // Nos outros jogos o catálogo é grande demais para isso: só entram as cartas dos decks da mesa.
+    if (ONE_PIECE) void allCards().then((all) => extend(w, all.map((c) => c.id)))
   }
   return shared
 }
@@ -153,7 +189,7 @@ export async function setEmptyMat(video: HTMLVideoElement | null, side: Side) {
  *  Não liga o reconhecimento: ele baixa vários MB, e só a câmera precisa dele. */
 export function setPreferredCards(ids: string[], side: Side = 'opp') {
   preferred[side] = ids
-  shared?.postMessage({ type: 'prefer', ids, side })
+  if (shared) sendPreferred(shared, side)
 }
 
 export function learnedCount() {
@@ -246,11 +282,10 @@ export function useRecognition(video: React.RefObject<HTMLVideoElement | null>, 
           // Votação ao longo dos quadros evita que o nome fique "piscando".
           for (const [k, v] of t.votes) t.votes.set(k, v * 0.7)
           t.votes.set(best.id, (t.votes.get(best.id) ?? 0) + best.score)
-          let winner = best.id, wv = -1
-          for (const [k, v] of t.votes) if (v > wv) { wv = v; winner = k }
+          const winner = winnerOf(t, best)
           const margin = best.score - r.top[1].score
           t.id = winner
-          if (winner === best.id) {
+          if (winner === best.id || (best.face && t.faces?.get(winner) === best.face)) {
             t.score = best.score
             t.confident = best.score >= CONFIDENT || margin > 0.06
           }
@@ -298,6 +333,20 @@ export function useRecognition(video: React.RefObject<HTMLVideoElement | null>, 
   }, [])
 
   return { tracks, busyMs, teachAt }
+}
+
+/** A carta com mais votos. Impressões com o mesmo desenho somam os votos; entre elas, fica a mais votada. */
+function winnerOf(t: Tracked, best: Match): string {
+  if (best.face) (t.faces ??= new Map()).set(best.id, best.face)
+  const face = (id: string) => t.faces?.get(id) ?? id
+  const sum = new Map<string, number>()
+  for (const [k, v] of t.votes) sum.set(face(k), (sum.get(face(k)) ?? 0) + v)
+  let winner = best.id, ws = -1, wv = -1
+  for (const [k, v] of t.votes) {
+    const s = sum.get(face(k))!
+    if (s > ws || (s === ws && v > wv)) { ws = s; wv = v; winner = k }
+  }
+  return winner
 }
 
 const center = (q: Quad) => ({ x: (q[0].x + q[2].x) / 2, y: (q[0].y + q[2].y) / 2 })

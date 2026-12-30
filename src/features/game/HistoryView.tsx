@@ -21,6 +21,7 @@ import { winStory, type Story } from '../share/story'
 import { CardImg } from '../../shared/CardImg'
 import { LogText } from '../../shared/LogText'
 import { OppBoardView } from './VirtualPlay'
+import { DIGITAL_ON } from '../../shared/digital'
 
 const KIND: Record<Match['kind'], string> = { online: 'Online', solo: 'Prática solo', robo: 'Contra o robô' }
 const fmt = (t: number) => new Date(t).toLocaleString(LOCALE, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
@@ -64,7 +65,7 @@ export function HistoryView({ byId, session, onClose }: { byId: Map<string, Card
         {tab === 'hist' && (
         <>
         <p className="muted small">As últimas {12} partidas ficam guardadas neste navegador. Clique numa para rever jogada a jogada.</p>
-        {!list.length && <p className="muted">Nenhuma partida ainda. Jogue uma partida online, na Prática solo ou contra o robô.</p>}
+        {!list.length && <p className="muted">{DIGITAL_ON ? 'Nenhuma partida ainda. Jogue uma partida online, na Prática solo ou contra o robô.' : 'Nenhuma partida ainda. Jogue uma partida online e ela aparece aqui.'}</p>}
         {gone && (
           <div className="undo-bar" role="status">
             <span>Partida apagada do histórico.</span>
@@ -96,7 +97,7 @@ export function HistoryView({ byId, session, onClose }: { byId: Map<string, Card
                   <Icon name="image" size={18} />
                 </button>
               )}
-              {canNominate(m, session?.user) && (
+              {DIGITAL_ON && canNominate(m, session?.user) && (
                 <button className="mini" title="Indicar para os destaques" aria-label="Indicar para os destaques" onClick={() => setNominee(m)}>
                   <Icon name="star" size={17} />
                 </button>
@@ -118,7 +119,7 @@ export function HistoryView({ byId, session, onClose }: { byId: Map<string, Card
         </div>
         </>
         )}
-        {nominee && session && <NominateDialog m={nominee} session={session} byId={byId} onClose={() => setNominee(null)} />}
+        {DIGITAL_ON && nominee && session && <NominateDialog m={nominee} session={session} byId={byId} onClose={() => setNominee(null)} />}
         {story && <ShareStory story={story} onClose={() => setStory(null)} />}
     </Dialog>
   )
@@ -177,7 +178,9 @@ function ShareButton({ m }: { m: Match }) {
 
 /** Replay de uma partida. `analysis`: já abre na análise (fim da partida); `fromStart`: abre na primeira jogada; sem `onBack`, não há lista para voltar. */
 export function Replay({ m, byId, onBack, onClose, shared, analysis, fromStart }: { m: Match; byId: Map<string, Card>; onBack?: () => void; onClose: () => void; shared?: boolean; analysis?: boolean; fromStart?: boolean }) {
-  const [side, setSide] = useState<'log' | 'analise' | 'fotos'>(analysis ? 'analise' : 'log')
+  // Sem os dois tabuleiros digitais (cartas físicas) não há o que analisar.
+  const hasAnalysis = DIGITAL_ON || m.frames.some((fr) => fr.a && fr.b)
+  const [side, setSide] = useState<'log' | 'analise' | 'fotos'>(analysis && hasAnalysis ? 'analise' : 'log')
   const report = useMemo(() => analyze(m, byId), [m, byId])
   const last = Math.max(0, m.frames.length - 1)
   const [i, setI] = useState(fromStart ? 0 : last)
@@ -235,7 +238,8 @@ export function Replay({ m, byId, onBack, onClose, shared, analysis, fromStart }
       actions={
         !shared && (
           <>
-            <ShareButton m={m} />
+            {/* Partida com tabuleiro digital não ganha link novo. */}
+            {(DIGITAL_ON || noBoards) && <ShareButton m={m} />}
             {onBack && (
               <button onClick={onBack}>
                 <Icon name="back" size={16} /> Lista
@@ -277,7 +281,7 @@ export function Replay({ m, byId, onBack, onClose, shared, analysis, fromStart }
               onChange={setSide}
               items={[
                 { id: 'log', label: 'Registro', icon: 'book' },
-                { id: 'analise', label: 'Análise', icon: 'trend' },
+                ...(hasAnalysis ? [{ id: 'analise' as const, label: 'Análise', icon: 'trend' as const }] : []),
                 ...(m.cam && !shared && !noBoards ? [{ id: 'fotos' as const, label: 'Resumo', icon: 'image' as const }] : []),
               ]}
             />
@@ -319,14 +323,14 @@ export function Replay({ m, byId, onBack, onClose, shared, analysis, fromStart }
                 </option>
               ))}
             </select>
-            {canPlay && (
+            {DIGITAL_ON && canPlay && (
               <button className="primary replay-play" disabled={!byId.size} title="Continue a partida a partir de um turno, contra o robô" onClick={() => (setPlaying(false), setPicking(true))}>
                 <Icon name="robot" size={17} /> Jogar daqui
               </button>
             )}
           </div>
         )}
-        {from && picking && <PlayFromDialog m={m} at={i} decks={from.decks} byId={byId} onStart={from.start} onClose={() => setPicking(false)} />}
+        {DIGITAL_ON && from && picking && <PlayFromDialog m={m} at={i} decks={from.decks} byId={byId} onStart={from.start} onClose={() => setPicking(false)} />}
     </Dialog>
   )
 }

@@ -25,8 +25,13 @@ import { hit } from '../features/account/usage'
 import { FeedbackButton } from '../features/account/Feedback'
 import { DeckOptions } from '../features/decks/DeckOptions'
 import { PrivacyLink, TermsLink } from '../shared/LegalLinks'
+import { DIGITAL_ON } from '../shared/digital'
 import { Logo } from '../shared/Logo'
-import { APP_NAME, TAGLINE } from '../shared/brand'
+import { APP_NAME } from '../shared/brand'
+import { GAME_NAMES, toGame } from '../../shared/games'
+import { G, has, PLAYABLE } from '../games'
+import { GAME, ONE_PIECE, setGame } from '../games/current'
+import { GamePick } from './GamePick'
 import { LOBBY_STEPS, Tutorial, tutSeen } from './Tutorial'
 import { useEffect, useRef, useState } from 'react'
 import { findOpponent, quickAvailable } from '../features/online/matchmaking'
@@ -127,7 +132,7 @@ export function Lobby(p: Props) {
   const notReady =
     p.mode === 'virtual'
       ? 'Digite seu nome para continuar.'
-      : [!p.preview && 'libere a câmera', !p.name.trim() && 'digite seu nome', needDeck && 'escolha um deck montado por você (passo 3)'].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase()) + ' para continuar.'
+      : [!p.preview && 'libere a câmera', !p.name.trim() && 'digite seu nome', needDeck && `escolha um deck montado por você (passo ${DIGITAL_ON ? 3 : 2})`].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase()) + ' para continuar.'
   const [tut, setTut] = useState(() => !tutSeen('lobby'))
   const [camWiz, setCamWiz] = useState(false)
   // Primeira vez com cartas físicas e câmera liberada: abre o assistente (depois do tutorial).
@@ -165,7 +170,9 @@ export function Lobby(p: Props) {
   const [meet, setMeet] = useState<{ to?: string; move?: Meetup } | null>(null)
   const [meetMsg, setMeetMsg] = useState('')
   const enterMeetup = (m: Meetup) => {
-    if (p.mode !== m.mode) {
+    const g = toGame(m.game)
+    if (g !== GAME) return setGame(g, {}, `Mudei para ${GAME_NAMES[g]}, o jogo que vocês combinaram. Confira o deck e entre de novo.`)
+    if (DIGITAL_ON && p.mode !== m.mode) {
       // Cada modo pede coisas diferentes (câmera, deck): troca e deixa a pessoa conferir antes de entrar.
       p.setMode(m.mode)
       setTab('jogar')
@@ -211,13 +218,13 @@ export function Lobby(p: Props) {
     setTourneyGroup(undefined)
     setTourneyStaff(false)
   }
-  const [highlights, setHighlights] = useState(() => new URLSearchParams(location.search).has('destaques'))
+  const [highlights, setHighlights] = useState(() => DIGITAL_ON && new URLSearchParams(location.search).has('destaques'))
   const [meta, setMeta] = useState(false)
   const [installable, setInstallable] = useState(canInstall)
   const [iosTip, setIosTip] = useState(false)
   // Desafio do dia: traz da conta o que foi resolvido em outro aparelho e redesenha o atalho.
   const [, setDailyN] = useState(0)
-  useEffect(() => void refreshDaily().then(() => setDailyN((n) => n + 1)), [p.session?.user])
+  useEffect(() => void (DIGITAL_ON && refreshDaily().then(() => setDailyN((n) => n + 1))), [p.session?.user])
   useEffect(() => onInstallChange(() => setInstallable(canInstall())), [])
   const [rules, setRules] = useState(false)
   const [quick, setQuick] = useState<{ waiting: number; found?: string; ranked?: boolean; cancel: () => void } | null>(null)
@@ -311,21 +318,22 @@ export function Lobby(p: Props) {
     missoes: () => reveal('competir', '.lp-goals'),
     robo: p.onSolo && (() => { hit('bot', ux()); solo('1') }),
     treino: p.onTrain,
+    jogo: PLAYABLE.length > 1 ? () => reveal('jogar', '.game-pick') : undefined,
     desafio: p.onDaily,
     visual: p.onLook,
     decks: p.onOpenDecks,
     colecao: () => setCollection(true),
     cartas: () => setNewSet(''),
-    meta: () => setMeta(true),
-    destaques: p.byId && (() => setHighlights(true)),
-    liga: () => setLeague(''),
+    meta: has('meta') ? () => setMeta(true) : undefined,
+    destaques: DIGITAL_ON && p.byId ? (() => setHighlights(true)) : undefined,
+    liga: has('ranking') ? () => setLeague('') : undefined,
     historico: p.onHistory,
     anotacoes: p.onNotes,
     desafiar: p.onChallenges,
     aulas: p.onLessons,
     selado: p.onSealed,
     // Os três precisam de conta: sem login, os do perfil não têm botão e a agenda mostra a parte online.
-    confrontos: p.session && p.byId ? () => setRank('me') : undefined,
+    confrontos: p.session && p.byId && has('matchups') ? () => setRank('me') : undefined,
     perfil: p.session ? p.onShare : undefined,
     agenda: () => reveal('jogar', p.session ? '.mt-panel' : '.lp-online'),
     grupos: () => setGroup(''),
@@ -357,7 +365,7 @@ export function Lobby(p: Props) {
             <h1 className="brand">
               Playmat <span>Live</span>
             </h1>
-            {show('jogar') && <p>{TAGLINE}</p>}
+            {show('jogar') && <p>Seu playmat, ao vivo. Jogue {G.name} com suas cartas físicas na câmera.</p>}
           </div>
           {show('jogar') && <div className="hero-btns">
             {installable && (
@@ -386,6 +394,7 @@ export function Lobby(p: Props) {
         </div>
         {p.account && show('jogar') && <section className="lp-account">{p.account}</section>}
       </header>
+      <GamePick busy={!!quick} />
       {iosTip && <div className="resume-bar small">No iPhone/iPad: no Safari, toque em Compartilhar (□↑, ou dentro do botão ⋯) e depois em “Adicionar à Tela de Início”. Abra o app pelo ícone novo, entre na sua conta de novo e toque em “Ligar avisos”.</div>}
       {tut && <Tutorial id="lobby" steps={LOBBY_STEPS} onClose={() => setTut(false)} />}
       {rules && <RulesView onClose={() => setRules(false)} />}
@@ -415,9 +424,9 @@ export function Lobby(p: Props) {
       )}
       <MeetupBar agenda={agenda} msg={meetMsg} onEnter={enterMeetup} onMove={(m) => setMeet({ move: m })} />
       <PendingResults session={p.session ?? null} />
-      {!highlights && <HighlightAsks session={p.session ?? null} byId={p.byId} />}
+      {DIGITAL_ON && !highlights && <HighlightAsks session={p.session ?? null} byId={p.byId} />}
       <NewSetBar onOpen={setNewSet} />
-      {newcomer && show('jogar') && <StartHere onGuided={p.onGuided} onBot={p.onSolo && (() => { hit('bot', ux()); solo('1') })} onOnline={readyMade} onDismiss={knowsHow} />}
+      {newcomer && show('jogar') && <StartHere onGuided={p.onGuided} onBot={p.onSolo && (() => { hit('bot', ux()); solo('1') })} onOnline={readyMade} onDecks={p.onOpenDecks} onHelp={() => setTut(true)} onDismiss={knowsHow} />}
       {show('jogar') && <div className="lobby-grid">
         <section className="panel lp-prep">
           <h2>
@@ -425,38 +434,42 @@ export function Lobby(p: Props) {
           </h2>
           <input id="lp-name" value={p.name} maxLength={24} placeholder="Ex.: Felipe" onChange={(e) => p.setName(e.target.value)} />
 
-          <h2>
-            <b className="lp-n">2</b> Como você vai jogar?
-          </h2>
-          <div className="mode-pick">
-            <label className={virtual ? '' : 'on'}>
-              <input type="radio" name="lp-mode" checked={!virtual} onChange={() => p.setMode('fisico')} />
-              <span className="lp-ico gold">
-                <Icon name="camera" size={22} />
-              </span>
-              <span className="mp-text">
-                <strong>Cartas físicas</strong>
-                <span className="muted small">Câmera apontada para o seu playmat.</span>
-              </span>
-            </label>
-            <label className={virtual ? 'on' : ''}>
-              <input type="radio" name="lp-mode" checked={virtual} onChange={() => p.setMode('virtual')} />
-              <span className="lp-ico gold">
-                <Icon name="cards" size={22} />
-              </span>
-              <span className="mp-text">
-                <strong>Deck virtual</strong>
-                <span className="muted small">Jogue na tela. Câmera opcional; conversem por voz.</span>
-              </span>
-            </label>
-          </div>
+          {DIGITAL_ON && (
+            <>
+              <h2>
+                <b className="lp-n">2</b> Como você vai jogar?
+              </h2>
+              <div className="mode-pick">
+                <label className={virtual ? '' : 'on'}>
+                  <input type="radio" name="lp-mode" checked={!virtual} onChange={() => p.setMode('fisico')} />
+                  <span className="lp-ico gold">
+                    <Icon name="camera" size={22} />
+                  </span>
+                  <span className="mp-text">
+                    <strong>Cartas físicas</strong>
+                    <span className="muted small">Câmera apontada para o seu playmat.</span>
+                  </span>
+                </label>
+                <label className={virtual ? 'on' : ''}>
+                  <input type="radio" name="lp-mode" checked={virtual} onChange={() => p.setMode('virtual')} />
+                  <span className="lp-ico gold">
+                    <Icon name="cards" size={22} />
+                  </span>
+                  <span className="mp-text">
+                    <strong>Deck virtual</strong>
+                    <span className="muted small">Jogue na tela. Câmera opcional; conversem por voz.</span>
+                  </span>
+                </label>
+              </div>
+            </>
+          )}
 
           <h2>
-            <b className="lp-n">3</b> Seu deck
+            <b className="lp-n">{DIGITAL_ON ? 3 : 2}</b> Seu deck
           </h2>
           <div className="lp-deck">
             <div className="lp-leader" data-card-id={deck?.leader ?? undefined}>
-              {deck?.leader ? <CardImg key={deck.leader} id={deck.leader} alt={leader?.name ?? deck.name} card={leader} /> : <img src={cardBack} alt="" />}
+              {deck?.leader ? <CardImg key={deck.leader} id={deck.leader} alt={leader?.name ?? deck.name} card={leader} /> : ONE_PIECE ? <img src={cardBack} alt="" /> : <div className="vback plain-back" />}
             </div>
             <div className="lp-deck-main">
               <select aria-label="Deck" value={deck ? p.deckIdx : -1} onChange={(e) => p.setDeckIdx(Number(e.target.value))}>
@@ -464,7 +477,7 @@ export function Lobby(p: Props) {
                 <DeckOptions decks={p.decks} />
               </select>
               <p className="muted small lp-deck-sub">
-                {!deck ? 'Escolha um deck na lista ou monte o seu.' : [leader && `Líder: ${leader.name}`, `${deckSize(deck)} cartas`, virtual && 'você joga com ele na tela'].filter(Boolean).join(' · ')}
+                {!deck ? 'Escolha um deck na lista ou monte o seu.' : [leader && `${G.lead.label}: ${leader.name}`, `${deckSize(deck)} cartas`, virtual && 'você joga com ele na tela'].filter(Boolean).join(' · ')}
               </p>
               {!phone && <div className="lp-deck-btns">
                 <button onClick={p.onOpenDecks}>
@@ -495,7 +508,7 @@ export function Lobby(p: Props) {
             <p className={`small lp-deckinfo${needDeck ? ' need' : ''}`}>
               {needDeck ? (
                 <>
-                  <b>Obrigatório:</b> monte em “Meus decks” o deck físico que você vai usar e selecione aqui. Decks prontos não valem para cartas físicas (dá para abrir um pronto no “Meus decks”, ajustar e salvar como seu).
+                  <b>Obrigatório:</b> monte em “Meus decks” o deck físico que você vai usar e selecione aqui.{ONE_PIECE && ' Decks prontos não valem para cartas físicas (dá para abrir um pronto no “Meus decks”, ajustar e salvar como seu).'}
                 </>
               ) : (
                 <>Confira se este é o deck que está na mesa: a câmera do oponente procura primeiro as cartas desta lista. Com o deck errado, ela pode errar ou não reconhecer.</>
@@ -517,11 +530,11 @@ export function Lobby(p: Props) {
             </span>
           </button>
           {quickAvailable && p.onHost && !quick && (
-            <button className="quick-btn lp-cta" disabled={!ready || sealedDeck} onClick={startQuick} title="Achar alguém para jogar agora, no mesmo modo (cartas físicas ou deck virtual)">
+            <button className="quick-btn lp-cta" disabled={!ready || sealedDeck} onClick={startQuick} title={DIGITAL_ON ? 'Achar alguém para jogar agora, no mesmo modo (cartas físicas ou deck virtual)' : 'Achar alguém para jogar agora'}>
               <Icon name="bolt" size={26} />
               <span>
                 <strong>Partida rápida</strong>
-                <small>Ache alguém para jogar agora e some pontos no ranking</small>
+                <small>{has('ranking') ? 'Ache alguém para jogar agora e some pontos no ranking' : 'Ache alguém para jogar agora'}</small>
               </span>
             </button>
           )}
@@ -529,12 +542,12 @@ export function Lobby(p: Props) {
           {quick && (
             <div className="quick-box">
               {quick.found ? (
-                <span>Oponente encontrado: <b>{quick.found}</b>. {quick.ranked ? 'Vale pontos no ranking.' : 'Sem pontos no ranking: os dois precisam estar com login.'} Abrindo a sala…</span>
+                <span>Oponente encontrado: <b>{quick.found}</b>. {!has('ranking') ? '' : quick.ranked ? 'Vale pontos no ranking.' : 'Sem pontos no ranking: os dois precisam estar com login.'} Abrindo a sala…</span>
               ) : (
                 <>
                   <span className="quick-spin"><Icon name="search" size={18} /></span>
                   <span>
-                    Procurando oponente ({p.mode === 'virtual' ? 'deck virtual' : 'cartas físicas'})…
+                    {DIGITAL_ON ? `Procurando oponente (${p.mode === 'virtual' ? 'deck virtual' : 'cartas físicas'})…` : 'Procurando oponente…'}
                     {quick.waiting > 1 ? ` ${quick.waiting - 1} outra(s) pessoa(s) na fila.` : quick.waiting < 0 ? ' Sem conexão, tentando de novo.' : ''}
                   </span>
                   <button
@@ -605,7 +618,7 @@ export function Lobby(p: Props) {
       )}
 
       <div className="lobby-grid">
-        {p.onSolo && show('treinar') && (
+        {DIGITAL_ON && p.onSolo && show('treinar') && (
           <section className="panel lp-train">
             <h2>Treinar</h2>
             <div className="lp-tiles">
@@ -634,18 +647,19 @@ export function Lobby(p: Props) {
           <h2>Competir e acompanhar</h2>
           <div className="lp-tiles">
             <Tile icon="trophy" tone="blue" title="Torneio entre amigos" text="Suíço, todos contra todos ou mata-mata" hint="Monte um torneio com seus amigos: rodadas, resultados e classificação" onClick={() => setTourney('')} />
-            {p.onChallenges && <Tile icon="puzzle" tone="blue" title="Desafios entre amigos" text="Monte uma jogada e veja quem descobre" hint="Monte uma situação de jogo em que dá para vencer e desafie os amigos a resolver" onClick={p.onChallenges} />}
-            <Tile icon="calendar" tone="blue" title="Liga entre amigos" text="Tabela que dura semanas; joguem quando der" hint="Um grupo de amigos com tabela própria, que dura semanas" onClick={() => setLeague('')} />
+            {DIGITAL_ON && p.onChallenges && <Tile icon="puzzle" tone="blue" title="Desafios entre amigos" text="Monte uma jogada e veja quem descobre" hint="Monte uma situação de jogo em que dá para vencer e desafie os amigos a resolver" onClick={p.onChallenges} />}
+            {has('ranking') && <Tile icon="calendar" tone="blue" title="Liga entre amigos" text="Tabela que dura semanas; joguem quando der" hint="Um grupo de amigos com tabela própria, que dura semanas" onClick={() => setLeague('')} />}
             <Tile icon="friends" tone="blue" title="Grupos e lojas" text="Página com membros, recados, ranking do mês e torneios" badge={groupNews} hint="Crie a página do seu grupo ou da sua loja, ou entre em uma com o código" onClick={() => setGroup('')} />
-            {p.byId && <Tile icon="medal" tone="blue" title="Ranking e perfil" text="Pontos da partida rápida, desafio do dia e suas partidas" hint="Ranking da partida rápida, ranking do desafio do dia e o seu perfil" onClick={() => setRank('rank')} />}
-            <Tile icon="trend" tone="blue" title="Meta do app" text="Líderes que mais vencem aqui e contra quem perdem" hint="Taxa de vitória de cada Líder nas partidas online do app" onClick={() => setMeta(true)} />
-            {p.byId && <Tile icon="star" tone="blue" title="Partidas em destaque" text="Assista às melhores da semana e vote" hint="Replays autorizados pelos dois jogadores" onClick={() => setHighlights(true)} />}
-            {p.onHistory && <Tile icon="history" tone="blue" title="Histórico" text="Reveja partidas e veja estatísticas por deck e líder" hint="Reveja suas partidas jogada a jogada" onClick={p.onHistory} />}
+            {p.byId && <Tile icon="medal" tone="blue" title={has('ranking') ? 'Ranking e perfil' : 'Meu perfil'} text={!has('ranking') ? 'Suas partidas online' : DIGITAL_ON ? 'Pontos da partida rápida, desafio do dia e suas partidas' : 'Pontos da partida rápida e suas partidas'} hint={!has('ranking') ? 'O seu perfil' : DIGITAL_ON ? 'Ranking da partida rápida, ranking do desafio do dia e o seu perfil' : 'Ranking da partida rápida e o seu perfil'} onClick={() => setRank('rank')} />}
+            {has('meta') && <Tile icon="trend" tone="blue" title="Meta do app" text={ONE_PIECE ? 'Líderes que mais vencem aqui e contra quem perdem' : 'Decks que mais vencem aqui e contra quem perdem'} hint={ONE_PIECE ? 'Taxa de vitória de cada Líder nas partidas online do app' : 'Taxa de vitória de cada deck nas partidas online do app'} onClick={() => setMeta(true)} />}
+            {DIGITAL_ON && p.byId && <Tile icon="star" tone="blue" title="Partidas em destaque" text="Assista às melhores da semana e vote" hint="Replays autorizados pelos dois jogadores" onClick={() => setHighlights(true)} />}
+            {!DIGITAL_ON && p.onNotes && <Tile icon="pencil" tone="blue" title="Anotações por confronto" text={ONE_PIECE ? 'O que funcionou contra cada Líder, para rever antes de jogar' : 'O que funcionou contra cada deck, para rever antes de jogar'} hint={ONE_PIECE ? 'Escreva o que funcionou contra cada Líder e reveja antes da partida' : 'Escreva o que funcionou contra cada deck e reveja antes da partida'} onClick={p.onNotes} />}
+            {p.onHistory && <Tile icon="history" tone="blue" title="Histórico" text={ONE_PIECE ? 'Reveja partidas e veja estatísticas por deck e líder' : 'Reveja partidas e veja estatísticas por deck'} hint={DIGITAL_ON ? 'Reveja suas partidas jogada a jogada' : 'Reveja suas partidas'} onClick={p.onHistory} />}
           </div>
         </section>}
       </div>
 
-      {virtual && show('jogar') && cameraPanel}
+      {DIGITAL_ON && virtual && show('jogar') && cameraPanel}
       {phone && (
         <HomeNav
           tab={tab}
@@ -660,7 +674,7 @@ export function Lobby(p: Props) {
 
       {meet && p.session && <MeetupDialog session={p.session} to={meet.to} move={meet.move} mode={p.mode} onDone={agenda.reload} onClose={() => setMeet(null)} />}
       {camWiz && <CameraWizard stream={p.preview} onClose={() => setCamWiz(false)} />}
-      {p.sealed && (
+      {DIGITAL_ON && p.sealed && (
         <SealedView
           {...p.sealed}
           onFriend={() => {
@@ -677,7 +691,7 @@ export function Lobby(p: Props) {
       )}
       {rank && p.byId && <RankingView byId={p.byId} start={rank} onShare={p.onShare} onClose={() => setRank(null)} />}
       {meta && <MetaView onClose={() => setMeta(false)} />}
-      {highlights && p.byId && (
+      {DIGITAL_ON && highlights && p.byId && (
         <HighlightsView
           session={p.session ?? null}
           byId={p.byId}
@@ -743,7 +757,7 @@ export function Lobby(p: Props) {
       )}
 
       <footer className="lp-foot">
-        {APP_NAME} é um projeto de fãs, sem ligação com a Bandai. One Piece Card Game e suas cartas pertencem aos seus donos.
+        {G.legal ? <span translate="no">{G.legal}</span> : <span>{APP_NAME} é um projeto de fãs, grátis e sem ligação com {G.owner}. {G.name}, seus nomes e suas cartas pertencem aos seus donos.</span>}
         <nav className="lp-legal" aria-label="Páginas legais">
           <PrivacyLink />
           <TermsLink />

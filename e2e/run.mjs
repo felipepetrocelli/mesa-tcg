@@ -1,6 +1,6 @@
-// Roda todos os testes de navegador: sobe o PeerJS local, testes de bugs já reportados, duas contas jogando de verdade e um campeonato curto de robôs.
-// Só as duas contas: node e2e/run.mjs contas
-// Antes: npm run build:e2e (gera dist-e2e/ apontando para o PeerJS local).
+// Roda todos os testes de navegador: sobe o PeerJS local, testes de bugs já reportados, duas contas jogando de verdade, o site como é publicado (só cartas físicas) e um campeonato curto de robôs.
+// Só as duas contas: node e2e/run.mjs contas. Só o site publicado: node e2e/run.mjs fisico. Só os outros jogos: node e2e/run.mjs jogos
+// Antes: npm run build:e2e (gera dist-e2e/, com o jogo digital ligado, e dist-e2e-site/, como o site publicado, apontando para o PeerJS local).
 import { spawn } from 'node:child_process'
 import path from 'node:path'
 import { ROOT } from './lib.mjs'
@@ -12,6 +12,15 @@ const run = (args, env = {}) =>
     const p = spawn(process.execPath, args, { stdio: 'inherit', env: { ...process.env, ...env } })
     p.on('exit', (code) => res(code ?? 1))
   })
+/** O site como é publicado, sem o jogo digital: tela inicial, links antigos e duas contas jogando pela câmera. */
+const site = () => run(['--import', 'tsx', path.join(ROOT, 'e2e/fisico.mjs')])
+/** Os outros jogos no site publicado: telas, montador e partida entre duas contas. */
+const games = () => run(['--import', 'tsx', path.join(ROOT, 'e2e/jogos.mjs')])
+if (process.argv[2] === 'fisico' || process.argv[2] === 'jogos') {
+  const code = await (process.argv[2] === 'jogos' ? games() : site())
+  peer.kill()
+  process.exit(code)
+}
 /** Duas contas do cadastro ao placar. Passa quase todo o tempo esperando a tela, então roda junto com os bugs já reportados. */
 const accounts = run(['--import', 'tsx', path.join(ROOT, 'e2e/accounts.mjs')])
 if (process.argv[2] === 'contas') {
@@ -21,6 +30,9 @@ if (process.argv[2] === 'contas') {
 }
 let code = await run([path.join(ROOT, 'e2e/regress.mjs')])
 code = (await accounts) || code
+// Dois vídeos ao vivo pesam: roda sozinho.
+code = (await site()) || code
+code = (await games()) || code
 // Campeonato: cada deck pronto contra ele mesmo (as regras são conferidas a cada passo).
 const parts = Number(process.env.PARTS ?? 2)
 const codes = await Promise.all(

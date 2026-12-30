@@ -11,7 +11,7 @@ export const onepiece: GameDef = {
   hand: 5,
   counters: [{ id: 'life', label: 'Vida', start: 5, max: 20 }],
   tokens: [
-    { tools: [1000, 2000, 3000, -1000, -2000, -3000].map((value) => ({ kind: 'power' as const, value })) },
+    { tools: [1000, 2000, 3000, -1000, -2000, -3000].map((value) => ({ kind: 'power' as const, value })), free: 'Poder ±…' },
     { tools: ['Bloqueador', 'Rush', 'Não ataca', 'Congelado'].map((text) => ({ kind: 'label' as const, text })) },
   ],
   zones: [
@@ -26,6 +26,7 @@ export const onepiece: GameDef = {
   ],
   // DON!! padrão na área de custo e no deck de DON!!, verso no deck e no lixo.
   faceless: ['cost', 'donDeck', 'deck', 'trash'],
+  mat: { near: 'líder, área de DON!!', test: 'Coloque o seu líder e uma ou duas cartas na área de Personagens.' },
   images: (id) => {
     const set = id.split('-')[0]
     const [base, alt] = id.split('_')

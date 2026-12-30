@@ -1,19 +1,20 @@
+import { baseCode } from '../../shared/games.ts'
 import { K } from './keys.ts'
 import type { Db } from './open.ts'
 import { getJson, putJson } from './store.ts'
 
 /** `updated` identifica a versão: quem salvar em cima de uma versão antiga recebe a atual para juntar. */
 export type Collection = { updated: number; cards: Record<string, number> }
-export const MAX_COLLECTION_BYTES = 200_000
-const MAX_CARDS = 8000
+export const MAX_COLLECTION_BYTES = 600_000
+/** Mais do que cabe em `MAX_COLLECTION_BYTES`: quem passa do tamanho recebe um erro, em vez de perder cartas calado. */
+const MAX_CARDS = 60_000
 const MAX_OWNED = 99
-/** Só o código base (OP01-016): arte alternativa conta como a mesma carta. */
-const BASE_RE = /^[A-Z0-9]{1,6}-\d{3}$/
 
+/** Só o código base (OP01-016): arte alternativa conta como a mesma carta. */
 export function cleanCollection(x: Record<string, unknown>): Collection['cards'] {
   const cards: Collection['cards'] = {}
   for (const [k, v] of Object.entries(x).slice(0, MAX_CARDS))
-    if (BASE_RE.test(k) && Number.isInteger(v) && (v as number) > 0 && (v as number) <= MAX_OWNED) cards[k] = v as number
+    if (baseCode(k) === k && Number.isInteger(v) && (v as number) > 0 && (v as number) <= MAX_OWNED) cards[k] = v as number
   return cards
 }
 

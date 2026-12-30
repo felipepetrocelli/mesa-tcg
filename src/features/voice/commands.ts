@@ -1,7 +1,11 @@
+import { G } from '../../games'
+import { ONE_PIECE } from '../../games/current'
+import type { CounterDef } from '../../games/types'
 import type { PlayerState } from '../../shared/types'
+import { clampCounter, counterValue, setCounter } from '../game/counters'
 
 /**
- * Vida e DON!! por voz: do que o navegador entendeu para o que muda nos contadores.
+ * Contadores por voz (Vida e DON!! em One Piece; GameDef.counters com `voice` nos outros jogos): do que o navegador entendeu para o que muda nos contadores.
  * Os jogadores conversam durante a partida: só vale a fala inteira ser "mesa" + comando. "Perdi uma vida" no meio da
  * conversa não muda nada. Na dúvida, não mude: repetir a frase é barato, um contador errado atrapalha a partida.
  */
@@ -11,7 +15,8 @@ export type VoiceCmd =
   | { kind: 'set'; what: What; n: number }
   | { kind: 'refresh' }
   | { kind: 'undo' }
-type What = 'life' | 'don' | 'active'
+/** Vida, DON!! e DON!! ativos em One Piece; nos outros jogos, o id do contador. */
+type What = 'life' | 'don' | 'active' | (string & {})
 /** `unknown`: chamou o app, mas não deu para entender o resto. `null`: conversa. */
 export type Heard = VoiceCmd | 'unknown' | null
 
@@ -63,12 +68,55 @@ const plain = (t: string, lang: VoiceLang) =>
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
 
-export function parseVoice(said: string, lang: VoiceLang): Heard {
+/** Como as pessoas dizem números maiores (vida de Magic e Yu-Gi-Oh!); o navegador quase sempre escreve em algarismos. */
+const BIG: Record<VoiceLang, Record<string, number>> = {
+  pt: { quinze: 15, vinte: 20, trinta: 30, quarenta: 40, cem: 100, quinhentos: 500, mil: 1000, 'dois mil': 2000, 'tres mil': 3000, 'quatro mil': 4000, 'oito mil': 8000 },
+  en: { fifteen: 15, twenty: 20, thirty: 30, forty: 40, 'one hundred': 100, 'five hundred': 500, 'one thousand': 1000, 'two thousand': 2000, 'three thousand': 3000, 'four thousand': 4000, 'eight thousand': 8000 },
+}
+/** Onde menos é melhor (prêmios), "ganhei um" e "perdi um" podem ser os dois lados: melhor não entender. O que acontece ali é "peguei". */
+const TOOK: Record<VoiceLang, { took: string; plus: string; minus: string }> = {
+  pt: { took: 'peguei|pega|pegar', plus: 'mais|coloca|colocar|coloquei|adiciona|adicionar', minus: 'menos|tira|tirar|tirei|remove|remover' },
+  en: { took: 'took|take', plus: 'plus|add', minus: 'minus|remove' },
+}
+
+function parseCounters(rest: string, lang: VoiceLang, defs: CounterDef[]): Heard {
   const w = WORDS[lang]
-  const text = plain(said, lang)
+  const numbers = { ...BIG[lang], ...w.numbers }
+  const num = `(\\d{1,5}|${Object.keys(numbers).sort((a, b) => b.length - a.length).join('|')})`
+  const toNum = (s: string | undefined) => (s === undefined ? 1 : /^\d/.test(s) ? Number(s) : numbers[s])
+  const match = (re: string) => new RegExp(`^${re}$`).exec(rest)
+  if (match(`(?:${w.undo})`)) return { kind: 'undo' }
+  let named = false
+  for (const d of defs) {
+    if (!d.voice) continue
+    const name = `(?:${d.voice[lang]})`
+    named ||= new RegExp(`(?:^| )${name}(?: |$)`).test(rest)
+    const { took, plus, minus } = TOOK[lang]
+    const down = d.win !== undefined && d.win < d.start
+    for (const [verbs, sign] of [[down ? plus : w.add, 1], [down ? minus : w.sub, -1], ...(d.act ? [[took, Math.sign(d.act.add)] as const] : [])] as const) {
+      const m = match(`(?:${verbs}) (?:${num} )?${name}`)
+      if (!m) continue
+      const n = toNum(m[1])
+      return n > 0 && n <= d.max ? { kind: 'add', what: d.id, n: n * sign } : 'unknown'
+    }
+    const m = match(`${name} (?:${w.to})?${num}`)
+    if (m) {
+      const n = toNum(m[1])
+      return clampCounter(d, n) === n ? { kind: 'set', what: d.id, n } : 'unknown'
+    }
+  }
+  return named ? 'unknown' : null
+}
+
+/** `defs`: contadores do jogo; null = One Piece, com DON!!. */
+export function parseVoice(said: string, lang: VoiceLang, defs: CounterDef[] | null = ONE_PIECE ? null : G.counters): Heard {
+  const w = WORDS[lang]
+  // "1.750" e "1,750" são um número só.
+  const text = plain(defs ? said.replace(/(\d)[.,](?=\d{3}\b)/g, '$1') : said, lang)
   const wake = new RegExp(`^${w.wake}(?: |$)`).exec(text)
   if (!wake) return null
   const rest = text.slice(wake[0].length).trim()
+  if (defs) return parseCounters(rest, lang, defs)
   const num = `(\\d{1,2}|${Object.keys(w.numbers).join('|')})`
   // Em inglês "ativos" vem antes ("3 active DON"); em português, depois ("3 DON ativos").
   const thing = `(?:(${w.life})|(?:${w.active} )?(?:${w.don})(?: ${w.active})?)`
@@ -101,14 +149,19 @@ export function parseVoice(said: string, lang: VoiceLang): Heard {
 }
 
 /** Das leituras que o navegador oferece para a mesma fala, a primeira que é um comando. Se a melhor delas é conversa, é conversa. */
-export function parseAny(alts: string[], lang: VoiceLang): { heard: Heard; said: string } {
-  const all = alts.map((said) => ({ said, heard: parseVoice(said, lang) }))
+export function parseAny(alts: string[], lang: VoiceLang, defs?: CounterDef[] | null): { heard: Heard; said: string } {
+  const all = alts.map((said) => ({ said, heard: parseVoice(said, lang, defs) }))
   if (!all[0]?.heard) return { heard: null, said: '' }
   return all.find((x) => x.heard && x.heard !== 'unknown') ?? all[0]
 }
 
 /** Mesmas regras dos botões + e −: DON!! novo entra ativo, e nunca há mais ativos do que DON!!. */
-export function applyVoice(s: PlayerState, c: Exclude<VoiceCmd, { kind: 'undo' }>): PlayerState {
+export function applyVoice(s: PlayerState, c: Exclude<VoiceCmd, { kind: 'undo' }>, defs: CounterDef[] | null = ONE_PIECE ? null : G.counters): PlayerState {
+  if (defs) {
+    const d = c.kind === 'refresh' ? undefined : defs.find((x) => x.id === c.what)
+    if (!d || c.kind === 'refresh') return s
+    return setCounter(s, d, c.kind === 'set' ? c.n : counterValue(s, d, defs) + c.n, defs)
+  }
   const clamp = (n: number, hi: number) => Math.max(0, Math.min(hi, n))
   if (c.kind === 'refresh') return { ...s, donActive: s.don }
   const goal = (now: number) => (c.kind === 'set' ? c.n : now + c.n)
@@ -118,4 +171,4 @@ export function applyVoice(s: PlayerState, c: Exclude<VoiceCmd, { kind: 'undo' }
   return { ...s, don, donActive: clamp(s.donActive + Math.max(0, don - s.don), don) }
 }
 
-export const sameCounters = (a: PlayerState, b: PlayerState) => a.life === b.life && a.don === b.don && a.donActive === b.donActive
+export const sameCounters = (a: PlayerState, b: PlayerState) => a.life === b.life && a.don === b.don && a.donActive === b.donActive && Object.entries({ ...a.extra, ...b.extra }).every(([k]) => a.extra?.[k] === b.extra?.[k])

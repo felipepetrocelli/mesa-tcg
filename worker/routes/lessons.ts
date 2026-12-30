@@ -1,7 +1,7 @@
+import { isCardId } from '../../shared/games.ts'
 import { DRILLS, type LessonLog } from '../../shared/lessons.ts'
 import { body, fail, json } from '../core/http.ts'
 import type { AuthCtx, Route } from '../core/router.ts'
-import { CARD_RE } from '../core/validate.ts'
 import { syncLessons } from '../db/lessons.ts'
 
 /** Líderes por pedido (hoje são 20 aulas). */
@@ -17,7 +17,7 @@ export const authRoutes: Route<AuthCtx>[] = [
       const { done } = await body<{ done: Record<string, unknown> }>(req)
       if (!done || typeof done !== 'object' || Array.isArray(done)) return fail('Formato inválido.')
       const log: LessonLog = {}
-      for (const [leader, l] of Object.entries(done).slice(0, MAX_LEADERS)) if (CARD_RE.test(leader) && Array.isArray(l)) log[leader] = DRILLS.filter((d) => l.includes(d))
+      for (const [leader, l] of Object.entries(done).slice(0, MAX_LEADERS)) if (isCardId(leader, 'onepiece') && Array.isArray(l)) log[leader] = DRILLS.filter((d) => l.includes(d))
       return json({ done: await syncLessons(env.DB, user, log) })
     },
   },

@@ -1,4 +1,5 @@
 import type { GameDef, TokenTool } from '../types'
+import { YGO_ART } from './art'
 
 const label = (text: string, color: string, hint?: string): TokenTool & { hint?: string } => ({ kind: 'label', text, color, ...(hint && { hint }) })
 const counter = (value: number, color: string): TokenTool => ({ kind: 'count', value, color })
@@ -8,7 +9,6 @@ export const yugioh: GameDef = {
   name: 'Yu-Gi-Oh! TCG',
   short: 'Yu-Gi-Oh!',
   owner: 'Konami Digital Entertainment, Kazuki Takahashi, Shueisha e TV Tokyo',
-  off: true,
   lead: { label: 'Carta de capa', inside: true, required: false },
   parts: [
     { id: 'main', label: 'Deck Principal', min: 40, max: 60 },
@@ -30,6 +30,7 @@ export const yugioh: GameDef = {
     {
       title: 'ATK e DEF',
       tools: [500, 1000, -500, -1000].map((v) => ({ kind: 'power' as const, value: v, name: v > 0 ? `+${v}` : `−${-v}` })),
+      free: 'Outro…',
     },
     {
       title: 'Estado da carta',
@@ -65,8 +66,13 @@ export const yugioh: GameDef = {
     { id: 'deck', label: 'Deck', x: 0.86, y: 0.63, w: 0.13, h: 0.35 },
   ],
   faceless: ['deck', 'extra'],
-  // Sem foto oficial, por regra da Konami (decisão do Felipe em 30/12/2026, em docs/yugioh.md).
+  // Sem loja conferida para o link de preço.
+  without: ['price'],
+  // Sem foto oficial, por regra da Konami (docs/yugioh.md).
   images: () => [],
   index: '/yugioh/index',
+  artWindow: YGO_ART,
+  mat: { near: 'Zonas de Magia e Armadilha', test: 'Coloque um monstro em pé e outro deitado, em posição de defesa.' },
+  rules: () => import('./rules'),
   load: () => import('./data'),
 }

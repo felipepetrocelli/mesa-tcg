@@ -61,6 +61,8 @@ export function makeEnv(vars: Record<string, string> = {}) {
   let ranked: Ranked
   const env = {
     ADMINS: 'admin1',
+    // Os testes antigos jogam com deck digital; o servidor de verdade não aceita (test/physical.test.ts).
+    DIGITAL: '1',
     ...vars,
     DB,
     ASSETS: { fetch: async () => new Response('site', { status: 200 }) },

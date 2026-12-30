@@ -31,5 +31,5 @@ test('coleção: formato errado e tamanho máximo', async () => {
   const { call } = makeEnv()
   const a = auth((await call('POST', '/api/register', { user: 'ana', pass: 'segredo1' })).data.token)
   for (const bad of ['x{', 'null', { cards: [] }, {}]) assert.equal((await call('PUT', '/api/collection', bad, a)).status, 400)
-  assert.equal((await call('PUT', '/api/collection', 'x'.repeat(200_001), a)).status, 413)
+  assert.equal((await call('PUT', '/api/collection', 'x'.repeat(600_001), a)).status, 413)
 })

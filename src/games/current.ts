@@ -1,4 +1,8 @@
-import { isGame, type GameId } from '../../shared/games'
+import type { GameId } from '../../shared/games'
+
+/** Jogos que já estão no registro (`GAMES`, em index.ts). Link com um jogo que ainda não existe aqui abre o que a pessoa já usava. */
+export const REGISTERED: GameId[] = ['onepiece', 'pokemon', 'yugioh']
+const isGame = (v: unknown): v is GameId => REGISTERED.includes(v as GameId)
 
 /** Jogo escolhido. Vale para a página inteira: trocar de jogo recarrega o app, então dá para ler no começo de qualquer arquivo. */
 const KEY = 'mesa.game'
@@ -22,14 +26,40 @@ export const ONE_PIECE = GAME === 'onepiece'
 /** Chave do localStorage separada por jogo. One Piece fica com a chave de sempre. */
 export const gameKey = (key: string) => (ONE_PIECE ? key : `${key}.${GAME}`)
 
-/** Troca o jogo e recarrega. `room`: já abre com o código da sala preenchido. */
-export function setGame(g: GameId, room?: string) {
-  localStorage.setItem(KEY, g)
+const NOTE = 'mesa.gameNote'
+/**
+ * Troca o jogo e recarrega. `open`: o que abrir depois ({ sala }, { torneio }, { liga }).
+ * `note`: por que o app trocou sozinho, para a tela inicial explicar.
+ */
+export function setGame(g: GameId, open: { sala?: string; torneio?: string; liga?: string } = {}, note = '') {
+  try {
+    localStorage.setItem(KEY, g)
+    if (note) sessionStorage.setItem(NOTE, note)
+  } catch {
+    /* sem armazenamento: o jogo vai no link */
+  }
   const url = new URL(location.href)
   url.searchParams.delete('jogo')
-  if (room) url.searchParams.set('sala', room)
+  for (const [k, v] of Object.entries(open)) if (v) url.searchParams.set(k, v)
   // Sem o jogo guardado (navegador sem armazenamento), o link leva.
-  if (localStorage.getItem(KEY) !== g) url.searchParams.set('jogo', g)
+  if (detectSaved() !== g) url.searchParams.set('jogo', g)
   if (url.href === location.href) location.reload()
   else location.assign(url)
+}
+const detectSaved = () => {
+  try {
+    return localStorage.getItem(KEY)
+  } catch {
+    return null
+  }
+}
+/** O aviso da troca, uma vez só. */
+export function takeGameNote(): string {
+  try {
+    const s = sessionStorage.getItem(NOTE) ?? ''
+    sessionStorage.removeItem(NOTE)
+    return s
+  } catch {
+    return ''
+  }
 }

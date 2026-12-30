@@ -28,4 +28,5 @@ export default {
   'Buscando as anotações da sua conta…': 'Getting the notes from your account…',
   'As anotações ficam guardadas na sua conta. Só você vê': 'Your notes are saved in your account. Only you can see them',
   'Não consegui falar com a sua conta agora. As anotações estão neste navegador e sobem na próxima vez': "Couldn't reach your account right now. Your notes are in this browser and will upload next time",
+  'Partidas terminadas neste aparelho': "Matches finished on this device",
 }

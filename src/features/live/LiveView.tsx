@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { VideoView } from '../camera/VideoView'
 import { loadCatalog, type Card } from '../decks/cards'
 import { AttackArrow } from '../game/AttackArrow'
+import { counterValue } from '../game/counters'
 import { OppBoardView } from '../game/VirtualPlay'
 import { other, useWatch, type Who } from '../online/useWatch'
 import { OppAvatar } from '../profile/Avatar'
@@ -45,7 +46,7 @@ function useHighlight() {
 
 export function LiveView() {
   const [o, setO] = useState(takeLive)
-  const { status, sides, turn, series, log, attack, winner } = useWatch(o.code, true)
+  const { status, sides, turn, series, log, attack, winner, game } = useWatch(o.code, true)
   const [byId, setById] = useState<Map<string, Card>>(new Map())
   const [flash, clearFlash] = useHighlight()
   const [scale, setScale] = useState(fit)
@@ -122,7 +123,9 @@ export function LiveView() {
     // Antes de escolher o deck o tabuleiro vem vazio, com tudo em zero.
     const b = board?.leader ? board : null
     const life = board && !b ? null : b ? b.lifeCount : s?.life
-    const don = b ? [b.donActive, b.donActive + b.donRested] : s ? [s.donActive, s.don] : null
+    const main = game.counters[0]
+    const others = s && !b ? game.counters.slice(1).filter((d) => counterValue(s, d, game.counters) !== d.start) : []
+    const don = game.id !== 'onepiece' ? null : b ? [b.donActive, b.donActive + b.donRested] : s ? [s.donActive, s.don] : null
     return (
       <div className={`lv-plate ${w === low ? 'low' : 'top'} ${turn?.active === w && !winner ? 'active' : ''}`}>
         <div className="lv-name">
@@ -132,7 +135,8 @@ export function LiveView() {
         </div>
         {life != null && (
           <dl className="lv-nums">
-            <div className={`big ${life <= 1 ? 'low' : ''}`}><dt>Vida</dt><dd>{life}</dd></div>
+            <div className={`big ${main.win === undefined && life <= Math.max(1, main.start / 5) ? 'low' : ''}`}><dt>{main.label}</dt><dd>{life}</dd></div>
+            {others.map((d) => <div key={d.id}><dt>{d.label}</dt><dd>{counterValue(s!, d, game.counters)}</dd></div>)}
             {don && <div><dt>DON!!</dt><dd>{don[0]}<small>/{don[1]}</small></dd></div>}
             {b && <div><dt>Mão</dt><dd>{b.handCount}</dd></div>}
             {b && <div><dt>Deck</dt><dd>{b.deckCount}</dd></div>}

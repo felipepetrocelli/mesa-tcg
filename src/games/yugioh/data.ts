@@ -283,10 +283,8 @@ const yugiohData: GameData = {
       ([d, l]) => readCatalog(d, l),
       (e) => ((catalog = null), Promise.reject(e)),
     )),
-  // Sem o texto oficial, por regra da Konami (docs/yugioh.md): a janela da carta leva ao site dela.
-  async text(c) {
-    c.effect = null
-  },
+  // Sem `text`: por regra da Konami, os textos ficam só no site dela (docs/yugioh.md).
+  official: { name: 'banco oficial da Konami', url: officialUrl },
   categories: [
     ['Monster', 'Monstro'],
     ['Spell', 'Magia'],
@@ -380,6 +378,8 @@ const yugiohData: GameData = {
       return l.length ? [`${id === 'main' ? 'Main' : id === 'extra' ? 'Extra' : 'Side'} Deck: ${sum(l, () => true)}`, ...l.map((r) => `${r.n} ${nameOf(r.c)}`), ''] : []
     }).join('\n')
   },
+  // Não há troca de mão no Yu-Gi-Oh!.
+  hand: { mulligans: 0, hint: 'Quem começa não compra carta nem ataca no primeiro turno.' },
   importHint: '3 Ash Blossom & Joyous Spring',
   stats(d, byId) {
     const list = rows(d, byId)

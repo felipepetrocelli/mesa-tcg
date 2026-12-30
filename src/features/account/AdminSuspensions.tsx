@@ -3,6 +3,7 @@ import { SUSPEND_DAYS, suspendedUntil, type SuspensionRow } from '../../../share
 import { LOCALE } from '../../i18n'
 import { Icon } from '../../shared/Icon'
 import { call } from './account'
+import { DIGITAL_ON } from '../../shared/digital'
 
 const PATH = '/api/admin/suspensions'
 const DAYS: Record<number, string> = { 1: '1 dia', 7: '7 dias', 30: '30 dias', 0: 'Sem prazo' }
@@ -85,7 +86,7 @@ export function AdminSuspensions({ token }: { token: string }) {
   return (
     <div className="fb-inbox">
       <p className="small">
-        Quem está suspenso não entra na Partida rápida nem nas Salas abertas, não manda convites nem decks e não entra em ligas. Continua com os decks e o treino contra o robô. Sala por código com um amigo não passa pelo servidor, então continua possível.
+        {DIGITAL_ON ? 'Quem está suspenso não entra na Partida rápida nem nas Salas abertas, não manda convites nem decks e não entra em ligas. Continua com os decks e o treino contra o robô. Sala por código com um amigo não passa pelo servidor, então continua possível.' : 'Quem está suspenso não entra na Partida rápida nem nas Salas abertas, não manda convites nem decks e não entra em ligas. Continua com os decks. Sala por código com um amigo não passa pelo servidor, então continua possível.'}
       </p>
       <SuspendForm token={token} onDone={setList} />
       {err && <p className="fb-err">{err}</p>}

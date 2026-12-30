@@ -57,4 +57,5 @@ export default {
   'Este navegador está suspenso sem prazo para acabar. Motivo: {}': 'This browser is suspended with no end date. Reason: {}',
   'Enquanto isso, você não entra na Partida rápida nem nas Salas abertas, não manda convites nem decks e não entra em ligas. Seus decks e os treinos contra o robô continuam funcionando': 'Until then, you can\'t use Quick match or Open rooms, send invites or decks, or join leagues. Your decks and practice against the bot still work',
   'Acha que foi engano? Escreva em “Bugs e sugestões” e explique o que aconteceu': 'Think this is a mistake? Write to us in “Bugs and suggestions” and explain what happened',
+  'Enquanto isso, você não entra na Partida rápida nem nas Salas abertas, não manda convites nem decks e não entra em ligas. Seus decks continuam funcionando': "Until then, you can't use Quick match or Open rooms, send invites or decks, or join leagues. Your decks keep working",
 } satisfies Record<string, string>

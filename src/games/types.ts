@@ -1,4 +1,5 @@
 import type { GameId } from '../../shared/games'
+import type { ArtWindow } from '../features/camera/vision'
 import type { Token } from '../shared/types'
 import type { Card } from '../features/decks/cards'
 import type { Deck } from '../features/decks/decks'
@@ -22,11 +23,26 @@ export type CounterDef = {
   /** Deixa digitar um valor (Yu-Gi-Oh!: 8000 − 1750) e dividir por dois. */
   free?: boolean
   hint?: string
+  /** Chegar a este valor vence a partida (Pokémon: 0 prêmios; Riftbound: 8 pontos). Sem isto, quem chega ao mínimo perde. */
+  win?: number
+  /** Botão grande com o que mais acontece ("Peguei 1 prêmio"). */
+  act?: { label: string; add: number }
+  /** Zona do playmat onde o número aparece no tabuleiro digital do oponente (id de `GameDef.zones`). */
+  zone?: string
+  /** Comandos de voz: como o navegador escreve o nome do contador (regex, sem acento, minúsculas). Sem isto, não dá para mudar por voz. */
+  voice?: { pt: string; en: string; /** Para os exemplos: ["um prêmio", "prêmios"]. */ say: { pt: [one: string, name: string]; en: [one: string, name: string] } }
 }
 
 export type TokenTool = Omit<Token, 'id' | 'x' | 'y'>
 /** Uma linha da caixa de marcadores. `name`: o que aparece no botão (sem ele, o valor ou o texto do marcador). */
-export type TokenRow = { title?: string; tools: (TokenTool & { name?: string; hint?: string })[] }
+export type TokenRow = {
+  title?: string
+  tools: (TokenTool & { name?: string; hint?: string })[]
+  /** Campo para digitar outro valor, com o marcador igual ao primeiro da linha. O texto é o que aparece no campo vazio. */
+  free?: string
+  /** Pouco usada: fica dentro de "Mais marcadores". */
+  more?: boolean
+}
 
 export type Zone = { id: string; label: string; x: number; y: number; w: number; h: number }
 
@@ -56,12 +72,29 @@ export type GameDef = {
   zones: Zone[]
   /** Zonas onde a câmera não tenta ler (verso, pilha). */
   faceless: string[]
-  /** Fotos da carta, em ordem de preferência. A primeira precisa liberar CORS. */
+  /** Fotos da carta, em ordem de preferência. A primeira precisa liberar CORS. Vazio = o app desenha a carta com nome e números, sem foto. */
   images: (id: string) => string[]
   /** Índice de reconhecimento: endereço sem extensão. `.json` = { ids: 'a,b,c', groups?: '0,0,1' }, `.bin` = int8, 264 por foto (scripts/lib/cardIndex.ts). */
   index: string | null
+  /** O índice foi feito só com a ilustração (`artFeature`): janela dela na carta em pé [x0, y0, x1, y1]. Para jogos em que as cartas dividem a mesma moldura. */
+  artWindow?: ArtWindow
+  /** Assistente da câmera: o que fica perto do jogador ("Banco") e o que pôr na mesa para testar. */
+  mat?: { near: string; test: string }
+  /** Guia de regras em português: só baixa quando o jogador abre. */
+  rules?: () => Promise<{ default: GameRules }>
   /** Catálogo, regras e textos: só baixa quando o jogo é escolhido. */
   load: () => Promise<{ default: GameData }>
+}
+
+/** Guia de regras de um jogo (`src/games/<jogo>/rules.ts`), com palavras nossas. */
+export type GameRules = {
+  sections: { title: string; items: string[] }[]
+  /** Palavras que aparecem nas cartas. */
+  keywords: { key: string; name: string; text: string }[]
+  /** Rodapé: de onde vem e qual regra vale na dúvida. */
+  note: string
+  /** Exemplo do que dá para buscar. */
+  search?: string
 }
 
 export type Filter = { id: string; label: string; options: [value: string, label: string][]; test: (c: Card, value: string) => boolean }
@@ -72,8 +105,10 @@ export type ImportResult = { deck: DeckList; unknown: string[]; guessed: string[
 export type GameData = {
   /** Todas as impressões, da mais antiga para a mais nova. `Card.same` junta as impressões da mesma carta. */
   catalog: () => Promise<Card[]>
-  /** Preenche `effect` (e o texto em português, se houver: `setCardPt`). */
-  text: (c: Card) => Promise<void>
+  /** Preenche `effect` (e o texto em português, se houver: `setCardPt`). Sem isto, o app não mostra texto de carta deste jogo. */
+  text?: (c: Card) => Promise<void>
+  /** Onde ler a carta no site do dono dela. Vira um link na janela da carta. */
+  official?: { name: string; url: (c: Card) => string | null }
   /** Tipo de carta, em botões. */
   categories: [value: string, label: string][]
   colors: { label: string; list: [value: string, label: string, css: string][] }
@@ -106,6 +141,17 @@ export type GameData = {
   tag: (c: Card) => string
   /** Dados da carta na janela dela ("HP 330 · Estágio 2"). */
   facts: (c: Card) => [label: string, value: string][]
+  /** Mão inicial, no que foge do comum (mão de `GameDef.hand`, trocada inteira uma vez se o jogador quiser, e quem começa não compra no primeiro turno). */
+  hand?: {
+    /** A mão se refaz até vir uma destas ("Pokémon Básico"). */
+    needs?: { label: string; test: (c: Card) => boolean }
+    /** Quantas vezes dá para trocar a mão inteira por vontade própria (0 = não pode). Padrão: 1. */
+    mulligans?: number
+    /** Quem começa compra no primeiro turno. */
+    firstDraws?: boolean
+    /** Regra explicada embaixo da mão, em uma frase. */
+    hint?: string
+  }
   /** Onde ver o preço. */
   price?: { name: string; url: (c: Card) => string }
 }

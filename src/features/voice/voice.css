@@ -1,4 +1,4 @@
-/* Vida e DON!! por voz (VoiceCounters.tsx) */
+/* Contadores por voz (VoiceCounters.tsx) */
 .voice { display: flex; align-items: center; gap: 8px; }
 .voice-btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .voice-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; max-width: 320px; padding: 5px 10px; font-size: var(--fs-sm); background: var(--float); border: 1px solid var(--ok); border-radius: 8px; }

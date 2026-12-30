@@ -2,6 +2,7 @@
 // Uso: npx tsx scripts/yugioh-index.ts <cardinfo.json do YGOPRODeck> <pasta com <código>.jpg>
 // As fotos ficam fora do repositório e do site, por regra da Konami (docs/yugioh.md). Baixe cada uma só uma vez, até 15 por segundo: é a regra do YGOPRODeck.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import sharp from 'sharp'
 import { artFeature, FEAT_LEN, quantize, type Quad } from '../src/features/camera/vision.ts'
@@ -34,22 +35,17 @@ await Promise.all(
   }),
 )
 const list = got.filter(Boolean)
-// Fotos da mesma carta com o mesmo desenho contam como uma só na hora de medir a folga.
-const first = new Map<string, number[]>()
-const groups = list.map((x, i) => {
-  const same = first.get(x.id) ?? []
-  const j = same.find((k) => {
-    let s = 0, a = 0, b = 0
-    for (let n = 0; n < FEAT_LEN; n++) (s += x.feat[n] * list[k].feat[n]), (a += x.feat[n] ** 2), (b += list[k].feat[n] ** 2)
-    return s / Math.sqrt(a * b) > 0.97
-  })
-  // Só a primeira foto de cada desenho entra na lista: as outras apontam para ela.
-  if (j === undefined) first.set(x.id, [...same, i])
-  return j === undefined ? 0 : i - j
+// `cards`: quantas posições atrás está a primeira foto da mesma carta. Pelo nome: "Dark Magician" tem dois códigos.
+const nameOf = new Map(cat.cards.map((c) => [c[0], c[2]]))
+const first = new Map<string, number>()
+const cards = list.map((x, i) => {
+  const n = nameOf.get(x.id)!
+  if (!first.has(n)) first.set(n, i)
+  return i - first.get(n)!
 })
 const bin = new Uint8Array(list.length * FEAT_LEN)
 list.forEach((x, i) => bin.set(new Uint8Array(x.feat.buffer), i * FEAT_LEN))
 writeFileSync('public/yugioh/index.bin', bin)
-writeFileSync('public/yugioh/index.json', JSON.stringify({ ids: list.map((x) => `ygo:${x.id}`).join(','), groups: groups.join(',') }))
+writeFileSync('public/yugioh/index.json', JSON.stringify({ v: createHash('sha256').update(bin).digest('hex').slice(0, 10), ids: list.map((x) => `ygo:${x.id}`).join(','), cards: cards.join(',') }))
 const seen = new Set(list.map((x) => x.id))
 console.log(list.length, 'fotos,', seen.size, 'de', have.size, 'cartas; sem foto:', cat.cards.filter((c) => !seen.has(c[0])).map((c) => c[2]).slice(0, 25).join(' | '))

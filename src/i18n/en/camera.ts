@@ -149,4 +149,7 @@ export default {
   'Passe o mouse numa carta sua (no celular, segure) para ver a carta e o texto dela': 'Hover over one of your cards (on a phone, press and hold) to see the card and its text',
   // Playmat ilustrado
   'Playmat vazio guardado': 'Empty playmat saved',
+  'Sem câmera': "No camera",
+  'Clique na câmera, em cima da carta. Shift: vários. Esc cancela': "Click the camera view, on top of the card. Shift: several. Esc cancels",
+  'Escolha um marcador e clique na câmera, em cima de uma carta sua ou do oponente': "Pick a marker and click the camera view, on top of one of your cards or your opponent's",
 } satisfies Record<string, string>

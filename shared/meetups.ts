@@ -1,7 +1,9 @@
+import type { GameId } from './games.ts'
+
 /** Agenda de partidas entre amigos: formato e prazos usados pelo site e pelo servidor. */
 export type MeetupMode = 'virtual' | 'fisico'
-/** `id` é o código da sala. `mine`: fui eu quem propôs o horário atual, então quem responde é o outro. */
-export type Meetup = { id: string; with: string; mode: MeetupMode; at: number; status: 'pending' | 'accepted'; mine: boolean }
+/** `id` é o código da sala. `mine`: fui eu quem propôs o horário atual, então quem responde é o outro. `game`: só quando não é One Piece. */
+export type Meetup = { id: string; with: string; mode: MeetupMode; at: number; status: 'pending' | 'accepted'; mine: boolean; game?: GameId }
 
 const MIN = 60_000
 /** Quanto antes do horário a sala abre e sai o primeiro lembrete (os mesmos 30 minutos estão nas funções do banco). */

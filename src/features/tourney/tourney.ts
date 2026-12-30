@@ -2,6 +2,7 @@
  * Torneio entre amigos: chaves, rodadas e classificação. Toda a lógica roda aqui no app, sem tela e sem rede;
  * guardar e carregar fica em `tourneyStore.ts`.
  */
+import type { GameId } from '../../../shared/games'
 
 export type TFormat = 'swiss' | 'rr' | 'ko'
 /** Partida: índices dos jogadores; b = null é folga (a vence sozinho); w = índice do vencedor; g = jogos de cada um na melhor de 3. */
@@ -23,6 +24,8 @@ export type Tourney = {
   pids?: string[]
   /** Robôs que completam o torneio, pelo pid ("bot:…"): deck (null = um deck pronto sorteado a cada partida) e nível. */
   bots?: Record<string, TBot>
+  /** Jogo do torneio, só quando não é One Piece. */
+  game?: GameId
   /** Relógio de rodada em minutos (0/ausente = sem relógio) e hora de início de cada rodada. */
   roundMin?: number
   roundStart?: number[]

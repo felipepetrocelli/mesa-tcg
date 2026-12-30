@@ -4,6 +4,7 @@ import type { Session } from '../account/account'
 import type { Mode } from './matchmaking'
 import { joinOpenRoom, listOpenRooms, type OpenRoom } from './openRooms'
 import { avoidKeys } from './safety'
+import { DIGITAL_ON } from '../../shared/digital'
 
 const POLL_MS = 15_000
 /** A lista de bloqueados muda pouco: relê a cada 4 voltas. */
@@ -56,7 +57,7 @@ export function OpenRooms({ name, mode, setMode, session, disabled, onOpen, onJo
     }
   }
 
-  const mine = rooms?.filter((r) => r.mode === mode) ?? []
+  const mine = rooms?.filter((r) => r.mode === (DIGITAL_ON ? mode : 'fisico')) ?? []
   const others = (rooms?.length ?? 0) - mine.length
   return (
     <section className="lp-rooms" aria-label="Salas abertas">
@@ -89,7 +90,7 @@ export function OpenRooms({ name, mode, setMode, session, disabled, onOpen, onJo
       ) : (
         rooms && !mine.length && <p className="muted small">Ninguém esperando agora. Abra a sua sala: quem estiver no app entra com um toque.</p>
       )}
-      {others > 0 && (
+      {DIGITAL_ON && others > 0 && (
         <button className="lp-rooms-other" disabled={busy} onClick={() => setMode(mode === 'virtual' ? 'fisico' : 'virtual')}>
           {mode === 'virtual' ? `Ver quem espera com cartas físicas (${others})` : `Ver quem espera com deck virtual (${others})`}
         </button>

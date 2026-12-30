@@ -1,4 +1,6 @@
 /** Liga entre amigos: pontos e classificação. Usado pelo site e pelos testes; sem tela e sem banco. */
+import type { GameId } from './games.ts'
+
 export type LeagueGame = { id: number; at: number; loser: string; winner: string; leader: string; oppLeader: string; turns: number; manual: boolean; /** Melhor de 3: jogos que o perdedor venceu. */ loserWins?: 0 | 1 | null }
 export type League = {
   code: string
@@ -11,12 +13,14 @@ export type League = {
   perPair: number
   /** 3 = só conta melhor de 3 terminada. */
   bestOf: 1 | 3
+  /** Só quando não é One Piece. */
+  game?: GameId
   members: string[]
   /** [perdedor, vencedor, partidas] */
   pairs: [string, string, number][]
   games: LeagueGame[]
 }
-export type LeagueSummary = { code: string; name: string; ends: number; members: number }
+export type LeagueSummary = { code: string; name: string; ends: number; members: number; game?: GameId }
 
 /** Derrota também pontua, para valer a pena jogar mesmo contra quem é mais forte. */
 export const WIN_POINTS = 3

@@ -1,3 +1,6 @@
+import { GAME_NAMES, gameTag, toGame, type GameId } from '../../../shared/games'
+import { G, PLAYABLE } from '../../games'
+import { GAME, setGame } from '../../games/current'
 import { Dialog } from '../../shared/Dialog'
 import { Icon } from '../../shared/Icon'
 import './league.css'
@@ -15,6 +18,8 @@ function endText(ends: number) {
   if (left <= 0) return `Terminou em ${new Date(ends).toLocaleDateString(LOCALE)}`
   return left < DAY ? 'Termina em menos de 1 dia' : `Termina em ${plural(Math.ceil(left / DAY), 'dia', 'dias')}`
 }
+/** O jogo da liga, quando não é o que está aberto no app. */
+const gameNote = (g?: GameId) => (toGame(g) === GAME ? '' : ` · ${GAME_NAMES[toGame(g)]}`)
 const cleanCode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)
 
 /** Pergunta antes de uma ação que muda a tabela de todo mundo. */
@@ -96,6 +101,13 @@ export function LeagueView({ session, initialCode, byId, onClose }: { session: S
         ) : !session ? (
           <p className="muted">Entre na sua conta, na tela inicial, para criar uma liga ou entrar em uma{code ? `. Depois, use o código ${code}` : ''}.</p>
         ) : league ? (
+          <>
+          {toGame(league.game) !== GAME && (
+            <p className="lg-ask">
+              <span>Esta liga é de {GAME_NAMES[toGame(league.game)]}: só contam partidas desse jogo.</span>
+              <button className="primary" onClick={() => setGame(toGame(league.game), { liga: league.code })}>Mudar para {GAME_NAMES[toGame(league.game)]}</button>
+            </p>
+          )}
           <LeagueTable
             l={league}
             me={session.user}
@@ -124,6 +136,7 @@ export function LeagueView({ session, initialCode, byId, onClose }: { session: S
             onLeave={() => setAsk({ text: 'Sair da liga? Suas partidas saem da tabela de todos.', yes: 'Sair da liga', run: () => api(`/${league.code}/members`, 'DELETE').then(back) })}
             onDelete={() => setAsk({ text: `Apagar a liga "${league.name}" para todos? Não dá para desfazer.`, yes: 'Apagar liga', run: () => api(`/${league.code}`, 'DELETE').then(back) })}
           />
+          </>
         ) : (
           <>
             {list && list.length > 0 && (
@@ -135,7 +148,7 @@ export function LeagueView({ session, initialCode, byId, onClose }: { session: S
                       <button disabled={busy} onClick={() => void run(() => show(api(`/${x.code}`)))}>
                         <strong>{x.name}</strong>
                         <span className="muted small">
-                          {plural(x.members, 'participante', 'participantes')} · {endText(x.ends)}
+                          {plural(x.members, 'participante', 'participantes')} · {endText(x.ends)}{gameNote(x.game)}
                         </span>
                       </button>
                     </li>
@@ -148,10 +161,11 @@ export function LeagueView({ session, initialCode, byId, onClose }: { session: S
                 className="panel"
                 onSubmit={(e) => {
                   e.preventDefault()
-                  void run(() => show(api('', 'POST', { name, weeks, perPair, bestOf })))
+                  void run(() => show(api('', 'POST', { name, weeks, perPair, bestOf, ...gameTag(GAME) })))
                 }}
               >
                 <h3>Criar uma liga</h3>
+                {PLAYABLE.length > 1 && <p className="muted small">Só contam partidas de {G.short}, o jogo que você escolheu na tela inicial.</p>}
                 <label>
                   Nome da liga
                   <input value={name} maxLength={40} placeholder="Ex.: Liga de janeiro" onChange={(e) => setName(e.target.value)} />

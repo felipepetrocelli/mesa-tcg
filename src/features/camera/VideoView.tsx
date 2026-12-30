@@ -5,7 +5,9 @@ import { englishImg, type Card } from '../decks/cards'
 import { LIGHT_TEXT } from './light'
 import { voiceOnlyStreams } from './media'
 import { skipLight, useLight } from './useLight'
-import { FACELESS, ZONES, zoneAt } from './zones'
+import { ONE_PIECE } from '../../games/current'
+import { clickToken, isAmount, placeToken } from './tokens'
+import { FACELESS, PILES, ZONES, zoneAt } from './zones'
 import type { Token } from '../../shared/types'
 import type { SnapRef } from '../summary/useMoments'
 import { CardLangFlags } from '../../shared/cardLang'
@@ -267,8 +269,10 @@ export function VideoView(p: Props) {
       window.removeEventListener('pointerup', up)
       if (moved || goneTok.current === t.id) return
       // clique sem arrastar: contador e poder mudam de valor (Shift diminui)
-      if (t.kind === 'count') editTokens(tokens.map((x) => (x.id === t.id ? { ...x, value: Math.max(0, (x.value ?? 0) + (ev.shiftKey ? -1 : 1)) } : x)))
-      if (t.kind === 'power') editTokens(tokens.map((x) => (x.id === t.id ? { ...x, value: (x.value ?? 0) + (ev.shiftKey ? -1000 : 1000) } : x)))
+      const next = clickToken(tokens, t, ev.shiftKey, tool)
+      if (next) editTokens(next)
+      // Dano novo em cima do que já estava: o marcador da caixa foi usado.
+      if (next && isAmount(t) && tool && isAmount(tool) && !ev.shiftKey) p.onToolUsed?.()
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
@@ -290,7 +294,10 @@ export function VideoView(p: Props) {
     }
     if (tool && editTokens) {
       const n = toNorm(e)
-      if (n) editTokens([...tokens, { ...tool, id: Math.random().toString(36).slice(2, 9), ...n }])
+      const next = n && placeToken(tokens, tool, n, Math.random().toString(36).slice(2, 9))
+      // Cura fora de um dano: continua escolhida, para clicar no lugar certo.
+      if (n && !next) return
+      if (next) editTokens(next)
       if (!e.shiftKey) p.onToolUsed?.()
       return
     }
@@ -321,15 +328,15 @@ export function VideoView(p: Props) {
   const inner = [rotate ? 'rotate(180deg)' : '', mirror ? 'scaleX(-1)' : ''].filter(Boolean).join(' ') || undefined
   const vw = ref.current?.videoWidth || 1280
   const vh = ref.current?.videoHeight || 720
-  // Na área de DON!!, deck e lixo não mostramos identificação (lá ficam DON!! e cartas viradas).
+  // Nas zonas sem leitura (área de DON!!, prêmios, deck, descarte) não mostramos identificação.
   const recognized = tracks.filter((t) => {
     if (!t.card) return false
     if (p.solo) return true
     const v = ref.current
     if (!v?.videoWidth) return true
     const z = zoneAt((t.quad[0].x + t.quad[2].x) / 2 / v.videoWidth, (t.quad[0].y + t.quad[2].y) / 2 / v.videoHeight)
-    // Na minha mesa, a carta de cima do lixo aparece quando a leitura é segura.
-    if (side === 'mine' && (z === 'deck' || z === 'trash')) return t.confident
+    // Na minha mesa, a carta de cima da pilha aparece quando a leitura é segura.
+    if (side === 'mine' && z && PILES.has(z)) return t.confident
     return !z || !FACELESS.has(z)
   })
 
@@ -404,7 +411,9 @@ export function VideoView(p: Props) {
             {tokens.length > 0 && (
               <svg className="overlay-svg tokens-svg" viewBox={`0 0 ${vw} ${vh}`} preserveAspectRatio="xMidYMid meet">
                 {tokens.map((t) => {
-                  const R = vh * 0.035
+                  // One Piece no tamanho de sempre; nos outros, sem a carta digital, o número precisa dar para ler e tocar no celular.
+                  const R = ONE_PIECE ? vh * 0.035 : Math.max(vh * 0.035, (13 * vh) / (frameRef.current?.clientHeight || vh))
+                  const amount = isAmount(t)
                   const x = t.x * vw
                   const y = t.y * vh
                   // texto sempre de pé para quem olha, mesmo com o vídeo girado
@@ -412,7 +421,7 @@ export function VideoView(p: Props) {
                   const label =
                     t.kind === 'power' ? `${(t.value ?? 0) >= 0 ? '+' : '−'}${Math.abs(t.value ?? 0)}` : t.kind === 'count' ? String(t.value ?? 0) : t.kind === 'label' ? (t.text ?? '') : ''
                   const fill = t.kind === 'power' ? ((t.value ?? 0) >= 0 ? '#1e8e4e' : '#b83232') : t.kind === 'label' ? (t.color ?? '#c9961a') : (t.color ?? '#3498db')
-                  const pillW = Math.max(R * 2.4, label.length * R * 0.62 + R)
+                  const pillW = amount ? Math.max(R * 2.1, label.length * R * 0.72 + R) : Math.max(R * 2.4, label.length * R * 0.62 + R)
                   return (
                     <g
                       key={t.id}
@@ -422,11 +431,13 @@ export function VideoView(p: Props) {
                       onPointerDown={(e) => dragTok(e, t)}
                       onClick={(e) => e.stopPropagation()}
                       onContextMenu={(e) => removeTok(e, t)}
-                      onDoubleClick={(e) => removeTok(e, t)}
+                      onDoubleClick={amount ? undefined : (e) => removeTok(e, t)}
                     >
-                      <title>{editTokens ? 'Arraste para mover · clique: +1 / +1000 (Shift: −) · duplo clique ou botão direito: apagar' : ''}</title>
+                      <title>{!editTokens ? '' : amount ? `Clique: +${t.step} (Shift: −${t.step}). Em 0, some. Arraste para mover; botão direito tira` : !ONE_PIECE && t.kind !== 'count' && t.kind !== 'power' ? 'Arraste para mover; clique duplo ou botão direito tira' : 'Arraste para mover · clique: +1 / +1000 (Shift: −) · duplo clique ou botão direito: apagar'}</title>
                       {t.id.startsWith('atk') && <circle className="tok-atk-ring" cx={x} cy={y} r={R * 2.2} fill="none" stroke="#ff3b30" strokeWidth={R * 0.25} />}
-                      {t.kind === 'chip' || t.kind === 'count' ? (
+                      {amount ? (
+                        <rect x={x - pillW / 2} y={y - R} width={pillW} height={R * 2} rx={R} fill={fill} stroke="#fff" strokeWidth={R * 0.14} />
+                      ) : t.kind === 'chip' || t.kind === 'count' ? (
                         <circle cx={x} cy={y} r={R} fill={fill} stroke="#fff" strokeWidth={R * 0.12} />
                       ) : (
                         <rect x={x - pillW / 2} y={y - R * 0.75} width={pillW} height={R * 1.5} rx={R * 0.6} fill={fill} stroke="#fff" strokeWidth={R * 0.1} />

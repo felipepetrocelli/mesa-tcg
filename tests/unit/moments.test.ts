@@ -42,3 +42,15 @@ test('stories: só fotos da minha mesa; sugere o último golpe no oponente e, se
   assert.equal(bestShot(mine.filter((m) => m.at !== 2))?.at, 5)
   assert.equal(bestShot([]), undefined)
 })
+
+test('prêmios e pontos: o golpe é de quem mexe no próprio contador', () => {
+  const took = addLife([], { who: 'me', from: 4, to: 2 }, 0, 5).list
+  assert.equal(took.length, 1)
+  assert.equal(bestShot([...took, { at: 9, turn: 6, kind: 'end' }], 'me')?.at, 0)
+  assert.equal(bestShot([...took, { at: 9, turn: 6, kind: 'end' }])?.at, 9)
+  // Pontos sobem; tirar um ponto na hora desfaz o momento.
+  const one = addLife([], { who: 'me', from: 0, to: 1 }, 0, 2, true).list
+  assert.equal(one.length, 1)
+  assert.deepEqual(addLife(one, { who: 'me', from: 1, to: 0 }, 1000, 2, true).list, [])
+  assert.deepEqual(addLife([], { who: 'me', from: 3, to: 2 }, 0, 2, true).list, [])
+})
