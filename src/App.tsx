@@ -167,6 +167,9 @@ export default function App() {
   const [oppTracks, setOppTracks] = useState<{ tracks: Tracked[]; size: { w: number; h: number } }>({ tracks: [], size: { w: 1280, h: 720 } })
   const onOppTracks = useCallback((tracks: Tracked[], size: { w: number; h: number }) => setOppTracks({ tracks, size }), [])
   const focusTeach = useRef<Teach | null>(null)
+  /** A carta que estou corrigindo é da minha mesa (não avisa o oponente). */
+  const teachMine = useRef(false)
+  const focusMine = useRef(false)
   const logId = useRef(0)
 
   // Deck virtual
@@ -669,8 +672,18 @@ export default function App() {
     teachRef.current = null
     setFocus(c)
     setRecent((r) => [c, ...r.filter((x) => x.id !== c.id)].slice(0, 12))
+    if (teachMine.current) return
     room?.send({ type: 'identify', cardId: c.id, name: c.name, by: me.name })
     addLog('eu', `identificou ${c.name} (${c.id})`)
+  }
+  /** Clique numa carta reconhecida no vídeo (do oponente ou no meu). */
+  const pickSeen = (c: Card, cropImg: string, teach: Teach, mine: boolean) => {
+    focusTeach.current = teach
+    focusMine.current = mine
+    setFocusCrop(cropImg)
+    setFocus(c)
+    setRecent((r) => [c, ...r.filter((x) => x.id !== c.id)].slice(0, 12))
+    if (!panels.card) togglePanel('card')
   }
   const ignoreCard = () => {
     setCrop(null)
@@ -811,6 +824,12 @@ export default function App() {
     const ids = activeDeck ? [...(activeDeck.leader ? [activeDeck.leader] : []), ...Object.keys(activeDeck.cards)] : []
     room.send({ type: 'decklist', name: activeDeck?.name ?? '', ids })
   }, [activeDeck, room, status])
+
+  // A mesma lista ajuda a ler a minha mesa, quando ligo "Ler minhas cartas".
+  const inPhysRoom = !!room && mode === 'fisico'
+  useEffect(() => {
+    setPreferredCards(inPhysRoom && activeDeck ? [...(activeDeck.leader ? [activeDeck.leader] : []), ...Object.keys(activeDeck.cards)] : [], 'mine')
+  }, [activeDeck, inPhysRoom])
 
   // Avisa quando começa o meu turno.
   const myTurnNow = !!room && !!turn && turn.activeIsHost === room.isHost
@@ -2380,6 +2399,7 @@ export default function App() {
                   className={oppView === 'digital' && !waiting ? 'big pip' : 'big'}
                   onPick={(cropImg, teach) => {
                     teachRef.current = teach
+                    teachMine.current = false
                     setCrop(cropImg)
                   }}
                   recognize
@@ -2387,11 +2407,7 @@ export default function App() {
                   recognizeWait={3000}
                   onTracks={onOppTracks}
                   onCardClick={(c, cropImg, teach) => {
-                    focusTeach.current = teach
-                    setFocusCrop(cropImg)
-                    setFocus(c)
-                    setRecent((r) => [c, ...r.filter((x) => x.id !== c.id)].slice(0, 12))
-                    if (!panels.card) togglePanel('card')
+                    pickSeen(c, cropImg, teach, false)
                   }}
                 />
                 {oppView === 'digital' && !waiting && (
@@ -2421,6 +2437,10 @@ export default function App() {
                 label="Sua mesa (como o oponente vê)"
                 className="big"
                 zones
+                recognize
+                recognizeKey="mesa.readMine"
+                side="mine"
+                onCardClick={(c, cropImg, teach) => pickSeen(c, cropImg, teach, true)}
                 tokens={myTokens}
                 tool={tokTool}
                 onToolUsed={() => setTokTool(null)}
@@ -2612,6 +2632,7 @@ export default function App() {
                   focusCrop
                     ? () => {
                         teachRef.current = focusTeach.current
+                        teachMine.current = focusMine.current
                         setCrop(focusCrop)
                       }
                     : undefined

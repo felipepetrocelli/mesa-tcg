@@ -18,8 +18,11 @@ let learned: { id: string; feat: Int8Array; bonus: number }[] = []
 const extra: { id: string; feat: Int8Array }[] = []
 const LEARNED_BONUS = 0.03
 const SHARED_BONUS = 0.01
-/** Cartas do deck que o oponente disse que vai usar: ganham prioridade. */
+/** De quem é a mesa do quadro: a do oponente ou a minha. Cada uma tem a sua lista de deck e a sua foto de playmat vazio. */
+export type Side = 'opp' | 'mine'
+/** Cartas do deck de quem está na mesa do quadro atual: ganham prioridade. */
 let prefer = new Set<string>()
+const prefers: Record<Side, Set<string>> = { opp: prefer, mine: new Set() }
 const PREFER_BONUS = 0.05
 const baseOf = (id: string) => id.split('_')[0]
 const bonus = (id: string) => (prefer.size && prefer.has(baseOf(id)) ? PREFER_BONUS : 0)
@@ -264,15 +267,16 @@ function pixels(bmp: ImageBitmap, w: number, h: number): Img {
 }
 
 type In =
-  | { type: 'frame'; bmp: ImageBitmap; id: number }
+  | { type: 'frame'; bmp: ImageBitmap; id: number; side: Side }
   | { type: 'learned'; entries: { id: string; feat: number[]; s?: boolean }[] }
   | { type: 'extra'; entries: { id: string; feat: number[] }[] }
   | { type: 'extend'; items: { id: string; url: string }[] }
-  | { type: 'prefer'; ids: string[] }
-  | { type: 'bgref'; bmp: ImageBitmap | null }
+  | { type: 'prefer'; ids: string[]; side: Side }
+  | { type: 'bgref'; bmp: ImageBitmap | null; side: Side }
 
 /** Foto do playmat vazio (mesmo tamanho do quadro reduzido), para playmats ilustrados. */
 let bgRef: Img | null = null
+const bgRefs: Record<Side, Img | null> = { opp: null, mine: null }
 
 const queue: { id: string; url: string }[] = []
 let running = 0
@@ -313,14 +317,14 @@ self.onmessage = (e: MessageEvent<In>) => {
     return
   }
   if (m.type === 'prefer') {
-    prefer = new Set(m.ids.map(baseOf))
+    prefers[m.side] = new Set(m.ids.map(baseOf))
     return
   }
   if (m.type === 'bgref') {
-    if (!m.bmp) bgRef = null
+    if (!m.bmp) bgRefs[m.side] = null
     else {
       const sw = Math.min(1280, m.bmp.width)
-      bgRef = pixels(m.bmp, sw, Math.round((m.bmp.height * sw) / m.bmp.width))
+      bgRefs[m.side] = pixels(m.bmp, sw, Math.round((m.bmp.height * sw) / m.bmp.width))
       m.bmp.close()
     }
     return
@@ -334,6 +338,8 @@ self.onmessage = (e: MessageEvent<In>) => {
     return
   }
   const { bmp, id } = m
+  prefer = prefers[m.side]
+  bgRef = bgRefs[m.side]
   const full = pixels(bmp, bmp.width, bmp.height)
   const sw = Math.min(1280, bmp.width)
   const sh = Math.round((bmp.height * sw) / bmp.width)

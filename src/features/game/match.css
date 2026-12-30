@@ -153,7 +153,10 @@
   .is-cam > .half-head .seg { flex-direction: column; margin-top: 4px; background: rgba(16, 24, 42, .86); }
   .is-cam > .half-head .seg button { max-width: 150px; text-align: left; line-height: 1.25; border-bottom: 1px solid var(--border); }
   .is-cam > .half-head .seg button:last-child { border-bottom: 0; }
-  .my-cam .video-bar { position: absolute; right: 10px; top: 10px; z-index: 3; }
+  /* Em coluna: em linha, a barra passaria da faixa preta e cobriria as cartas. */
+  .my-cam .video-bar { position: absolute; right: 10px; top: 10px; z-index: 3; width: 178px; }
+  .my-cam .video-tools button { flex: 1 1 100%; text-align: left; }
+  .my-cam .video-tools .lang-flags button { flex: none; }
   .my-cam .video-label { display: none; }
   /* Controles do vídeo do oponente: coluna na faixa preta da direita, sem cobrir as cartas nem ficar atrás do nome dele. */
   .opp-cam .video:not(.pip) .video-bar { left: auto; width: 178px; max-height: calc(100% - 16px); overflow-y: auto; flex-wrap: wrap; align-items: center; }

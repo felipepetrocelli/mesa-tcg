@@ -98,6 +98,7 @@ export function CameraWizard({ stream, onClose }: { stream: MediaStream | null; 
                 label="Teste"
                 zones
                 recognize
+                side="mine"
                 onTracks={(tracks: Tracked[], sz) =>
                   setFound(
                     tracks
@@ -155,7 +156,7 @@ export function CameraWizard({ stream, onClose }: { stream: MediaStream | null; 
                   className="primary"
                   disabled={!stream}
                   onClick={() => {
-                    if (hidden.current) void setEmptyMat(hidden.current).then(() => setMatShot(true))
+                    if (hidden.current) void setEmptyMat(hidden.current, 'mine').then(() => setMatShot(true))
                   }}
                 >
                   <Icon name="camera" size={17} /> Tirar foto do playmat vazio

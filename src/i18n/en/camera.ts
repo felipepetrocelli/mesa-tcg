@@ -44,7 +44,6 @@ export default {
   'Não consegui baixar a lista de cartas ({}). Confira a internet': 'Couldn\'t download the card list ({}). Check your internet connection',
   'Identificar carta': 'Identify card',
   'Recorte do vídeo': 'Video crop',
-  'Recorte do vídeo do oponente': 'Crop of the opponent\'s video',
   'É DON!! ou não é carta': 'It\'s a DON!! or not a card',
   'O app para de ler essa imagem na mesa': 'The app stops reading this image on the table',
   'Nome ou código (ex.: Chopper, OP01-016)': 'Name or code (e.g. Chopper, OP01-016)',
@@ -100,6 +99,8 @@ export default {
   'Lixo': 'Trash',
   'DON!! deck': 'DON!! deck',
   'Área de custo (DON!!)': 'Cost area (DON!!)',
+  'Ler minhas cartas': 'Read my cards',
+  'Passe o mouse numa carta sua (no celular, segure) para ver a carta e o texto dela': 'Hover over one of your cards (on a phone, press and hold) to see the card and its text',
   // Playmat ilustrado
   'Playmat vazio guardado': 'Empty playmat saved',
 } satisfies Record<string, string>
