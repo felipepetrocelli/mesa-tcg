@@ -153,7 +153,7 @@ export function NextGameButton({ series, names, ready, onNext, disabled }: Pick<
 }
 
 /** Fim da partida: vitória ou derrota, com revanche ou o próximo jogo da melhor de 3. */
-export function GameOverDialog({ result, end, canRematch, waiting, onRematch, onAnalyze, onShare, onNominate, summary, photos, onClose }: { result: { won: boolean; text: string } | null; end: SeriesEnd; canRematch: boolean; waiting: boolean; onRematch: () => void; onAnalyze?: () => void; onShare?: () => void; /** Indicar para os destaques da semana. */ onNominate?: () => void; /** Partida por câmera: Líderes, placar e duração, e as fotos embaixo dos botões. */ summary?: ReactNode; photos?: ReactNode; onClose: () => void }) {
+export function GameOverDialog({ result, end, canRematch, waiting, onRematch, onAnalyze, onShare, onNominate, note, summary, photos, onClose }: { result: { won: boolean; text: string } | null; end: SeriesEnd; canRematch: boolean; waiting: boolean; onRematch: () => void; onAnalyze?: () => void; onShare?: () => void; /** Indicar para os destaques da semana. */ onNominate?: () => void; /** Botão das anotações contra o Líder que enfrentei. */ note?: ReactNode; /** Partida por câmera: Líderes, placar e duração, e as fotos embaixo dos botões. */ summary?: ReactNode; photos?: ReactNode; onClose: () => void }) {
   if (!result) return null
   const { series } = end
   const three = series.best === 3
@@ -181,6 +181,7 @@ export function GameOverDialog({ result, end, canRematch, waiting, onRematch, on
           {onShare && <button onClick={onShare}><Icon name="image" size={16} /> Compartilhar vitória</button>}
           {onAnalyze && <button onClick={onAnalyze}><Icon name="trend" size={16} /> Analisar partida</button>}
           {onNominate && <button onClick={onNominate}><Icon name="star" size={16} /> Indicar para os destaques</button>}
+          {note}
         </div>
         {photos}
     </Dialog>

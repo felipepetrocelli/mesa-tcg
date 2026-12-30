@@ -7,6 +7,7 @@ import { deckSize, type Deck } from '../decks/decks'
 import { accountAvailable, loadSession } from '../account/account'
 import { BOT_LEVEL_NAME, type BotLevel } from './bot'
 import { loadSolo, TRAIN_SAVE } from './soloSave'
+import { NotePeek } from '../notes/NoteButton'
 import { TrainScore } from './TrainScore'
 import { loadTrain, resetTrain, syncTrain } from './trainSync'
 import { matchupKey, pct, rowsOf, setupMatchup, summarize, trainedMatchups, type TrainSetup, type TrainStart } from './training'
@@ -147,6 +148,7 @@ export function TrainView({ pick, decks, deckIdx, byId, onStart, onClose }: { /*
             </button>
           )}
         </div>
+        {decks[foe]?.leader && <NotePeek at={{ foe: decks[foe].leader, mine: decks[mine]?.leader ?? undefined }} byId={byId} />}
         {err && <p className="error small">Não consegui zerar: {err}</p>}
         {bad && <p className="error small">{bad}</p>}
         <button className="primary train-go" disabled={!!bad} onClick={go}>
