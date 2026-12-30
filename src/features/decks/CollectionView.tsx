@@ -10,6 +10,7 @@ import { Tabs } from '../../shared/Tabs'
 import { useWindow } from '../../shared/windows'
 import { MissingCards } from './MissingCards'
 import { CameraAdd } from './CameraAdd'
+import { ExportList } from './ExportList'
 
 type Props = {
   /** Decks do jogador e decks prontos. */
@@ -44,6 +45,7 @@ export function CollectionView({ decks, session, onClose }: Props) {
   const [openDeck, setOpenDeck] = useState<string | null>(null)
   const [listOpen, setListOpen] = useState(false)
   const [camOpen, setCamOpen] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
   const [list, setList] = useState('')
   const [listMsg, setListMsg] = useState<string | null>(null)
 
@@ -169,6 +171,9 @@ export function CollectionView({ decks, session, onClose }: Props) {
             <button className="chip col-cam" disabled={!all} onClick={() => setCamOpen(true)}>
               <Icon name="camera" size={15} /> Somar pela câmera
             </button>
+            <button className="chip col-export" disabled={!all || !copies} onClick={() => setExportOpen(true)}>
+              <Icon name="download" size={15} /> Exportar
+            </button>
           </div>
           {listOpen && (
             <div className="col-list">
@@ -229,6 +234,7 @@ export function CollectionView({ decks, session, onClose }: Props) {
           {ready.map(deckRow)}
         </div>
       )}
+      {exportOpen && <ExportList owned={owned} byId={byId} onClose={() => setExportOpen(false)} />}
       {camOpen && <CameraAdd owned={owned} byId={byId} onChange={change} onClose={() => setCamOpen(false)} />}
     </div>
   )

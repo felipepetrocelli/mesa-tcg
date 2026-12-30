@@ -17,6 +17,7 @@ export type NewsItem = {
  * Função nova ⇒ uma entrada no começo, no mesmo envio que publica a função. Passou de umas 20? Tire as últimas.
  */
 export const NEWS: NewsItem[] = [
+  { id: 'exportar-colecao', icon: 'download', title: 'Exportar a coleção', text: 'Em “Minha coleção”, clique em “Exportar” e copie a lista das suas cartas, como “3 Nami”, para colar em outro site.', go: 'colecao' },
   { id: 'voz-contadores', icon: 'mic', title: 'Vida e DON!! por voz', text: 'Com cartas físicas, no Chrome ou Edge do computador: clique em “Voz” na partida e diga “mesa, menos uma vida”.', go: 'online' },
   { id: 'colecao-camera', icon: 'library', title: 'Coleção pela câmera', text: 'Em “Minha coleção”, clique em “Somar pela câmera”, espalhe as cartas na mesa e o app anota quais são.', go: 'colecao' },
   { id: 'ler-minhas-cartas', icon: 'camera', title: 'Leia as suas cartas também', text: 'No seu vídeo, clique em “Ler minhas cartas” e passe o mouse numa carta para ver o texto dela em português ou inglês.', go: 'online' },

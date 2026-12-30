@@ -89,6 +89,21 @@ export function deckProgress(d: Pick<Deck, 'leader' | 'cards'>, owned: Cards): D
   return r
 }
 
+/** `name`: "3 Nami" (o jeito que outros sites pedem); `both`: "3 Nami (OP01-016)"; `code`: "3 OP01-016". */
+export type ListFormat = 'name' | 'both' | 'code'
+
+/** Coleção em texto, uma carta por linha, por ordem de código. Só com o nome, cartas de mesmo nome viram uma linha. */
+export function collectionText(owned: Cards, nameOf: (id: string) => string | undefined, format: ListFormat): string {
+  const lines = new Map<string, number>()
+  for (const id of Object.keys(owned).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))) {
+    if (!owned[id]) continue
+    const name = nameOf(id)
+    const label = !name || format === 'code' ? id : format === 'both' ? `${name} (${id})` : name
+    lines.set(label, (lines.get(label) ?? 0) + owned[id])
+  }
+  return [...lines].map(([label, n]) => `${n} ${label}`).join('\n')
+}
+
 /** Marca como suas todas as cartas do deck (sem diminuir o que já estava marcado). */
 export function ownDeck(d: Pick<Deck, 'leader' | 'cards'>, owned: Cards): Cards {
   return Object.fromEntries(Object.entries(deckNeeds(d)).map(([id, n]) => [id, Math.max(n, owned[id] ?? 0)]))

@@ -1930,6 +1930,37 @@ test('coleção: marcar cartas, ver o que falta e guardar ao recarregar (22/12)'
   }
 })
 
+test('coleção: exportar a lista em texto, copiar e baixar (29/12)', async (errs) => {
+  const web = await serveDist()
+  try {
+    for (const mobile of [false, true]) {
+      const P = await page(browser, { mobile, errs })
+      await P.addInitScript(() => localStorage.setItem('mesa.collection.v1', JSON.stringify({ user: null, updated: 0, cards: { 'OP01-016': 3, 'OP01-003': 1, 'OP05-060': 2 }, pending: {} })))
+      await P.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+      await P.goto(web.url)
+      if (mobile) await homeTab(P, 'Decks')
+      await P.click('text=Minha coleção')
+      await P.click('.col-export')
+      const text = P.locator('.export-list textarea')
+      assert.equal(await text.inputValue(), '3 Monkey.D.Luffy\n3 Nami')
+      await shot(P, `exportar-${mobile ? 'celular' : 'pc'}`)
+      await P.click('.export-list >> text=Copiar lista')
+      await P.waitForSelector('.export-list >> text=Copiado')
+      assert.equal(await P.evaluate(() => navigator.clipboard.readText()), '3 Monkey.D.Luffy\n3 Nami')
+      await P.click('.export-list >> text=Nome e código')
+      const both = '1 Monkey.D.Luffy (OP01-003)\n3 Nami (OP01-016)\n2 Monkey.D.Luffy (OP05-060)'
+      assert.equal(await text.inputValue(), both)
+      await P.waitForSelector('.export-list >> text=Copiar lista')
+      const [file] = await Promise.all([P.waitForEvent('download'), P.click('.export-list >> text=Baixar arquivo .txt')])
+      assert.equal(fs.readFileSync(await file.path(), 'utf8').replaceAll('\r\n', '\n'), both)
+      const wide = await P.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+      assert.ok(wide <= 0, 'a tela rola para o lado')
+    }
+  } finally {
+    web.close()
+  }
+})
+
 test('versões do deck: salvar guarda a lista anterior, a vitória conta na versão jogada e dá para voltar (23/12)', async (errs) => {
   const web = await serveDist()
   try {
