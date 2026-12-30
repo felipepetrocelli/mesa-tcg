@@ -25,6 +25,12 @@ export type Card = {
   /** Texto do efeito e do [Trigger], preenchidos quando a carta entra numa partida (loadDetail). */
   effect?: string | null
   trigger?: string | null
+  /** Outros jogos: a mesma carta em outra impressão tem o mesmo `same` (limite de cópias, coleção). */
+  same?: string
+  /** Outros jogos: nome em inglês, quando `name` está em português. */
+  enName?: string
+  /** Outros jogos: o que só faz sentido lá (HP, evolui de…), para os filtros e a janela da carta. */
+  more?: Record<string, string | number | undefined>
 }
 
 export type CardDetail = Card & { effect: string | null; trigger: string | null }
