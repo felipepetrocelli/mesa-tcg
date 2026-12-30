@@ -3,41 +3,11 @@ import { Icon } from '../../shared/Icon'
 import { useEffect, useRef, useState } from 'react'
 import { VideoView } from './VideoView'
 import { setEmptyMat, type Tracked } from './useRecognition'
+import { LIGHT_TEXT } from './light'
+import { useLight } from './useLight'
 import { zoneAt } from './zones'
 
 export const CAMWIZ_KEY = 'mesa.camwiz'
-
-type Light = { mean: number; glare: number; dark: number }
-
-/** Mede a luz da câmera: brilho médio, pontos estourados (reflexo) e áreas escuras. */
-function useLight(video: React.RefObject<HTMLVideoElement | null>) {
-  const [light, setLight] = useState<Light | null>(null)
-  useEffect(() => {
-    const cv = document.createElement('canvas')
-    cv.width = 160
-    cv.height = 90
-    const ctx = cv.getContext('2d', { willReadFrequently: true })
-    const t = setInterval(() => {
-      const v = video.current
-      if (!v || !ctx || !v.videoWidth) return
-      ctx.drawImage(v, 0, 0, cv.width, cv.height)
-      const d = ctx.getImageData(0, 0, cv.width, cv.height).data
-      let sum = 0
-      let glare = 0
-      let dark = 0
-      const n = d.length / 4
-      for (let i = 0; i < d.length; i += 4) {
-        const y = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]
-        sum += y
-        if (y > 245) glare++
-        if (y < 35) dark++
-      }
-      setLight({ mean: sum / n, glare: glare / n, dark: dark / n })
-    }, 800)
-    return () => clearInterval(t)
-  }, [video])
-  return light
-}
 
 const STEPS = ['Posição', 'Luz', 'Playmat', 'Teste'] as const
 
@@ -48,7 +18,7 @@ export function CameraWizard({ stream, onClose }: { stream: MediaStream | null; 
   useEffect(() => {
     if (hidden.current) hidden.current.srcObject = stream
   }, [stream])
-  const light = useLight(hidden)
+  const light = useLight(hidden, !!stream)
   const [size, setSize] = useState<{ w: number; h: number } | null>(null)
   useEffect(() => {
     const t = setInterval(() => {
@@ -64,15 +34,7 @@ export function CameraWizard({ stream, onClose }: { stream: MediaStream | null; 
     onClose()
   }
 
-  const lightMsg = !light
-    ? { ok: false, text: 'Medindo…' }
-    : light.mean < 70
-      ? { ok: false, text: 'Está escuro. Acenda uma luz acima da mesa.' }
-      : light.glare > 0.04
-        ? { ok: false, text: 'Tem reflexo forte (pontos estourados). Mude a luz de lugar ou incline um pouco a câmera; sleeves brilhantes refletem mais.' }
-        : light.mean > 210
-          ? { ok: false, text: 'Claro demais: a imagem está estourada. Diminua a luz ou afaste a lâmpada.' }
-          : { ok: true, text: 'Boa luz!' }
+  const lightMsg = light === undefined ? { ok: false, text: 'Medindo…' } : light ? { ok: false, text: LIGHT_TEXT[light.kind] } : { ok: true, text: 'Boa luz!' }
   // Celular em pé: a imagem sai em pé e as zonas não batem com o playmat.
   const upright = !!size && size.h > size.w
   const resOk = size ? Math.max(size.w, size.h) >= 1280 : false
@@ -108,7 +70,7 @@ export function CameraWizard({ stream, onClose }: { stream: MediaStream | null; 
                 }
               />
             ) : (
-              <VideoView stream={stream} muted label="Prévia" zones />
+              <VideoView stream={stream} muted label="Prévia" zones lightCheck={step === 1} />
             )}
           </div>
           <div className="camwiz-text">
@@ -138,11 +100,7 @@ export function CameraWizard({ stream, onClose }: { stream: MediaStream | null; 
                 <p className={lightMsg.ok ? 'camwiz-ok' : 'camwiz-warn'}>
                   <Icon name={lightMsg.ok ? 'check' : 'report'} size={16} /> {lightMsg.text}
                 </p>
-                {light && (
-                  <p className="small muted">
-                    Brilho {Math.round(light.mean)} de 255 · reflexo {(light.glare * 100).toFixed(1)}% · áreas escuras {(light.dark * 100).toFixed(0)}%
-                  </p>
-                )}
+                {light?.area && <p className="small muted">O contorno vermelho no vídeo mostra onde.</p>}
               </>
             )}
             {step === 2 && (

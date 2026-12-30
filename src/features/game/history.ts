@@ -30,6 +30,10 @@ export type Match = {
   /** Você começou a partida. */
   first?: boolean
   turns: number
+  /** Alguém jogou com cartas físicas: a partida tem resumo com fotos (`features/summary/`, guardadas à parte). */
+  cam?: true
+  /** Como terminou, do meu ponto de vista: Vida dos dois e jogos da melhor de 3. */
+  end?: { at: number; life: [number, number]; score?: [number, number] }
   frames: Frame[]
   log: LogLine[]
 }

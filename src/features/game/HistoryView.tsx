@@ -11,6 +11,8 @@ import type { Card } from '../decks/cards'
 import { deleteMatch, loadHistory, restoreMatch, type Match } from './history'
 import { withoutHidden } from './frames'
 import { analyze } from './analysis'
+import { SavedSummary } from '../summary/MatchSummary'
+import { pruneShots } from '../summary/shotStore'
 import { MatchAnalysis } from './MatchAnalysis'
 import { PlayFrom, turnPoints } from './playFrom'
 import { PlayFromDialog } from './PlayFromDialog'
@@ -27,6 +29,8 @@ const fmt = (t: number) => new Date(t).toLocaleString(LOCALE, { day: '2-digit', 
 export function HistoryView({ byId, session, onClose }: { byId: Map<string, Card>; session?: Session | null; onClose: () => void }) {
   const [nominee, setNominee] = useState<Match | null>(null)
   const [list, setList] = useState(loadHistory)
+  // Partida apagada leva as fotos junto; só ao fechar a janela, porque dá para desfazer.
+  useEffect(() => () => void pruneShots(), [])
   const [open, setOpen] = useState<Match | null>(null)
   const [tab, setTab] = useState<'hist' | 'stats'>('hist')
   const [story, setStory] = useState<Story | null>(null)
@@ -173,7 +177,7 @@ function ShareButton({ m }: { m: Match }) {
 
 /** Replay de uma partida. `analysis`: já abre na análise (fim da partida); `fromStart`: abre na primeira jogada; sem `onBack`, não há lista para voltar. */
 export function Replay({ m, byId, onBack, onClose, shared, analysis, fromStart }: { m: Match; byId: Map<string, Card>; onBack?: () => void; onClose: () => void; shared?: boolean; analysis?: boolean; fromStart?: boolean }) {
-  const [side, setSide] = useState<'log' | 'analise'>(analysis ? 'analise' : 'log')
+  const [side, setSide] = useState<'log' | 'analise' | 'fotos'>(analysis ? 'analise' : 'log')
   const report = useMemo(() => analyze(m, byId), [m, byId])
   const last = Math.max(0, m.frames.length - 1)
   const [i, setI] = useState(fromStart ? 0 : last)
@@ -200,6 +204,7 @@ export function Replay({ m, byId, onBack, onClose, shared, analysis, fromStart }
     return () => window.removeEventListener('keydown', k, true)
   }, [last])
   const f = m.frames[i]
+  const noBoards = m.frames.every((fr) => !fr.a && !fr.b)
   const names = useMemo(() => {
     const out = new Map<string, string>()
     for (const fr of [m.frames[0], m.frames[last]])
@@ -210,7 +215,8 @@ export function Replay({ m, byId, onBack, onClose, shared, analysis, fromStart }
         }
     return out
   }, [m, last, byId])
-  const log = f ? m.log.slice(0, f.n) : m.log
+  // No fim, o registro inteiro: o que veio depois do último quadro também conta.
+  const log = f && i < last ? m.log.slice(0, f.n) : m.log
   // Turnos: atalhos para o primeiro quadro de cada turno.
   const turnStarts = useMemo(() => {
     const out: { t: number; i: number }[] = []
@@ -241,7 +247,8 @@ export function Replay({ m, byId, onBack, onClose, shared, analysis, fromStart }
     >
         <div className="replay-body">
           <div className="replay-boards">
-            {m.frames.every((fr) => !fr.a && !fr.b) && <p className="muted">Essa partida foi só com câmera: não há tabuleiro digital para rever, só o registro ao lado.</p>}
+            {noBoards && m.cam && !shared && <SavedSummary m={m} byId={byId} />}
+            {noBoards && (!m.cam || shared) && <p className="muted">Essa partida foi só com câmera: não há tabuleiro digital para rever, só o registro ao lado.</p>}
             {f?.b && (
               <div className="replay-side theirs-side">
                 <span className="a-label">{m.opp.name}</span>
@@ -271,8 +278,10 @@ export function Replay({ m, byId, onBack, onClose, shared, analysis, fromStart }
               items={[
                 { id: 'log', label: 'Registro', icon: 'book' },
                 { id: 'analise', label: 'Análise', icon: 'trend' },
+                ...(m.cam && !shared && !noBoards ? [{ id: 'fotos' as const, label: 'Resumo', icon: 'image' as const }] : []),
               ]}
             />
+            {side === 'fotos' && <SavedSummary m={m} byId={byId} />}
             {side === 'analise' && !byId.size && <p className="muted small">Carregando as cartas…</p>}
             {side === 'analise' && byId.size > 0 && <MatchAnalysis m={m} report={report} at={i} onGo={(k) => (setPlaying(false), setI(k))} />}
             {side === 'log' && <div className="log-list">
@@ -284,7 +293,7 @@ export function Replay({ m, byId, onBack, onClose, shared, analysis, fromStart }
             </div>}
           </div>
         </div>
-        {m.frames.length > 0 && (
+        {m.frames.length > 0 && !(noBoards && m.cam) && (
           <div className="replay-ctl">
             <button onClick={() => setI(0)} disabled={i === 0} title="Ir para o começo" aria-label="Ir para o começo">
               <Icon name="first" />
