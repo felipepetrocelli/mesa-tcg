@@ -19,6 +19,7 @@ Leia `CLAUDE.md` e `docs/ARCHITECTURE.md` antes de planejar.
    - `card-effects` — efeitos de carta: leitura do texto, alvos possíveis, condições, "would … instead", reações "When …", testes de todas as cartas (`scripts/audit-effects.ts`, `tests/unit/cases.test.ts`)
    - `vision` — câmera e reconhecimento de cartas (`src/features/camera/`, `scripts/build-index.ts`)
    - `qa` — testes, build, lint e verificação final
+   - `marketing` — divulgação no Instagram: posts, legendas, roteiros e imagens (`marketing/`)
 4. Ordena as tarefas (dados → servidor → tela → testes) e aponta o que pode rodar em paralelo.
 5. Se nenhum especialista cobre bem a tarefa, proponha um novo agente em `.claude/agents/<nome>.md` com descrição clara de quando usar.
 

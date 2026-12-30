@@ -1,0 +1,24 @@
+@font-face{font-family:Bangers;src:url(../node_modules/@fontsource/bangers/files/bangers-latin-400-normal.woff2)}
+@font-face{font-family:Barlow;font-weight:500;src:url(fontes/barlow-latin-500-normal.woff2)}
+@font-face{font-family:Barlow;font-weight:700;src:url(fontes/barlow-latin-700-normal.woff2)}
+*{box-sizing:border-box;margin:0}
+body{background:#000;font-family:Barlow;font-weight:500;color:#f6f7fb}
+section{width:1080px;height:1350px;position:relative;overflow:hidden;background:linear-gradient(165deg,#1b3768,#0b1426 72%);padding:76px 84px}
+section.story{height:1920px;padding:250px 84px}
+h1{font:400 150px/.98 Bangers;letter-spacing:2px}
+h2{font:400 112px/1 Bangers;letter-spacing:1.5px}
+h1 b,h2 b{font-weight:400;color:#f2b134}
+p{font-size:46px;line-height:1.28;color:#d5dcec;margin-top:26px}
+.pe{position:absolute;left:84px;right:84px;bottom:60px;display:flex;justify-content:space-between;align-items:center;font-size:34px;color:#a9b6d2}
+.story .pe{bottom:260px}
+.marca{font:400 44px Bangers;letter-spacing:1px;color:#fff}.marca b{font-weight:400;color:#f2b134}
+.arte{position:absolute;left:0;right:0}
+.arte svg{display:block;width:100%}
+.passos{list-style:none;padding:0;margin-top:64px}
+.passos li{display:flex;gap:40px;align-items:center;font-size:52px;line-height:1.2;padding:42px 0;border-top:3px solid #ffffff22}
+.passos i{font:400 118px/1 Bangers;color:#f2b134;width:84px;flex:none}
+.op{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:56px}
+.op div{border:4px solid #f2b134;border-radius:26px;height:236px;padding:28px 32px;font-weight:700;font-size:50px;display:flex;flex-direction:column;justify-content:space-between;background:#0b142688}
+.op i{font:400 84px/1 Bangers;color:#f2b134}
+.site{display:inline-block;margin-top:56px;background:#c9362c;border-radius:22px;padding:28px 40px;font-weight:700;font-size:46px;color:#fff}
+.nota{font-size:32px;margin-top:34px;color:#a9b6d2}
