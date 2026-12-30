@@ -1,6 +1,8 @@
 // Testes de navegador dos bugs já reportados. Cada caso falha (exit 1) se o problema voltar.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { devices } from 'playwright-core'
 import { spawn } from 'node:child_process'
 import { APP, ROOT, active, center, digitalRoom, drag, homeTab, keepHands, launch, page, pass, serveDist } from './lib.mjs'
@@ -617,6 +619,51 @@ test('ataque arrastado até o vídeo da câmera; Concluído apaga a marca (17/12
   assert.equal(await A.locator('[data-tok^="atk"]').count() + (await B.locator('[data-tok^="atk"]').count()), 0, 'marca ficou depois do Concluído')
 })
 
+test('cartas físicas: a Vida começa com a do Líder e o próximo jogo zera os contadores para todos (29/12)', async (errs) => {
+  const deck = { ...camDeck(), leader: 'EB05-010' } // Nico Robin: Vida 4
+  const A = await page(browser, { errs, decks: [deck] }), B = await page(browser, { errs, decks: [deck] }), C = await page(browser, { errs })
+  let code = ''
+  for (const [P, name] of [[A, 'Ana'], [B, 'Beto']]) {
+    await P.goto(APP)
+    await P.click('.mode-pick >> text=Cartas físicas')
+    await P.fill('input[placeholder="Ex.: Felipe"]', name)
+    const sel = P.locator('select').filter({ has: P.locator('option', { hasText: 'Meu deck' }) }).first()
+    await sel.selectOption({ label: (await sel.locator('option', { hasText: 'Meu deck' }).first().textContent()) ?? '' })
+    if (P === A) {
+      await A.click('text=Criar sala')
+      await A.waitForSelector('.status.aguardando', { timeout: 20000 })
+      await A.check('.wait-open:has-text("Jogar melhor de 3") input')
+      code = (await A.textContent('.room code')).trim()
+    } else {
+      await B.fill('input[placeholder="Código da sala"]', code)
+      await B.click('.join button:text-is("Entrar")')
+      await A.waitForSelector('.status.conectado', { timeout: 30000 })
+    }
+  }
+  await C.goto(APP)
+  await C.fill('input[placeholder="Código da sala"]', code)
+  await C.click('.join button:has-text("Assistir")')
+  // O que quem assiste vê: Vida e DON!! dos dois.
+  const seen = (host, guest) =>
+    C.waitForFunction((w) => ['.my-half', '.opp-half'].every((s, i) => document.querySelector(`.spec-half${s} .spec-head`)?.textContent.includes(w[i])), [host, guest], { timeout: 15000 })
+  await seen('Vida 4 · DON!! 0/0', 'Vida 4 · DON!! 0/0')
+  await A.click('button:has-text("Jogar dados")')
+  const pick = '.dice-btns button:enabled'
+  await Promise.any([A, B].map((P) => P.waitForSelector(pick, { timeout: 20000 })))
+  const W = (await A.locator(pick).count()) ? A : B
+  await W.locator(pick, { hasText: W === A ? /Eu começo/ : /começa/ }).first().click()
+  await seen('Vida 4 · DON!! 1/1', 'Vida 4 · DON!! 0/0')
+  await lose(A)
+  await A.click('.gameover button:has-text("Jogar o jogo 2")')
+  await B.click('.gameover button:has-text("Jogar o jogo 2")')
+  await A.waitForSelector('.first-pick')
+  await seen('Vida 4 · DON!! 0/0', 'Vida 4 · DON!! 0/0')
+  await A.click('.first-pick .ec-btns button >> nth=1')
+  await C.waitForSelector('.log-item:has-text("escolheu que Beto começa.")')
+  assert.equal((await C.locator('.log-item:has-text("escolheu que Beto começa.")').last().textContent()).trim(), 'Ana escolheu que Beto começa.')
+  await seen('Vida 4 · DON!! 0/0', 'Vida 4 · DON!! 1/1')
+})
+
 test('celular: segurar e arrastar com o dedo ataca (17/12)', async (errs) => {
   const A = await page(browser, { errs, mobile: true }), B = await page(browser, { errs, mobile: true })
   await digitalRoom(A, B)
@@ -708,6 +755,34 @@ test('iPhone: segurar a carta abre a carta grande; câmera que cai volta sozinha
   assert.equal(await press(700), true, 'soltar depois de segurar virou toque na carta')
   assert.equal(await P.locator('.hover-preview.touch').count(), 1, 'segurar não abriu a carta grande')
   await c.close()
+})
+
+test('sem câmera: explica, tem "Tentar de novo" e a imagem abre sozinha quando a webcam é conectada (29/12)', async (errs) => {
+  const P = await page(browser, { errs })
+  await P.addInitScript(() => {
+    window.__cam = false
+    window.__asks = 0
+    navigator.mediaDevices.getUserMedia = async () => {
+      window.__asks++
+      if (!window.__cam) throw new DOMException('Requested device not found', 'NotFoundError')
+      const cv = Object.assign(document.createElement('canvas'), { width: 1280, height: 720 })
+      setInterval(() => cv.getContext('2d').fillRect(0, 0, 1280, 720), 100)
+      return cv.captureStream(10)
+    }
+  })
+  await P.goto(APP)
+  await P.waitForSelector('text=não encontrou nenhuma câmera')
+  if (process.env.SHOTS) await P.locator('.lp-cam-body').screenshot({ path: `${process.env.SHOTS}/sem-camera.png` })
+  const before = await P.evaluate(() => window.__asks)
+  await P.click('.lp-cam-body button:has-text("Tentar de novo")')
+  await P.waitForFunction((n) => window.__asks > n, before)
+  await P.waitForSelector('text=não encontrou nenhuma câmera')
+  await P.evaluate(() => {
+    window.__cam = true
+    navigator.mediaDevices.dispatchEvent(new Event('devicechange'))
+  })
+  await P.waitForFunction(() => document.querySelector('.lp-cam-body video')?.videoWidth === 1280, null, { timeout: 5000 })
+  assert.equal(await P.locator('.lp-cam-body .error').count(), 0)
 })
 
 test('partida online só digital não liga o reconhecimento da câmera, que baixa vários MB (23/12)', async (errs) => {
@@ -2214,6 +2289,108 @@ test('modo selado em sala: os dois com deck de 40 cartas, e a partida sai marcad
     await A.waitForFunction(() => JSON.parse(localStorage.getItem('mesa.stats.v1') ?? '[]')[0]?.sealed === 'online', null, { timeout: 15000 })
   } finally {
     web.close()
+  }
+})
+
+/** Vídeo de câmera com cartas desenhadas (as cores médias que o app guarda de cada uma) num playmat liso. */
+function tableVideo(cardIds) {
+  const data = (n) => JSON.parse(fs.readFileSync(`${ROOT}/src/data/${n}.json`, 'utf8'))
+  const ids = data('cardPaths').ids.split(','), F = data('cardFeats'), feats = new Int8Array(Uint8Array.from(Buffer.from(F.feats, 'base64')).buffer)
+  const W = 1280, H = 720, CW = 128, CH = 179, rgb = new Float32Array(W * H * 3)
+  for (let i = 0; i < W * H; i++) rgb.set([42, 48, 54], i * 3)
+  cardIds.forEach((id, n) => {
+    const o = ids.indexOf(id) * F.featLen
+    for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) {
+      const c = (Math.floor((y / CH) * 11) * 8 + Math.floor((x / CW) * 8)) * 3, edge = x < 4 || y < 4 || x >= CW - 4 || y >= CH - 4
+      for (let k = 0; k < 3; k++) rgb[((90 + y) * W + 260 + n * 240 + x) * 3 + k] = edge ? 230 : 150 + feats[o + c + k] * 1.6
+    }
+  })
+  const Y = Buffer.alloc(W * H), U = Buffer.alloc((W * H) / 4), V = Buffer.alloc((W * H) / 4)
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const [r, g, b] = rgb.subarray((y * W + x) * 3, (y * W + x) * 3 + 3)
+    Y[y * W + x] = 16 + 0.257 * r + 0.504 * g + 0.098 * b
+    if (y % 2 || x % 2) continue
+    U[(y / 2) * (W / 2) + x / 2] = 128 - 0.148 * r - 0.291 * g + 0.439 * b
+    V[(y / 2) * (W / 2) + x / 2] = 128 + 0.439 * r - 0.368 * g - 0.071 * b
+  }
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mesa-')), 'mesa.y4m')
+  fs.writeFileSync(file, Buffer.concat([Buffer.from(`YUV4MPEG2 W${W} H${H} F10:1 Ip A1:1 C420mpeg2\nFRAME\n`), Y, U, V]))
+  return file
+}
+
+test('ler minhas cartas: opção no meu vídeo, com o texto no idioma escolhido e sem atrapalhar os marcadores (29/12)', async (errs) => {
+  const deck = camDeck(), onTable = Object.keys(deck.cards).slice(0, 3)
+  const cam = await launch([`--use-file-for-fake-video-capture=${process.env.CAMVIDEO ?? tableVideo(onTable)}`])
+  try {
+    const A = await page(cam, { errs, decks: [deck] }), B = await page(cam, { errs, decks: [deck] })
+    for (const [P, name] of [[A, 'Felipe'], [B, 'Will']]) {
+      await P.goto(APP)
+      await P.click('.mode-pick >> text=Cartas físicas')
+      const sel = P.locator('select').filter({ has: P.locator('option', { hasText: 'Meu deck' }) }).first()
+      await sel.selectOption({ label: (await sel.locator('option', { hasText: 'Meu deck' }).first().textContent()) ?? '' })
+      await P.fill('input[placeholder="Ex.: Felipe"]', name)
+    }
+    await A.click('text=Criar sala')
+    await A.waitForSelector('.wait-code', { timeout: 20000 })
+    await B.fill('input[placeholder="Código da sala"]', (await A.textContent('.wait-code')).trim())
+    await B.click('.join button:text-is("Entrar")')
+    // Desligada de começo: só a mesa do oponente é lida.
+    const boxes = (where) => A.waitForFunction((w) => document.querySelectorAll(`${w} .card-box`).length === 3, where, { timeout: 40000 })
+    await boxes('.opp-cam')
+    assert.equal(await A.locator('.my-cam .card-box').count(), 0, 'leu a minha mesa sem eu pedir')
+    const btn = A.locator('.my-cam button:has-text("Ler minhas cartas")')
+    await btn.click()
+    await boxes('.my-cam')
+    await boxes('.opp-cam')
+    // Tela larga: os botões cabem na faixa preta, sem cobrir a imagem.
+    await A.setViewportSize({ width: 1920, height: 940 })
+    const bar = await A.locator('.my-cam .video-bar').boundingBox(), video = await A.locator('.my-cam .video-frame').boundingBox()
+    assert.ok(bar.x >= video.x + video.width / 2 + (video.height * 16) / 9 / 2, 'os botões cobrem a minha mesa')
+    if (process.env.SHOT) await A.screenshot({ path: process.env.SHOT.replace('.png', '-largo.png') })
+    await A.setViewportSize({ width: 1520, height: 820 })
+    await A.waitForTimeout(500)
+    const seen = (w) => A.locator(`${w} .card-box`).evaluateAll((l) => l.map((x) => x.dataset.cardId.split('_')[0]).sort())
+    assert.deepEqual(await seen('.my-cam'), [...onTable].sort())
+    // Passar o mouse abre a carta; as bandeiras do botão trocam o idioma do texto.
+    const at = await center(A.locator('.my-cam .card-box').first())
+    const text = async () => {
+      await A.mouse.move(at.x + 3, at.y + 3)
+      await A.mouse.move(at.x, at.y)
+      await A.waitForFunction(() => /\S/.test(document.querySelector('.hover-preview .hp-body p')?.textContent ?? '') && !/Carregando/.test(document.querySelector('.hover-preview .hp-body p').textContent), null, { timeout: 20000 })
+      const t = await A.textContent('.hover-preview .hp-body')
+      await A.mouse.move(2, 2)
+      return t
+    }
+    const pt = await text()
+    if (process.env.SHOT) { await A.mouse.move(at.x, at.y); await A.waitForTimeout(3000); await A.screenshot({ path: process.env.SHOT }) }
+    await A.click('.my-cam .lang-flags button[aria-label="Inglês"]')
+    assert.notEqual(await text(), pt, 'o idioma do texto não mudou')
+    // Marcador em cima de uma carta reconhecida: entra no lugar, em vez de abrir a carta.
+    if (!(await A.locator('.token-box').count())) await A.click('text=Marcadores')
+    await A.click('button:has-text("Não ataca")')
+    await A.mouse.click(at.x, at.y)
+    await A.waitForSelector('.my-cam [data-tok]')
+    await A.mouse.click(at.x + 1, at.y + 28)
+    // Corrigir uma carta minha não avisa o oponente.
+    await A.click('text=Não é essa carta? Corrigir')
+    await A.fill('.identify input', onTable[1])
+    await A.click('.identify .result >> nth=0')
+    await A.waitForSelector('text=Anotado: essa carta é', { state: 'attached' })
+    await B.waitForTimeout(1000)
+    assert.equal(await B.locator('text=identificou sua carta').count(), 0, 'avisou o oponente')
+    // A escolha fica guardada; desligar tira os contornos.
+    assert.equal(await A.evaluate(() => localStorage.getItem('mesa.readMine')), '1')
+    // Nada por cima do botão, nem nas pontas (o quadro "Quem começa?" flutua no pé da mesa).
+    const covered = await btn.evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      return [0.04, 0.5, 0.96].map((k) => document.elementFromPoint(r.x + r.width * k, r.y + r.height / 2)).filter((t) => !el.contains(t)).map((t) => t?.className)
+    })
+    assert.deepEqual(covered, [], 'o botão está coberto')
+    await btn.click()
+    assert.equal(await A.locator('.my-cam .card-box').count(), 0)
+    assert.equal(await A.evaluate(() => localStorage.getItem('mesa.readMine')), '0')
+  } finally {
+    await cam.close()
   }
 })
 

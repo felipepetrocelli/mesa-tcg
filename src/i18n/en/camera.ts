@@ -1,5 +1,11 @@
 /** Português → inglês. Regras das chaves em ../README.md. */
 export default {
+  // src/features/camera/media.ts
+  'O computador não deixa o navegador usar a câmera. No Mac, abra Ajustes do Sistema, Privacidade e Segurança, Câmera, ligue o seu navegador e abra ele de novo. No Windows, abra Configurações, Privacidade, Câmera': 'Your computer isn\'t letting the browser use the camera. On a Mac, open System Settings, Privacy & Security, Camera, turn on your browser and reopen it. On Windows, open Settings, Privacy, Camera',
+  'O navegador não encontrou nenhuma câmera neste aparelho. Conecte uma webcam ou, se for um notebook fechado, abra a tampa: a imagem aparece aqui sozinha. Sem webcam? Abra o site no celular e use a câmera dele': 'The browser found no camera on this device. Plug in a webcam or, if your laptop is closed, open the lid: the picture shows up here by itself. No webcam? Open the site on your phone and use its camera',
+  'A câmera está sendo usada por outro programa (Zoom, Teams, Discord, OBS). Feche-o e clique em “Tentar de novo”': 'The camera is being used by another program (Zoom, Teams, Discord, OBS). Close it and click “Try again”',
+  'Não consegui abrir a câmera: {}': 'Couldn\'t open the camera: {}',
+  'Sem imagem da câmera': 'No camera picture',
   // src/features/camera/CameraWizard.tsx
   'Posição': 'Position',
   'Luz': 'Light',
@@ -38,7 +44,6 @@ export default {
   'Não consegui baixar a lista de cartas ({}). Confira a internet': 'Couldn\'t download the card list ({}). Check your internet connection',
   'Identificar carta': 'Identify card',
   'Recorte do vídeo': 'Video crop',
-  'Recorte do vídeo do oponente': 'Crop of the opponent\'s video',
   'É DON!! ou não é carta': 'It\'s a DON!! or not a card',
   'O app para de ler essa imagem na mesa': 'The app stops reading this image on the table',
   'Nome ou código (ex.: Chopper, OP01-016)': 'Name or code (e.g. Chopper, OP01-016)',
@@ -94,6 +99,8 @@ export default {
   'Lixo': 'Trash',
   'DON!! deck': 'DON!! deck',
   'Área de custo (DON!!)': 'Cost area (DON!!)',
+  'Ler minhas cartas': 'Read my cards',
+  'Passe o mouse numa carta sua (no celular, segure) para ver a carta e o texto dela': 'Hover over one of your cards (on a phone, press and hold) to see the card and its text',
   // Playmat ilustrado
   'Playmat vazio guardado': 'Empty playmat saved',
 } satisfies Record<string, string>

@@ -71,9 +71,12 @@ export type Msg =
 
 export type LogEntry = { id: number; at: number; from: 'eu' | 'oponente' | 'sistema'; text: string; /** Mensagem do chat (não se traduz). */ said?: boolean }
 
-export const initialState = (name: string): PlayerState => ({
+/** Vida inicial de um Líder (nos dados das cartas, a Vida dele vem no campo do custo); sem Líder conhecido, 5. */
+export const startLife = (leader?: { cost: number | null } | null) => leader?.cost ?? 5
+
+export const initialState = (name: string, life = 5): PlayerState => ({
   name,
-  life: 5,
+  life,
   don: 0,
   donActive: 0,
 })
