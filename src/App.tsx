@@ -1242,6 +1242,9 @@ export default function App() {
       else undo()
     }
   }
+  // Líderes da partida: do tabuleiro no deck virtual; com cartas físicas, do deck que cada um escolheu.
+  const myLeaderId = () => (mode === 'fisico' ? activeDeck?.leader : vsRef.current?.leader?.id) ?? ''
+  const oppLeaderId = () => (oppBoard ? oppBoard.leader?.id : oppIds.find((id) => byId.get(id)?.category === 'Leader')) ?? ''
   const [tut, setTut] = useState(false)
   useEffect(() => {
     if (gameOver) sfx(gameOver.won ? 'win' : 'lose')
@@ -1262,9 +1265,9 @@ export default function App() {
         // Só o primeiro fim de cada partida conta no placar entre amigos.
         vs: ended ? undefined : oppAccRef.current,
         // Selado: sem os Líderes, para não entrar no meta nem no histórico contra cada Líder.
-        leader: sealedGame ? '' : (vsRef.current?.leader?.id ?? ''),
-        oppLeader: sealedGame ? '' : (oppBoard?.leader?.id ?? ''),
-        deck: vsRef.current?.deckName ?? '',
+        leader: sealedGame ? '' : myLeaderId(),
+        oppLeader: sealedGame ? '' : oppLeaderId(),
+        deck: vsRef.current?.deckName ?? (mode === 'fisico' ? activeDeck?.name : '') ?? '',
         turns: turnRef.current?.turn ?? 0,
         // Fim de uma melhor de 3: jogos que o perdedor da série venceu (para as ligas desse formato).
         ...(after.best === 3 && seriesDone(after) && !ended && { bo3: Math.min(...after.w) }),
@@ -1545,8 +1548,8 @@ export default function App() {
       ...m,
       turns: Math.max(m.turns, turn.turn),
       accs: session && oppAccRef.current ? [session.user, oppAccRef.current] : m.accs,
-      me: { name: me.name, deck: vs?.deckName ?? activeDeck?.name ?? '', leader: vs?.leader?.id ?? m.me.leader, list: vs ? vs.list : physList },
-      opp: { name: oppNameRef.current, deck: oppBoard?.deckName ?? m.opp.deck, leader: oppBoard?.leader?.id ?? m.opp.leader },
+      me: { name: me.name, deck: vs?.deckName ?? activeDeck?.name ?? '', leader: myLeaderId() || m.me.leader, list: vs ? vs.list : physList },
+      opp: { name: oppNameRef.current, deck: oppBoard?.deckName ?? m.opp.deck, leader: oppLeaderId() || m.opp.leader },
       sealed: vs?.sealed || oppBoard?.sealed ? 'online' : m.sealed,
       result: gameOver ? (gameOver.won ? 'win' : 'loss') : m.result,
       frames: pushFrame(m.frames, frame),
