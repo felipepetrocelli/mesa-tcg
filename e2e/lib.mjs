@@ -102,6 +102,35 @@ export async function startGame(A, B) {
   await A.waitForTimeout(1500)
 }
 
+/** Sala com cartas físicas dos dois lados, com a partida já no turno 1. */
+export async function camRoom(A, B, app = APP) {
+  for (const [P, name] of [[A, 'Felipe'], [B, 'Celular']]) {
+    await P.context().grantPermissions(['camera', 'microphone'])
+    await P.goto(app)
+    await P.click('.mode-pick >> text=Cartas físicas')
+    const sel = P.locator('select').filter({ has: P.locator('option', { hasText: 'Meu deck' }) }).first()
+    await sel.selectOption({ label: (await sel.locator('option', { hasText: 'Meu deck' }).first().textContent()) ?? '' })
+    await P.fill('input[placeholder="Ex.: Felipe"]', name)
+  }
+  await A.click('button:has-text("Criar sala")')
+  await A.waitForSelector('.wait-code', { timeout: 20000 })
+  await B.fill('input[placeholder="Código da sala"]', (await A.textContent('.wait-code')).trim())
+  await B.click('.join button:text-is("Entrar")')
+  for (const P of [A, B]) await P.waitForFunction(() => document.querySelector('.opp-cam video')?.videoWidth > 0, null, { timeout: 30000 })
+  await A.click('button:has-text("Jogar dados")')
+  for (let i = 0; i < 40; i++) {
+    await A.waitForTimeout(500)
+    for (const P of [A, B]) {
+      const pick = P.locator('.dice-btns button:enabled', { hasText: /Eu começo/ })
+      if (!(await pick.count())) continue
+      await (P === A ? pick : P.locator('.dice-btns button').nth(1)).click()
+      await A.waitForTimeout(2000)
+      return
+    }
+  }
+  throw new Error('ninguém pôde escolher quem começa')
+}
+
 /** Mão inicial dos dois lados. */
 export async function keepHands(A, B) {
   for (const P of [A, B]) {

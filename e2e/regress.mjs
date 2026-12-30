@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { devices } from 'playwright-core'
 import { spawn } from 'node:child_process'
-import { APP, ROOT, active, center, digitalRoom, drag, homeTab, keepHands, launch, page, pass, serveDist } from './lib.mjs'
+import { APP, ROOT, active, camRoom, center, digitalRoom, drag, homeTab, keepHands, launch, page, pass, serveDist } from './lib.mjs'
 
 const only = process.argv[2]
 const browser = await launch()
@@ -980,6 +980,54 @@ for (const [nome, size] of [['PC largo', [1920, 940]], ['PC menor', [1600, 800]]
       assert.equal(await A.locator('.opp-cam .video-bar').count(), 0, 'a barra não fechou')
     }
   })
+
+test('resumo da partida por câmera: fotos do dano, fim e histórico; mesa de quem não quer fica de fora (29/12)', async (errs) => {
+  const web = await serveDist()
+  try {
+    const A = await page(browser, { errs, decks: [camDeck()] }), B = await page(browser, { errs, mobile: true, decks: [camDeck()] })
+    await camRoom(A, B, web.url)
+    const life = (P, sign) => P.locator('.counters.mine .counter').first().locator(`button:text-is("${sign}")`).click()
+    // Dois cliques seguidos são um golpe só.
+    await life(B, '−')
+    await life(B, '−')
+    await A.waitForTimeout(1500)
+    // O celular tira a própria mesa das próximas fotos, nos dois aparelhos.
+    await B.evaluate(() => [...document.querySelectorAll('.spec-allow')].find((l) => /Fotos da minha mesa/.test(l.textContent)).querySelector('input').click())
+    await A.waitForTimeout(7000)
+    await life(A, '−')
+    await A.waitForTimeout(1500)
+    await B.evaluate(() => [...document.querySelectorAll('button')].find((b) => /^\s*Desistir/.test(b.textContent)).click())
+    await B.click('.end-confirm >> text=Sim, desistir')
+    for (const P of [A, B]) {
+      await P.waitForSelector('.gameover .sum-thumb >> nth=3', { timeout: 10000 })
+      assert.equal(await P.locator('.sum-thumb').count(), 4, 'começo, dois danos e fim')
+      assert.ok((await P.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 1, 'a tela passa para o lado')
+    }
+    const life4 = await A.textContent('.sum-life')
+    assert.match(life4, /^\d+ × \d+$/)
+    // Aberto no último dano, já sem a mesa do celular.
+    assert.equal(await A.locator('.sum-pair figure').count(), 1)
+    assert.equal(await B.locator('.sum-pair figure').count(), 1)
+    await A.locator('.sum-thumb').nth(1).click()
+    await A.waitForSelector('.sum-pair figure >> nth=1')
+    assert.match(await A.textContent('.sum-cap'), /Vida de Celular: (\d) → (\d)/)
+    assert.ok(await A.locator('.sum-pair img').first().evaluate((i) => i.naturalWidth > 300), 'a foto não abriu')
+    // No histórico, depois de sair da sala; apagar a partida leva as fotos.
+    await A.click('.gameover .dialog-x')
+    await A.click('button:has-text("Sair")')
+    await A.locator('button:has-text("Histórico")').first().click()
+    await A.click('.hist-open')
+    await A.waitForSelector('.sum-saved .sum-thumb >> nth=3')
+    await A.click('button:has-text("Lista")')
+    await A.click('[aria-label="Apagar do histórico"]')
+    await A.click('.dialog.history .dialog-x')
+    const left = () => A.evaluate(() => new Promise((ok) => { const r = indexedDB.open('mesa.shots', 1); r.onsuccess = () => { const q = r.result.transaction('shots').objectStore('shots').count(); q.onsuccess = () => ok(q.result) } }))
+    for (let i = 0; i < 20 && (await left()); i++) await A.waitForTimeout(200)
+    assert.equal(await left(), 0, 'as fotos ficaram depois de apagar a partida')
+  } finally {
+    web.close()
+  }
+})
 
 /** Reconhecimento de fala de mentira: `__say('frase')` é o que o navegador teria entendido. */
 const fakeSpeech = (local) => {
