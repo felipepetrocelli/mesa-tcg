@@ -16,8 +16,8 @@ for (const f of process.argv.slice(2)) {
   const small = full.width > 1280 ? await load(1280) : full
   const t0 = performance.now()
   const res = W.recognizeFrame(small, full)
-  console.log(`\n# slide ${W.slideMs | 0}ms ${f} ${full.width}x${full.height} ${(performance.now() - t0) | 0}ms ${res.length} cartas`)
-  for (const r of res.sort((a, b) => a.quad[0].y - b.quad[0].y || a.quad[0].x - b.quad[0].x)) {
+  console.log(`\n# ${f} ${full.width}x${full.height} ${(performance.now() - t0) | 0}ms ${res.filter((r) => !r.weak).length} cartas`)
+  for (const r of res.filter((r) => !r.weak).sort((a, b) => a.quad[0].y - b.quad[0].y || a.quad[0].x - b.quad[0].x)) {
     const c = r.quad.reduce((a, p) => ({ x: a.x + p.x / 4, y: a.y + p.y / 4 }), { x: 0, y: 0 })
     console.log(`  @${c.x | 0},${c.y | 0} ${r.top[0].score.toFixed(3)} ${r.top[0].id} ${names[r.top[0].id.split('_')[0]]?.name ?? ''}  | ${r.top[1].id} ${r.top[1].score.toFixed(3)}`)
   }
