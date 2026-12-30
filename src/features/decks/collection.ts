@@ -98,6 +98,7 @@ export const LIGA_MAX = 110
 const ligaNumbers = (set: string) => set.startsWith('EB') || (set.startsWith('OP') && Number(set.slice(2)) >= 5)
 /** Exceções que a Liga recusou com número, embora outras da mesma coleção passem. */
 const LIGA_PLAIN = new Set([
+  ...['EB05-061', 'OP05-002', 'OP05-034'],
   ...['OP13-003', 'OP13-028', 'OP13-064', 'OP13-065', 'OP13-100', 'OP13-108', 'OP13-120'],
   ...['OP16-032', 'OP16-048', 'OP16-060', 'OP16-085', 'OP17-042', 'OP17-079', 'OP18-017', 'OP18-092'],
 ])
