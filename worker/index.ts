@@ -37,6 +37,7 @@ import * as profile from './routes/profile.ts'
 import * as push from './routes/push.ts'
 import * as safety from './routes/safety.ts'
 import * as lessons from './routes/lessons.ts'
+import * as notes from './routes/notes.ts'
 import * as training from './routes/training.ts'
 import { playerFromPath } from '../shared/player.ts'
 import { daily } from './services/backup.ts'
@@ -85,6 +86,7 @@ const authRoutes: Route<AuthCtx>[] = [
   ...challenges.authRoutes,
   ...training.authRoutes,
   ...lessons.authRoutes,
+  ...notes.authRoutes,
   ...decks.authRoutes,
   ...database.authRoutes,
   ...collection.authRoutes,

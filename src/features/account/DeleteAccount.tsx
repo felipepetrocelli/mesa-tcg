@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { dropNotes } from '../notes/noteStore'
 import { AuthError, deleteAccount, type Session } from './account'
 
 type Props = {
@@ -22,6 +23,7 @@ export function DeleteAccount({ session, needsPass, onDeleted, onCancel }: Props
     setErr(null)
     try {
       await deleteAccount(session, confirm, pass)
+      dropNotes(session.user)
       onDeleted()
     } catch (e) {
       setErr(e instanceof AuthError ? 'Sua sessão expirou. Saia da conta, entre de novo e tente outra vez.' : (e as Error).message)

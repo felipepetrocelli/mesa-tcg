@@ -222,6 +222,12 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 - `GET /api/matchups` só responde para a própria conta; não vai no perfil público. A aba "Contra o robô" usa as estatísticas deste navegador.
 - "Você mais ganha" e "Você mais perde" pedem 3 partidas contra aquele Líder (`MIN_FOE`); a lista completa mostra todos.
 
+### Anotações por confronto
+- `src/features/notes/`: a janela (`NotesDialog`), o botão, o resumo do treino e o aviso do começo da partida (`NoteButton.tsx`). Cada anotação é de um Líder do oponente e vale com qualquer deck meu (`mine` vazio) ou só com um Líder meu.
+- No navegador: `mesa.notes.v1` sem conta e `mesa.notes.v1:<conta>` para cada conta. As escritas sem login passam para a primeira conta que entrar. Na conta: tabela `matchup_notes` (só Supabase), rota `POST /api/notes`.
+- Dois aparelhos: cada mudança diz em qual versão (`rev`) se baseia, e o servidor recusa a que ficou velha. `mergeNotes` (`shared/notes.ts`) junta: se os dois lados mudaram, ficam os dois textos. Nada escrito se perde.
+- No modo selado não aparecem: o deck é sorteado.
+
 ### Partidas em destaque
 - Entra na lista só o que os **dois** autorizaram: um indica (fim da partida, Histórico ou a própria tela) e o outro responde na conta dele em 7 dias, ou indica a mesma partida. O servidor não vê a partida, então é a resposta do oponente que confirma que ela aconteceu.
 - O navegador guarda na partida as duas contas (`accs`) e marca o chat (`said`), que sai antes de enviar; os apelidos viram os nomes das contas (`publicMatch`).
