@@ -1,8 +1,5 @@
 import type { GameDef, TokenTool } from '../types'
 
-/** Nome do arquivo da foto. Só a Classic Collection de Celebrações tem "_" no número de lá (cel25c-2_A), que aqui é reservado. */
-export const photoId = (id: string) => (id.startsWith('cel25c-') ? id.replace(/^(cel25c-\d+)([A-Z]\d?)$/, '$1_$2') : id)
-
 const label = (text: string, color: string, hint?: string): TokenTool & { hint?: string } => ({ kind: 'label', text, color, ...(hint && { hint }) })
 const damage = (value: number): TokenTool => ({ kind: 'count', value, step: 10, color: '#c93a26' })
 
@@ -11,7 +8,6 @@ export const pokemon: GameDef = {
   name: 'Pokémon TCG',
   short: 'Pokémon',
   owner: 'The Pokémon Company, Nintendo, Creatures e GAME FREAK',
-  off: true,
   lead: { label: 'Pokémon principal', inside: true, required: false },
   parts: [{ id: 'main', label: 'Deck', min: 60, max: 60 }],
   hand: 7,
@@ -60,11 +56,8 @@ export const pokemon: GameDef = {
   ],
   faceless: ['prizes', 'deck', 'discard'],
   mat: { near: 'Banco', test: 'Coloque o Pokémon Ativo e um no Banco.' },
-  images: (id) => {
-    const file = photoId(id)
-    const [set, num] = file.split('-')
-    return [`https://static.dotgg.gg/pokemon/card/${file}.webp`, `https://images.pokemontcg.io/${set}/${num}.png`]
-  },
+  // Sem fotos nem textos das cartas: os termos do pokemon.com não deixam usar as artes (docs/JOGOS.md). A janela da carta leva ao site oficial.
+  images: () => [],
   index: '/pokemon/index',
   rules: () => import('./rules'),
   load: () => import('./data'),

@@ -1,3 +1,5 @@
+import { G, gameOf, has, PLAYABLE } from '../../games'
+import { GAME, ONE_PIECE } from '../../games/current'
 import { Dialog } from '../../shared/Dialog'
 import { Tabs } from '../../shared/Tabs'
 import { LOCALE, pick } from '../../i18n'
@@ -14,6 +16,8 @@ import { myAvatar, useMyLook } from './look'
 import { accountAvailable, fetchPending, fetchProfile, fetchRanking, loadSession, type Champ, type PendingResults, type Profile, type RankRow } from '../account/account'
 import { DIGITAL_ON } from '../../shared/digital'
 
+/** O jogo escolhido tem ranking? */
+const RANKED = has('ranking')
 const fmt = (t: number) => new Date(t).toLocaleString(LOCALE, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 const pct = (w: number, l: number) => (w + l ? Math.round((w / (w + l)) * 100) : 0)
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
@@ -26,7 +30,7 @@ export function RankingView({ byId, start = 'rank', onShare, onClose }: { byId: 
   const look = useMyLook()
   const [target, setTarget] = useState<Target | null>(null)
   const [told, setTold] = useState('')
-  const [tab, setTab] = useState<'rank' | 'daily' | 'me'>(start)
+  const [tab, setTab] = useState<'rank' | 'daily' | 'me'>(RANKED ? start : 'me')
   const [list, setList] = useState<RankRow[] | null>(null)
   const [mode, setMode] = useState<'season' | 'all'>('season')
   const [cur, setCur] = useState('')
@@ -65,7 +69,10 @@ export function RankingView({ byId, start = 'rank', onShare, onClose }: { byId: 
     if (byId.size) setNames(byId)
     else loadCatalog().then((l) => setNames(new Map(l.map((c) => [c.id, c]))), () => {})
   }, [byId])
-  const name = (id: string) => (id ? (names.get(id)?.name ?? id) : '?')
+  const name = (id: string) => (id ? (names.get(id)?.name ?? (gameOf(id) === G ? id : gameOf(id).short)) : '?')
+  /** Pontos e temporada são de um jogo só: o escolhido. */
+  const pts = prof && (ONE_PIECE ? { points: prof.points, rankedWins: prof.rankedWins, rankedLosses: prof.rankedLosses, season: prof.season, sPoints: prof.sPoints, sWins: prof.sWins, sLosses: prof.sLosses } : { points: 0, rankedWins: 0, rankedLosses: 0, ...prof.games?.[GAME] })
+  const leads = Object.entries(prof?.leaders ?? {}).filter(([id]) => gameOf(id) === G)
   return (
     <Dialog
       className="history rank"
@@ -77,7 +84,7 @@ export function RankingView({ byId, start = 'rank', onShare, onClose }: { byId: 
           value={tab}
           onChange={(id) => (setTab(id), id !== 'me' && setWho(null))}
           items={[
-            { id: 'rank', label: 'Ranking', icon: 'medal' },
+            ...(RANKED ? [{ id: 'rank' as const, label: 'Ranking', icon: 'medal' as const }] : []),
             ...(DIGITAL_ON ? [{ id: 'daily' as const, label: 'Desafio', icon: 'puzzle' as const }] : []),
             { id: 'me', label: 'Meu perfil', icon: 'user' },
           ]}
@@ -100,7 +107,7 @@ export function RankingView({ byId, start = 'rank', onShare, onClose }: { byId: 
               ]}
             />
             <p className="muted small">
-              Só a Partida rápida entre dois jogadores com login conta: vitória +3 pontos, derrota −1, quando os dois resultados batem. {mode === 'season' ? 'A temporada zera no dia 1º de cada mês; o top 3 vira campeão do mês.' : 'O geral soma tudo desde o começo.'} Clique num jogador para ver o perfil.
+              {PLAYABLE.length > 1 && <>{`Ranking de ${G.short}. `}</>}Só a Partida rápida entre dois jogadores com login conta: vitória +3 pontos, derrota −1, quando os dois resultados batem. {mode === 'season' ? 'A temporada zera no dia 1º de cada mês; o top 3 vira campeão do mês.' : 'O geral soma tudo desde o começo.'} Clique num jogador para ver o perfil.
             </p>
             {list && !list.length && <p className="muted">Ninguém no ranking ainda. Jogue uma Partida rápida com login para aparecer aqui.</p>}
             {list && list.length > 0 && (
@@ -162,7 +169,7 @@ export function RankingView({ byId, start = 'rank', onShare, onClose }: { byId: 
               </button>
             )}
             {!prof && <p className="muted">Carregando…</p>}
-            {prof && (
+            {prof && pts && (
               <>
                 <div className="prof-head">
                   {tab === 'me' ? <Avatar name={prof.user} avatar={myAvatar(look)} size={56} /> : <UserAvatar user={prof.user} size={56} />}
@@ -183,16 +190,17 @@ export function RankingView({ byId, start = 'rank', onShare, onClose }: { byId: 
                     </button>
                   )}
                 </div>
+                {PLAYABLE.length > 1 && RANKED && <p className="muted small">Ranking de {G.short}</p>}
                 <div className="prof-stats">
-                  <span>
-                    <b>{prof.points}</b>pontos no ranking
+                  {RANKED && <><span>
+                    <b>{pts.points}</b>pontos no ranking
                   </span>
                   <span>
                     <b>
-                      {prof.rankedWins}–{prof.rankedLosses}
+                      {pts.rankedWins}–{pts.rankedLosses}
                     </b>
                     na partida rápida
-                  </span>
+                  </span></>}
                   <span>
                     <b>
                       {prof.wins}–{prof.losses}
@@ -200,18 +208,18 @@ export function RankingView({ byId, start = 'rank', onShare, onClose }: { byId: 
                     em todas online
                   </span>
                 </div>
-                {(() => {
-                  const live = prof.season && prof.season === cur
+                {RANKED && (() => {
+                  const live = pts.season && pts.season === cur
                   return (
                     <div className="prof-stats">
                       <span>
-                        <b>{live ? (prof.sPoints ?? 0) : 0}</b>pontos na temporada
+                        <b>{live ? (pts.sPoints ?? 0) : 0}</b>pontos na temporada
                       </span>
                       <span>
                         <b>
-                          {live ? (prof.sWins ?? 0) : 0}–{live ? (prof.sLosses ?? 0) : 0}
+                          {live ? (pts.sWins ?? 0) : 0}–{live ? (pts.sLosses ?? 0) : 0}
                         </b>
-                        na temporada ({seasonName(cur || prof.season || '')})
+                        na temporada ({seasonName(cur || pts.season || '')})
                       </span>
                     </div>
                   )
@@ -228,20 +236,20 @@ export function RankingView({ byId, start = 'rank', onShare, onClose }: { byId: 
                     </div>
                   </>
                 )}
-                {prof.leaders && Object.keys(prof.leaders).length > 0 && (
+                {leads.length > 0 && has('matchups') && (
                   <>
-                    <h3>Por líder</h3>
+                    <h3>{ONE_PIECE ? 'Por líder' : 'Por carta do deck'}</h3>
                     <table className="stats-table">
                       <thead>
                         <tr>
-                          <th>Líder</th>
+                          <th>{ONE_PIECE ? 'Líder' : 'Carta do deck'}</th>
                           <th>{pick('V', 'W')}</th>
                           <th>{pick('D', 'L')}</th>
                           <th>Vitórias</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {Object.entries(prof.leaders)
+                        {leads
                           .sort((a, b) => b[1].w + b[1].l - (a[1].w + a[1].l))
                           .map(([id, r]) => (
                             <tr key={id}>
@@ -255,7 +263,7 @@ export function RankingView({ byId, start = 'rank', onShare, onClose }: { byId: 
                     </table>
                   </>
                 )}
-                {tab === 'me' && session && <Matchups session={session} />}
+                {tab === 'me' && session && has('matchups') && <Matchups session={session} />}
                 {tab === 'me' && mine.length > 0 && (
                   <>
                     <h3>Esperando confirmação</h3>

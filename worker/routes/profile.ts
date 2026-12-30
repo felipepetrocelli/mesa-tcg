@@ -1,4 +1,4 @@
-import { gameTag, isCardId, toGame } from '../../shared/games.ts'
+import { gameTag, isCardId, NO_RANKING, toGame } from '../../shared/games.ts'
 import type { Env } from '../core/env.ts'
 import { body, fail, json, query } from '../core/http.ts'
 import type { AuthCtx, Ctx, Route } from '../core/router.ts'
@@ -79,8 +79,8 @@ export const readBo3 = (x: unknown) => (x === 0 || x === 1 ? x : undefined)
 async function result({ req, env, user }: AuthCtx) {
   const b = await body<MatchRow & { vs: string; code: string; bo3: number }>(req)
   const game = toGame(b.game)
-  // One Piece fica como sempre foi; nos outros jogos, só código de carta do jogo.
-  const leader = (x: unknown) => (game === 'onepiece' ? String(x ?? '').slice(0, 16) : isCardId(x, game) ? x : '')
+  // One Piece fica como sempre foi; nos outros jogos, só código de carta do jogo. Jogo sem estatística por regra do dono: não guarda o deck.
+  const leader = (x: unknown) => (NO_RANKING.includes(game) ? '' : game === 'onepiece' ? String(x ?? '').slice(0, 16) : isCardId(x, game) ? x : '')
   const row: MatchRow = {
     at: Date.now(),
     won: !!b.won,
@@ -88,7 +88,7 @@ async function result({ req, env, user }: AuthCtx) {
     opp: String(b.opp ?? '').slice(0, 24),
     leader: leader(b.leader),
     oppLeader: leader(b.oppLeader),
-    deck: String(b.deck ?? '').slice(0, 40),
+    deck: NO_RANKING.includes(game) ? '' : String(b.deck ?? '').slice(0, 40),
     turns: Math.max(0, Math.min(99, Math.round(Number(b.turns)) || 0)),
     ...gameTag(game),
   }

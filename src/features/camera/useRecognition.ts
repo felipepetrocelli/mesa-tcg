@@ -120,7 +120,8 @@ function sendPreferred(w: LazyWorker, side: Side) {
   })
 }
 function extend(w: LazyWorker, ids: string[]) {
-  const items = ids.filter((id) => !asked.has(id)).map((id) => ({ id, url: englishImg(id) }))
+  // Jogo sem fotos no app: só lê o que está no índice.
+  const items = ids.filter((id) => !asked.has(id)).flatMap((id) => (englishImg(id) ? [{ id, url: englishImg(id)! }] : []))
   for (const x of items) asked.add(x.id)
   if (items.length) w.postMessage({ type: 'extend', items })
 }

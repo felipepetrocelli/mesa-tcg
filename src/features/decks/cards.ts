@@ -104,7 +104,7 @@ const details = new Map<string, Promise<CardDetail>>()
 export function loadDetail(card: Card): Promise<CardDetail> {
   const game = gameOfCard(card.id) ?? 'onepiece'
   if (game !== 'onepiece') {
-    const text = game === GAME ? gameData().then((d) => d.text(card)) : Promise.resolve()
+    const text = game === GAME ? gameData().then((d) => d.text?.(card)) : Promise.resolve()
     return text.catch(() => {}).then(() => ({ ...card, effect: card.effect ?? null, trigger: null }))
   }
   let p = details.get(card.id)
@@ -179,12 +179,19 @@ export function loadPackNames(): Promise<Record<string, string>> {
 /** Imagens da carta, em ordem de preferência, no jogo dela (um perfil pode mostrar cartas de outro jogo). */
 export const fallbackImgs = (id: string): string[] => gameOf(id).images(id)
 /** Imagem principal (libera CORS, então também serve para o reconhecimento). */
-export const englishImg = (id: string): string => fallbackImgs(id)[0]
+export const englishImg = (id: string): string | undefined => fallbackImgs(id)[0]
 
 /** Código que o jogador reconhece: "OP01-016" ou, nos outros jogos, coleção e número ("SVI 181"). */
 export const cardTag = (id: string, card?: Card): string => (card && loaded && gameOfCard(id) === GAME ? loaded.tag(card) : id)
 /** Dados da carta para a janela dela; null no One Piece, que tem a linha própria. */
 export const cardFacts = (card: Card): [label: string, value: string][] | null => (gameOf(card.id).id === 'onepiece' ? null : loaded && gameOf(card.id) === G ? loaded.facts(card) : [])
+/** O jogo mostra o texto das cartas? */
+export const hasText = (card: Card) => gameOf(card.id).id === 'onepiece' || !!loaded?.text
+/** A carta no site do dono dela, no jogo escolhido. */
+export const officialLink = (card: Card): { name: string; url: string } | null => {
+  const url = loaded && gameOf(card.id) === G ? loaded.official?.url(card) : null
+  return url ? { name: loaded!.official!.name, url } : null
+}
 /** Onde ver o preço, no jogo escolhido (fora do One Piece). */
 export const cardPrice = (card: Card | undefined) => (card && loaded?.price ? { name: loaded.price.name, url: loaded.price.url(card) } : null)
 

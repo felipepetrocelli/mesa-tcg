@@ -1,6 +1,6 @@
 import { KeywordHelp } from '../features/game/RulesView'
 import { useEffect, useState } from 'react'
-import { cardFacts, cardTag, loadDetail, type Card, type CardDetail } from '../features/decks/cards'
+import { cardFacts, cardTag, hasText, loadDetail, type Card, type CardDetail } from '../features/decks/cards'
 import { categoryPt, colorPt } from '../features/decks/cardText'
 import { CardFacts } from './CardFacts'
 import { CardImg } from './CardImg'
@@ -45,7 +45,7 @@ export function CardPanel({ focus, recent, onFocus, onCorrect }: Props) {
                 {focus.counter != null ? ` · counter +${focus.counter}` : ''}
               </span>
             )}
-            <CardLangFlags />
+            {hasText(focus) && <CardLangFlags />}
             {detail?.effect && detail.effect !== '-' && <p className="effect" translate="no">{tr(detail.effect)}</p>}
             {onCorrect && (
               <button className="small-btn" onClick={onCorrect}>

@@ -71,7 +71,7 @@ export type GameDef = {
   zones: Zone[]
   /** Zonas onde a câmera não tenta ler (verso, pilha). */
   faceless: string[]
-  /** Fotos da carta, em ordem de preferência. A primeira precisa liberar CORS. */
+  /** Fotos da carta, em ordem de preferência. A primeira precisa liberar CORS. Vazio = o app desenha a carta com nome e números, sem foto. */
   images: (id: string) => string[]
   /** Índice de reconhecimento: endereço sem extensão. `.json` = { ids: 'a,b,c', groups?: '0,0,1' }, `.bin` = int8, 264 por foto (scripts/lib/cardIndex.ts). */
   index: string | null
@@ -102,8 +102,10 @@ export type ImportResult = { deck: DeckList; unknown: string[]; guessed: string[
 export type GameData = {
   /** Todas as impressões, da mais antiga para a mais nova. `Card.same` junta as impressões da mesma carta. */
   catalog: () => Promise<Card[]>
-  /** Preenche `effect` (e o texto em português, se houver: `setCardPt`). */
-  text: (c: Card) => Promise<void>
+  /** Preenche `effect` (e o texto em português, se houver: `setCardPt`). Sem isto, o app não mostra texto de carta deste jogo. */
+  text?: (c: Card) => Promise<void>
+  /** Onde ler a carta no site do dono dela. Vira um link na janela da carta. */
+  official?: { name: string; url: (c: Card) => string | null }
   /** Tipo de carta, em botões. */
   categories: [value: string, label: string][]
   colors: { label: string; list: [value: string, label: string, css: string][] }

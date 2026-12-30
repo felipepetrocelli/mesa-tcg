@@ -9,6 +9,9 @@ import { drawsBy, noneOdds, redealOdds, type Marked, type Want } from '../../src
 import { isFull } from '../../src/features/decks/deckParts.ts'
 import { listId, trackVersion } from '../../src/features/decks/versions.ts'
 import { pokemon } from '../../src/games/pokemon/index.ts'
+import { GAMES } from '../../src/games/index.ts'
+import { REGISTERED } from '../../src/games/current.ts'
+import { gameOfCard } from '../../shared/games.ts'
 import type { Deck } from '../../src/features/decks/decks.ts'
 import type { DeckList } from '../../src/games/types.ts'
 
@@ -216,4 +219,30 @@ test('mão de Pokémon: refaz sem Básico, e a conta bate com o sorteio', () => 
     const calc = redealOdds(60, 8, marked, draws, want, 7)
     assert.ok(Math.abs(calc - hits[k] / valid) < 0.01, `${draws} ${want}: ${calc} e ${hits[k] / valid}`)
   })
+})
+
+test('Pokémon: todo código do catálogo é reconhecido como Pokémon', () => {
+  assert.deepEqual(all.filter((c) => gameOfCard(c.id) !== 'pokemon').map((c) => c.id), [])
+})
+
+test('Pokémon: proibidas no Expandido, em todas as impressões da lista oficial', () => {
+  // https://www.pokemon.com/us/play-pokemon/about/pokemon-tcg-banned-card-list, lida em 30/12/2026.
+  const list = `bw3-67 bw5-110 sm10-165 xy9-98 sm12-83 sm6-83 swsh2-22 swsh45sv-SV013 swsh10tg-TG02 swshp-SWSH022 xy7-74 bw9-101 bw9-115 xy7-75 sm12-194 sm12-265
+    sm115-58 sm115-68 sm10-178 sm115-60 xy4-99 xy4-118 sm35-45 smp-SM85 xy5-133 xy5-158 swsh7-83 swsh7-185 swsh7-186 xy2-23 sm10-78 sm5-114 xy9-109 xy1-124 g1-71 sm11-206 sm11-253
+    bw5-62 swsh2-165 swsh2-207 xy6-77 xy6-106 sm8-90 sm8-91`.split(/\s+/)
+  assert.deepEqual(list.filter((id) => !byId.has(id)), [])
+  assert.deepEqual(list.filter((id) => data.cardIssue(byId.get(id)!, 'expandido') !== 'Proibida'), [])
+  // Saiu da lista: Lusamine.
+  assert.equal(data.cardIssue(byId.get('sm4-96')!, 'expandido'), null)
+  assert.equal(new Set(list.map((id) => byId.get(id)!.same)).size, all.filter((c) => c.same === c.id && data.cardIssue(c, 'expandido') === 'Proibida').length)
+})
+
+test('Jogos: a lista de registrados é a mesma nos dois arquivos', () => {
+  assert.deepEqual([...REGISTERED].sort(), Object.keys(GAMES).sort())
+})
+
+test('Pokémon: sem foto e sem texto da carta, com link para o site oficial', () => {
+  assert.deepEqual(pokemon.images('sv3-125'), [])
+  assert.equal(data.text, undefined)
+  assert.equal(data.official!.url(byId.get('sv3-125')!), 'https://www.pokemon.com/us/pokemon-tcg/pokemon-cards?cardName=Charizard+ex')
 })

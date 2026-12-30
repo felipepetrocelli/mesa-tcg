@@ -19,6 +19,9 @@ Navegador (React + Vite)                       Cloudflare
 - Vídeo lento (`features/online/videoHealth.ts`): cada jogador mede a cada 2 s o vídeo que manda. Internet ou aparelho sem folga ⇒ a resolução desce um degrau (1080p, 720p, 540p) e sobe de novo quando melhora. O motivo (`net`, `pc`, `cam`) vai para o oponente na mensagem `video`, e os dois veem o aviso (`VideoNotice.tsx`).
 - Servidor (Worker): contas, decks na nuvem, amigos, convites, avisos push, ranking, torneios, fila da partida rápida, feedback, replays e estatísticas.
 
+## Vários jogos
+One Piece e Pokémon hoje. O jogador escolhe no topo da tela inicial (`src/app/GamePick.tsx`) e a página inteira passa a valer para ele. Como incluir um jogo, os combinados e as regras de uso de fotos e textos de cada empresa: `docs/JOGOS.md`. Decks, coleção e anotações ficam juntos na conta e são separados pelo código da carta (`shared/games.ts`); ranking, meta, ligas, torneios, fila e salas levam `game` (sem ele = One Piece). Migração: `20261230210000_jogos.sql`.
+
 ## Jogo digital (desligado)
 - **Motivo**: pedido do Felipe em 30/12/2026, por causa dos direitos autorais. Função nova não pode ser de jogar com carta digital.
 - **Chave**: `DIGITAL_ON` (`src/shared/digital.ts`). Escreva `DIGITAL_ON && …` direto no lugar, para o código desligado ficar fora do que é publicado. No servidor, sem a variável `DIGITAL` igual a `'1'`, fila, salas abertas, convites e agenda recusam partida com deck virtual (`modeProblem`, em `worker/core/validate.ts`); não a configure em produção.
@@ -64,6 +67,7 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 - Tela nova em `App.tsx` ⇒ acrescente o nome dela em `setErrorScreen`.
 
 ### Teste com duas contas
+- `e2e/jogos.mjs` (`node e2e/run.mjs jogos`): Pokémon no site como é publicado. Janelas no PC e no celular sem palavra de outro jogo e sem pedir foto de carta, deck importado, convite que troca o jogo sozinho e partida até o fim com a confirmação do oponente.
 - `e2e/accounts.mjs`: ana e beto criam a conta, viram amigos, entram em duas ligas e num grupo e jogam 7 partidas: partida rápida até o último golpe, revanche, partida em que a internet de quem perdeu cai, melhor de 3 e partida da agenda. No fim, ranking, ligas, grupo e placar entre amigos são conferidos nas telas dos dois.
 - Usa o servidor de verdade (`worker/`) com Postgres em memória e PeerJS local; não toca nos dados dos jogadores. Roda em todo PR e em todo push no `main` (`testes.yml`). A Cloudflare publica o `main` sem esperar por ele: **só junte o PR com "Testes" verde**.
 - Os passos dependem um do outro: o primeiro que falha para o teste e salva fotos das duas telas. Função nova que muda resultado ou placar ⇒ um passo aqui.

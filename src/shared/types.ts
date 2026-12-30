@@ -44,7 +44,7 @@ export type Msg =
   | { type: 'vboard'; board: PublicBoard | null }
   | { type: 'vlog'; text: string }
   | { type: 'reveal'; cardId: string; name: string; quiet?: boolean; toHand?: 'deck' | 'trash' }
-  | { type: 'decklist'; name: string; ids: string[] }
+  | { type: 'decklist'; name: string; ids: string[]; /** Carta que representa o deck (fora do One Piece). */ lead?: string }
   | { type: 'attack'; attack: AttackMsg }
   | { type: 'battle'; result: BattleResult }
   | { type: 'gameover'; loser: string; reason: string }
@@ -67,7 +67,7 @@ export type Msg =
   /** O anfitrião avisa: tem (ou não tem mais) uma tela de transmissão aberta nesta partida. */
   | { type: 'live'; on: boolean }
   /** Pedidos que o outro aceita ou recusa: revanche (nova partida) e desfazer a última ação. */
-  | { type: 'req'; kind: 'rematch' | 'undo' | 'bo3'; op: 'ask' | 'yes' | 'no' | 'cancel'; text?: string }
+  | { type: 'req'; kind: 'rematch' | 'undo' | 'bo3' | /** "Venci": quem perdeu confirma. */ 'win'; op: 'ask' | 'yes' | 'no' | 'cancel'; text?: string }
   /** Fotos da mesa de quem manda, para o resumo da partida: pode ou não pode. App antigo não manda, e aí não há fotos dele. */
   | { type: 'photos'; on: boolean }
   | { type: 'dice'; rounds: [number, number][]; at: number }

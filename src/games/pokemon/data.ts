@@ -1,6 +1,6 @@
 import type { Card } from '../../features/decks/cards'
 import { LANG, pick, tr } from '../../i18n'
-import { assetUrl, fold, mainPrint, setCardPt } from '../kit'
+import { assetUrl, fold, mainPrint } from '../kit'
 import type { DeckList, Filter, GameData } from '../types'
 
 /** Catálogo gerado por scripts/pokemon-cards.ts (formato explicado lá). */
@@ -88,16 +88,6 @@ export function readCatalog(d: Raw, pt = LANG === 'pt'): Card[] {
 }
 
 let catalog: Promise<Card[]> | null = null
-const texts = new Map<string, Promise<Record<string, [string, string?]>>>()
-function loadTexts(set: string) {
-  let p = texts.get(set)
-  if (!p) {
-    p = fetch(assetUrl(`/pokemon/text/${set}.json`)).then((r) => (r.ok ? r.json() : {}))
-    p.catch(() => texts.delete(set))
-    texts.set(set, p)
-  }
-  return p
-}
 
 const ENERGY: [string, string, string][] = [
   ['Grass', 'Planta', '#4fa83d'],
@@ -125,7 +115,7 @@ const GROUPS: Record<string, string> = { Pokémon: 'Pokémon', Supporter: 'Apoia
 
 /** Proibidas no Expandido, pela primeira impressão de cada carta (`Card.same`). Lista oficial em pokemon.com, "Banned Card List". */
 const BANNED = new Set([
-  ...['bw3-67', 'sm10-165', 'xy9-98', 'sm12-83', 'sm6-83', 'xy7-74', 'bw9-101', 'xy7-75', 'sm12-194', 'sm115-58', 'sm10-178', 'sm4-96', 'xy4-99'],
+  ...['bw3-67', 'sm10-165', 'xy9-98', 'sm12-83', 'sm6-83', 'xy7-74', 'bw9-101', 'xy7-75', 'sm12-194', 'sm115-58', 'sm10-178', 'swshp-SWSH022', 'xy4-99'],
   ...['smp-SM85', 'xy5-133', 'swsh7-83', 'xy2-23', 'sm10-78', 'sm5-114', 'xy9-109', 'xy1-124', 'sm11-206', 'bw5-62', 'swsh2-165', 'xy6-77', 'sm8-90', 'sm8-91'],
 ])
 const FORMATS = [
@@ -195,12 +185,7 @@ const isRare = (c: Card) => c.more?.hp !== undefined && c.types.some((t) => /^(e
 
 const pokemonData: GameData = {
   catalog: () => (catalog ??= loadRaw().then((d) => readCatalog(d), (e) => ((catalog = null), Promise.reject(e)))),
-  async text(c) {
-    if (c.effect !== undefined) return
-    const t = (await loadTexts(c.packId))[num(c.id)]
-    c.effect = t?.[0] ?? null
-    if (t?.[1]) setCardPt(t[0], t[1])
-  },
+  official: { name: 'pokemon.com', url: (c) => `https://www.pokemon.com/us/pokemon-tcg/pokemon-cards?${new URLSearchParams({ cardName: enOf(c) })}` },
   categories: [
     ['Pokémon', 'Pokémon'],
     ['Supporter', 'Apoiador'],
