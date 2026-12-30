@@ -75,7 +75,7 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 ### Celular como câmera
 - Para jogar no PC e filmar a mesa com o celular: `usePhoneCam` (no `App`) mostra o QR code (`PhoneCam.tsx`), o celular abre `/?camera=<código>` e o `main.tsx` mostra só a `PhoneCamView`, sem o resto do app. O vídeo vai direto do celular para o PC (`phoneCam.ts`, WebRTC via PeerJS) e o PC manda para o oponente.
 - No PC a imagem vira a câmera escolhida (`cameraId` = `PHONE_CAM`), com o microfone do PC (`withVideo`): prévia, leitura das cartas e sala usam o mesmo `local` da webcam. O celular nunca abre o microfone.
-- O código tem 16 letras, porque quem o tem consegue mandar imagem para o PC. Fica na aba (`sessionStorage`): recarregar o PC mantém a ligação, e escolher outra câmera a encerra. Dois celulares com o mesmo código: vale o último.
+- O código tem 16 letras, porque quem o tem consegue mandar imagem para o PC. É um só por aba (`sessionStorage`): fechar a janela do QR code ou recarregar o PC não cancela a espera, e escolher outra câmera encerra a ligação sem trocar o código. Dois celulares com o mesmo código: vale o último.
 - O giro (`turned`) é feito no celular, num canvas, e só quando pedido; sem giro vai a imagem original.
 
 ### Transmissão

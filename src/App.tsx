@@ -114,7 +114,7 @@ export default function App() {
   }
 
   const [cameras, setCameras] = useState<CamDevice[]>([])
-  const [cameraId, setCameraId] = useState(() => (savedPhone() ? PHONE_CAM : (localStorage.getItem('mesa.cam') ?? '')))
+  const [cameraId, setCameraId] = useState(() => (savedPhone()?.state === 'ligado' ? PHONE_CAM : (localStorage.getItem('mesa.cam') ?? '')))
   const [local, setLocal] = useState<MediaStream | null>(null)
   const [camError, setCamError] = useState<string | null>(null)
   // Microfone começa mutado.
@@ -536,8 +536,6 @@ export default function App() {
     local?.getAudioTracks().forEach((t) => (t.enabled = micOn))
   }, [micOn, local])
 
-  /** Fechou o QR code sem ligar: deixa de esperar. Com o celular já escolhido (caiu), continua esperando ele voltar. */
-  const closePhone = () => (cameraId === PHONE_CAM ? phone.hide() : phone.stop())
   const chooseCamera = (id: string) => {
     if (id === PHONE_CAM) return
     phoneTrack.current = null
@@ -1830,7 +1828,7 @@ export default function App() {
   const deckDialog = showDecks && <DeckBuilder decks={decks} presets={PRESET_DECKS} onSave={setDecks} onClose={closeDecks} account={accountBox} session={session} />
 
   msgCtx.current = { actRef, battleRef, byIdRef, cardsRef, effectsRef, fireRxRef, oppAccRef, oppBlkRef, oppBoardRef, oppNameRef, oppRef, reqMsgRef, revealRef, roomRef, seriesMsgRef, turnRef, vsRef, addLog, notify, setOweBlock, setAsks, setBattle, setBattleHidden, setChooseAsk, setClock, setDice, setEmote, setFirst, setGameOver, setHandAsk, setHandPop, setMyTokens, setOnAir, setOpp, setOppLook, setOppPhotos, setOppBoard, setOppIds, setOppTokens, setRepAsk, setTurn, setVerWarn }
-  const phoneDialog = phone.asking && phone.code && <PhoneCamDialog code={phone.code} onClose={closePhone} />
+  const phoneDialog = phone.asking && phone.code && <PhoneCamDialog code={phone.code} status={phone.status} onClose={phone.hide} />
   const newVerEl = newVersion && <VersionWarning text={`Saiu uma versão nova do app. Seu app está numa versão mais antiga: recarregue para atualizar${room ? ' (a partida volta sozinha)' : ''}.`} onClose={() => setNewVersion(false)} />
   setErrorScreen(room ? 'partida online' : watching ? 'assistindo uma partida' : daily ? 'desafio do dia' : puzzle ? 'desafio entre amigos' : lessonPlay ? 'aula por líder' : guided ? 'partida guiada' : from ? 'partida a partir do replay' : tmatch ? 'partida de torneio' : train ? (train.setup.sealed ? 'modo selado' : 'treino de confronto') : solo ? 'prática solo' : showDecks ? 'montar deck' : 'início')
   if (!room && watching) {
@@ -2296,7 +2294,7 @@ export default function App() {
               ))}
             </select>
           </label>
-          <PhoneCamButton on={cameraId === PHONE_CAM} onAsk={phone.ask} />
+          <PhoneCamButton on={cameraId === PHONE_CAM} waiting={phone.on} onAsk={phone.ask} />
           {mode === 'fisico' && (
             <label className="small spec-allow" title="No começo, quando alguém perde Vida e no fim. As fotos ficam só no seu aparelho e no do oponente">
               <input type="checkbox" checked={myPhotos} onChange={(e) => setMyPhotos(e.target.checked)} /> Fotos da minha mesa no resumo da partida

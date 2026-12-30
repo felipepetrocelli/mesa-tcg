@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { newPhoneCode, PhoneCamHost, savedPhone, savePhone, type PhoneStatus } from './phoneCam'
 
-/** O celular como câmera, no lado do PC: enquanto houver `code`, o PC fica esperando ou recebendo a imagem. */
+/** O celular como câmera, no lado do PC: enquanto `on`, o PC fica esperando ou recebendo a imagem. */
 export function usePhoneCam(onVideo: (t: MediaStreamTrack) => void) {
-  const [code, setCode] = useState(savedPhone)
+  const [saved] = useState(savedPhone)
+  const [code, setCode] = useState(saved?.code ?? null)
+  /** Esperando ou recebendo a imagem do celular. */
+  const [on, setOn] = useState(!!saved && saved.state !== 'desligado')
   const [status, setStatus] = useState<PhoneStatus>('esperando')
   /** Janela com o QR code aberta. */
   const [asking, setAsking] = useState(false)
@@ -11,28 +14,31 @@ export function usePhoneCam(onVideo: (t: MediaStreamTrack) => void) {
   video.current = onVideo
 
   useEffect(() => {
-    if (!code) return
+    if (!code || !on) return
     setStatus('esperando')
     const host = new PhoneCamHost(code, {
       onVideo: (t) => {
-        savePhone(code)
+        savePhone({ code, state: 'ligado' })
         setAsking(false)
         video.current(t)
       },
       onStatus: setStatus,
     })
     return () => host.close()
-  }, [code])
+  }, [code, on])
 
   const ask = useCallback(() => {
-    setCode((c) => c ?? newPhoneCode())
+    const c = code ?? newPhoneCode()
+    if (!on) savePhone({ code: c, state: 'esperando' })
+    setCode(c)
+    setOn(true)
     setAsking(true)
-  }, [])
-  /** Parou de usar o celular (escolheu outra câmera). O próximo QR code é novo. */
+  }, [code, on])
+  /** Parou de usar o celular (escolheu outra câmera). O código continua o mesmo, para o “Ligar de novo” do celular valer. */
   const stop = useCallback(() => {
-    savePhone(null)
+    if (code) savePhone({ code, state: 'desligado' })
     setAsking(false)
-    setCode(null)
-  }, [])
-  return { code, status, asking, ask, stop, hide: useCallback(() => setAsking(false), []) }
+    setOn(false)
+  }, [code])
+  return { code, on, status, asking, ask, stop, hide: useCallback(() => setAsking(false), []) }
 }
