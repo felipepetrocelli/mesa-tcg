@@ -30,6 +30,6 @@ const jsx = react({ jsxImportSource: '@i18n' })
 export default defineConfig(({ mode }) => ({
   plugins: mode === 'arquivo' ? [jsx, viteSingleFile()] : [jsx, versionFile],
   resolve: { alias: { '@i18n': fileURLToPath(new URL('./src/i18n', import.meta.url)) } },
-  define: { __BUILD__: JSON.stringify(BUILD), __COMMIT__: JSON.stringify(commit()) },
+  define: { __BUILD__: JSON.stringify(BUILD), __COMMIT__: JSON.stringify(commit()), __DIGITAL__: JSON.stringify(process.env.VITE_DIGITAL === '1') },
   build: mode === 'arquivo' ? { outDir: 'dist-arquivo' } : {},
 }))

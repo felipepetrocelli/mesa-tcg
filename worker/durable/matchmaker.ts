@@ -1,7 +1,7 @@
 import type { DOState, Env } from '../core/env.ts'
 import { hashCode } from '../core/crypto.ts'
 import { body, fail, json } from '../core/http.ts'
-import { cleanCode } from '../core/validate.ts'
+import { cleanCode, modeProblem } from '../core/validate.ts'
 import { openDb } from '../db/open.ts'
 import { getSuspension } from '../db/suspensions.ts'
 import { NO_RANKING, toGame, type GameId } from '../../shared/games.ts'
@@ -55,7 +55,7 @@ export async function readSeat(req: Request, now: number): Promise<{ seat: Seat;
 /** Fila de partidas rápidas (Durable Object único, em memória; quem não renova em 20 s sai da fila) e lista de salas abertas. */
 export class Matchmaker {
   list = new Map<string, Waiting>()
-  open = new OpenRooms((code, now, players) => this.met(code, now, players), (seat, before) => this.barred(seat, before))
+  open = new OpenRooms((code, now, players) => this.met(code, now, players), (seat, before) => this.barred(seat, before), (mode) => modeProblem(this.env, mode))
   state: DOState
   env: Env
   constructor(state: DOState, env: Env) {
@@ -81,6 +81,8 @@ export class Matchmaker {
     if (req.method === 'GET') return json({ waiting: this.waiting(toGame(url.searchParams.get('game'))) })
     const { seat } = await readSeat(req, now)
     const { id, name, game, mode, code } = seat
+    const gone = modeProblem(this.env, mode)
+    if (gone) return fail(gone)
     if (!id || code.length < 4) return fail('Pedido inválido.')
     const before = this.list.get(id)
     // O app manda a sessão só de vez em quando; nas outras voltas vale a conta já conferida.

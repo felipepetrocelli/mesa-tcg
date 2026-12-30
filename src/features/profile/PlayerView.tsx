@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ACHIEVEMENTS } from '../../../shared/goals'
+import { visibleAchievements } from '../../../shared/goals'
 import type { PlayerDeck, PlayerPage } from '../../../shared/player'
 import { LangButton } from '../../i18n/LangButton'
 import { pick, tr } from '../../i18n'
@@ -19,6 +19,7 @@ import { copyName } from '../decks/newCards'
 import { SafetyDialog } from '../online/PlayerSafety'
 import { Avatar } from './Avatar'
 import '../goals/goals.css'
+import { DIGITAL_ON } from '../../shared/digital'
 import './player.css'
 
 const pct = (w: number, l: number) => (w + l ? Math.round((w / (w + l)) * 100) : 0)
@@ -50,7 +51,9 @@ export function PlayerView({ user }: { user: string }) {
   const name = (id: string) => byId.get(id)?.name ?? id
   const leaders = Object.entries(p?.leaders ?? {}).sort((a, b) => b[1].w + b[1].l - (a[1].w + a[1].l))
   const onlyLeaders = leaders.every(([id]) => gameOfCard(id) === 'onepiece')
-  const medals = ACHIEVEMENTS.filter((a) => p?.medals.includes(a.id))
+  const hasMedal = (id: string) => !!p?.medals.includes(id)
+  const medalList = visibleAchievements(hasMedal, DIGITAL_ON)
+  const medals = medalList.filter((a) => hasMedal(a.id))
   const games = p ? p.wins + p.losses : 0
 
   return (
@@ -129,7 +132,7 @@ export function PlayerView({ user }: { user: string }) {
             <h2>
               Conquistas{' '}
               <span className="muted small">
-                {medals.length} de {ACHIEVEMENTS.length}
+                {medals.length} de {medalList.length}
               </span>
             </h2>
             {!medals.length && <p className="muted">Nenhuma conquista ainda.</p>}
@@ -181,7 +184,7 @@ export function PlayerView({ user }: { user: string }) {
             <section className="pp-cta">
               <div>
                 <strong>{`Jogue ${G.name} à distância`}</strong>
-                <p>{G.id === 'onepiece' ? 'Com suas cartas físicas na câmera ou com deck virtual. Grátis, direto no navegador.' : 'Com suas cartas físicas na câmera. Grátis, direto no navegador.'}</p>
+                <p>{DIGITAL_ON && G.id === 'onepiece' ? 'Com suas cartas físicas na câmera ou com deck virtual. Grátis, direto no navegador.' : 'Com suas cartas físicas na câmera. Grátis, direto no navegador.'}</p>
               </div>
               <a className="pp-btn primary" href="/">
                 Jogar no Playmat Live

@@ -21,6 +21,7 @@ import { Tabs } from '../../shared/Tabs'
 import { usePhone, useTouch } from '../../shared/usePhone'
 import { useWindow } from '../../shared/windows'
 import { cardIssue, formatIssues, getFormat, setFormat, FORMAT_NAME, RULES_DATE, type Format } from '../game/formats'
+import { DIGITAL_ON } from '../../shared/digital'
 
 export type BuilderProps = {
   decks: Deck[]
@@ -621,7 +622,7 @@ export function OnePieceDeckBuilder({ decks, presets = [], onSave, onClose, acco
         </button>
       </header>
       {err && <div className="error">{err}</div>}
-      {presetIdx != null && <p className="db-note">Deck pronto: dá para jogar com ele direto, ou mudar aqui e clicar em "Salvar" para guardar uma cópia sua.</p>}
+      {presetIdx != null && <p className="db-note">{DIGITAL_ON ? 'Deck pronto: dá para jogar com ele direto, ou mudar aqui e clicar em "Salvar" para guardar uma cópia sua.' : 'Deck pronto: mude o que quiser e clique em "Salvar" para guardar uma cópia sua.'}</p>}
       {flash && <div className="db-flash">{flash}</div>}
 
       {panel && (

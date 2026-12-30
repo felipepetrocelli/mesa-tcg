@@ -92,10 +92,14 @@ const authRoutes: Route<AuthCtx>[] = [
   ...collection.authRoutes,
 ]
 
+/** Funções do jogo digital, que saiu do app: ninguém lê nem grava. O que já estava guardado fica no banco (docs/ARCHITECTURE.md, "Jogo digital (desligado)"). */
+const DIGITAL_API = /^\/api\/(highlights|daily|challenges|training|lessons)(\/|$)/
+
 async function api(req: Request, bindings: Env, path: string): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors })
   // Prévia de PR: publicada sem banco de dados, para nunca mexer nos dados dos jogadores (veja "previews" no wrangler.jsonc).
   if (!bindings.DB) return fail('Contas e partidas pela internet não funcionam nesta prévia. Use o site oficial.', 503)
+  if (bindings.DIGITAL !== '1' && DIGITAL_API.test(path)) return fail('Essa função saiu do app. Recarregue a página.', 410)
   const env: Env = { ...bindings, DB: await openDb(bindings) }
   const base = { req, env, path, origin: new URL(req.url).origin }
   const pub = match(publicRoutes, base)

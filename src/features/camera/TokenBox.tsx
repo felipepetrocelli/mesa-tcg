@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { G } from '../../games'
 import { ONE_PIECE } from '../../games/current'
 import type { TokenRow, TokenTool } from '../../games/types'
+import { DIGITAL_ON } from '../../shared/digital'
 import { closeSide } from '../../shared/MobileNav'
 import { isAmount, sameTool, toolOf } from './tokens'
 import './tokens.css'
@@ -117,13 +118,15 @@ export function TokenBox(p: {
         </>
       )}
       <div className="tb-hint muted small" hidden={p.compact && !p.tool}>
-        {ONE_PIECE
+        {DIGITAL_ON && ONE_PIECE
           ? p.tool
             ? 'Clique numa carta digital (poder muda o valor; texto e fichas viram etiqueta) ou na câmera. Shift: vários. Esc cancela.'
             : 'Escolha um marcador e clique numa carta (sua ou do oponente) ou na câmera. Clique numa etiqueta da carta para tirar.'
           : p.tool
             ? 'Agora clique na carta, no seu vídeo ou no do oponente. Shift: vários. Esc cancela.'
-            : 'Escolha um marcador e clique na carta, no vídeo. Arraste para mover; clique duplo tira. O dano some quando chega a 0.'}
+            : ONE_PIECE
+              ? 'Escolha um marcador e clique na câmera, em cima de uma carta sua ou do oponente.'
+              : 'Escolha um marcador e clique na carta, no vídeo. Arraste para mover; clique duplo tira. O dano some quando chega a 0.'}
       </div>
       {(p.myCount > 0 || p.oppCount > 0) && (
         <div className="tb-row">

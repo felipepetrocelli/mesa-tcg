@@ -26,7 +26,7 @@ import { AccountBox } from './features/account/AccountBox'
 import { HoverPreview } from './shared/HoverPreview'
 import { FxLayer } from './features/game/FxLayer'
 import { MobileNav } from './shared/MobileNav'
-import { GAME_STEPS, Tutorial } from './app/Tutorial'
+import { CAM_STEPS, GAME_STEPS, Tutorial } from './app/Tutorial'
 import { sfx } from './shared/sfx'
 import { FeedbackButton } from './features/account/Feedback'
 import { setErrorScreen } from './features/account/errorReport'
@@ -90,6 +90,7 @@ import { BUILD, watchNewVersion } from './features/online/version'
 import { handleRoomMessage, modText, type MsgCtx, type OppVideo } from './features/online/roomMessages'
 import { initialState, startLife, type LogEntry, type Msg, type PlayerState, type Token } from './shared/types'
 import { Fold, RemoteAudio } from './shared/Fold'
+import { DIGITAL_ON } from './shared/digital'
 import { MIN_TURNS } from '../shared/highlights'
 import { winStory, type Story } from './features/share/story'
 import { NoteButton, NoteReminder } from './features/notes/NoteButton'
@@ -187,8 +188,9 @@ export default function App() {
   const logId = useRef(0)
 
   // Deck virtual
-  const [mode, setModeRaw] = useState<'fisico' | 'virtual'>(() => (localStorage.getItem('mesa.mode') === 'virtual' ? 'virtual' : 'fisico'))
+  const [mode, setModeRaw] = useState<'fisico' | 'virtual'>(() => (DIGITAL_ON && localStorage.getItem('mesa.mode') === 'virtual' ? 'virtual' : 'fisico'))
   const setMode = (m: 'fisico' | 'virtual') => {
+    if (!DIGITAL_ON) return
     setModeRaw(m)
     localStorage.setItem('mesa.mode', m)
   }
@@ -230,12 +232,12 @@ export default function App() {
   /** Primeira partida guiada (Prática solo com o treinador). */
   const [guided, setGuided] = useState(false)
   /** Desafio do dia (o link ?desafio abre direto). */
-  const [daily, setDaily] = useState(() => new URLSearchParams(location.search).get('desafio') === '')
+  const [daily, setDaily] = useState(() => DIGITAL_ON && new URLSearchParams(location.search).get('desafio') === '')
   /** Desafios entre amigos: a janela (o link ?desafio=CÓDIGO abre um) e o que está na mesa. */
-  const [challenges, setChallenges] = useState<ChallengesAt | null>(() => new URLSearchParams(location.search).get('desafio')?.trim().toUpperCase() || null)
+  const [challenges, setChallenges] = useState<ChallengesAt | null>(() => (DIGITAL_ON && new URLSearchParams(location.search).get('desafio')?.trim().toUpperCase()) || null)
   const [puzzle, setPuzzle] = useState<PuzzlePlay | null>(null)
   /** Aulas por líder: a janela (o link ?aulas abre direto) e a situação que está na mesa. */
-  const [lessons, setLessons] = useState<LessonAt | null>(() => (new URLSearchParams(location.search).has('aulas') ? {} : null))
+  const [lessons, setLessons] = useState<LessonAt | null>(() => (DIGITAL_ON && new URLSearchParams(location.search).has('aulas') ? {} : null))
   const [lessonPlay, setLessonPlay] = useState<LessonPlay | null>(null)
   /** Partida do torneio contra um robô (Prática solo com o resultado indo para o torneio). */
   const [tmatch, setTmatch] = useState<BotMatch | null>(null)
@@ -372,7 +374,7 @@ export default function App() {
     />
   )
   // Decks do jogador + decks prontos + o selado (só os do jogador vão para a nuvem). O selado fica no fim: ele vem e vai sem mudar o número dos outros.
-  const sealedDeck = useMemo(() => runDeck(sealedRun), [sealedRun])
+  const sealedDeck = useMemo(() => (DIGITAL_ON ? runDeck(sealedRun) : null), [sealedRun])
   const plainDecks = useMemo(() => [...decks, ...PRESET_DECKS], [decks])
   const playDecks = useMemo(() => (sealedDeck ? [...plainDecks, sealedDeck] : plainDecks), [plainDecks, sealedDeck])
   /** Partida rápida vale ranking: na mesa dela o selado não aparece. */
@@ -574,7 +576,9 @@ export default function App() {
     url.searchParams.set('sala', code)
     history.replaceState(null, '', url)
     const fresh = initialState(name.trim(), leaderLifeRef.current)
-    const saved = loadGame(normalizeCode(code), isHost)
+    const kept = loadGame(normalizeCode(code), isHost)
+    // Partida salva com deck digital, de antes de ele sair do app: não volta.
+    const saved = !DIGITAL_ON && kept?.vs ? null : kept
     const cur = curMatch()
     const tour = cur && normalizeCode(cur.room) === normalizeCode(code) ? cur : null
     setInTourney(!!tour)
@@ -1861,7 +1865,7 @@ export default function App() {
     )
   }
 
-  if (!room && daily) {
+  if (DIGITAL_ON && !room && daily) {
     const exit = () => {
       const url = new URL(location.href)
       url.searchParams.delete('desafio')
@@ -1880,7 +1884,7 @@ export default function App() {
     )
   }
 
-  if (!room && puzzle) {
+  if (DIGITAL_ON && !room && puzzle) {
     return (
       <>
         <FriendPuzzle play={puzzle} decks={playDecks} byId={byId} onExit={() => setPuzzle(null)} />
@@ -1893,7 +1897,7 @@ export default function App() {
     )
   }
 
-  if (!room && lessonPlay) {
+  if (DIGITAL_ON && !room && lessonPlay) {
     return (
       <>
         <LessonPuzzle play={lessonPlay} decks={playDecks} byId={byId} onExit={() => setLessonPlay(null)} />
@@ -1906,7 +1910,7 @@ export default function App() {
     )
   }
 
-  if (!room && from) {
+  if (DIGITAL_ON && !room && from) {
     return (
       <PlayFrom value={{ decks: playDecks, start: startFromReplay }}>
         <SoloPractice key={from.n} decks={playDecks} byId={byId} onOpenDecks={() => {}} onExit={() => setFrom(null)} from={{ start: from.start, onAgain: () => startFromReplay(from.start) }} />
@@ -1919,7 +1923,7 @@ export default function App() {
     )
   }
 
-  if (!room && (solo || guided || tmatch || train)) {
+  if (DIGITAL_ON && !room && (solo || guided || tmatch || train)) {
     const exit = () => {
       if (tmatch) {
         // Volta para o torneio.
@@ -2008,7 +2012,7 @@ export default function App() {
           const last = fromUrl ? null : latestGame()
           const c = fromUrl || last?.code || ''
           const g = fromUrl ? (loadGame(c, true) ?? loadGame(c, false)) : (last?.g ?? null)
-          if (!g || !canResume(g)) return undefined
+          if (!g || !canResume(g) || (!DIGITAL_ON && g.vs)) return undefined
           const host = g.isHost
           return {
             text: g.over ? `Você tem uma melhor de 3 em andamento na sala ${c}.` : `Você tem uma partida em andamento na sala ${c}${g.turn ? ` (turno ${g.turn.turn})` : ''}.`,
@@ -2056,15 +2060,15 @@ export default function App() {
         account={accountBox}
         onLook={() => setShowLook(true)}
         onShare={() => setShowShare(true)}
-        onSolo={() => setSolo(true)}
-        onGuided={() => setGuided(true)}
-        onDaily={() => setDaily(true)}
-        onChallenges={() => setChallenges('lista')}
-        onLessons={() => setLessons({})}
-        onTrain={() => setShowTrain(true)}
-        onSealed={() => setShowSealed(true)}
-        sealed={showSealed ? { run: sealedRun, onRun: setSealedRun, onPlay: startTrain, onClose: () => setShowSealed(false) } : undefined}
-        onTourneyBot={setTmatch}
+        onSolo={DIGITAL_ON ? () => setSolo(true) : undefined}
+        onGuided={DIGITAL_ON ? () => setGuided(true) : undefined}
+        onDaily={DIGITAL_ON ? () => setDaily(true) : undefined}
+        onChallenges={DIGITAL_ON ? () => setChallenges('lista') : undefined}
+        onLessons={DIGITAL_ON ? () => setLessons({}) : undefined}
+        onTrain={DIGITAL_ON ? () => setShowTrain(true) : undefined}
+        onSealed={DIGITAL_ON ? () => setShowSealed(true) : undefined}
+        sealed={DIGITAL_ON && showSealed ? { run: sealedRun, onRun: setSealedRun, onPlay: startTrain, onClose: () => setShowSealed(false) } : undefined}
+        onTourneyBot={DIGITAL_ON ? setTmatch : undefined}
         onHistory={() => setShowHistory(true)}
         onNotes={() => setShowNotes(true)}
         byId={byId}
@@ -2074,7 +2078,7 @@ export default function App() {
       {phoneDialog}
       {showLook && <LookView session={session} name={name} onClose={() => setShowLook(false)} />}
       {showShare && session && <ShareProfile user={session.user} decks={decks} sync={sync} onDecks={setDecks} onClose={closeShare} />}
-      {challenges && (
+      {DIGITAL_ON && challenges && (
         <ChallengesView
           session={session}
           decks={playDecks}
@@ -2090,7 +2094,7 @@ export default function App() {
           }}
         />
       )}
-      {lessons && (
+      {DIGITAL_ON && lessons && (
         <LessonsView
           byId={byId}
           myLeader={playDecks[deckIdx]?.leader?.split('_')[0]}
@@ -2113,7 +2117,7 @@ export default function App() {
           }}
         />
       )}
-      {showTrain && <TrainView pick={typeof showTrain === 'object' ? showTrain.deck : undefined} decks={plainDecks} deckIdx={deckIdx} byId={byId} onStart={startTrain} onClose={() => setShowTrain(false)} />}
+      {DIGITAL_ON && showTrain && <TrainView pick={typeof showTrain === 'object' ? showTrain.deck : undefined} decks={plainDecks} deckIdx={deckIdx} byId={byId} onStart={startTrain} onClose={() => setShowTrain(false)} />}
       {showNotes && <NotesDialog at={{ mine: playDecks[deckIdx]?.leader ?? undefined }} byId={byId} leaders={playDecks.flatMap((d) => d.leader ?? [])} onClose={() => setShowNotes(false)} />}
       {showHistory && <HistoryView byId={byId} session={session} onClose={() => setShowHistory(false)} />}
       {replayId && (
@@ -2328,9 +2332,11 @@ export default function App() {
             </button>
           )}
           <div className="mp-row">
-            <button onClick={() => setMode(mode === 'virtual' ? 'fisico' : 'virtual')} title="Alternar entre cartas físicas (câmera) e deck virtual">
-              <Icon name={mode === 'virtual' ? 'camera' : 'cards'} size={17} /> {mode === 'virtual' ? 'Usar cartas físicas' : 'Usar deck virtual'}
-            </button>
+            {DIGITAL_ON && (
+              <button onClick={() => setMode(mode === 'virtual' ? 'fisico' : 'virtual')} title="Alternar entre cartas físicas (câmera) e deck virtual">
+                <Icon name={mode === 'virtual' ? 'camera' : 'cards'} size={17} /> {mode === 'virtual' ? 'Usar cartas físicas' : 'Usar deck virtual'}
+              </button>
+            )}
             <button onClick={() => setShowDecks(true)} title="Meus decks">
               <Icon name="library" size={17} /> Decks
             </button>
@@ -2430,7 +2436,7 @@ export default function App() {
         <section className={`play ${turn ? (myTurn ? 'turn-mine' : 'turn-theirs') : ''}`}>
           <div className={`half opp-half ${oppBoard ? 'is-virtual' : 'is-cam'}`}>
             {!oppBoard && oppHead}
-            {oppBoard ? (
+            {DIGITAL_ON && oppBoard ? (
               <OppBoardView
                 head={oppHead}
                 b={oppBoard}
@@ -2561,7 +2567,7 @@ export default function App() {
               />
             </div>
           )}
-          {mode === 'virtual' && (
+          {DIGITAL_ON && mode === 'virtual' && (
             <div className={`half my-half ${vs ? '' : 'idle'}`}>
               {(picking || physAtk || battle?.role === 'attacker') && (
               <Movable id="avisos" className="float-stack">
@@ -2789,7 +2795,7 @@ export default function App() {
       <DragArrow />
       <FxLayer byId={byId} />
       <MobileNav />
-      {tut && <Tutorial id="game" steps={GAME_STEPS} onClose={() => setTut(false)} />}
+      {tut && <Tutorial id="game" steps={DIGITAL_ON ? GAME_STEPS : CAM_STEPS} onClose={() => setTut(false)} />}
       <HandPopWindow cards={handPop} oppName={opp?.name ?? 'Oponente'} byId={byId} onClose={() => setHandPop([])} />
       {toast && <div className="toast">{toast}</div>}
       {safety && (
@@ -2807,7 +2813,7 @@ export default function App() {
       {showLive && <LiveDialog code={room.code} seat={room.isHost ? 'host' : 'guest'} allowed={room.isHost ? allowSpec : null} onAllow={() => allowWatch(true)} onClose={() => setShowLive(false)} />}
       <OppAskBox asks={asks} onDone={answerAsk} />
       <Queued show={front === 'trigger'}>
-        {triggers.length > 0 && vs && (
+        {DIGITAL_ON && triggers.length > 0 && vs && (
           <CardChoice
             id="trigger"
             className="trigger"
@@ -2835,7 +2841,7 @@ export default function App() {
         )}
       </Queued>
       <Queued show={front === 'choose'}>
-        {chooseAsk && vs && (
+        {DIGITAL_ON && chooseAsk && vs && (
           <ChoicePrompt
             title="Escolha uma opção"
             src={chooseAsk.src}
@@ -2853,7 +2859,7 @@ export default function App() {
         )}
       </Queued>
       <Queued show={front === 'hand'}>
-        {handAsk && vs && (
+        {DIGITAL_ON && handAsk && vs && (
           <HandTrashPrompt
             hand={vs.hand}
             n={handAsk.n ?? 1}
@@ -2871,7 +2877,7 @@ export default function App() {
         )}
       </Queued>
       <Queued show={front === 'rep'}>
-        {repAsk && (
+        {DIGITAL_ON && repAsk && (
           <ReplacePrompt
             targetName={byId.get(vs?.chars.find((c) => c.uid === repAsk.uid)?.id ?? '')?.name ?? '?'}
             targetId={vs?.chars.find((c) => c.uid === repAsk.uid)?.id}
@@ -2902,7 +2908,7 @@ export default function App() {
         />
       )}
       {picker === seat && !gameOver && <FirstPick series={series} oppName={names[1]} onChoose={chooseFirst} />}
-      {oppMenu && (
+      {DIGITAL_ON && oppMenu && (
         <OppCardMenu
           key={oppMenu.c.uid}
           m={oppMenu}
@@ -2927,7 +2933,7 @@ export default function App() {
       <GameOverDialog result={gameOver} end={{ series, seat, names, ready, onNext: askNext, onBest3: canBest3 ? askBest3 : null }} canRematch={!!room && status === 'conectado'} waiting={req?.from === 'me'} onRematch={() => askReq('rematch')} onAnalyze={vs && oppBoard ? () => setReview(matchRef.current) : undefined} onShare={gameOver?.won ? shareWin : undefined} onNominate={vs && oppBoard && session && oppAccRef.current && oppAccRef.current !== session.user && (turn?.turn ?? 0) >= MIN_TURNS ? () => setNominee(matchRef.current) : undefined} note={noteAt && <NoteButton at={noteAt} byId={byId} />} summary={camEnd && hasCam ? <SummaryHead m={camEnd} byId={byId} /> : undefined} photos={camEnd && hasCam ? <SummaryPhotos moments={moments} names={names} /> : undefined} onClose={() => setGameOver(null)} />
       {story && <ShareStory story={story} moments={moments} onClose={() => setStory(null)} />}
       {review && <Replay m={review} byId={byId} analysis onClose={() => setReview(null)} />}
-      {nominee && session && <NominateDialog m={nominee} session={session} byId={byId} onClose={() => setNominee(null)} />}
+      {DIGITAL_ON && nominee && session && <NominateDialog m={nominee} session={session} byId={byId} onClose={() => setNominee(null)} />}
       {crop && <IdentifyDialog crop={crop} onChoose={chooseCard} onIgnore={ignoreCard} onClose={closeIdentify} />}
     </div>
   )

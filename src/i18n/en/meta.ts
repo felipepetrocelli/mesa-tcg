@@ -17,4 +17,5 @@ export default {
   'Perde mais para': 'Loses most to',
   'Contra': 'Against',
   'Partidas contra o mesmo Líder: {n}. Elas não entram na taxa de vitória': 'Matches against the same Leader: {}. They don\'t count in the win rate',
+  'Quanto cada Líder vence nas partidas online do app. Contam as partidas entre dois jogadores com login, quando quem perdeu envia o resultado': "How often each Leader wins in the app's online matches. Matches between two logged-in players count, once the loser's result comes in",
 }

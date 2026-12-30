@@ -1,7 +1,7 @@
 import { gameQuery, toGame } from '../../shared/games.ts'
 import { body, fail, json, query } from '../core/http.ts'
 import type { AuthCtx, Route } from '../core/router.ts'
-import { cleanCode, normUser } from '../core/validate.ts'
+import { cleanCode, modeProblem, normUser } from '../core/validate.ts'
 import { hasBlocked } from '../db/blocks.ts'
 import { K } from '../db/keys.ts'
 import { addFriend, areFriends, getFriends, removeFriend } from '../db/social.ts'
@@ -67,6 +67,8 @@ export const authRoutes: Route<AuthCtx>[] = [
       const to = normUser(b.to)
       const code = cleanCode(b.code, 12)
       if (!to || !code) return fail('Convite inválido.')
+      const gone = b.mode === 'virtual' && modeProblem(env, b.mode)
+      if (gone) return fail(gone)
       if (!(await areFriends(env.DB, user, to))) return fail('Só dá para convidar amigos.', 403)
       if (!(await rateLimit(env.DB, K.rate('invrate', user), 30))) return fail('Muitos convites seguidos. Espere um pouco.', 429)
       const game = toGame(b.game)

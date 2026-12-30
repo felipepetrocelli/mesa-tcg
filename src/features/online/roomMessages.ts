@@ -18,6 +18,7 @@ import type { Msg, PlayerState, Token, LogEntry } from '../../shared/types'
 import { setPreferredCards } from '../camera/useRecognition'
 import type { SlowCause } from './videoHealth'
 import { BUILD, versionNote } from './version'
+import { DIGITAL_ON } from '../../shared/digital'
 import { applyMod, endBattle, findField, mapCard, removeTag, type CardMod, type PublicBoard, type VState } from '../game/virtual'
 
 type Set<T> = Dispatch<SetStateAction<T>>
@@ -209,6 +210,8 @@ export function handleRoomMessage(m: Msg, x: MsgCtx) {
       x.addLog('sistema', `${m.by} identificou sua carta: ${m.name} (${m.cardId})`)
       break
     case 'vboard':
+      // App antigo do outro lado ainda com deck digital: aqui só vale o vídeo.
+      if (!DIGITAL_ON) break
       x.fireRxRef.current(diffOpp(x.oppBoardRef.current, m.board, x.cardsRef.current))
       x.oppBoardRef.current = m.board
       x.setOppBoard(m.board)
@@ -222,6 +225,7 @@ export function handleRoomMessage(m: Msg, x: MsgCtx) {
       if (m.ids.length) x.addLog('sistema', `Oponente vai jogar com "${m.name}": o reconhecimento prioriza as ${m.ids.length} cartas dessa lista.`)
       break
     case 'attack':
+      if (!DIGITAL_ON) break
       // Mesmo ataque reenviado depois de uma queda: ignora.
       if (x.battleRef.current?.attack.attackerUid === m.attack.attackerUid && x.battleRef.current.role === 'defender') break
       x.setBattle({ role: 'defender', attack: m.attack })

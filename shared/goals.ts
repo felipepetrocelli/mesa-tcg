@@ -79,7 +79,7 @@ const M = (id: string, icon: string, text: string, goal: number, value: Mission[
 
 /**
  * Três missões por semana, uma de cada lista: jogar, vencer e variar.
- * Todas dão para cumprir contra o robô, menos as de partida online. O id fica salvo: não reaproveite.
+ * O rodízio usa a posição na lista: troque uma missão no mesmo lugar. O id fica salvo: não reaproveite.
  */
 const POOLS: Mission[][] = [
   [
@@ -96,7 +96,7 @@ const POOLS: Mission[][] = [
   [
     M('lideres2', '👑', 'Jogue com 2 líderes diferentes', 2, (w) => w.leaders.length),
     M('online1', '🌐', 'Termine 1 partida online', 1, (w) => w.online),
-    M('dificil2', '🤖', 'Enfrente o robô difícil 2 vezes', 2, (w) => w.hard),
+    M('vencerOnline1', '⚔️', 'Vença 1 partida online', 1, (w) => w.onlineWins), // era 'dificil2' (robô difícil)
     M('lideres3', '👑', 'Jogue com 3 líderes diferentes', 3, (w) => w.leaders.length),
     M('online2', '🌐', 'Termine 2 partidas online', 2, (w) => w.online),
   ],
@@ -107,7 +107,7 @@ export function missionsOf(week: string): Mission[] {
   return POOLS.map((p) => p[n % p.length])
 }
 
-export type Achievement = { id: string; icon: string; name: string; text: string; goal: number; value: (s: GoalState) => number }
+export type Achievement = { id: string; icon: string; name: string; text: string; goal: number; value: (s: GoalState) => number; /** Não dá mais para ganhar: só aparece para quem já tem. */ retired?: boolean }
 const A = (id: string, icon: string, name: string, text: string, goal: number, value: Achievement['value']): Achievement => ({ id, icon, name, text, goal, value })
 
 /** Conquistas, na ordem da tela. O id fica salvo na conta: não mude nem reaproveite. */
@@ -123,8 +123,8 @@ export const ACHIEVEMENTS: Achievement[] = [
   A('online1', '🌐', 'Mar aberto', 'Termine uma partida online', 1, (s) => s.online),
   A('online10', '⚔️', 'Duelista', 'Vença 10 partidas online', 10, (s) => s.onlineWins),
   A('online50', '🛡️', 'Mestre dos duelos', 'Vença 50 partidas online', 50, (s) => s.onlineWins),
-  A('dificil1', '🤖', 'Mais que a máquina', 'Vença o robô difícil', 1, (s) => s.hardWins),
-  A('dificil10', '⚙️', 'Pesadelo dos robôs', 'Vença o robô difícil 10 vezes', 10, (s) => s.hardWins),
+  { ...A('dificil1', '🤖', 'Mais que a máquina', 'Vença o robô difícil', 1, (s) => s.hardWins), retired: true },
+  { ...A('dificil10', '⚙️', 'Pesadelo dos robôs', 'Vença o robô difícil 10 vezes', 10, (s) => s.hardWins), retired: true },
   A('seguidas3', '🔥', 'Embalado', 'Vença 3 partidas seguidas', 3, (s) => s.best),
   A('seguidas7', '☄️', 'Imparável', 'Vença 7 partidas seguidas', 7, (s) => s.best),
   A('lideres3', '👑', 'Versátil', 'Vença com 3 líderes diferentes', 3, (s) => s.leaders.length),
@@ -137,6 +137,8 @@ export const ACHIEVEMENTS: Achievement[] = [
   A('semana4', '💎', 'Mês perfeito', 'Complete as missões de 4 semanas seguidas', 4, (s) => s.weekStreak),
   A('semana12', '🌟', 'Sem folga', 'Complete as missões de 12 semanas', 12, (s) => s.weeks),
 ]
+/** Conquistas que a pessoa vê (e que contam no total): sem as aposentadas que ela não ganhou. `all`: mostra todas. */
+export const visibleAchievements = (has: (id: string) => boolean, all = false) => ACHIEVEMENTS.filter((a) => all || !a.retired || has(a.id))
 
 /** Semana pedida: a salva, se for a mesma, ou uma zerada. */
 export const weekState = (s: GoalState, now: number): WeekState => (s.week.id === weekOf(now) ? s.week : emptyWeek(weekOf(now)))

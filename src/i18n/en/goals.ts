@@ -92,4 +92,6 @@ export default {
   'Não consegui criar a imagem': 'Couldn\'t create the image',
   'Projeto de fãs, sem ligação com a Bandai': 'Fan project, not affiliated with Bandai',
   'Venci {} em {} turno{}': 'I beat {} in {} turn{}',
+  'Vença 1 partida online': "Win 1 online match",
+  'Contam partidas online que chegam ao fim. Missões novas toda segunda-feira.{}': "Online matches that reach the end count. New missions every Monday.{}",
 } satisfies Record<string, string>

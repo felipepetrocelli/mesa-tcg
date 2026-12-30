@@ -12,6 +12,7 @@ import { Avatar, UserAvatar } from './Avatar'
 import { Matchups } from './Matchups'
 import { myAvatar, useMyLook } from './look'
 import { accountAvailable, fetchPending, fetchProfile, fetchRanking, loadSession, type Champ, type PendingResults, type Profile, type RankRow } from '../account/account'
+import { DIGITAL_ON } from '../../shared/digital'
 
 const fmt = (t: number) => new Date(t).toLocaleString(LOCALE, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 const pct = (w: number, l: number) => (w + l ? Math.round((w / (w + l)) * 100) : 0)
@@ -69,7 +70,7 @@ export function RankingView({ byId, start = 'rank', onShare, onClose }: { byId: 
     <Dialog
       className="history rank"
       icon="medal"
-      title={tab === 'daily' ? 'Ranking do desafio do dia' : tab === 'rank' && !who ? 'Ranking da partida rápida' : 'Perfil'}
+      title={DIGITAL_ON && tab === 'daily' ? 'Ranking do desafio do dia' : tab === 'rank' && !who ? 'Ranking da partida rápida' : 'Perfil'}
       onClose={onClose}
       actions={
         <Tabs
@@ -77,13 +78,13 @@ export function RankingView({ byId, start = 'rank', onShare, onClose }: { byId: 
           onChange={(id) => (setTab(id), id !== 'me' && setWho(null))}
           items={[
             { id: 'rank', label: 'Ranking', icon: 'medal' },
-            { id: 'daily', label: 'Desafio', icon: 'puzzle' },
+            ...(DIGITAL_ON ? [{ id: 'daily' as const, label: 'Desafio', icon: 'puzzle' as const }] : []),
             { id: 'me', label: 'Meu perfil', icon: 'user' },
           ]}
         />
       }
     >
-        {tab === 'daily' && <DailyRank />}
+        {DIGITAL_ON && tab === 'daily' && <DailyRank />}
         {!accountAvailable && tab !== 'daily' && <p className="muted">O ranking funciona no site publicado, com login.</p>}
         {err && <p className="tn-err">{err}</p>}
         {accountAvailable && tab === 'me' && !session && <p className="muted">Entre na sua conta (na tela inicial) para ter um perfil. Partidas online com login entram no seu histórico, e as da Partida rápida contam pontos no ranking.</p>}

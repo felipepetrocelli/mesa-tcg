@@ -2,7 +2,7 @@ import { toGame, type GameId } from '../../shared/games.ts'
 import { timeProblem } from '../../shared/meetups.ts'
 import { body, fail, json } from '../core/http.ts'
 import type { AuthCtx, Route } from '../core/router.ts'
-import { normUser } from '../core/validate.ts'
+import { modeProblem, normUser } from '../core/validate.ts'
 import { hasBlocked } from '../db/blocks.ts'
 import { K } from '../db/keys.ts'
 import { acceptMeetup, addMeetup, enterMeetup, listMeetups, moveMeetup, removeMeetup } from '../db/meetups.ts'
@@ -31,12 +31,14 @@ export const authRoutes: Route<AuthCtx>[] = [
     handler: notSuspended(async (c) => {
       const { env, user } = c
       const b = await body<{ to: string; at: number; mode: string; game: string }>(c.req)
-      const to = normUser(b.to)
-      const problem = timeProblem(b.at)
-      if (problem) return fail(problem)
       const game = toGame(b.game)
       // Os outros jogos são só com cartas físicas.
       if (game !== 'onepiece') b.mode = 'fisico'
+      const gone = modeProblem(env, b.mode)
+      if (gone) return fail(gone)
+      const to = normUser(b.to)
+      const problem = timeProblem(b.at)
+      if (problem) return fail(problem)
       if (b.mode !== 'virtual' && b.mode !== 'fisico') return fail('Escolha como vocês vão jogar.')
       if (!to || to === user || !(await areFriends(env.DB, user, to))) return fail('Só dá para marcar partida com amigos.', 403)
       if ((await hasBlocked(env.DB, user, to)) || (await hasBlocked(env.DB, to, user))) return fail('Só dá para marcar partida com amigos.', 403)

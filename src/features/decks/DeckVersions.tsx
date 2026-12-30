@@ -8,6 +8,7 @@ import { Tabs } from '../../shared/Tabs'
 import type { Card } from './cards'
 import type { Deck } from './decks'
 import { bestVersion, diffLists, listId, MIN_GAMES, score, type Change, type Kind, type Version } from './versions'
+import { DIGITAL_ON } from '../../shared/digital'
 import './versions.css'
 
 const KINDS: { id: Kind; label: string }[] = [
@@ -24,6 +25,7 @@ export function DeckVersions({ deck, byId, onOpen }: { deck: Deck; byId: Map<str
   const [otherId, setOtherId] = useState<string | null>(null)
   const list = deck.versions ?? []
   const current = listId(deck)
+  const withBot = list.some((v) => score(v, 'robo').games > 0)
   const num = (id: string) => list.findIndex((v) => v.id === id) + 1
   const day = (v: Version) => new Date(v.at).toLocaleDateString(LOCALE)
   const best = bestVersion(list, kind)
@@ -52,7 +54,7 @@ export function DeckVersions({ deck, byId, onOpen }: { deck: Deck; byId: Map<str
   return (
     <>
       {/* Robô só tem no One Piece. */}
-      {ONE_PIECE && <Tabs value={kind} onChange={setKind} items={KINDS} />}
+      {ONE_PIECE && <Tabs value={kind} onChange={setKind} items={DIGITAL_ON || withBot ? KINDS : KINDS.filter((k) => k.id !== 'robo')} />}
       {!scored ? (
         <p className="muted small">Cada vez que você muda as cartas e clica em Salvar, a lista anterior fica guardada aqui.</p>
       ) : list.length < 2 ? (
@@ -136,10 +138,14 @@ export function DeckVersions({ deck, byId, onOpen }: { deck: Deck; byId: Map<str
           )
         })}
       </div>
-      {!ONE_PIECE ? (
-        scored && <p className="muted small">Contam as partidas terminadas online.</p>
-      ) : (
-        <p className="muted small">Contam as partidas terminadas online e contra o robô. As de antes de o app guardar versões não entram. Trocar só a arte da carta não cria versão.</p>
+      {scored && (
+        <p className="muted small">
+          {DIGITAL_ON && ONE_PIECE
+            ? 'Contam as partidas terminadas online e contra o robô. As de antes de o app guardar versões não entram. Trocar só a arte da carta não cria versão.'
+            : ONE_PIECE
+              ? 'Contam as partidas que chegaram ao fim. As de antes de o app guardar versões não entram. Trocar só a arte da carta não cria versão.'
+              : 'Contam as partidas que chegaram ao fim.'}
+        </p>
       )}
     </>
   )

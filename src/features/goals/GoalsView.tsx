@@ -2,10 +2,11 @@ import { Dialog } from '../../shared/Dialog'
 import { Icon } from '../../shared/Icon'
 import { LOCALE } from '../../i18n'
 import { useState } from 'react'
-import { ACHIEVEMENTS, liveStreak, weekState } from '../../../shared/goals'
+import { liveStreak, visibleAchievements, weekState } from '../../../shared/goals'
 import { ShareStory } from '../../app/lazy'
 import { medalStory, type Story } from '../share/story'
 import { endsIn, MissionList, Progress, useGoals } from './Goals'
+import { DIGITAL_ON } from '../../shared/digital'
 
 const fmt = (t: number) => new Date(t).toLocaleDateString(LOCALE)
 
@@ -14,7 +15,8 @@ export function GoalsView({ onClose }: { onClose: () => void }) {
   const { state: s, error } = useGoals()
   const [story, setStory] = useState<Story | null>(null)
   const now = Date.now()
-  const got = s ? ACHIEVEMENTS.filter((a) => s.got[a.id]).length : 0
+  const list = s ? visibleAchievements((id) => !!s.got[id], DIGITAL_ON) : []
+  const got = s ? list.filter((a) => s.got[a.id]).length : 0
   return (
     <Dialog className="goals" icon="medal" title="Conquistas e missões" onClose={onClose}>
         {!s ? (
@@ -26,17 +28,19 @@ export function GoalsView({ onClose }: { onClose: () => void }) {
             </h3>
             <MissionList state={s} now={now} />
             <p className="muted small">
-              Contam partidas online e contra o robô que chegam ao fim. A Prática solo não conta. Missões novas toda segunda-feira.
+              {DIGITAL_ON
+                ? 'Contam partidas online e contra o robô que chegam ao fim. A Prática solo não conta. Missões novas toda segunda-feira.'
+                : 'Contam partidas online que chegam ao fim. Missões novas toda segunda-feira.'}
               {s.weeks > 0 && ` Semanas completas: ${s.weeks}. Seguidas: ${liveStreak(s, now)}.`}
             </p>
             <h3>
               Conquistas{' '}
               <span className="muted small">
-                {got} de {ACHIEVEMENTS.length}
+                {got} de {list.length}
               </span>
             </h3>
             <ul className="medals">
-              {ACHIEVEMENTS.map((a) => {
+              {list.map((a) => {
                 const at = s.got[a.id]
                 return (
                   <li key={a.id} className={at ? 'got' : ''}>
