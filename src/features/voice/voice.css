@@ -1,0 +1,19 @@
+/* Vida e DON!! por voz (VoiceCounters.tsx) */
+.voice { display: flex; align-items: center; gap: 8px; }
+.voice-btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.voice-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; max-width: 320px; padding: 5px 10px; font-size: var(--fs-sm); background: var(--float); border: 1px solid var(--ok); border-radius: 8px; }
+.voice-note.bad { border-color: var(--bad); }
+.voice-note q { overflow-wrap: anywhere; }
+.voice-dialog { width: min(560px, 100%); }
+.voice-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.voice-list li { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 6px 10px; background: var(--panel-2); border-radius: 8px; }
+.voice-list q { font-weight: 600; }
+.voice-privacy { padding: 10px 12px; border: 1px solid var(--border-2); border-radius: 8px; }
+.voice-privacy.warn { display: grid; gap: 6px; border-color: var(--accent-2); }
+.voice-fail { color: var(--bad); }
+
+@media (min-width: 901px) and (min-height: 561px) and (min-aspect-ratio: 19/10) {
+  /* Faixa preta ao lado do vídeo: o aviso fica embaixo do botão. */
+  .my-cam .voice { flex-direction: column; align-items: flex-start; }
+  .my-cam .voice-note { max-width: 170px; }
+}

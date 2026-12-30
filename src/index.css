@@ -154,6 +154,12 @@ button.on { background: var(--accent-2); color: #111; border-color: var(--accent
 /* Zonas do playmat */
 .zones-svg { pointer-events: none; }
 .zone { fill: rgba(255, 255, 255, 0.04); stroke: rgba(255, 255, 255, 0.55); stroke-width: 2; stroke-dasharray: 10 8; vector-effect: non-scaling-stroke; }
+.light-svg { pointer-events: none; }
+.light-svg polygon { fill: rgba(255, 70, 70, 0.14); stroke: #ff5252; stroke-width: 3; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.light-note { display: flex; align-items: center; gap: 8px; padding: 6px 8px; font-size: var(--fs-sm); line-height: 1.35; color: var(--accent-2); }
+.light-note .icon, .light-note svg { flex: none; }
+.light-note span { flex: 1; min-width: 0; }
+.light-note button { flex: none; }
 .zone-label { fill: rgba(255, 255, 255, 0.85); font-weight: 600; paint-order: stroke; stroke: rgba(0, 0, 0, 0.6); stroke-width: 3px; }
 
 /* Tabuleiro virtual */

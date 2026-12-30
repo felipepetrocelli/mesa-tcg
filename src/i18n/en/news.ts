@@ -1,5 +1,12 @@
 /** Novidades do app (src/app/news.ts). */
 export default {
+  'Vídeo com menos travadas': 'Video that freezes less',
+  'Com a internet fraca, a imagem fica mais simples para não travar. E o app avisa quem está com o vídeo lento, e por quê': 'With weak internet, the picture gets simpler so it doesn\'t freeze. And the app tells you whose video is slow, and why',
+  'Celular como câmera': 'Phone as camera',
+  'Jogue no computador e filme a mesa com o celular: em “Sua câmera”, clique em “Usar o celular como câmera” e leia o QR code': 'Play on the computer and film the table with your phone: in “Your camera”, click “Use your phone as the camera” and scan the QR code',
+  'Aviso de luz ruim': 'Bad light warning',
+  'Com cartas físicas, o app avisa antes da partida se a mesa tem sombra, reflexo ou pouca luz, e mostra onde': 'With physical cards, the app warns you before the match if the table has shadow, glare or low light, and shows where',
+  'Com cartas físicas, no Chrome ou Edge do computador: clique em “Voz” na partida e diga “mesa, menos uma vida”': 'With physical cards, in Chrome or Edge on a computer: click “Voice” in the match and say “table, minus one life”',
   'Nome e relógio na mesa': 'Name and clock on the board',
   'Com o relógio ligado em “Sala e opções”, o tempo que resta a cada jogador fica ao lado do nome dele, junto da mesa': 'With the clock turned on in “Room and options”, the time each player has left shows next to their name, by the board',
   'Abra 6 boosters virtuais, monte um deck só com o que sair e jogue contra o robô ou com um amigo': 'Open 6 virtual boosters, build a deck using only what you pull and play against the bot or a friend',
@@ -56,4 +63,8 @@ export default {
   'No seu vídeo, clique em “Ler minhas cartas” e passe o mouse numa carta para ver o texto dela em português ou inglês': 'On your video, click “Read my cards” and hover over a card to see its text in Portuguese or English',
   'Câmera sem ler os DON!!': 'Camera skips DON!! cards',
   'O app marcou um DON!! como carta? Clique no contorno, depois em “Não é essa carta? Corrigir” e em “É DON!! ou não é carta”': 'Did the app mark a DON!! as a card? Click the outline, then “Not this card? Correct it” and “It\'s a DON!! or not a card”',
+  'Resumo da partida por câmera': 'Camera match summary',
+  'Jogou com cartas físicas? No fim aparecem os Líderes, a Vida, a duração e fotos da mesa. Depois, fica no histórico': 'Played with physical cards? At the end you get the Leaders, Life, match length and photos of the table. It stays in your history',
+  'Coleção pela câmera': 'Collection by camera',
+  'Em “Minha coleção”, clique em “Somar pela câmera”, espalhe as cartas na mesa e o app anota quais são': 'In “My collection”, click “Add by camera”, spread your cards on the table and the app notes which ones they are',
 }

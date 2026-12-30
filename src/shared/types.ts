@@ -31,6 +31,8 @@ export type Msg =
   | { type: 'look'; look: import('../../shared/look').Look; acc?: string }
   | { type: 'state'; state: PlayerState }
   | { type: 'chat'; text: string; at: number }
+  /** Como está o vídeo de quem manda: tem câmera de verdade? Está lento, e por quê? */
+  | { type: 'video'; cam: boolean; slow: import('../features/online/videoHealth').SlowCause | null }
   | { type: 'coin'; result: 'cara' | 'coroa'; by: string; at: number }
   | { type: 'turn'; activeIsHost: boolean; turn: number }
   | { type: 'identify'; cardId: string; name: string; by: string }
@@ -61,6 +63,8 @@ export type Msg =
   | { type: 'live'; on: boolean }
   /** Pedidos que o outro aceita ou recusa: revanche (nova partida) e desfazer a última ação. */
   | { type: 'req'; kind: 'rematch' | 'undo' | 'bo3'; op: 'ask' | 'yes' | 'no' | 'cancel'; text?: string }
+  /** Fotos da mesa de quem manda, para o resumo da partida: pode ou não pode. App antigo não manda, e aí não há fotos dele. */
+  | { type: 'photos'; on: boolean }
   | { type: 'dice'; rounds: [number, number][]; at: number }
   /** Quem começa (decidido nos dados, antes da mão inicial). */
   | { type: 'first'; activeIsHost: boolean }

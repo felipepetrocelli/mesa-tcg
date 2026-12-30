@@ -18,6 +18,7 @@ import type { LessonAt } from './features/lessons/lessons'
 import type { LessonPlay } from './features/lessons/LessonPuzzle'
 import { VideoView, type Teach } from './features/camera/VideoView'
 import { Counters } from './features/game/Counters'
+import { VoiceCounters } from './features/voice/VoiceCounters'
 import { IdentifyDialog } from './features/camera/IdentifyDialog'
 import { CardPanel } from './shared/CardPanel'
 import { VirtualBoard } from './features/camera/VirtualBoard'
@@ -65,21 +66,28 @@ import { deckOut, gameStartPrompt, settle, startOfTurnPrompts, turnStart } from 
 import { attackEvents, battleEndEvents, blockEvents, diffMine, reactionPrompts, type RxEvent } from './features/game/reactions'
 import { PlayFrom, type FromStart } from './features/game/playFrom'
 import { hiddenOf, pushFrame } from './features/game/frames'
+import { SummaryHead, SummaryPhotos } from './features/summary/MatchSummary'
+import { useMoments, type Snap } from './features/summary/useMoments'
 import { loadHistory, saveMatch, type Match } from './features/game/history'
 import { ChoicePrompt } from './features/game/ChoicePrompt'
 import { CardChoice, frontOf, Queued } from './features/game/CardChoice'
 import { reportGames, setResult } from './features/tourney/tourney'
 import { curMatch, reportFromRoom, updateRemote } from './features/tourney/tourneyStore'
 import { awaitsNext, gameEnded, mergeSeries, newSeries, nextGame, picksFirst, readSeries, recordGame, seriesDone, seriesFrom, SINGLE, toBest3, type Seat, type Series } from '../shared/series'
-import { FirstPick, SeriesMini, SeriesScore } from './features/online/SeriesBar'
+import { FirstPick, scoreFor, SeriesMini, SeriesScore } from './features/online/SeriesBar'
 import type { BotMatch } from './features/tourney/TourneyView'
 import { ATK_COST, attackBan, hasKw, hasTag, powerOf, type AttackMsg, type BattleResult } from './features/game/rules'
 import { useWakeLock } from './shared/wakeLock'
-import { cameraErrorText, listCameras, openCamera, stopStream, voiceOnlyStream, voiceOnlyStreams, type CamDevice } from './features/camera/media'
+import { cameraErrorText, listCameras, openCamera, stopStream, voiceOnlyStream, voiceOnlyStreams, withVideo, type CamDevice } from './features/camera/media'
+import { PHONE_CAM, savedPhone } from './features/camera/phoneCam'
+import { usePhoneCam } from './features/camera/usePhoneCam'
+import { PhoneCamButton, PhoneCamDialog, PhoneCamNote } from './features/camera/PhoneCam'
 import { Room, newRoomCode, normalizeCode, type RoomStatus } from './features/online/room'
+import { MyVideoNotice, OppVideoNotice } from './features/online/VideoNotice'
+import type { SlowCause } from './features/online/videoHealth'
 import { DiceRoll, rollDice } from './features/game/DiceRoll'
 import { BUILD, watchNewVersion } from './features/online/version'
-import { handleRoomMessage, modText, type MsgCtx } from './features/online/roomMessages'
+import { handleRoomMessage, modText, type MsgCtx, type OppVideo } from './features/online/roomMessages'
 import { initialState, startLife, type LogEntry, type Msg, type PlayerState, type Token } from './shared/types'
 import { Fold, RemoteAudio } from './shared/Fold'
 import { MIN_TURNS } from '../shared/highlights'
@@ -108,7 +116,7 @@ export default function App() {
   }
 
   const [cameras, setCameras] = useState<CamDevice[]>([])
-  const [cameraId, setCameraId] = useState(() => localStorage.getItem('mesa.cam') ?? '')
+  const [cameraId, setCameraId] = useState(() => (savedPhone() ? PHONE_CAM : (localStorage.getItem('mesa.cam') ?? '')))
   const [local, setLocal] = useState<MediaStream | null>(null)
   const [camError, setCamError] = useState<string | null>(null)
   // Microfone começa mutado.
@@ -122,6 +130,10 @@ export default function App() {
   const [status, setStatus] = useState<RoomStatus>('conectando')
   const [statusDetail, setStatusDetail] = useState<string>()
   const [remote, setRemote] = useState<MediaStream | null>(null)
+  /** Vídeo lento: o meu (e por quê), o do oponente (contado pelo app dele) e se o que chega quase parou. */
+  const [mySlow, setMySlow] = useState<SlowCause | null>(null)
+  const [oppVideo, setOppVideo] = useState<OppVideo>({ cam: false, slow: null })
+  const [stalled, setStalled] = useState(false)
 
   const [me, setMe] = useState<PlayerState>(() => initialState(name))
   const [opp, setOpp] = useState<PlayerState | null>(null)
@@ -255,6 +267,13 @@ export default function App() {
   /** Tela de transmissão aberta nesta partida: os dois jogadores ficam sabendo. */
   const [onAir, setOnAir] = useState(false)
   const [showLive, setShowLive] = useState(false)
+  /** Fotos da mesa para o resumo do fim: cada jogador decide sobre a própria câmera. */
+  const [myPhotos, setMyPhotosRaw] = useState(() => localStorage.getItem('mesa.photos') !== '0')
+  const [oppPhotos, setOppPhotos] = useState(false)
+  const setMyPhotos = (on: boolean) => {
+    setMyPhotosRaw(on)
+    localStorage.setItem('mesa.photos', on ? '1' : '0')
+  }
 
   // Conta: decks salvos na nuvem.
   const [session, setSession] = useState<Session | null>(loadSession)
@@ -406,7 +425,7 @@ export default function App() {
   const [camTry, setCamTry] = useState(0)
   const camDrops = useRef(0)
   useEffect(() => {
-    if (!local || voiceOnlyStreams.has(local)) return
+    if (!local || voiceOnlyStreams.has(local) || cameraId === PHONE_CAM) return
     const vt = local.getVideoTracks()[0]
     if (!vt) return
     const again = () => {
@@ -420,10 +439,29 @@ export default function App() {
       vt.removeEventListener('ended', again)
       document.removeEventListener('visibilitychange', again)
     }
-  }, [local])
+  }, [local, cameraId])
+
+  // Celular como câmera: a imagem dele entra no lugar da webcam, com o microfone daqui.
+  const localRef = useRef(local)
+  localRef.current = local
+  const phoneTrack = useRef<MediaStreamTrack | null>(null)
+  const phone = usePhoneCam((track) => {
+    phoneTrack.current = track
+    setCameraId(PHONE_CAM)
+    setCamError(null)
+    void withVideo(track, localRef.current).then((s) => {
+      // Enquanto o microfone abria, o jogador trocou de câmera ou chegou outra imagem.
+      if (phoneTrack.current !== track) return s.getAudioTracks().forEach((t) => !localRef.current?.getTracks().includes(t) && t.stop())
+      const old = localRef.current
+      setLocal(s)
+      old?.getTracks().forEach((t) => !s.getTracks().includes(t) && t.stop())
+      listCameras().then(setCameras).catch(() => {})
+    })
+  })
 
   // Abre a câmera (e reabre quando o jogador troca de câmera ou quando ela cai).
   useEffect(() => {
+    if (cameraId === PHONE_CAM) return
     let cancelled = false
     let opened: MediaStream | null = null
     openCamera(cameraId || undefined)
@@ -445,6 +483,8 @@ export default function App() {
         if (cancelled) return
         listCameras().then(setCameras).catch(() => {})
         setCamError(cameraErrorText(e))
+        // Largou o celular e não há webcam: sem isso a última imagem dele ficaria parada na prévia.
+        setLocal((l) => (l?.getVideoTracks()[0]?.readyState === 'ended' && !roomRef.current ? null : l))
       })
     return () => {
       cancelled = true
@@ -502,7 +542,12 @@ export default function App() {
     local?.getAudioTracks().forEach((t) => (t.enabled = micOn))
   }, [micOn, local])
 
+  /** Fechou o QR code sem ligar: deixa de esperar. Com o celular já escolhido (caiu), continua esperando ele voltar. */
+  const closePhone = () => (cameraId === PHONE_CAM ? phone.hide() : phone.stop())
   const chooseCamera = (id: string) => {
+    if (id === PHONE_CAM) return
+    phoneTrack.current = null
+    phone.stop()
     setCameraId(id)
     localStorage.setItem('mesa.cam', id)
   }
@@ -564,6 +609,8 @@ export default function App() {
           }
         },
         onRemoteStream: setRemote,
+        onMyVideo: setMySlow,
+        onVideoStall: setStalled,
         onMessage,
         onSpectators: (n, live) => {
           setSpectators(n)
@@ -575,6 +622,9 @@ export default function App() {
     r.start()
     ;(window as unknown as { __mesaRoom?: Room }).__mesaRoom = r
     setAllowSpec(true)
+    setMySlow(null)
+    setOppVideo({ cam: false, slow: null })
+    setStalled(false)
     setRoom(r)
   }
 
@@ -620,6 +670,10 @@ export default function App() {
   useEffect(() => {
     if (status === 'conectado') room?.send({ type: 'look', look: myLook, acc: sessionRef.current?.user })
   }, [status, room, myLook])
+
+  useEffect(() => {
+    if (status === 'conectado') room?.send({ type: 'photos', on: myPhotos })
+  }, [status, room, myPhotos])
 
   // Só o anfitrião sabe quem está assistindo: ele conta ao convidado, também quando a conexão volta.
   const airSent = useRef(false)
@@ -1242,6 +1296,9 @@ export default function App() {
       else undo()
     }
   }
+  // Líderes da partida: do tabuleiro no deck virtual; com cartas físicas, do deck que cada um escolheu.
+  const myLeaderId = () => (mode === 'fisico' ? activeDeck?.leader : vsRef.current?.leader?.id) ?? ''
+  const oppLeaderId = () => (oppBoard ? oppBoard.leader?.id : oppIds.find((id) => byId.get(id)?.category === 'Leader')) ?? ''
   const [tut, setTut] = useState(false)
   useEffect(() => {
     if (gameOver) sfx(gameOver.won ? 'win' : 'lose')
@@ -1262,9 +1319,9 @@ export default function App() {
         // Só o primeiro fim de cada partida conta no placar entre amigos.
         vs: ended ? undefined : oppAccRef.current,
         // Selado: sem os Líderes, para não entrar no meta nem no histórico contra cada Líder.
-        leader: sealedGame ? '' : (vsRef.current?.leader?.id ?? ''),
-        oppLeader: sealedGame ? '' : (oppBoard?.leader?.id ?? ''),
-        deck: vsRef.current?.deckName ?? '',
+        leader: sealedGame ? '' : myLeaderId(),
+        oppLeader: sealedGame ? '' : oppLeaderId(),
+        deck: vsRef.current?.deckName ?? (mode === 'fisico' ? activeDeck?.name : '') ?? '',
         turns: turnRef.current?.turn ?? 0,
         // Fim de uma melhor de 3: jogos que o perdedor da série venceu (para as ligas desse formato).
         ...(after.best === 3 && seriesDone(after) && !ended && { bo3: Math.min(...after.w) }),
@@ -1517,6 +1574,8 @@ export default function App() {
   /** Imagem da vitória para os stories. */
   const [story, setStory] = useState<Story | null>(null)
   const shareWin = () => matchRef.current && setStory(winStory(matchRef.current, byId))
+  /** Partida por câmera que acabou, para o resumo. */
+  const [camEnd, setCamEnd] = useState<Match | null>(null)
   const matchLogId = useRef(0)
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => {
@@ -1545,19 +1604,37 @@ export default function App() {
       ...m,
       turns: Math.max(m.turns, turn.turn),
       accs: session && oppAccRef.current ? [session.user, oppAccRef.current] : m.accs,
-      me: { name: me.name, deck: vs?.deckName ?? activeDeck?.name ?? '', leader: vs?.leader?.id ?? m.me.leader, list: vs ? vs.list : physList },
-      opp: { name: oppNameRef.current, deck: oppBoard?.deckName ?? m.opp.deck, leader: oppBoard?.leader?.id ?? m.opp.leader },
+      me: { name: me.name, deck: vs?.deckName ?? activeDeck?.name ?? '', leader: myLeaderId() || m.me.leader, list: vs ? vs.list : physList },
+      opp: { name: oppNameRef.current, deck: oppBoard?.deckName ?? m.opp.deck, leader: oppLeaderId() || m.opp.leader },
       sealed: vs?.sealed || oppBoard?.sealed ? 'online' : m.sealed,
       result: gameOver ? (gameOver.won ? 'win' : 'loss') : m.result,
+      cam: mode === 'fisico' || !oppBoard ? true : m.cam,
+      end: m.end ?? (gameOver ? { at: Date.now(), life: [me.life, oppRef.current?.life ?? 0], ...(seriesRef.current.best === 3 && { score: scoreFor(seriesRef.current, seat) }) } : undefined),
       frames: pushFrame(m.frames, frame),
       log: mlog,
     }
     matchRef.current = m
+    if (gameOver && m.cam) setCamEnd(m)
     if (saveTimer.current) clearTimeout(saveTimer.current)
     const snap = m
-    saveTimer.current = setTimeout(() => saveMatch(snap), gameOver ? 0 : 1500)
+    saveTimer.current = setTimeout(
+      () => {
+        saveTimer.current = null
+        saveMatch(snap)
+      },
+      gameOver ? 0 : 1500,
+    )
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room, turn, vs, oppBoard, log, gameOver])
+  // Depois do efeito acima: as fotos vão para a partida que ele abriu.
+  const mySnap = useRef<Snap | null>(null)
+  const oppSnap = useRef<Snap | null>(null)
+  const hasCam = mode === 'fisico' || !oppBoard
+  const moments = useMoments({ on: !!room && !!turn && hasCam, match: matchRef, turn: turn?.turn, life: me.life, oppLife: opp?.life, over: !!gameOver || ended, mine: mySnap, opp: oppSnap, allowMine: myPhotos, allowOpp: oppPhotos })
+  const photoNote = !!room && status === 'conectado' && mode === 'fisico' && myPhotos
+  useEffect(() => {
+    if (photoNote) addLog('sistema', 'Os dois apps guardam fotos das mesas para o resumo do fim da partida. Para deixar a sua de fora, abra “Sala e opções”.')
+  }, [photoNote, addLog])
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       const el = e.target as HTMLElement | null
@@ -1720,6 +1797,12 @@ export default function App() {
     setAllowSpec(on)
   }
   const leave = () => {
+    // Grava já o que faltava: depois de sair, a partida pode ser apagada do histórico e não deve voltar.
+    if (saveTimer.current) {
+      clearTimeout(saveTimer.current)
+      saveTimer.current = null
+      if (matchRef.current) saveMatch(matchRef.current)
+    }
     setSafety(null)
     setSeries(SINGLE)
     setReady({ me: false, opp: false })
@@ -1737,6 +1820,7 @@ export default function App() {
     setRemote(null)
     setOpp(null)
     setOppLook(DEFAULT_LOOK)
+    setOppPhotos(false)
     setTurn(null)
     setFirst(null)
     setLog([])
@@ -1756,7 +1840,8 @@ export default function App() {
 
   const deckDialog = showDecks && <DeckBuilder decks={decks} presets={PRESET_DECKS} onSave={setDecks} onClose={closeDecks} account={accountBox} session={session} />
 
-  msgCtx.current = { actRef, battleRef, byIdRef, cardsRef, effectsRef, fireRxRef, oppAccRef, oppBlkRef, oppBoardRef, oppNameRef, oppRef, reqMsgRef, revealRef, roomRef, seriesMsgRef, turnRef, vsRef, addLog, notify, setOweBlock, setAsks, setBattle, setBattleHidden, setChooseAsk, setClock, setDice, setEmote, setFirst, setGameOver, setHandAsk, setHandPop, setMyTokens, setOnAir, setOpp, setOppLook, setOppBoard, setOppIds, setOppTokens, setRepAsk, setTurn, setVerWarn }
+  msgCtx.current = { actRef, battleRef, byIdRef, cardsRef, effectsRef, fireRxRef, oppAccRef, oppBlkRef, oppBoardRef, oppNameRef, oppRef, reqMsgRef, revealRef, roomRef, seriesMsgRef, turnRef, vsRef, addLog, notify, setOweBlock, setAsks, setBattle, setBattleHidden, setChooseAsk, setClock, setDice, setEmote, setFirst, setGameOver, setHandAsk, setHandPop, setMyTokens, setOnAir, setOpp, setOppLook, setOppPhotos, setOppBoard, setOppIds, setOppTokens, setRepAsk, setTurn, setVerWarn, setOppVideo }
+  const phoneDialog = phone.asking && phone.code && <PhoneCamDialog code={phone.code} onClose={closePhone} />
   const newVerEl = newVersion && <VersionWarning text={`Saiu uma versão nova do app. Seu app está numa versão mais antiga: recarregue para atualizar${room ? ' (a partida volta sozinha)' : ''}.`} onClose={() => setNewVersion(false)} />
   setErrorScreen(room ? 'partida online' : watching ? 'assistindo uma partida' : daily ? 'desafio do dia' : puzzle ? 'desafio entre amigos' : lessonPlay ? 'aula por líder' : guided ? 'partida guiada' : from ? 'partida a partir do replay' : tmatch ? 'partida de torneio' : train ? (train.setup.sealed ? 'modo selado' : 'treino de confronto') : solo ? 'prática solo' : showDecks ? 'montar deck' : 'início')
   if (!room && watching) {
@@ -1912,6 +1997,7 @@ export default function App() {
         preview={local}
         camError={camError}
         onRetryCam={retryCamera}
+        phone={phone}
         initialCode={params.get('sala') ?? ''}
         resume={(() => {
           const fromUrl = normalizeCode(params.get('sala') ?? '')
@@ -1980,6 +2066,7 @@ export default function App() {
         onWatch={(c) => setWatching(normalizeCode(c))}
       />
       {deckDialog}
+      {phoneDialog}
       {showLook && <LookView session={session} name={name} onClose={() => setShowLook(false)} />}
       {showShare && session && <ShareProfile user={session.user} decks={decks} sync={sync} onDecks={setDecks} onClose={closeShare} />}
       {challenges && (
@@ -2212,6 +2299,7 @@ export default function App() {
           <label className="small mp-cam">
             Câmera
             <select value={cameraId} onChange={(e) => chooseCamera(e.target.value)} title="Trocar câmera">
+              {cameraId === PHONE_CAM && <option value={PHONE_CAM}>Celular</option>}
               {cameras.map((c) => (
                 <option key={c.deviceId} value={c.deviceId}>
                   {c.label}
@@ -2219,6 +2307,12 @@ export default function App() {
               ))}
             </select>
           </label>
+          <PhoneCamButton on={cameraId === PHONE_CAM} onAsk={phone.ask} />
+          {mode === 'fisico' && (
+            <label className="small spec-allow" title="No começo, quando alguém perde Vida e no fim. As fotos ficam só no seu aparelho e no do oponente">
+              <input type="checkbox" checked={myPhotos} onChange={(e) => setMyPhotos(e.target.checked)} /> Fotos da minha mesa no resumo da partida
+            </label>
+          )}
           <ClockLimit clock={clock} onLimit={setClockLimit} />
           {canBest3 && series.best === 1 && !ended && !req && (
             <button onClick={askBest3} title="Vence quem ganhar 2 jogos. A partida atual vale como jogo 1.">
@@ -2380,8 +2474,10 @@ export default function App() {
                   overlayCards={oppView === 'overlay'}
                   label="Mesa do oponente"
                   placeholder={waiting ? ' ' : 'Aguardando vídeo do oponente'}
+                  notice={status === 'conectado' ? <OppVideoNotice name={opp?.name ?? 'oponente'} video={oppVideo} stalled={stalled} /> : undefined}
                   controls
                   autoFrame
+                  snapRef={oppSnap}
                   tokens={oppTokens}
                   onTokens={(t) => {
                     setOppTokens(t)
@@ -2430,15 +2526,20 @@ export default function App() {
                 <h2>{myTag}</h2>
                 <ClockFace clock={clock} host={room.isHost} />
                 <Counters state={me} editable onChange={updateMe} />
+                {opp && <VoiceCounters state={me} onChange={updateMe} stream={local} />}
               </div>
+              {cameraId === PHONE_CAM && <PhoneCamNote status={phone.status} onAsk={phone.ask} />}
               <VideoView
                 stream={local}
                 muted
                 label="Sua mesa (como o oponente vê)"
+                notice={status === 'conectado' && mySlow ? <MyVideoNotice cause={mySlow} /> : undefined}
                 className="big"
                 zones
+                snapRef={mySnap}
                 recognize
                 recognizeKey="mesa.readMine"
+                lightCheck={!turn}
                 side="mine"
                 onCardClick={(c, cropImg, teach) => pickSeen(c, cropImg, teach, true)}
                 tokens={myTokens}
@@ -2674,6 +2775,7 @@ export default function App() {
         )}
       </main>
       {deckDialog}
+      {phoneDialog}
       <HoverPreview />
       <DragArrow />
       <FxLayer byId={byId} />
@@ -2812,7 +2914,7 @@ export default function App() {
           setReq(null)
         }}
       />
-      <GameOverDialog result={gameOver} end={{ series, seat, names, ready, onNext: askNext, onBest3: canBest3 ? askBest3 : null }} canRematch={!!room && status === 'conectado'} waiting={req?.from === 'me'} onRematch={() => askReq('rematch')} onAnalyze={vs && oppBoard ? () => setReview(matchRef.current) : undefined} onShare={gameOver?.won ? shareWin : undefined} onNominate={vs && oppBoard && session && oppAccRef.current && oppAccRef.current !== session.user && (turn?.turn ?? 0) >= MIN_TURNS ? () => setNominee(matchRef.current) : undefined} onClose={() => setGameOver(null)} />
+      <GameOverDialog result={gameOver} end={{ series, seat, names, ready, onNext: askNext, onBest3: canBest3 ? askBest3 : null }} canRematch={!!room && status === 'conectado'} waiting={req?.from === 'me'} onRematch={() => askReq('rematch')} onAnalyze={vs && oppBoard ? () => setReview(matchRef.current) : undefined} onShare={gameOver?.won ? shareWin : undefined} onNominate={vs && oppBoard && session && oppAccRef.current && oppAccRef.current !== session.user && (turn?.turn ?? 0) >= MIN_TURNS ? () => setNominee(matchRef.current) : undefined} summary={camEnd && hasCam ? <SummaryHead m={camEnd} byId={byId} /> : undefined} photos={camEnd && hasCam ? <SummaryPhotos moments={moments} names={names} /> : undefined} onClose={() => setGameOver(null)} />
       {story && <ShareStory story={story} onClose={() => setStory(null)} />}
       {review && <Replay m={review} byId={byId} analysis onClose={() => setReview(null)} />}
       {nominee && session && <NominateDialog m={nominee} session={session} byId={byId} onClose={() => setNominee(null)} />}

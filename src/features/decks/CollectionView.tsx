@@ -9,6 +9,7 @@ import { Icon } from '../../shared/Icon'
 import { Tabs } from '../../shared/Tabs'
 import { useWindow } from '../../shared/windows'
 import { MissingCards } from './MissingCards'
+import { CameraAdd } from './CameraAdd'
 
 type Props = {
   /** Decks do jogador e decks prontos. */
@@ -42,6 +43,7 @@ export function CollectionView({ decks, session, onClose }: Props) {
   const [shown, setShown] = useState(PAGE)
   const [openDeck, setOpenDeck] = useState<string | null>(null)
   const [listOpen, setListOpen] = useState(false)
+  const [camOpen, setCamOpen] = useState(false)
   const [list, setList] = useState('')
   const [listMsg, setListMsg] = useState<string | null>(null)
 
@@ -164,6 +166,9 @@ export function CollectionView({ decks, session, onClose }: Props) {
             <button className={`chip ${listOpen ? 'on' : ''}`} onClick={() => setListOpen(!listOpen)}>
               Somar uma lista
             </button>
+            <button className="chip col-cam" disabled={!all} onClick={() => setCamOpen(true)}>
+              <Icon name="camera" size={15} /> Somar pela câmera
+            </button>
           </div>
           {listOpen && (
             <div className="col-list">
@@ -224,6 +229,7 @@ export function CollectionView({ decks, session, onClose }: Props) {
           {ready.map(deckRow)}
         </div>
       )}
+      {camOpen && <CameraAdd owned={owned} byId={byId} onChange={change} onClose={() => setCamOpen(false)} />}
     </div>
   )
 }

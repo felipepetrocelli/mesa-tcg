@@ -81,3 +81,44 @@ test('com a lista do deck do oponente, leitura fraca (DON!!, verso) não conta c
   assert.equal(r.length, 3)
   assert.deepEqual(r.filter((x) => !x.weak).map((x) => x.top[0].id.split('_')[0]).sort(), [A, B].sort())
 })
+
+/** Playmat com desenho: manchas de cor e traços escuros por toda a mesa. */
+const drawnMat = (): Img => {
+  const im = mat()
+  for (let y = 0; y < 720; y++)
+    for (let x = 0; x < 1280; x++) {
+      const line = Math.abs(Math.sin(x / 37 + Math.sin(y / 53) * 3) + Math.cos(y / 41 + Math.sin(x / 71) * 2)) < 0.12
+      const wash = 40 * Math.sin(x / 160 + y / 90)
+      const c = line ? [50, 35, 60] : [185 + wash, 160 + wash / 2, 195 - wash]
+      im.data.set([...c, 255], (y * 1280 + x) * 4)
+    }
+  return im
+}
+/** Põe a carta torta (graus) com o centro em cx, cy. */
+function tilted(im: Img, id: string, cx: number, cy: number, deg: number) {
+  const one = mat()
+  card(one, id, 0, 0)
+  const c = Math.cos((deg * Math.PI) / 180), s = Math.sin((deg * Math.PI) / 180)
+  for (let y = -130; y < 130; y++)
+    for (let x = -130; x < 130; x++) {
+      const u = Math.round(x * c + y * s + CW / 2), v = Math.round(-x * s + y * c + CH / 2)
+      if (u < 0 || v < 0 || u >= CW || v >= CH) continue
+      const k = (v * 1280 + u) * 4
+      im.data.set(one.data.subarray(k, k + 4), ((cy + y) * 1280 + cx + x) * 4)
+    }
+}
+
+test('playmat com desenho: acha cartas retas, tortas e deitadas, e nada quando está vazio', () => {
+  const im = drawnMat()
+  assert.equal(W.recognizeFrame(im, im).filter((r) => !r.weak).length, 0)
+  tilted(im, A, 250, 200, 0)
+  tilted(im, B, 550, 220, 13)
+  tilted(im, C, 900, 200, -17)
+  tilted(im, A, 400, 520, 90)
+  // Duas leituras: a segunda já usa o tamanho de carta achado na primeira.
+  for (let i = 0; i < 2; i++) {
+    const r = W.recognizeFrame(im, im).filter((x) => !x.weak)
+    assert.deepEqual(r.map((x) => x.top[0].id.split('_')[0]).sort(), [A, A, B, C].sort())
+    assert.equal(r.filter((x) => x.landscape).length, 1)
+  }
+})

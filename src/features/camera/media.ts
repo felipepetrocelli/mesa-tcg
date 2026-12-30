@@ -58,9 +58,21 @@ export function cameraErrorText(e: Error): string {
       ? 'O computador não deixa o navegador usar a câmera. No Mac, abra Ajustes do Sistema, Privacidade e Segurança, Câmera, ligue o seu navegador e abra ele de novo. No Windows, abra Configurações, Privacidade, Câmera.'
       : 'Acesso à câmera negado. Libere a câmera nas permissões do navegador (ícone de cadeado ao lado do endereço).'
   if (e.name === 'NotFoundError')
-    return 'O navegador não encontrou nenhuma câmera neste aparelho. Conecte uma webcam ou, se for um notebook fechado, abra a tampa: a imagem aparece aqui sozinha. Sem webcam? Abra o site no celular e use a câmera dele.'
+    return 'O navegador não encontrou nenhuma câmera neste aparelho. Conecte uma webcam ou, se for um notebook fechado, abra a tampa: a imagem aparece aqui sozinha. Sem webcam? Use o celular como câmera.'
   if (e.name === 'NotReadableError') return 'A câmera está sendo usada por outro programa (Zoom, Teams, Discord, OBS). Feche-o e clique em “Tentar de novo”.'
   return `Não consegui abrir a câmera: ${e.message}`
+}
+
+/** Troca só a imagem (câmera do celular): mantém o microfone que já estava aberto ou, sem ele, abre um. */
+export async function withVideo(video: MediaStreamTrack, old: MediaStream | null): Promise<MediaStream> {
+  let audio = old?.getAudioTracks().filter((t) => t.readyState === 'live') ?? []
+  if (!audio.length)
+    try {
+      audio = (await navigator.mediaDevices.getUserMedia({ audio: AUDIO, video: false })).getAudioTracks()
+    } catch {
+      /* sem microfone: só a imagem */
+    }
+  return new MediaStream([...audio, video])
 }
 
 export function stopStream(stream: MediaStream | null) {
@@ -118,6 +130,10 @@ async function preferFullHd(st: MediaStream) {
   if (caps?.width?.max && caps.width.max < 1920) return
   try {
     await t.applyConstraints({ width: { exact: 1920 }, height: { exact: 1080 }, frameRate: { ideal: 30 } })
+    // Algumas webcams só dão 1080p com poucos quadros: aí vale mais 720p fluido.
+    const now = t.getSettings()
+    if ((now.frameRate ?? 30) < 20 && (s.frameRate ?? 30) > (now.frameRate ?? 30))
+      await t.applyConstraints({ width: { ideal: s.width ?? 1280 }, height: { ideal: s.height ?? 720 }, frameRate: { ideal: 30 } })
   } catch {
     try {
       await t.applyConstraints({ width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } })
