@@ -417,14 +417,14 @@ export function VideoView(p: Props) {
         </button>
       ) : (
       <div className="video-bar">
-        {p.autoFrame && (
-          <button className="video-bar-hide" onClick={() => setBarHidden(true)} title="Esconder os controles">
-            <Icon name="close" size={18} />
-          </button>
-        )}
         <span className="video-label" title={controls && onPick ? HINT : undefined}>
           {label}
         </span>
+        {p.autoFrame && (
+          <button className="video-bar-hide" onClick={() => setBarHidden(true)} title="Esconder os controles" aria-label="Esconder os controles">
+            <Icon name="close" size={18} />
+          </button>
+        )}
         {stream && (
           <span className="video-tools">
             <button className={showZones ? 'on' : ''} onClick={() => setShowZones((z) => !z)} title="Mostrar onde colocar cada carta">
@@ -470,7 +470,7 @@ export function VideoView(p: Props) {
             {controls && [1, 1.5, 2, 3].map((z) => (
               <button
                 key={z}
-                className={!frameOn && zoom === z ? 'on' : ''}
+                className={`zoom ${!frameOn && zoom === z ? 'on' : ''}`}
                 onClick={() => {
                   setFrameOn(false)
                   setZoom(z)

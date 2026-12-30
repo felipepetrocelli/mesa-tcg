@@ -155,6 +155,13 @@
   .is-cam > .half-head .seg button:last-child { border-bottom: 0; }
   .my-cam .video-bar { position: absolute; right: 10px; top: 10px; z-index: 3; }
   .my-cam .video-label { display: none; }
+  /* Controles do vídeo do oponente: coluna na faixa preta da direita, sem cobrir as cartas nem ficar atrás do nome dele. */
+  .opp-cam .video:not(.pip) .video-bar { left: auto; width: 178px; max-height: calc(100% - 16px); overflow-y: auto; flex-wrap: wrap; align-items: center; }
+  .opp-cam .video-bar .video-label { flex: 1; }
+  .opp-cam .video-bar .video-bar-hide { order: 0; }
+  .opp-cam .video-bar .video-tools { flex: 1 1 100%; }
+  .opp-cam .video-bar .video-tools button { flex: 1 1 100%; text-align: left; }
+  .opp-cam .video-bar .video-tools button.zoom { flex: 1 1 0; padding: 2px 0; text-align: center; }
   .opp-cam.view-digital .vboard { padding: 6px; }
   .opp-cam.view-digital .vboard-head { display: none; }
   .game-float { left: calc(100vw - 340px - 116px); bottom: 24px; }
@@ -184,6 +191,9 @@
   .side2 .mp-tools { flex-wrap: wrap; }
   .mp-tools .emote-box { position: fixed; top: 8px; right: 58px; z-index: 95; min-width: 0; }
   .mp-tools .emote-toggle { width: 38px; height: 38px; background: rgba(20, 26, 44, .92); }
+  .opp-cam .video:not(.pip) .video-bar:has(.video-bar-hide) { flex-wrap: wrap; align-items: center; }
+  .opp-cam .video-bar .video-bar-hide { order: 0; }
+  .opp-cam .video-bar .video-tools { flex: 1 1 100%; justify-content: flex-start; }
   /* Câmera: vídeo inteiro na largura, com nome e contadores numa linha */
   .opp-cam { display: block; height: auto; }
   .opp-cam .video:not(.pip), .my-cam .video { height: auto; }

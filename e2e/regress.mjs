@@ -872,6 +872,37 @@ test('câmera no celular: os dois vídeos aparecem inteiros, um embaixo do outro
   assert.ok((await P.evaluate(() => document.documentElement.scrollWidth)) <= 413, 'a tela passa para o lado')
 })
 
+for (const [nome, size] of [['PC largo', [1920, 940]], ['PC menor', [1600, 800]], ['PC quadrado', [1366, 768]], ['celular', null]])
+  test(`controles da câmera do oponente abrem e fecham: ${nome} (29/12)`, async (errs) => {
+    const A = await page(browser, { errs, mobile: !size }), B = await page(browser, { errs, decks: [camDeck()] })
+    if (size) await A.setViewportSize({ width: size[0], height: size[1] })
+    await B.context().grantPermissions(['camera', 'microphone'])
+    for (const [P, mode, name, deck] of [[A, 'Deck virtual', 'Felipe', 'Nico Robin'], [B, 'Cartas físicas', 'williamsrodrz', 'Meu deck']]) {
+      await P.goto(APP)
+      await P.click(`.mode-pick >> text=${mode}`)
+      const sel = P.locator('select').filter({ has: P.locator('option', { hasText: deck }) }).first()
+      await sel.selectOption({ label: (await sel.locator('option', { hasText: deck }).first().textContent()) ?? '' })
+      await P.fill('input[placeholder="Ex.: Felipe"]', name)
+    }
+    await A.click('text=Criar sala')
+    await A.waitForSelector('.status.aguardando', { state: 'attached', timeout: 20000 })
+    await B.fill('input[placeholder="Código da sala"]', (await A.textContent('.wait-code')).trim())
+    await B.click('.join button:text-is("Entrar")')
+    await A.waitForFunction(() => document.querySelector('.opp-cam video')?.videoWidth > 0, null, { timeout: 30000 })
+    for (let i = 0; i < 2; i++) {
+      await A.click('.opp-cam .video-bar-show', { timeout: 5000 })
+      await A.waitForSelector('.opp-cam .video-tools')
+      if (process.env.SHOT) await A.screenshot({ path: process.env.SHOT.replace('.png', `-${size?.[0] ?? 'cel'}.png`) })
+      const bar = await A.locator('.opp-cam .video-bar').boundingBox(), video = await A.locator('.opp-cam .video-frame').boundingBox()
+      assert.ok(bar.x >= video.x && bar.x + bar.width <= video.x + video.width + 1, 'a barra passa para fora do vídeo')
+      // Tela larga: sobra faixa preta ao lado da imagem (16:9), e a barra cabe nela.
+      if (size?.[0] === 1920) assert.ok(bar.x >= video.x + video.width / 2 + (video.height * 16) / 9 / 2, 'a barra cobre a imagem')
+      // Clique de verdade: falha se outra coisa estiver por cima do X.
+      await A.click('.opp-cam .video-bar-hide', { timeout: 5000 })
+      assert.equal(await A.locator('.opp-cam .video-bar').count(), 0, 'a barra não fechou')
+    }
+  })
+
 test('ordem do começo: dados antes da mão inicial (21/12)', async (errs) => {
   const A = await page(browser, { errs }), B = await page(browser, { errs })
   for (const [P, name] of [[A, 'Felipe'], [B, 'Rival']]) {
