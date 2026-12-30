@@ -15,7 +15,7 @@ export default {
   'imagem quase parada': 'picture almost frozen',
   // src/features/camera/media.ts
   'O computador não deixa o navegador usar a câmera. No Mac, abra Ajustes do Sistema, Privacidade e Segurança, Câmera, ligue o seu navegador e abra ele de novo. No Windows, abra Configurações, Privacidade, Câmera': 'Your computer isn\'t letting the browser use the camera. On a Mac, open System Settings, Privacy & Security, Camera, turn on your browser and reopen it. On Windows, open Settings, Privacy, Camera',
-  'O navegador não encontrou nenhuma câmera neste aparelho. Conecte uma webcam ou, se for um notebook fechado, abra a tampa: a imagem aparece aqui sozinha. Sem webcam? Use o celular como câmera': 'The browser found no camera on this device. Plug in a webcam or, if your laptop is closed, open the lid: the picture shows up here by itself. No webcam? Use your phone as the camera',
+  'O navegador não encontrou nenhuma câmera neste aparelho. Conecte uma webcam ou, se for um notebook fechado, abra a tampa: a imagem aparece aqui sozinha': 'The browser found no camera on this device. Plug in a webcam or, if your laptop is closed, open the lid: the picture shows up here by itself.',
   'A câmera está sendo usada por outro programa (Zoom, Teams, Discord, OBS). Feche-o e clique em “Tentar de novo”': 'The camera is being used by another program (Zoom, Teams, Discord, OBS). Close it and click “Try again”',
   'Não consegui abrir a câmera: {}': 'Couldn\'t open the camera: {}',
   'Sem imagem da câmera': 'No camera picture',
