@@ -5,6 +5,7 @@ import { englishImg, type Card } from '../decks/cards'
 import { LIGHT_TEXT } from './light'
 import { voiceOnlyStreams } from './media'
 import { skipLight, useLight } from './useLight'
+import { HAS_PHOTOS } from '../../games'
 import { ONE_PIECE } from '../../games/current'
 import { clickToken, isAmount, placeToken } from './tokens'
 import { FACELESS, PILES, ZONES, zoneAt } from './zones'
@@ -378,7 +379,7 @@ export function VideoView(p: Props) {
             )}
             {recognizing && (
               <svg className="overlay-svg" viewBox={`0 0 ${vw} ${vh}`} preserveAspectRatio="xMidYMid meet">
-                {p.overlayCards &&
+                {HAS_PHOTOS && p.overlayCards &&
                   recognized.map((t) => {
                     const pl = cardPlacement(t.quad)
                     return (
