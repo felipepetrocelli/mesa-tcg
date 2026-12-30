@@ -98,7 +98,6 @@ const rules: GameRules = {
     { key: 'Ward', name: 'Salvaguarda (Ward)', text: 'Quando o oponente escolhe como alvo, ele paga o custo indicado ou a mágica é anulada.' },
     { key: 'Indestructible', name: 'Indestrutível (Indestructible)', text: 'Dano e efeitos de “destruir” não a destroem. Com resistência 0, ela ainda morre.' },
     { key: 'Flash', name: 'Lampejo (Flash)', text: 'Pode ser conjurada quando você poderia conjurar uma mágica instantânea.' },
-    { key: 'Defender', name: 'Defensor (Defender)', text: 'Não pode atacar.' },
   ],
   note: 'Resumo feito para jogar no app, com palavras nossas. Na dúvida, vale o que está escrito na carta e as regras oficiais de Magic.',
 }
