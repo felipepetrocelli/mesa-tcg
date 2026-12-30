@@ -56,6 +56,8 @@ const MIN_SCORE = 0.7
 const CONFIDENT = 0.76
 /** Pausa entre as leituras (ms). A minha mesa espera mais: as duas dividem o mesmo worker, e a do oponente vem primeiro. */
 const INTERVAL: Record<Side, number> = { opp: 1200, mine: 2500 }
+/** Leitura que levou menos que isto (ms): a próxima espera só metade da pausa. */
+const QUICK = 150
 /** Número de cada pedido ao worker. É um só para os dois vídeos, para a resposta de um não cair no outro. */
 let reqId = 0
 const LEARNED_KEY = 'mesa.learned.v1'
@@ -215,8 +217,11 @@ export function useRecognition(video: React.RefObject<HTMLVideoElement | null>, 
       } catch {
         /* quadro indisponível; tenta de novo */
       }
-      // Playmat ilustrado demora segundos por leitura: a minha mesa descansa o dobro do que gastou, para não atrasar a do oponente.
-      timer = window.setTimeout(tick, side === 'mine' && !solo ? Math.max(INTERVAL.mine, 2 * (performance.now() - t0)) : INTERVAL.opp)
+      // Mesa parada se lê quase de graça: olha de novo mais cedo, para a carta nova aparecer logo.
+      // Quando a leitura é demorada, a minha mesa descansa o dobro do que gastou, para não atrasar a do oponente.
+      const spent = performance.now() - t0
+      const rest = side === 'mine' && !solo ? Math.max(INTERVAL.mine, 2 * spent) : INTERVAL.opp
+      timer = window.setTimeout(tick, spent < QUICK ? rest / 2 : rest)
     }
 
     const update = (res: RecogResult[]) => {

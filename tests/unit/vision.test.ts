@@ -122,3 +122,33 @@ test('playmat com desenho: acha cartas retas, tortas e deitadas, e nada quando e
     assert.equal(r.filter((x) => x.landscape).length, 1)
   }
 })
+
+test('playmat com desenho: mesa parada não procura de novo, e o que muda na mesa aparece na leitura', () => {
+  W.forgetForTest()
+  const good = (im: Img) => W.recognizeFrame(im, im).filter((x) => !x.weak).map((x) => x.top[0].id.split('_')[0]).sort()
+  const mesa = (...cards: [string, number][]) => {
+    const im = drawnMat()
+    for (const [id, x] of cards) tilted(im, id, x, 220, 0)
+    return im
+  }
+  const three = mesa([A, 250], [B, 550], [C, 900])
+  const timed = (im: Img) => {
+    const t = performance.now()
+    assert.deepEqual(good(im), [A, B, C].sort())
+    return performance.now() - t
+  }
+  const first = timed(three)
+  const again = timed(three)
+  assert.ok(again < first / 3, `quadro igual: ${again.toFixed(0)} ms, primeira leitura: ${first.toFixed(0)} ms`)
+  // A câmera clareou sozinha: continua valendo.
+  const light = { ...three, data: three.data.map((v, i) => (i % 4 === 3 ? v : v * 1.05)) }
+  assert.deepEqual(good(light), [A, B, C].sort())
+  // Saiu uma carta, entrou outra no lugar, saiu tudo.
+  assert.deepEqual(good(mesa([A, 250], [C, 900])), [A, C].sort())
+  assert.deepEqual(good(mesa([A, 250], [B, 900])), [A, B].sort())
+  assert.deepEqual(good(mesa()), [])
+  assert.deepEqual(good(three), [A, B, C].sort())
+  // A mesa do oponente e a minha não se misturam.
+  assert.equal(W.recognizeFrame(mesa(), mesa(), 'mine').filter((x) => !x.weak).length, 0)
+  W.forgetForTest()
+})
