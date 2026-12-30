@@ -565,6 +565,63 @@ const camDeck = () => {
   return { name: 'Meu deck', leader: pre.leader, cards, updated: Date.now() }
 }
 
+test('vídeo lento: avisa os dois lados, baixa a resolução na internet fraca e volta ao Full HD (30/12)', async (errs) => {
+  const A = await page(browser, { errs, decks: [camDeck()] }), B = await page(browser, { errs, decks: [camDeck()] })
+  // Números da conexão trocados na página: o resultado não depende da máquina do teste. O vídeo é de verdade.
+  for (const P of [A, B])
+    await P.addInitScript(() => {
+      window.__link = { src: 30, fps: 30, limit: 'none', kbps: 8000 }
+      const count = { src: 0, fps: 0, at: performance.now() }
+      const real = RTCPeerConnection.prototype.getStats
+      RTCPeerConnection.prototype.getStats = async function (...a) {
+        const now = performance.now(), l = window.__link, secs = (now - count.at) / 1000
+        count.at = now
+        count.src += l.src * secs
+        count.fps += l.fps * secs
+        const out = new Map()
+        ;(await real.apply(this, a)).forEach((s, k) => {
+          const c = { ...s }
+          if (s.kind === 'video' && s.type === 'outbound-rtp') Object.assign(c, { framesSent: count.fps, qualityLimitationReason: l.limit })
+          if (s.kind === 'video' && s.type === 'media-source') c.frames = count.src
+          if (s.kind === 'video' && s.type === 'remote-inbound-rtp') c.fractionLost = 0
+          if (s.type === 'candidate-pair') c.availableOutgoingBitrate = l.kbps * 1000
+          out.set(k, c)
+        })
+        return out
+      }
+    })
+  const link = (P, l) => P.evaluate((x) => void (window.__link = x), l)
+  for (const [P, name] of [[A, 'Felipe'], [B, 'Will']]) {
+    await P.goto(APP)
+    await P.click('.mode-pick >> text=Cartas físicas')
+    const sel = P.locator('select').filter({ has: P.locator('option', { hasText: 'Meu deck' }) }).first()
+    await sel.selectOption({ label: (await sel.locator('option', { hasText: 'Meu deck' }).first().textContent()) ?? '' })
+    await P.fill('input[placeholder="Ex.: Felipe"]', name)
+  }
+  await A.click('text=Criar sala')
+  await A.waitForSelector('.status.aguardando', { state: 'attached', timeout: 20000 })
+  await B.fill('input[placeholder="Código da sala"]', (await A.textContent('.wait-code')).trim())
+  await B.click('.join button:text-is("Entrar")')
+  const height = () => A.evaluate(() => document.querySelector('.opp-cam video')?.videoHeight ?? 0)
+  await A.waitForFunction(() => document.querySelector('.opp-cam video')?.videoHeight === 1080, null, { timeout: 40000 })
+  // Só o envio do Will fica ruim.
+  await link(B, { src: 30, fps: 12, limit: 'bandwidth', kbps: 1000 })
+  await B.waitForSelector('.my-cam .video-notice:has-text("Sua internet está fraca")', { timeout: 40000 })
+  await A.waitForSelector('.opp-cam .video-notice:has-text("internet fraca do outro lado")', { timeout: 10000 })
+  await A.waitForFunction(() => document.querySelector('.opp-cam video').videoHeight < 1080, null, { timeout: 15000 })
+  if (process.env.SHOT) for (const [P, n] of [[A, 'oponente'], [B, 'meu']]) await P.screenshot({ path: process.env.SHOT.replace('.png', `-${n}.png`) })
+  // O aviso fecha com um clique.
+  await B.click('.my-cam .video-notice button', { timeout: 5000 })
+  assert.equal(await B.locator('.my-cam .video-notice').count(), 0, 'o aviso não fechou')
+  await link(B, { src: 30, fps: 30, limit: 'none', kbps: 8000 })
+  await A.waitForFunction(() => document.querySelector('.opp-cam video').videoHeight === 1080, null, { timeout: 150000 }).catch(async () => assert.fail(`continuou em ${await height()} linhas`))
+  assert.equal(await A.locator('.my-cam .video-notice').count(), 0, 'a conexão boa também foi avisada')
+  await A.waitForFunction(() => !/internet fraca/.test(document.querySelector('.opp-cam .video-notice')?.textContent ?? ''), null, { timeout: 40000 })
+  await link(B, { src: 17, fps: 17, limit: 'none', kbps: 8000 })
+  await B.waitForSelector('.my-cam .video-notice:has-text("Sua câmera está lenta")', { timeout: 30000 })
+  await A.waitForSelector('.opp-cam .video-notice:has-text("câmera lenta")', { timeout: 10000 })
+})
+
 test('ataque arrastado até o vídeo da câmera; Concluído apaga a marca (17/12)', async (errs) => {
   const A = await page(browser, { errs }), B = await page(browser, { errs, decks: [camDeck()] })
   await A.goto(APP)

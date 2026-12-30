@@ -77,9 +77,11 @@ import { ATK_COST, attackBan, hasKw, hasTag, powerOf, type AttackMsg, type Battl
 import { useWakeLock } from './shared/wakeLock'
 import { cameraErrorText, listCameras, openCamera, stopStream, voiceOnlyStream, voiceOnlyStreams, type CamDevice } from './features/camera/media'
 import { Room, newRoomCode, normalizeCode, type RoomStatus } from './features/online/room'
+import { MyVideoNotice, OppVideoNotice } from './features/online/VideoNotice'
+import type { SlowCause } from './features/online/videoHealth'
 import { DiceRoll, rollDice } from './features/game/DiceRoll'
 import { BUILD, watchNewVersion } from './features/online/version'
-import { handleRoomMessage, modText, type MsgCtx } from './features/online/roomMessages'
+import { handleRoomMessage, modText, type MsgCtx, type OppVideo } from './features/online/roomMessages'
 import { initialState, startLife, type LogEntry, type Msg, type PlayerState, type Token } from './shared/types'
 import { Fold, RemoteAudio } from './shared/Fold'
 import { MIN_TURNS } from '../shared/highlights'
@@ -122,6 +124,10 @@ export default function App() {
   const [status, setStatus] = useState<RoomStatus>('conectando')
   const [statusDetail, setStatusDetail] = useState<string>()
   const [remote, setRemote] = useState<MediaStream | null>(null)
+  /** Vídeo lento: o meu (e por quê), o do oponente (contado pelo app dele) e se o que chega quase parou. */
+  const [mySlow, setMySlow] = useState<SlowCause | null>(null)
+  const [oppVideo, setOppVideo] = useState<OppVideo>({ cam: false, slow: null })
+  const [stalled, setStalled] = useState(false)
 
   const [me, setMe] = useState<PlayerState>(() => initialState(name))
   const [opp, setOpp] = useState<PlayerState | null>(null)
@@ -564,6 +570,8 @@ export default function App() {
           }
         },
         onRemoteStream: setRemote,
+        onMyVideo: setMySlow,
+        onVideoStall: setStalled,
         onMessage,
         onSpectators: (n, live) => {
           setSpectators(n)
@@ -575,6 +583,9 @@ export default function App() {
     r.start()
     ;(window as unknown as { __mesaRoom?: Room }).__mesaRoom = r
     setAllowSpec(true)
+    setMySlow(null)
+    setOppVideo({ cam: false, slow: null })
+    setStalled(false)
     setRoom(r)
   }
 
@@ -1756,7 +1767,7 @@ export default function App() {
 
   const deckDialog = showDecks && <DeckBuilder decks={decks} presets={PRESET_DECKS} onSave={setDecks} onClose={closeDecks} account={accountBox} session={session} />
 
-  msgCtx.current = { actRef, battleRef, byIdRef, cardsRef, effectsRef, fireRxRef, oppAccRef, oppBlkRef, oppBoardRef, oppNameRef, oppRef, reqMsgRef, revealRef, roomRef, seriesMsgRef, turnRef, vsRef, addLog, notify, setOweBlock, setAsks, setBattle, setBattleHidden, setChooseAsk, setClock, setDice, setEmote, setFirst, setGameOver, setHandAsk, setHandPop, setMyTokens, setOnAir, setOpp, setOppLook, setOppBoard, setOppIds, setOppTokens, setRepAsk, setTurn, setVerWarn }
+  msgCtx.current = { actRef, battleRef, byIdRef, cardsRef, effectsRef, fireRxRef, oppAccRef, oppBlkRef, oppBoardRef, oppNameRef, oppRef, reqMsgRef, revealRef, roomRef, seriesMsgRef, turnRef, vsRef, addLog, notify, setOweBlock, setAsks, setBattle, setBattleHidden, setChooseAsk, setClock, setDice, setEmote, setFirst, setGameOver, setHandAsk, setHandPop, setMyTokens, setOnAir, setOpp, setOppLook, setOppBoard, setOppIds, setOppTokens, setRepAsk, setTurn, setVerWarn, setOppVideo }
   const newVerEl = newVersion && <VersionWarning text={`Saiu uma versão nova do app. Seu app está numa versão mais antiga: recarregue para atualizar${room ? ' (a partida volta sozinha)' : ''}.`} onClose={() => setNewVersion(false)} />
   setErrorScreen(room ? 'partida online' : watching ? 'assistindo uma partida' : daily ? 'desafio do dia' : puzzle ? 'desafio entre amigos' : lessonPlay ? 'aula por líder' : guided ? 'partida guiada' : from ? 'partida a partir do replay' : tmatch ? 'partida de torneio' : train ? (train.setup.sealed ? 'modo selado' : 'treino de confronto') : solo ? 'prática solo' : showDecks ? 'montar deck' : 'início')
   if (!room && watching) {
@@ -2380,6 +2391,7 @@ export default function App() {
                   overlayCards={oppView === 'overlay'}
                   label="Mesa do oponente"
                   placeholder={waiting ? ' ' : 'Aguardando vídeo do oponente'}
+                  notice={status === 'conectado' ? <OppVideoNotice name={opp?.name ?? 'oponente'} video={oppVideo} stalled={stalled} /> : undefined}
                   controls
                   autoFrame
                   tokens={oppTokens}
@@ -2435,6 +2447,7 @@ export default function App() {
                 stream={local}
                 muted
                 label="Sua mesa (como o oponente vê)"
+                notice={status === 'conectado' && mySlow ? <MyVideoNotice cause={mySlow} /> : undefined}
                 className="big"
                 zones
                 recognize

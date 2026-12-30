@@ -1,0 +1,12 @@
+/* Aviso de vídeo lento: no canto de cima do vídeo, e o clique fora do X passa para as cartas. */
+.video-notice {
+  position: absolute; top: 8px; left: 8px; z-index: 4; max-width: min(300px, calc(100% - 60px)); pointer-events: none;
+  display: flex; align-items: flex-start; gap: 8px; padding: 6px 10px; border-radius: 8px;
+  background: rgba(8, 13, 24, 0.88); border: 1px solid var(--accent-2); color: var(--text); text-align: left;
+}
+.video-notice > svg { flex-shrink: 0; color: var(--accent-2); }
+.video-notice b, .video-notice small { display: block; line-height: 1.3; }
+.video-notice b { font-size: var(--fs-sm); }
+.video-notice small { font-size: var(--fs-xs); }
+.video-notice button { pointer-events: auto; flex-shrink: 0; margin: -2px -4px 0 0; padding: 4px; line-height: 0; background: none; border: 0; }
+@media (max-width: 700px) { .video-notice { max-width: min(250px, calc(100% - 60px)); padding: 4px 8px; } }

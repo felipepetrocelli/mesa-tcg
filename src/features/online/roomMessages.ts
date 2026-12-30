@@ -15,6 +15,7 @@ import type { Turn } from '../game/savedGame'
 import { cleanLook, type Look } from '../../../shared/look'
 import type { Msg, PlayerState, Token, LogEntry } from '../../shared/types'
 import { setPreferredCards } from '../camera/useRecognition'
+import type { SlowCause } from './videoHealth'
 import { BUILD, versionNote } from './version'
 import { applyMod, endBattle, findField, mapCard, removeTag, type CardMod, type PublicBoard, type VState } from '../game/virtual'
 
@@ -24,6 +25,9 @@ type Battle = { role: 'attacker' | 'defender'; attack: AttackMsg } | null
 
 /** Aparência do oponente e a conta dele (para a foto). */
 export type OppLook = Look & { acc?: string }
+
+/** Como está o vídeo do oponente, contado pelo app dele. */
+export type OppVideo = { cam: boolean; slow: SlowCause | null }
 
 /** Tudo do App que as mensagens leem ou mudam. */
 export type MsgCtx = {
@@ -71,6 +75,7 @@ export type MsgCtx = {
   setRepAsk: Set<RepAsk | null>
   setTurn: Set<Turn>
   setVerWarn: Set<string | null>
+  setOppVideo: Set<OppVideo>
 }
 
 /** Texto do registro para um marcador posto numa carta digital. */
@@ -83,6 +88,9 @@ export function modText(m: CardMod) {
 
 export function handleRoomMessage(m: Msg, x: MsgCtx) {
   switch (m.type) {
+    case 'video':
+      x.setOppVideo({ cam: !!m.cam, slow: m.slow === 'net' || m.slow === 'pc' || m.slow === 'cam' ? m.slow : null })
+      break
     case 'hello':
       x.oppAccRef.current = m.acc ?? ''
       x.oppBlkRef.current = !!m.blk

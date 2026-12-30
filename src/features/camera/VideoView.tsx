@@ -1,5 +1,5 @@
 import { Icon } from '../../shared/Icon'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { hasEmptyMat, setEmptyMat, useRecognition, type Tracked } from './useRecognition'
 import { englishImg, type Card } from '../decks/cards'
 import { FACELESS, ZONES, zoneAt } from './zones'
@@ -51,6 +51,8 @@ type Props = {
   onAtkDrop?: (n: { x: number; y: number }) => void
   /** Escolhendo o alvo do ataque: um clique no vídeo marca o ponto (chama onAtkDrop). */
   atkPick?: boolean
+  /** Aviso no canto do vídeo (ex.: vídeo lento). */
+  notice?: ReactNode
 }
 
 
@@ -416,6 +418,7 @@ export function VideoView(p: Props) {
         ) : (
           <div className="video-empty">{placeholder ?? 'Sem vídeo'}</div>
         )}
+        {stream && p.notice}
         {hover?.t.card && (
           // A carta grande com efeito e detalhes vem da janela global (data-card-id); aqui só o estado e a dica.
           <div className="hover-chip" style={{ left: hover.x + 12, top: hover.y + 16 }}>

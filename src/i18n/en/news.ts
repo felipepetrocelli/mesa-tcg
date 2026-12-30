@@ -1,5 +1,7 @@
 /** Novidades do app (src/app/news.ts). */
 export default {
+  'Vídeo com menos travadas': 'Video that freezes less',
+  'Com a internet fraca, a imagem fica mais simples para não travar. E o app avisa quem está com o vídeo lento, e por quê': 'With weak internet, the picture gets simpler so it doesn\'t freeze. And the app tells you whose video is slow, and why',
   'Nome e relógio na mesa': 'Name and clock on the board',
   'Com o relógio ligado em “Sala e opções”, o tempo que resta a cada jogador fica ao lado do nome dele, junto da mesa': 'With the clock turned on in “Room and options”, the time each player has left shows next to their name, by the board',
   'Abra 6 boosters virtuais, monte um deck só com o que sair e jogue contra o robô ou com um amigo': 'Open 6 virtual boosters, build a deck using only what you pull and play against the bot or a friend',

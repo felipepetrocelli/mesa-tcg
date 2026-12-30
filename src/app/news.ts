@@ -17,6 +17,7 @@ export type NewsItem = {
  * Função nova ⇒ uma entrada no começo, no mesmo envio que publica a função. Passou de umas 20? Tire as últimas.
  */
 export const NEWS: NewsItem[] = [
+  { id: 'video-lento', icon: 'camera', title: 'Vídeo com menos travadas', text: 'Com a internet fraca, a imagem fica mais simples para não travar. E o app avisa quem está com o vídeo lento, e por quê.', go: 'online' },
   { id: 'ler-minhas-cartas', icon: 'camera', title: 'Leia as suas cartas também', text: 'No seu vídeo, clique em “Ler minhas cartas” e passe o mouse numa carta para ver o texto dela em português ou inglês.', go: 'online' },
   { id: 'nao-ler-don', icon: 'camera', title: 'Câmera sem ler os DON!!', text: 'O app marcou um DON!! como carta? Clique no contorno, depois em “Não é essa carta? Corrigir” e em “É DON!! ou não é carta”.', go: 'online' },
   { id: 'nome-e-relogio', icon: 'clock', title: 'Nome e relógio na mesa', text: 'Com o relógio ligado em “Sala e opções”, o tempo que resta a cada jogador fica ao lado do nome dele, junto da mesa.', go: 'online' },
