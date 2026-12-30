@@ -15,6 +15,8 @@ export const PHONE_CAM = 'celular'
 const BEAT_MS = 3000
 /** Sem sinal do outro lado por esse tempo: a ligação morreu. */
 const DEAD_MS = 12000
+/** Os dois se acharam, mas a ligação direta não abriu nesse tempo: a rede não deixa. */
+const OPEN_MS = 15000
 /** O celular desiste de procurar o PC depois disso, para não gastar a bateria a noite toda. */
 const GIVE_UP_MS = 10 * 60_000
 
@@ -28,18 +30,22 @@ export function phoneCamUrl(code: string, lang: string): string {
   return `${base}?${new URLSearchParams({ [PARAM]: code, lang })}`
 }
 
-/** Ligação feita nesta aba: ao recarregar a página, o celular volta sozinho. */
-export function savedPhone(): string | null {
+/**
+ * Código desta aba e a situação dele. O código é o mesmo até a aba fechar: fechar a janela do QR code, recarregar o PC
+ * ou trocar de câmera e voltar não pode deixar o celular procurando um código que não existe mais.
+ */
+export type SavedPhone = { code: string; state: 'esperando' | 'ligado' | 'desligado' }
+export function savedPhone(): SavedPhone | null {
   try {
-    return sessionStorage.getItem(KEY)
+    const [code, state] = (sessionStorage.getItem(KEY) ?? '').split(':')
+    return code ? { code, state: (state as SavedPhone['state']) || 'ligado' } : null
   } catch {
     return null
   }
 }
-export function savePhone(code: string | null) {
+export function savePhone(p: SavedPhone) {
   try {
-    if (code) sessionStorage.setItem(KEY, code)
-    else sessionStorage.removeItem(KEY)
+    sessionStorage.setItem(KEY, `${p.code}:${p.state}`)
   } catch {
     /* sem armazenamento: só não volta sozinho ao recarregar */
   }
@@ -113,8 +119,8 @@ class Link {
   }
 }
 
-/** `esperando`: ainda sem imagem. `pausado`: a página do celular está atrás de outra ou a tela apagou. `caiu`: já teve imagem e perdeu. */
-export type PhoneStatus = 'esperando' | 'ligado' | 'pausado' | 'caiu'
+/** `esperando`: ainda sem imagem. `achou`: o celular chamou e está ligando. `rede`: chamou, mas a ligação direta não fechou. `pausado`: a página do celular está atrás de outra ou a tela apagou. `caiu`: já teve imagem e perdeu. */
+export type PhoneStatus = 'esperando' | 'achou' | 'rede' | 'ligado' | 'pausado' | 'caiu'
 
 /** Lado do PC: espera o celular e entrega a imagem dele. */
 export class PhoneCamHost {
@@ -145,6 +151,13 @@ export class PhoneCamHost {
       // Outro celular leu o código: vale o último. O mesmo, voltando de uma queda, só troca a conexão.
       if (old && metaId(old) !== metaId(conn)) farewell(old, () => old.close())
       else old?.close()
+      if (!this.track) this.ev.onStatus('achou')
+      const slow = setTimeout(() => {
+        if (conn !== this.conn || conn.open || this.track) return
+        this.lost(conn)
+        this.ev.onStatus('rede')
+      }, OPEN_MS)
+      conn.on('open', () => clearTimeout(slow))
       conn.on('data', (d) => {
         if (conn !== this.conn) return
         this.heard = Date.now()
@@ -196,6 +209,9 @@ export class PhoneCamHost {
 /** `procurando`: tentando achar o PC. `encerrado`: o PC trocou de câmera ou de celular. `parado`: procurou por muito tempo. */
 export type SenderStatus = 'procurando' | 'ligado' | 'encerrado' | 'parado'
 
+/** Por que ainda não ligou. `sem-pc`: ninguém esperando com esse código. `rede`: o PC existe, mas a ligação direta não abre. */
+export type SenderWhy = '' | 'sem-pc' | 'rede'
+
 /** Lado do celular: procura o PC e manda a imagem; se a ligação cair, procura de novo. */
 export class PhoneCamSender {
   private link: Link
@@ -204,7 +220,8 @@ export class PhoneCamSender {
   private conn: DataConnection | null = null
   private call: MediaConnection | null = null
   private stream: MediaStream
-  private onStatus: (s: SenderStatus) => void
+  private onStatus: (s: SenderStatus, why: SenderWhy) => void
+  private why: SenderWhy = ''
   private heard = 0
   private since = Date.now()
   private tries = 0
@@ -214,13 +231,17 @@ export class PhoneCamSender {
     say(this.conn, { t: document.visibilityState === 'visible' ? 'shown' : 'hidden' })
   }
 
-  constructor(code: string, stream: MediaStream, onStatus: (s: SenderStatus) => void) {
+  constructor(code: string, stream: MediaStream, onStatus: PhoneCamSender['onStatus']) {
     this.code = code
     this.stream = stream
     this.onStatus = onStatus
     this.link = new Link(null, (p) => {
       p.on('open', () => this.find())
-      p.on('error', (e) => (e as { type?: string }).type === 'peer-unavailable' && this.lost(this.conn))
+      p.on('error', (e) => {
+        if ((e as { type?: string }).type !== 'peer-unavailable') return
+        this.why = 'sem-pc'
+        this.lost(this.conn)
+      })
     }, () => !!this.conn?.open)
     this.beat = setInterval(() => {
       if (!this.conn?.open) return
@@ -228,7 +249,7 @@ export class PhoneCamSender {
       if (Date.now() - this.heard > DEAD_MS) this.lost(this.conn)
     }, BEAT_MS)
     document.addEventListener('visibilitychange', this.vis)
-    onStatus('procurando')
+    onStatus('procurando', '')
     void this.link.start()
   }
 
@@ -239,9 +260,15 @@ export class PhoneCamSender {
     const conn = peer.connect(PREFIX + this.code, { reliable: true, metadata })
     this.conn = conn
     // Nem abriu nem deu erro (rede que bloqueia a ligação direta): tenta outra vez.
-    const slow = setTimeout(() => !conn.open && this.lost(conn), 15000)
+    const slow = setTimeout(() => {
+      if (conn.open) return
+      if (conn === this.conn) this.why = 'rede'
+      this.lost(conn)
+    }, OPEN_MS)
+    let opened = false
     conn.on('open', () => {
       clearTimeout(slow)
+      opened = true
       if (conn !== this.conn) return
       this.heard = Date.now()
       this.tries = 0
@@ -250,7 +277,8 @@ export class PhoneCamSender {
       const pc = call.peerConnection
       const up = () => {
         if (call !== this.call || pc.connectionState !== 'connected') return
-        this.onStatus('ligado')
+        this.why = ''
+        this.onStatus('ligado', '')
         void tuneSenders(pc)
         this.vis()
       }
@@ -264,11 +292,12 @@ export class PhoneCamSender {
       this.heard = Date.now()
       if ((d as Wire | null)?.t === 'bye') {
         this.shut()
-        this.onStatus('encerrado')
+        this.onStatus('encerrado', '')
       }
     })
     conn.on('close', () => {
       clearTimeout(slow)
+      if (!opened && conn === this.conn) this.why = 'rede'
       this.lost(conn)
     })
   }
@@ -284,9 +313,9 @@ export class PhoneCamSender {
     conn?.close()
     if (Date.now() - this.since > GIVE_UP_MS) {
       this.shut()
-      return this.onStatus('parado')
+      return this.onStatus('parado', this.why)
     }
-    this.onStatus('procurando')
+    this.onStatus('procurando', this.why)
     if (this.timer) clearTimeout(this.timer)
     this.timer = setTimeout(() => this.find(), Math.min(1500 * 1.4 ** this.tries++, 8000))
   }

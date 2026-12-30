@@ -5,7 +5,7 @@ import { Icon } from '../../shared/Icon'
 import { Logo } from '../../shared/Logo'
 import { useWakeLock } from '../../shared/wakeLock'
 import { cameraErrorText, listCameras, openCamera, stopStream, type CamDevice } from './media'
-import { PhoneCamSender, phoneCamCode, turned, type SenderStatus } from './phoneCam'
+import { PhoneCamSender, phoneCamCode, turned, type SenderStatus, type SenderWhy } from './phoneCam'
 import './phoneCam.css'
 
 const TURN_KEY = 'mesa.phonecam.turn'
@@ -18,6 +18,12 @@ const TEXT: Record<SenderStatus, string> = {
   parado: 'Não achei o computador. Confira se o app está aberto nele.',
 }
 
+/** Só aparece depois de falhar: diz o que fazer. */
+const WHY: Record<Exclude<SenderWhy, ''>, string> = {
+  'sem-pc': 'O computador não está esperando este celular. Nele, clique em “Usar o celular como câmera” e leia o QR code que aparecer.',
+  rede: 'Achei o computador, mas a rede não deixou os dois se ligarem. Use o mesmo Wi-Fi nos dois, sem VPN e sem rede de visitantes.',
+}
+
 export function PhoneCamView() {
   const [code] = useState(() => phoneCamCode())
   const [lens, setLens] = useState(() => localStorage.getItem(LENS_KEY) ?? '')
@@ -28,6 +34,7 @@ export function PhoneCamView() {
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [status, setStatus] = useState<SenderStatus>('procurando')
+  const [why, setWhy] = useState<SenderWhy>('')
   const [upright, setUpright] = useState(false)
   const video = useRef<HTMLVideoElement>(null)
   const sender = useRef<PhoneCamSender | null>(null)
@@ -87,7 +94,10 @@ export function PhoneCamView() {
     if (video.current) video.current.srcObject = out
     if (!out || over) return
     if (sender.current) sender.current.setStream(out)
-    else sender.current = new PhoneCamSender(code, out, setStatus)
+    else sender.current = new PhoneCamSender(code, out, (s, w) => {
+        setStatus(s)
+        setWhy(w)
+      })
   }, [out, code, over])
   const hangUp = useCallback(() => {
     sender.current?.close()
@@ -143,7 +153,9 @@ export function PhoneCamView() {
         ) : (
           <>
             <p>
-              {upright
+              {why && status === 'procurando'
+                ? WHY[why]
+                : upright
                 ? 'A imagem está em pé. Vire o celular de lado ou clique em “Girar” até o playmat ficar deitado.'
                 : 'Encaixe o playmat inteiro na imagem, com o seu lado embaixo. Deixe esta tela aberta e, se puder, o celular na tomada.'}
             </p>

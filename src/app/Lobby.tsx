@@ -63,7 +63,7 @@ type Props = {
   /** Procura a câmera de novo. */
   onRetryCam: () => void
   /** Celular como câmera. */
-  phone: { code: string | null; status: PhoneStatus; ask: () => void }
+  phone: { on: boolean; status: PhoneStatus; ask: () => void }
   initialCode: string
   onCreate: () => void
   /** Cria a sala já aparecendo na lista de salas abertas. */
@@ -265,7 +265,7 @@ export function Lobby(p: Props) {
           ))}
         </select>
       </label>
-      <PhoneCamButton on={p.cameraId === PHONE_CAM} onAsk={p.phone.ask} />
+      <PhoneCamButton on={p.cameraId === PHONE_CAM} waiting={p.phone.on} onAsk={p.phone.ask} />
       {p.cameraId === PHONE_CAM && <PhoneCamNote status={p.phone.status} onAsk={p.phone.ask} />}
       {p.camError && p.mode === 'fisico' && (
         <>

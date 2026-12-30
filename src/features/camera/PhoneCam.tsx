@@ -33,7 +33,7 @@ function Qr({ text }: { text: string }) {
 }
 
 /** Janela no PC: o QR code para abrir a câmera do celular. Fecha sozinha quando a imagem chega. */
-export function PhoneCamDialog({ code, onClose }: { code: string; onClose: () => void }) {
+export function PhoneCamDialog({ code, status, onClose }: { code: string; status: PhoneStatus; onClose: () => void }) {
   const url = phoneCamUrl(code, LANG)
   return (
     <Dialog className="phc-dialog" icon="camera" title="Usar o celular como câmera" onClose={onClose}>
@@ -46,7 +46,12 @@ export function PhoneCamDialog({ code, onClose }: { code: string; onClose: () =>
             <li>Prenda o celular em cima do playmat, deitado e olhando para baixo.</li>
           </ol>
           <p className="phc-wait" role="status">
-            <Icon name="clock" size={16} /> Esperando o celular…
+            <Icon name={status === 'rede' ? 'report' : 'clock'} size={16} />
+            {status === 'achou'
+              ? 'Achei o celular, ligando…'
+              : status === 'rede'
+                ? 'Achei o celular, mas a rede não deixou os dois se ligarem. Use o mesmo Wi-Fi nos dois, sem VPN e sem rede de visitantes.'
+                : 'Esperando o celular…'}
           </p>
           <p className="muted small">Deixe os dois no mesmo Wi-Fi para a imagem ficar melhor. O microfone continua sendo o do computador.</p>
           <CopyButton text={url} label="Copiar o link" />
@@ -58,12 +63,12 @@ export function PhoneCamDialog({ code, onClose }: { code: string; onClose: () =>
 }
 
 /** Botão que abre o QR code. Em tela de toque não aparece: ali a câmera já é a do próprio aparelho. */
-export function PhoneCamButton({ on, onAsk }: { on: boolean; onAsk: () => void }) {
+export function PhoneCamButton({ on, waiting, onAsk }: { on: boolean; waiting: boolean; onAsk: () => void }) {
   const touch = useTouch()
   if (touch || on) return null
   return (
     <button className="small-btn phc-btn" onClick={onAsk}>
-      <Icon name="camera" size={16} /> Usar o celular como câmera
+      <Icon name="camera" size={16} /> {waiting ? 'Esperando o celular (ver QR code)' : 'Usar o celular como câmera'}
     </button>
   )
 }

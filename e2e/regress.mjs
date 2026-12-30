@@ -908,7 +908,14 @@ test('celular como câmera: QR code, imagem no PC e no oponente, girar, quedas e
     const link = jsQR(new Uint8ClampedArray(data), info.width, info.height)?.data
     assert.match(link ?? '', /\?camera=[A-Z0-9]{16}&lang=pt$/, `QR code: ${link}`)
 
+    // PC sem esperar: o celular diz o que fazer. Fechar a janela do QR code ou recarregar não cancela a espera (30/12: o celular ficava procurando).
     let F = await newPhone()
+    await F.goto(link.replace(/camera=[A-Z0-9]+/, 'camera=ZZZZZZZZZZZZZZZZ'))
+    await F.waitForSelector('text=O computador não está esperando este celular', { timeout: 20000 })
+    await P.click('.phc-dialog .dialog-x')
+    await P.waitForSelector('button:has-text("Esperando o celular (ver QR code)")')
+    await P.reload()
+    await P.waitForSelector('button:has-text("Esperando o celular (ver QR code)")')
     await F.goto(link)
     await F.waitForSelector('.phc-state.ligado', { timeout: 25000 })
     await size(P, '.lp-cam-body video', 960, 540)
