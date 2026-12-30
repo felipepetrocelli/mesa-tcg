@@ -1993,7 +1993,7 @@ test('coleção: exportar a lista em texto, copiar e baixar (29/12)', async (err
       await P.click('text=Minha coleção')
       await P.click('.col-export')
       const text = P.locator('.export-list textarea')
-      const liga = '1 Monkey.D.Luffy (003)\n3 Nami\n2 Monkey.D.Luffy (060)'
+      const liga = '1 Monkey.D.Luffy\n3 Nami\n2 Monkey.D.Luffy (060)'
       assert.equal(await text.inputValue(), liga)
       await P.click('.export-list >> text=Copiar lista')
       await P.waitForSelector('.export-list >> text=Copiado')

@@ -94,10 +94,15 @@ export type ListFormat = 'liga' | 'name' | 'both' | 'code'
 /** O cadastro por lista da Liga One Piece aceita até 110 linhas de cada vez. */
 export const LIGA_MAX = 110
 
+/** Coleções em que a Liga põe o número no nome repetido: EB e do OP05 em diante. OP01 a OP04, ST e promos vão sem. */
+const ligaNumbers = (set: string) => set.startsWith('EB') || (set.startsWith('OP') && Number(set.slice(2)) >= 5)
+/** Exceções que a Liga recusou com número. */
+const LIGA_PLAIN = new Set(['OP13-120'])
+
 /**
- * Nome da carta como a Liga One Piece aceita. Lá o número só aparece quando a mesma coleção tem
- * outra carta com o mesmo nome: "Nami" (OP01-016), mas "Monkey.D.Luffy (060)" (OP05-060 e OP05-119).
- * Regra tirada dos nomes que o site aceitou e recusou em 29/12/2026.
+ * Nome da carta como a Liga One Piece aceita. Lá o número só aparece quando a mesma coleção tem outra
+ * carta com o mesmo nome: "Nami" (OP01-016), mas "Monkey.D.Luffy (060)" (OP05-060 e OP05-119).
+ * O site não tem lista pública: a regra veio dos nomes que ele aceitou e recusou nos testes de 29/12/2026.
  */
 export function ligaNames(byId: Map<string, { name: string }>): (id: string) => string | undefined {
   const key = (id: string, name: string) => `${id.split('-')[0]}|${name}`
@@ -105,7 +110,8 @@ export function ligaNames(byId: Map<string, { name: string }>): (id: string) => 
   for (const [id, c] of byId) if (id === baseOf(id)) same.set(key(id, c.name), (same.get(key(id, c.name)) ?? 0) + 1)
   return (id) => {
     const name = byId.get(id)?.name
-    return name && (same.get(key(id, name)) ?? 0) > 1 ? `${name} (${id.split('-')[1]})` : name
+    const [set, n] = id.split('-')
+    return name && ligaNumbers(set) && !LIGA_PLAIN.has(id) && (same.get(key(id, name)) ?? 0) > 1 ? `${name} (${n})` : name
   }
 }
 
