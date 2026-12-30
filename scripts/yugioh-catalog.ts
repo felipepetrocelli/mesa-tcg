@@ -1,13 +1,13 @@
 // Gera o catálogo de Yu-Gi-Oh! (public/yugioh/) a partir do YAML Yugi, um banco aberto de cartas TCG e OCG.
-// Uso: npx tsx scripts/yugioh-catalog.ts <pasta data/cards do yaml-yugi> [artes.json]
+// Uso: npx tsx scripts/yugioh-catalog.ts <pasta data/cards do yaml-yugi> [artes.json] [colecoes.json]
 //   Baixe https://codeload.github.com/DawnbrandBots/yaml-yugi/zip/refs/heads/master e extraia só data/cards.
-//   artes.json: cardinfo.php do YGOPRODeck, para os códigos das artes alternativas.
+//   artes.json: cardinfo.php do YGOPRODeck, para os códigos das artes alternativas. colecoes.json: cardsets.php, para o dia em que cada coleção saiu.
 // O texto das cartas não entra no app, por regra da Konami (docs/yugioh.md).
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { RawLimits, RawYgo } from '../src/games/yugioh/data.ts'
 
-const [dir, artsFile] = process.argv.slice(2)
+const [dir, artsFile, setsFile] = process.argv.slice(2)
 const OUT = 'public/yugioh'
 const LIMITS = 'https://raw.githubusercontent.com/DawnbrandBots/yaml-yugi-limit-regulation/HEAD/data'
 
@@ -39,6 +39,13 @@ const idOf = (c: Src) => (c.password ? String(c.password) : c.konami_id ? `k${c.
 /** "LOB-EN005" e "LOB-PT005" são a mesma impressão: guarda sem o idioma ("LOB-005"). */
 const print = (n: string) => n.replace(/-(EN|PT|E|P)(?=[A-Z]{0,2}\d)/, '-')
 
+/** Código da coleção → primeiro lançamento no TCG. */
+const dates: Record<string, string> = {}
+if (setsFile && existsSync(setsFile))
+  for (const s of JSON.parse(readFileSync(setsFile, 'utf8')) as { set_code: string; tcg_date?: string }[])
+    if (/^(19|20)\d\d-\d\d-\d\d$/.test(s.tcg_date ?? '') && s.tcg_date! >= '1999' && !(dates[s.set_code] <= s.tcg_date!)) dates[s.set_code] = s.tcg_date!
+const dateOf = (code: string) => dates[code.split('-')[0]] ?? ''
+
 const cards = src
   .filter((c) => c.name.en && (released(c.limit_regulation?.tcg) || released(c.limit_regulation?.ocg)))
   .sort((a, b) => (a.name.en! < b.name.en! ? -1 : a.name.en! > b.name.en! ? 1 : (b.sets?.en?.length ?? 0) - (a.sets?.en?.length ?? 0)))
@@ -47,6 +54,8 @@ const byName = new Map(cards.map((c) => [c.name.en!, idOf(c)]))
 const rows = cards.map((c): RawYgo['cards'][number] => {
   const same = c.text.en?.match(/card's name is always treated as "([^"]+)"/)?.[1]
   const codes = [...new Set([...(c.sets?.en ?? []), ...(c.sets?.pt ?? [])].map((p) => print(p.set_number)).filter(Boolean))]
+    // A primeira é a coleção em que a carta saiu; sem data conhecida, vai para o fim.
+    .sort((a, b) => (dateOf(a) || '9').localeCompare(dateOf(b) || '9'))
   return [
     idOf(c),
     c.konami_id ?? 0,
@@ -79,8 +88,8 @@ if (artsFile && existsSync(artsFile)) {
   }
 }
 
-const setNames: Record<string, string> = {}
-for (const c of cards) for (const p of c.sets?.en ?? []) if (p.set_number) setNames[p.set_number.split('-')[0]] ??= p.set_name
+const setNames: RawYgo['sets'] = {}
+for (const c of cards) for (const p of c.sets?.en ?? []) if (p.set_number) setNames[p.set_number.split('-')[0]] ??= [p.set_name, dateOf(p.set_number)]
 
 const limits: RawLimits[] = []
 for (const f of ['tcg', 'ocg', 'genesys']) {

@@ -1,5 +1,5 @@
 import type { GameDef, TokenTool } from '../types'
-import { YGO_ART } from './art'
+import { YGO_ART, YGO_RATIO } from './art'
 
 const label = (text: string, color: string, hint?: string): TokenTool & { hint?: string } => ({ kind: 'label', text, color, ...(hint && { hint }) })
 const counter = (value: number, color: string): TokenTool => ({ kind: 'count', value, color })
@@ -72,6 +72,7 @@ export const yugioh: GameDef = {
   images: () => [],
   index: '/yugioh/index',
   artWindow: YGO_ART,
+  cardRatio: YGO_RATIO,
   mat: { near: 'Zonas de Magia e Armadilha', test: 'Coloque um monstro em pé e outro deitado, em posição de defesa.' },
   rules: () => import('./rules'),
   load: () => import('./data'),

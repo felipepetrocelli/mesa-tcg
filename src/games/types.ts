@@ -78,6 +78,8 @@ export type GameDef = {
   index: string | null
   /** O índice foi feito só com a ilustração (`artFeature`): janela dela na carta em pé [x0, y0, x1, y1]. Para jogos em que as cartas dividem a mesma moldura. */
   artWindow?: ArtWindow
+  /** Altura dividida pela largura da carta de papel. Sem ele, 63 × 88 mm. */
+  cardRatio?: number
   /** Assistente da câmera: o que fica perto do jogador ("Banco") e o que pôr na mesa para testar. */
   mat?: { near: string; test: string }
   /** Guia de regras em português: só baixa quando o jogador abre. */
@@ -117,6 +119,10 @@ export type GameData = {
   sets: () => Promise<{ code: string; name: string; date: string }[]>
   /** Coleção da carta (`code` de `sets`). */
   setOf: (c: Card) => string
+  /** Jogos com uma carta só para todas as reimpressões: a carta também saiu nesta coleção? Sem isto, vale `setOf`. */
+  inSet?: (c: Card, set: string) => boolean
+  /** Gráfico do deck por `Card.cost`. Sem isto: "Curva de custo". */
+  curve?: { title: string; each: string }
   formats: { id: string; label: string; hint: string }[]
   /** A carta vale no formato? Se não, o motivo. */
   cardIssue: (c: Card, format: string) => string | null
@@ -135,6 +141,8 @@ export type GameData = {
   toText: (d: DeckList, byId: Map<string, Card>) => string
   /** Exemplo do que dá para colar em "Importar". */
   importHint: string
+  /** Exemplo de código na busca. Sem isto, o fim do `importHint`. */
+  codeHint?: string
   /** Números do deck que ajudam a montar ("Energia: 12"). */
   stats: (d: DeckList, byId: Map<string, Card>) => [label: string, value: string][]
   /** Legenda curta da carta na lista ("SVI 181"). */

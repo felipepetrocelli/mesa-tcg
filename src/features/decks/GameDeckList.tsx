@@ -43,10 +43,10 @@ export function GameDeckList({ deck, data, byId, format, problems, part, onPart,
       <div className="db-stats">
         {costs.length > 0 && (
           <div className="st-block">
-            <span className="st-title">Curva de custo</span>
+            <span className="st-title">{data?.curve?.title ?? 'Curva de custo'}</span>
             <div className="st-curve">
               {curve.map((n, k) => (
-                <div key={k} className="st-bar" title={`Custo ${k === 10 ? '10+' : k}: ${n} cartas`}>
+                <div key={k} className="st-bar" title={`${data?.curve?.each ?? 'Custo'} ${k === 10 ? '10+' : k}: ${n} cartas`}>
                   <span className="st-n">{n || ''}</span>
                   <i style={{ height: `${(n / top) * 100}%` }} />
                   <span className="st-k">{k === 10 ? '10+' : k}</span>

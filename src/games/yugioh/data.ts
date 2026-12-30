@@ -31,7 +31,8 @@ export type RawYgo = {
   ][]
   /** Código de arte alternativa → id. */
   alts: Record<string, string>
-  sets: Record<string, string>
+  /** Código → nome e dia do lançamento no TCG ('' = não se sabe). */
+  sets: Record<string, [name: string, date: string]>
 }
 /** Limite de cópias (0 a 2) ou pontos do Genesys, pelo id da Konami. */
 export type RawLimits = { format: 'tcg' | 'ocg' | 'genesys'; date: string; regulation: Record<string, number> }
@@ -46,6 +47,9 @@ const REMOTE = new Set(
     'Flower Cardian Peony with Butterfly', "Goddess Skuld's Oracle", 'Parasite Paracide', 'Senri Eye', 'Spell Vanishing', 'SPYRAL GEAR - Drone', 'Transmission Gear',
   ].map(fold),
 )
+
+/** Coleção anunciada que ainda não saiu fica no fim da lista, sem data; no dia do lançamento vira novidade. */
+const released = (date: string) => (date <= new Date().toISOString().slice(0, 10) ? date : '')
 
 const nameOf = (c: Card) => c.enName ?? c.name
 const has = (c: Card, t: string) => c.types.includes(t)
@@ -302,8 +306,11 @@ const yugiohData: GameData = {
       { id: 'limit', label: 'Lista do TCG', options: [['0', pick('Proibida', 'Forbidden')], ['1', 'Limitada (1)'], ['2', 'Semilimitada (2)']], test: (c, v) => regulation(c, 'tcg') === Number(v) },
     ]
   },
-  sets: async () => Object.entries((await loadRaw()).sets).map(([code, name]) => ({ code, name: `${name} (${code})`, date: '' })),
+  sets: async () => Object.entries((await loadRaw()).sets).map(([code, [name, date]]) => ({ code, name: `${name} (${code})`, date: released(date) })),
   setOf: (c) => c.packId,
+  // Uma carta só no catálogo, com os códigos de todas as coleções em que ela saiu.
+  inSet: (c, set) => ` ${c.more?.prints}`.includes(` ${set}-`),
+  curve: { title: 'Monstros por Nível', each: 'Nível' },
   formats: FORMATS,
   cardIssue,
   issues(d, byId, format) {
@@ -381,6 +388,7 @@ const yugiohData: GameData = {
   // Não há troca de mão no Yu-Gi-Oh!.
   hand: { mulligans: 0, hint: 'Quem começa não compra carta nem ataca no primeiro turno.' },
   importHint: '3 Ash Blossom & Joyous Spring',
+  codeHint: 'LOB-005',
   stats(d, byId) {
     const list = rows(d, byId)
     const main = (cat: string) => String(sum(list, (r) => r.part === 'main' && r.c.category === cat))
@@ -394,7 +402,7 @@ const yugiohData: GameData = {
       ...(remote.length ? [['Proibidas no duelo por câmera oficial', remote.join(', ')] as [string, string]] : []),
     ]
   },
-  tag: (c) => String(c.more?.prints).split(' ')[0] || c.id.slice(4),
+  tag: (c) => String(c.more?.prints).split(' ').find((p) => p && !p.includes('?')) ?? c.id.slice(4),
   facts(c) {
     const lvl = isLink(c) ? 'Link' : has(c, 'Xyz') ? 'Classe' : 'Nível'
     const limit = regulation(c, 'tcg')

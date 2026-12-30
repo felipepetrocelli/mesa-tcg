@@ -44,15 +44,15 @@ function luminance(img: Img, W: number, H: number) {
   return out
 }
 
-/** Procura os retângulos de carta. `size`: altura esperada da carta (px do quadro), quando já se sabe. */
-export function findCardRects(img: Img, max = 200, size = 0): CardRect[] {
+/** Procura os retângulos de carta. `size`: altura esperada da carta (px do quadro), quando já se sabe. `ratio`: altura dividida pela largura da carta do jogo. */
+export function findCardRects(img: Img, max = 200, size = 0, ratio = CARD_RATIO): CardRect[] {
   const W = Math.min(WORK_W, img.width)
   const f = img.width / W
   const H = Math.floor(img.height / f)
   const L = luminance(img, W, H)
   const cands: CardRect[] = []
   const lo = size ? (size / f) * 0.85 : 0.15 * Math.min(W, H), hi = size ? (size / f) * 1.18 : 0.55 * Math.min(W, H)
-  for (let deg = -MAX_DEG; deg <= MAX_DEG; deg += STEP_DEG) searchAngle(L, W, H, (deg * Math.PI) / 180, lo, hi, cands)
+  for (let deg = -MAX_DEG; deg <= MAX_DEG; deg += STEP_DEG) searchAngle(L, W, H, (deg * Math.PI) / 180, lo, hi, ratio, cands)
   cands.sort((a, b) => b.s - a.s)
   const kept: CardRect[] = []
   for (const c of cands) {
@@ -66,7 +66,7 @@ export function findCardRects(img: Img, max = 200, size = 0): CardRect[] {
 const EDGE = 7 // degrau mínimo de brilho para contar como borda
 const FULL = 16 // a partir daqui a borda conta inteira
 
-function searchAngle(L: Float32Array, W: number, H: number, ang: number, lo: number, hi: number, out: CardRect[]) {
+function searchAngle(L: Float32Array, W: number, H: number, ang: number, lo: number, hi: number, ratio: number, out: CardRect[]) {
   const c = Math.cos(ang), s = Math.sin(ang)
   // Quadro girado de -ang: uma carta torta em `ang` fica reta aqui.
   const RW = Math.ceil(W * Math.abs(c) + H * Math.abs(s)), RH = Math.ceil(W * Math.abs(s) + H * Math.abs(c))
@@ -104,7 +104,7 @@ function searchAngle(L: Float32Array, W: number, H: number, ang: number, lo: num
   const score = new Float32Array(RW * RH)
   for (const land of [false, true])
     for (let ch = lo; ch <= hi; ch *= 1.07) {
-      const w = Math.round(land ? ch : ch / CARD_RATIO), h = Math.round(land ? ch / CARD_RATIO : ch)
+      const w = Math.round(land ? ch : ch / ratio), h = Math.round(land ? ch / ratio : ch)
       const mx = Math.round(w * 0.08), my = Math.round(h * 0.08) // cantos arredondados ficam de fora
       const lw = w - 2 * mx, lh = h - 2 * my
       if (w >= RW - 2 || h >= RH - 2) continue

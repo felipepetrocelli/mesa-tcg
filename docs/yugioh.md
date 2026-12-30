@@ -4,7 +4,7 @@ Só com cartas físicas. Segue a base de `docs/JOGOS.md`.
 
 ## Fonte das cartas
 - Nomes, números, códigos das coleções e textos: [YAML Yugi](https://github.com/DawnbrandBots/yaml-yugi), banco aberto atualizado todo dia. Traz os nomes oficiais em português; os textos não são usados.
-- `npx tsx scripts/yugioh-catalog.ts <pasta data/cards> [artes.json]` gera `public/yugioh/cards.json` e `limits.json`. Rode quando sair coleção.
+- `npx tsx scripts/yugioh-catalog.ts <pasta data/cards> [artes.json] [colecoes.json]` gera `public/yugioh/cards.json` e `limits.json`. `artes.json` e `colecoes.json` (dia de cada lançamento) são o `cardinfo.php` e o `cardsets.php` do YGOPRODeck. Rode quando sair coleção.
 - Lista de proibidas e pontos do Genesys: o app confere sozinho se saiu uma mais nova ([yaml-yugi-limit-regulation](https://github.com/DawnbrandBots/yaml-yugi-limit-regulation)); sem internet, usa a que veio com ele.
 
 ## Regras seguidas
@@ -25,4 +25,8 @@ Conferido em 30/12/2026. Não achamos uma regra da Konami para apps de fãs. Os 
 ## Reconhecimento pela câmera
 - `scripts/yugioh-index.ts` calcula o índice só com a janela da ilustração (`art.ts`, `artFeature` em `vision.ts`), porque as cartas dividem quase a mesma moldura.
 - Medido em 30/12/2026 com 14.936 fotos no índice e 900 consultas simuladas (luz, reflexo, desfoque, cantos tortos; carta com 100, 140 e 190 px). Certas com nota 0,8 e folga 0,1: 93% a 95% só com a arte, contra 64% a 68% com a carta inteira. Nenhuma errada nesse critério. Ainda falta testar com câmera e cartas de verdade.
+- A carta é mais estreita que as dos outros jogos (59 × 86 mm): `cardRatio` do jogo ajusta a busca no playmat desenhado.
+- O verso entra no índice como "não é carta" (`-`): monstro baixado e armadilha virada não viram outra carta. Cinco cartas novas ainda não têm foto no banco (vem o verso no lugar) e ficam fora até o índice ser refeito.
+- Mesas montadas com fotos de cartas (em pé, deitadas, de cabeça para baixo e viradas) sobre as duas fotos dos playmats desenhados do Felipe: 156 de 156 certas e nada lido onde não havia carta. No liso, 78 de 78.
+- `tests/unit/yugiohVision.test.ts` usa desenhos feitos na hora, porque foto de carta não entra no repositório.
 - Fotos: YGOPRODeck, que pede para baixar cada uma só uma vez e não usar o link direto no site.

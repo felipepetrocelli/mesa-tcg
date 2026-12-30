@@ -17,6 +17,7 @@ export type NewsItem = {
  * Função nova ⇒ uma entrada no começo, no mesmo envio que publica a função. Passou de umas 20? Tire as últimas.
  */
 export const NEWS: NewsItem[] = [
+  { id: 'yugioh', icon: 'cards', title: 'Yu-Gi-Oh! no app', text: 'Escolha Yu-Gi-Oh! no topo da tela inicial: decks (com .ydk), coleção e duelo pela câmera, com Pontos de Vida e marcadores.', go: 'jogo' },
   { id: 'pokemon', icon: 'cards', title: 'Pokémon TCG no app', text: 'Escolha Pokémon no topo da tela inicial: decks, coleção e partida pela câmera, com prêmios, dano e condições especiais.', go: 'jogo' },
   { id: 'so-cartas-fisicas', icon: 'camera', title: 'Agora só com cartas físicas', text: 'O deck virtual, o robô e os treinos saíram do app. Seus decks, coleção, histórico e pontos continuam aqui.', go: 'online' },
   { id: 'foto-stories', icon: 'image', title: 'Foto da mesa nos stories', text: 'Venceu com cartas físicas? “Compartilhar vitória” agora traz os Líderes, o placar e uma foto da sua mesa, que você escolhe.', go: 'historico' },

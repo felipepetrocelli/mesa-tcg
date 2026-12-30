@@ -10,7 +10,7 @@ export const countFilters = (f: CardFilter) => [f.cat, f.colors.length, f.set, .
 export function matches(c: Card, f: CardFilter, data: GameData, filters: Filter[]): boolean {
   if (f.cat && c.category !== f.cat) return false
   if (f.colors.length && !c.colors.some((x) => f.colors.includes(x))) return false
-  if (f.set && data.setOf(c) !== f.set) return false
+  if (f.set && !(data.inSet ? data.inSet(c, f.set) : data.setOf(c) === f.set)) return false
   return filters.every((x) => !f.more[x.id] || x.test(c, f.more[x.id]))
 }
 

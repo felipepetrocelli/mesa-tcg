@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { isCardId } from '../../shared/games.ts'
 import ygo, { coverOf, printCode, readCatalog, toYdk, type RawLimits, type RawYgo } from '../../src/games/yugioh/data.ts'
+import { yugioh } from '../../src/games/yugioh/index.ts'
 import type { DeckList } from '../../src/games/types.ts'
 
 const raw = JSON.parse(readFileSync('public/yugioh/cards.json', 'utf8')) as RawYgo
@@ -96,6 +97,26 @@ test('busca: nome nos dois idiomas, código de 8 números e código da coleção
   assert.equal(printCode('lob-en005'), 'LOB-005')
   assert.equal(printCode('SDY-006'), 'SDY-006')
   assert.ok(ygo.search(all, 'LOB-EN005', 5).some((c) => c.enName === 'Dark Magician'))
+})
+
+test('sem foto nem texto da Konami: a carta leva ao banco oficial', () => {
+  const dm = byId.get('ygo:46986414')!
+  assert.deepEqual(yugioh.images(dm as never), [])
+  assert.equal(ygo.text, undefined)
+  assert.match(ygo.official!.url(dm)!, /^https:\/\/www\.db\.yugioh-card\.com\//)
+  assert.ok(!JSON.stringify(raw).includes('ygoprodeck'))
+})
+
+test('coleções: com data, e a carta aparece em todas em que saiu', async () => {
+  assert.deepEqual(raw.sets.LOB, ['Legend of Blue Eyes White Dragon', '2002-03-08'])
+  // Sem data, a tela inicial avisava que as 656 coleções eram novas.
+  assert.ok(Object.values(raw.sets).filter(([, d]) => !d).length < 30)
+  globalThis.fetch = async () => new Response(JSON.stringify(raw))
+  const today = new Date().toISOString().slice(0, 10)
+  assert.ok((await ygo.sets()).every((s) => s.date <= today))
+  const dm = byId.get('ygo:46986414')!
+  assert.equal(ygo.tag(find('Stardust Dragon')), 'TDGS-040')
+  assert.deepEqual(['LOB', 'SDY', 'JUSH'].map((s) => ygo.inSet!(dm, s)), [true, true, false])
 })
 
 test('capa, filtros e dados da carta', () => {

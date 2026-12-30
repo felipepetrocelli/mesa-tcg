@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 // Reconhecimento, sem as cartas: recog.worker.ts traz o índice de One Piece embutido; recogGame.worker.ts baixa o do jogo escolhido.
 import { artFeature, ART_W, ART_H, detectCards, warpCard, feature, contrast, quantize, flipQuad, rotQuad, normFeat, FEAT_LEN, FEAT_W, FEAT_H, type Img, type Quad, type Detection, type ArtWindow } from './vision'
-import { findCardRects, cardQuad, sameSpot, type CardRect } from './cardFinder'
+import { findCardRects, CARD_RATIO, cardQuad, sameSpot, type CardRect } from './cardFinder'
 
 /** Índice em uso (setIndex). Um id pode ter várias fotos. */
 let ids: string[] = []
@@ -17,6 +17,8 @@ const cardOf = (id: string) => sameCard.get(id) ?? baseOf(id)
 
 /** O índice em uso compara só esta janela da carta (a ilustração); null = a carta inteira. */
 let art: ArtWindow | null = null
+/** Altura dividida pela largura da carta do jogo. */
+let ratio = CARD_RATIO
 const featOf = (img: Img, q: Quad) => (art ? artFeature(img, q, art) : feature(warpCard(img, q, 0.05)))
 
 /** Cartas ensinadas pelo jogador (correções), vistas pela própria câmera. */
@@ -214,7 +216,7 @@ const cardSize: Record<Side, number> = { opp: 0, mine: 0 }
 function finderMode(small: Img, full: Img, sc: number, size = 0): { cards: RecogResult[]; size: number } {
   type C = { r: CardRect; top: Match[] }
   const first: C[] = []
-  for (const r of findCardRects(small, 160, size)) {
+  for (const r of findCardRects(small, 160, size, ratio)) {
     const f = quickFeature(small, r)
     const a = match(f, 8), b = match(art ? quickFeature(small, flipRect(r)) : flipFeature(f), 8)
     first.push(a[0].score >= b[0].score ? { r, top: a } : { r: flipRect(r), top: b })
@@ -267,8 +269,8 @@ function finderMode(small: Img, full: Img, sc: number, size = 0): { cards: Recog
 function fitRect(img: Img, start: CardRect, pool: Set<string>): CardRect {
   let best = start, score = -1
   const test = (r: CardRect) => {
-    const ratio = r.h / r.w
-    if (ratio < 1.2 || ratio > 1.52) return
+    const off = r.h / r.w / ratio
+    if (off < 0.86 || off > 1.089) return
     const v = matchPool(quickFeature(img, r), pool, 1)[0].score
     if (v > score + 1e-4) { score = v; best = r }
   }
@@ -351,7 +353,7 @@ function pixels(bmp: ImageBitmap, w: number, h: number): Img {
 }
 
 type In =
-  | { type: 'index'; url: string | null; art?: ArtWindow }
+  | { type: 'index'; url: string | null; art?: ArtWindow; ratio?: number }
   | { type: 'frame'; bmp: ImageBitmap; id: number; side: Side }
   | { type: 'learned'; entries: { id: string; feat: number[]; s?: boolean }[] }
   | { type: 'extra'; entries: { id: string; feat: number[] }[] }
@@ -418,6 +420,7 @@ self.onmessage = (e: MessageEvent<In>) => {
   const m = e.data
   if (m.type === 'index') {
     art = m.art ?? null
+    ratio = m.ratio ?? CARD_RATIO
     const start = () => {
       const list = early
       early = []
@@ -479,9 +482,10 @@ self.onmessage = (e: MessageEvent<In>) => {
   ;(self as unknown as Worker).postMessage({ id, results: out })
 }
 
-/** Testes: índice feito só com a ilustração. */
-export function setArtForTest(w: ArtWindow | null) {
+/** Testes: índice feito só com a ilustração e carta de outro formato. */
+export function setArtForTest(w: ArtWindow | null, r = CARD_RATIO) {
   art = w
+  ratio = r
 }
 /** Testes: foto do playmat vazio e correções do jogador. */
 export function setBgRefForTest(img: Img | null) {
