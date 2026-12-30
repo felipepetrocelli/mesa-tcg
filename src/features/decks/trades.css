@@ -1,0 +1,16 @@
+.trades .td-intro { max-width: 620px; }
+.trades .td-intro li { margin-bottom: 6px; }
+.trades .td-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.trades .td-top p { margin: 0; }
+.trades .td-top button { flex-shrink: 0; }
+.trades .td-warn { color: var(--accent-2); }
+.trades .col-dhead:disabled { opacity: 1; cursor: default; }
+.td-body { padding: 0 12px 12px; }
+.td-side h4 { margin: 10px 0 0; font-size: var(--fs-md); }
+.td-side .muted { margin: 4px 0; }
+.td-card { display: flex; flex-direction: column; padding: 0 0 6px; border: 2px solid transparent; text-align: center; font-weight: 400; }
+.td-card.picked { border-color: var(--accent-2); }
+.td-card small { font-size: var(--fs-xs); margin: 0; }
+.td-need { color: var(--accent-2); font-weight: 700; }
+.td-msg { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+.td-msg textarea { flex: 1 1 260px; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px; font: inherit; }

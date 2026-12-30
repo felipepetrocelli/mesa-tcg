@@ -11,13 +11,17 @@ import { useWindow } from '../../shared/windows'
 import { MissingCards } from './MissingCards'
 import { CameraAdd } from './CameraAdd'
 import { ExportList } from './ExportList'
+import { TradesPanel } from './TradesPanel'
 
 type Props = {
   /** Decks do jogador e decks prontos. */
   decks: Deck[]
   session: Session | null
+  /** Aba que abre primeiro. */
+  start?: CollectionTab
   onClose: () => void
 }
+export type CollectionTab = 'cards' | 'decks' | 'trades'
 
 const COLORS: [string, string][] = [
   ['Red', 'Vermelho'],
@@ -32,11 +36,11 @@ const setOf = (id: string) => id.split('-')[0]
 const setRank = (x: string) => ['OP', 'EB', 'PRB', 'ST'].findIndex((p) => x.startsWith(p)) >>> 0
 
 /** Coleção: marcar as cartas que você tem e ver o que falta para cada deck. */
-export function CollectionView({ decks, session, onClose }: Props) {
+export function CollectionView({ decks, session, start = 'cards', onClose }: Props) {
   const { owned, sync, change } = useCollection(session)
   const [all, setAll] = useState<Card[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  const [tab, setTab] = useState<'cards' | 'decks'>('cards')
+  const [tab, setTab] = useState<CollectionTab>(start)
   const [q, setQ] = useState('')
   const [set, setSet] = useState('')
   const [color, setColor] = useState('')
@@ -125,7 +129,7 @@ export function CollectionView({ decks, session, onClose }: Props) {
         <h2>
           <Icon name="library" /> Minha coleção
         </h2>
-        <Tabs value={tab} onChange={setTab} items={[{ id: 'cards', label: 'Minhas cartas' }, { id: 'decks', label: 'O que falta nos decks' }]} />
+        <Tabs value={tab} onChange={setTab} items={[{ id: 'cards', label: 'Minhas cartas' }, { id: 'decks', label: 'O que falta nos decks' }, { id: 'trades', label: 'Trocas' }]} />
         <span className="spacer" />
         <span className="muted small col-sync">
           {sync === 'saving' ? 'salvando…' : sync === 'saved' ? 'salva na sua conta' : sync === 'error' ? 'não salvou na conta; guardada neste navegador' : 'guardada só neste navegador'}
@@ -225,6 +229,8 @@ export function CollectionView({ decks, session, onClose }: Props) {
             {all && !found.length && <p className="muted db-more">Nenhuma carta com esses filtros.</p>}
           </div>
         </>
+      ) : tab === 'trades' ? (
+        <TradesPanel session={session} byId={byId} sync={sync} copies={copies} />
       ) : (
         <div className="col-decks">
           <p className="muted small">Cada deck é comparado sozinho com a coleção: a mesma carta pode contar para mais de um deck. Toque num deck para ver o que falta.</p>
