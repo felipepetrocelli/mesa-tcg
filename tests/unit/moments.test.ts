@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addLife, duration, trim, type Moment } from '../../src/features/summary/moments.ts'
+import { addLife, bestShot, duration, myShots, trim, type Moment } from '../../src/features/summary/moments.ts'
 
 const S = 1000
 test('dano: cliques seguidos viram um momento, e clique desfeito não conta', () => {
@@ -28,4 +28,17 @@ test('limite de fotos: ficam o começo, o fim e os danos; as viradas de turno sa
 
 test('duração', () => {
   assert.deepEqual([20 * S, 48 * 60 * S, 65 * 60 * S].map(duration), ['menos de 1 min', '48 min', '1 h 05 min'])
+})
+
+test('stories: só fotos da minha mesa; sugere o último golpe no oponente e, sem ele, o fim', () => {
+  const pic = new Blob(['x'])
+  const at = (n: number, m: Partial<Moment>): Moment => ({ at: n, turn: n, kind: 'turn', mine: pic, opp: pic, ...m })
+  const hit = at(2, { kind: 'life', life: [{ who: 'opp', from: 2, to: 1 }] })
+  const list = [at(1, { kind: 'start' }), hit, at(3, { kind: 'life', life: [{ who: 'me', from: 2, to: 1 }] }), at(4, { mine: undefined }), at(5, { kind: 'end' })]
+  const mine = myShots(list)
+  assert.deepEqual(mine.map((m) => m.at), [1, 2, 3, 5])
+  assert.ok(mine.every((m) => !m.opp), 'a mesa do oponente foi junto')
+  assert.equal(bestShot(mine)?.at, 2)
+  assert.equal(bestShot(mine.filter((m) => m.at !== 2))?.at, 5)
+  assert.equal(bestShot([]), undefined)
 })

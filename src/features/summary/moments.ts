@@ -51,6 +51,13 @@ export function trim(list: Moment[], max = MAX_MOMENTS): Moment[] {
   return out
 }
 
+/** Fotos que podem ir para os stories: só as da minha mesa. O oponente aceitou o resumo nos dois aparelhos, não uma imagem pública. */
+export const myShots = (list: Moment[]): Moment[] => list.filter((m) => m.mine).map((m) => ({ ...m, opp: undefined }))
+
+/** A foto sugerida: o último golpe no oponente; sem ele, o fim; sem fim, a mais recente. */
+export const bestShot = (list: Moment[]): Moment | undefined =>
+  list.findLast((m) => m.life?.some((d) => d.who === 'opp')) ?? list.findLast((m) => m.kind === 'end') ?? list.at(-1)
+
 /** Duração para o jogador: "48 min", "1 h 05 min". */
 export function duration(ms: number): string {
   const min = Math.round(ms / 60_000)
