@@ -17,6 +17,7 @@ export type NewsItem = {
  * Função nova ⇒ uma entrada no começo, no mesmo envio que publica a função. Passou de umas 20? Tire as últimas.
  */
 export const NEWS: NewsItem[] = [
+  { id: 'exportar-colecao', icon: 'download', title: 'Exportar a coleção', text: 'Em “Minha coleção”, clique em “Exportar” e copie a lista das suas cartas, pronta para colar na Liga One Piece.', go: 'colecao' },
   { id: 'video-lento', icon: 'camera', title: 'Vídeo com menos travadas', text: 'Com a internet fraca, a imagem fica mais simples para não travar. E o app avisa quem está com o vídeo lento, e por quê.', go: 'online' },
   { id: 'celular-camera', icon: 'camera', title: 'Celular como câmera', text: 'Jogue no computador e filme a mesa com o celular: em “Sua câmera”, clique em “Usar o celular como câmera” e leia o QR code.', go: 'online' },
   { id: 'resumo-camera', icon: 'image', title: 'Resumo da partida por câmera', text: 'Jogou com cartas físicas? No fim aparecem os Líderes, a Vida, a duração e fotos da mesa. Depois, fica no histórico.', go: 'historico' },

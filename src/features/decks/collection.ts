@@ -89,6 +89,49 @@ export function deckProgress(d: Pick<Deck, 'leader' | 'cards'>, owned: Cards): D
   return r
 }
 
+/** `liga`: como a Liga One Piece escreve; `name`: "3 Nami"; `both`: "3 Nami (OP01-016)"; `code`: "3 OP01-016". */
+export type ListFormat = 'liga' | 'name' | 'both' | 'code'
+/** O cadastro por lista da Liga One Piece aceita até 110 linhas de cada vez. */
+export const LIGA_MAX = 110
+
+/** Coleções em que a Liga põe o número no nome repetido: EB e do OP05 em diante. OP01 a OP04, ST e promos vão sem. */
+const ligaNumbers = (set: string) => set.startsWith('EB') || (set.startsWith('OP') && Number(set.slice(2)) >= 5)
+/** Exceções que a Liga recusou com número, embora outras da mesma coleção passem. */
+const LIGA_PLAIN = new Set([
+  ...['EB05-061', 'OP05-002', 'OP05-034'],
+  ...['OP13-003', 'OP13-028', 'OP13-064', 'OP13-065', 'OP13-100', 'OP13-108', 'OP13-120'],
+  ...['OP16-032', 'OP16-048', 'OP16-060', 'OP16-085', 'OP17-042', 'OP17-079', 'OP18-017', 'OP18-092'],
+])
+
+/**
+ * Nome da carta como a Liga One Piece aceita. Lá o número só aparece quando a mesma coleção tem outra
+ * carta com o mesmo nome: "Nami" (OP01-016), mas "Monkey.D.Luffy (060)" (OP05-060 e OP05-119).
+ * O site não tem lista pública: a regra veio dos nomes que ele aceitou e recusou nos testes de 29/12/2026.
+ */
+export function ligaNames(byId: Map<string, { name: string }>): (id: string) => string | undefined {
+  const key = (id: string, name: string) => `${id.split('-')[0]}|${name}`
+  const same = new Map<string, number>()
+  for (const [id, c] of byId) if (id === baseOf(id)) same.set(key(id, c.name), (same.get(key(id, c.name)) ?? 0) + 1)
+  return (id) => {
+    const name = byId.get(id)?.name
+    const [set, n] = id.split('-')
+    return name && ligaNumbers(set) && !LIGA_PLAIN.has(id) && (same.get(key(id, name)) ?? 0) > 1 ? `${name} (${n})` : name
+  }
+}
+
+/** Coleção em texto, uma carta por linha, por ordem de código. Cartas que ficam com o mesmo texto viram uma linha. */
+export function collectionLines(owned: Cards, byId: Map<string, { name: string }>, format: ListFormat): string[] {
+  const nameOf = format === 'liga' ? ligaNames(byId) : (id: string) => byId.get(id)?.name
+  const lines = new Map<string, number>()
+  for (const id of Object.keys(owned).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))) {
+    if (!owned[id]) continue
+    const name = nameOf(id)
+    const label = !name || format === 'code' ? id : format === 'both' ? `${name} (${id})` : name
+    lines.set(label, (lines.get(label) ?? 0) + owned[id])
+  }
+  return [...lines].map(([label, n]) => `${n} ${label}`)
+}
+
 /** Marca como suas todas as cartas do deck (sem diminuir o que já estava marcado). */
 export function ownDeck(d: Pick<Deck, 'leader' | 'cards'>, owned: Cards): Cards {
   return Object.fromEntries(Object.entries(deckNeeds(d)).map(([id, n]) => [id, Math.max(n, owned[id] ?? 0)]))
