@@ -58,4 +58,6 @@ export default {
   'No seu vídeo, clique em “Ler minhas cartas” e passe o mouse numa carta para ver o texto dela em português ou inglês': 'On your video, click “Read my cards” and hover over a card to see its text in Portuguese or English',
   'Câmera sem ler os DON!!': 'Camera skips DON!! cards',
   'O app marcou um DON!! como carta? Clique no contorno, depois em “Não é essa carta? Corrigir” e em “É DON!! ou não é carta”': 'Did the app mark a DON!! as a card? Click the outline, then “Not this card? Correct it” and “It\'s a DON!! or not a card”',
+  'Coleção pela câmera': 'Collection by camera',
+  'Em “Minha coleção”, clique em “Somar pela câmera”, espalhe as cartas na mesa e o app anota quais são': 'In “My collection”, click “Add by camera”, spread your cards on the table and the app notes which ones they are',
 }
