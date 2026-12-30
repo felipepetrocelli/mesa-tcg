@@ -96,8 +96,8 @@ export const LIGA_MAX = 110
 
 /** Coleções em que a Liga põe o número no nome repetido: EB e do OP05 em diante. OP01 a OP04, ST e promos vão sem. */
 const ligaNumbers = (set: string) => set.startsWith('EB') || (set.startsWith('OP') && Number(set.slice(2)) >= 5)
-/** Exceções que a Liga recusou com número. */
-const LIGA_PLAIN = new Set(['OP13-120'])
+/** Exceções que a Liga recusou com número, embora outras da mesma coleção passem. */
+const LIGA_PLAIN = new Set(['OP13-003', 'OP13-028', 'OP13-064', 'OP13-065', 'OP13-100', 'OP13-108', 'OP13-120'])
 
 /**
  * Nome da carta como a Liga One Piece aceita. Lá o número só aparece quando a mesma coleção tem outra
