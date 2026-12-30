@@ -619,6 +619,12 @@ button.mini, .a-btns .mini { font-size: var(--fs-xs); padding: 2px 8px; }
 .hp-bar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
 .hp-bar button { padding: 4px 10px; font-size: var(--fs-sm); }
 .hp-grow { flex: 1; }
+/* Celular estreito (360px): bandeiras, Travar e o X cabem na coluna do texto. */
+@media (max-width: 400px) {
+  .hover-preview.touch .hp-bar { gap: 3px; padding: 6px 4px; }
+  .hover-preview.touch .hp-bar button { min-width: 0; min-height: 34px; padding: 4px 5px; }
+  .hover-preview.touch .hp-bar .lang-flags { gap: 2px; }
+}
 .hp-hint { padding: 5px 14px; border-top: 1px solid var(--border); color: var(--muted); font-size: var(--fs-xs); }
 .hp-hint kbd { border: 1px solid var(--border-2); border-radius: 4px; padding: 0 5px; font: inherit; color: #ccd7ec; }
 /* Travada: aceita clique e rolagem, e o jogador arrasta pela imagem ou pela barra de cima. */
@@ -1035,6 +1041,8 @@ button.don-chip:hover { outline: 2px solid var(--accent-2); }
   body.mob-side-open .side2 { right: 0; }
   .mob-nav { display: grid; place-items: center; position: fixed; top: 6px; right: 6px; z-index: 95; width: 40px; height: 40px; border-radius: 12px; font-size: var(--fs-lg); background: rgba(20,26,44,.92); border: 1px solid var(--border-2); color: #fff; padding: 0; }
   .mob-nav.on { background: #3b4bd8; }
+  /* O aviso da mão inicial não passa por baixo do botão do menu. */
+  .vplay-setup { padding-right: 52px; }
   .mob-shade { display: block; position: fixed; inset: 0; z-index: 84; background: rgba(0,0,0,.45); }
   /* turno e Passar turno sempre à mão, fora da gaveta */
   .topbar { flex-wrap: wrap; gap: 4px; padding: 4px 52px 4px 6px; font-size: var(--fs-sm); }
@@ -1213,6 +1221,9 @@ body:has(.lobby) {
 .profile { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
 .profile > .small-btn { align-self: flex-start; }
 .prof-head { display: flex; gap: 12px; align-items: center; }
+.prof-head > div { min-width: 0; }
+.prof-head .prof-report { flex: none; }
+@media (max-width: 400px) { .prof-head { flex-wrap: wrap; } .prof-head > div { flex: 1; } }
 .rk-user { display: inline-flex; align-items: center; gap: 8px; }
 .prof-report { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
 .prof-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -1315,6 +1326,8 @@ img { -webkit-touch-callout: none; }
 /* iPhone/iPad: segurar uma carta não seleciona texto nem começa o arrastar do sistema (o app tem o seu, em mouseDrag.ts);
    campo com letra menor que 16px faz a tela dar zoom sozinha. */
 @supports (-webkit-touch-callout: none) {
+  /* O Safari do iPhone aproxima a página ao tocar num campo com letra menor que 16px. */
+  .dialog :is(select, input, textarea), .db-frow select, .db-type { font-size: 16px !important; }
   [data-card-id], [draggable="true"], .tok { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   @media (hover: none) { [draggable="true"], [draggable="true"] img { -webkit-user-drag: none; } }
   input, select, textarea { font-size: 16px !important; }

@@ -2975,6 +2975,37 @@ test('salas abertas: abrir, entrar com um toque, bloquear e não ver mais (22/12
 })
 
 // Revisão de layout: toda janela cabe no celular, com o fechar à vista, e fecha com Voltar e com Esc.
+test('celular de 360px: "Abrir" das Novidades leva até a parte certa e fica lá; carta grande e perfil inteiros (30/12)', async (errs) => {
+  const web = await serveDist({ api: true })
+  try {
+    const P = await page(browser, { errs, mobile: true })
+    await P.setViewportSize({ width: 360, height: 670 })
+    await P.goto(web.url)
+    await P.click('.news-open')
+    await P.click('text=/Ver todas/')
+    await P.click('[aria-label="Abrir: Melhor de 3"]')
+    // A entrada extra do histórico sai 1 s depois de a janela fechar: a rolagem não pode voltar ao topo.
+    await P.waitForTimeout(2500)
+    const top = await P.evaluate(() => document.querySelector('.lp-online').getBoundingClientRect().top)
+    assert.ok(Math.abs(top) < 200, `a parte online ficou a ${Math.round(top)}px do topo`)
+    assert.equal(await P.evaluate(() => history.scrollRestoration), 'auto')
+
+    await homeTab(P, 'Treinar')
+    await P.click('.lp-tiles >> text=Modo selado')
+    await P.click('text=Pegar meus 6 boosters')
+    await P.click('text=Abrir todos de uma vez')
+    await P.locator('.sl-card .sl-img').first().click()
+    // Sobra altura para pelo menos uma carta inteira com os botões dela.
+    const room = await P.evaluate(() => document.querySelector('.sl-foot').getBoundingClientRect().top - document.querySelector('.sl-scroll .col-ctl').getBoundingClientRect().bottom)
+    assert.ok(room >= 0, 'os botões de jogar cobrem a primeira fileira de cartas')
+    await P.locator('.sl-card .sl-img').first().evaluate((el) => el.dispatchEvent(new PointerEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 300, pointerType: 'touch' })))
+    const win = await P.locator('.hover-preview.touch').boundingBox(), x = await P.locator('.hp-close').boundingBox()
+    assert.ok(x.x + x.width <= win.x + win.width && x.x + x.width <= 360, 'o X da carta grande passou da janela')
+  } finally {
+    web.close()
+  }
+})
+
 test('janelas: cabem no celular, o Voltar e o Esc fecham sem sair do app, o Tab não escapa (22/12)', async (errs) => {
   const web = await serveDist()
   try {

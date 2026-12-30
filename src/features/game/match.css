@@ -295,4 +295,6 @@
   .play .vhand > .hand-tools:has(.hand-concede) { flex-wrap: nowrap; }
   .play .vhand > .hand-tools:has(.hand-concede) button { flex: 1 1 auto; padding: 3px 5px; }
   .play .vhand > .hand-tools:has(.hand-concede) .icon { display: none; }
+  /* Contra o robô há também o Desfazer: três não cabem numa linha. */
+  .play .vhand > .hand-tools:has(.hand-concede):has(> button:nth-of-type(3)) { flex-wrap: wrap; }
 }
