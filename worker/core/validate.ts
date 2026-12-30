@@ -10,3 +10,6 @@ export const cleanId = (s: unknown) => String(s ?? '').replace(/[^a-z0-9]/gi, ''
 const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 /** Código de 6 letras para ligas e desafios. */
 export const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => ABC[b % ABC.length]).join('')
+/** O app é só para cartas físicas: recusa qualquer outro modo de jogo (ou modo ausente). Null se pode. */
+export const modeProblem = (env: { DIGITAL?: string }, mode: unknown): string | null =>
+  mode === 'fisico' || env.DIGITAL === '1' ? null : 'O deck virtual saiu do app. Recarregue a página para jogar com cartas físicas.'

@@ -1,7 +1,7 @@
 import { timeProblem } from '../../shared/meetups.ts'
 import { body, fail, json } from '../core/http.ts'
 import type { AuthCtx, Route } from '../core/router.ts'
-import { normUser } from '../core/validate.ts'
+import { modeProblem, normUser } from '../core/validate.ts'
 import { hasBlocked } from '../db/blocks.ts'
 import { K } from '../db/keys.ts'
 import { acceptMeetup, addMeetup, enterMeetup, listMeetups, moveMeetup, removeMeetup } from '../db/meetups.ts'
@@ -30,6 +30,8 @@ export const authRoutes: Route<AuthCtx>[] = [
     handler: notSuspended(async (c) => {
       const { env, user } = c
       const b = await body<{ to: string; at: number; mode: string }>(c.req)
+      const gone = modeProblem(env, b.mode)
+      if (gone) return fail(gone)
       const to = normUser(b.to)
       const problem = timeProblem(b.at)
       if (problem) return fail(problem)

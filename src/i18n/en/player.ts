@@ -40,4 +40,5 @@ export default {
   'Escolha salva': 'Choice saved',
   'Nenhum deck aparece no perfil por enquanto': 'No decks are shown on your profile yet',
   'Você ainda não tem decks. Monte um em “Meus decks” e volte aqui para mostrar no perfil': 'You have no decks yet. Build one in “My decks” and come back to show it on your profile',
+  'Com suas cartas físicas na câmera. Grátis, direto no navegador': "With your physical cards on camera. Free, right in your browser",
 } as Record<string, string>

@@ -30,6 +30,10 @@ Plano completo: veja o doc "Plano: mesa de TCG por câmera (One Piece)" no proje
 - Índice de reconhecimento: `scripts/build-index.ts` gera `src/data/` a partir das imagens do espelho [OharaTCG](https://github.com/CharmCompanion/OharaTCG) (cobre ~94% das cartas; faltam OP18, EB05, ST37 e ST38)
 - `scripts/test-recog.ts` testa detecção e reconhecimento numa foto da mesa
 
+## Jogo digital (desligado)
+
+O site é só para cartas físicas. Jogar com deck virtual, contra o robô, os treinos, as aulas, os desafios, o modo selado e as partidas em destaque saíram em 30/12/2026, por causa dos direitos autorais. O código continua aqui, desligado por `DIGITAL_ON` (`src/shared/digital.ts`), e só os testes ligam. Os dados já guardados dos jogadores não foram apagados. Detalhes em [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
 ## Jogar sem instalar nada
 
 Rode `npm run build:arquivo` (ou peça o arquivo pronto) e use `dist-arquivo/index.html`: é um único arquivo que abre com dois cliques no Chrome ou no Edge. Os dois jogadores precisam do arquivo. Um cria a sala e manda o **código** de 6 letras; o outro digita o código e entra.

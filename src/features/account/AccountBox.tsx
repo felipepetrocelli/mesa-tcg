@@ -9,6 +9,7 @@ import { Avatar } from '../profile/Avatar'
 import { myAvatar, useMyLook } from '../profile/look'
 import { RecoveryCode } from './RecoveryCode'
 import { PrivacyLink, TermsLink } from '../../shared/LegalLinks'
+import { DIGITAL_ON } from '../../shared/digital'
 
 type Props = {
   session: Session | null
@@ -102,7 +103,7 @@ export function AccountBox({ session, sync, syncError, onSession, onSignOut, onL
         {info?.suspended && (
           <div className="error account-note" role="status">
             <b>{suspendedText(info.suspended)}</b>
-            <p>Enquanto isso, você não entra na Partida rápida nem nas Salas abertas, não manda convites nem decks e não entra em ligas. Seus decks e os treinos contra o robô continuam funcionando.</p>
+            <p>{DIGITAL_ON ? 'Enquanto isso, você não entra na Partida rápida nem nas Salas abertas, não manda convites nem decks e não entra em ligas. Seus decks e os treinos contra o robô continuam funcionando.' : 'Enquanto isso, você não entra na Partida rápida nem nas Salas abertas, não manda convites nem decks e não entra em ligas. Seus decks continuam funcionando.'}</p>
             <p>Acha que foi engano? Escreva em “Bugs e sugestões” e explique o que aconteceu.</p>
           </div>
         )}

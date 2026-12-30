@@ -9,6 +9,7 @@ import { CardImg } from '../../shared/CardImg'
 import { Movable } from '../../shared/Movable'
 import { awaitsNext, type Seat, type Series } from '../../../shared/series'
 import { scoreFor, SeriesScore } from './SeriesBar'
+import { DIGITAL_ON } from '../../shared/digital'
 
 /** Cartas que o oponente pegou do deck/lixo para a mão (ele mostra para você). */
 export function HandPopWindow({ cards, oppName, byId, onClose }: { cards: { id: string; name: string; from: 'deck' | 'trash' }[]; oppName: string; byId: Map<string, Card>; onClose: () => void }) {
@@ -180,7 +181,7 @@ export function GameOverDialog({ result, end, canRematch, waiting, onRematch, on
           )}
           {onShare && <button onClick={onShare}><Icon name="image" size={16} /> Compartilhar vitória</button>}
           {onAnalyze && <button onClick={onAnalyze}><Icon name="trend" size={16} /> Analisar partida</button>}
-          {onNominate && <button onClick={onNominate}><Icon name="star" size={16} /> Indicar para os destaques</button>}
+          {DIGITAL_ON && onNominate && <button onClick={onNominate}><Icon name="star" size={16} /> Indicar para os destaques</button>}
           {note}
         </div>
         {photos}

@@ -5,8 +5,10 @@ import { Icon } from '../../shared/Icon'
 import { askNotif } from '../account/bgNotify'
 import { UserAvatar } from '../profile/Avatar'
 import { whenText, type Agenda } from './meetups'
+import { DIGITAL_ON } from '../../shared/digital'
 
-const modeText = (m: Meetup) => (m.mode === 'fisico' ? 'cartas físicas' : 'deck virtual')
+/** Partida antiga marcada com deck virtual vale como cartas físicas. */
+const modeText = (m: Meetup) => (DIGITAL_ON && m.mode === 'virtual' ? 'deck virtual' : 'cartas físicas')
 /** Quem aceita vai querer o lembrete: o celular pergunta aqui se pode avisar (precisa vir do clique). */
 function accept(agenda: Agenda, m: Meetup) {
   void askNotif()

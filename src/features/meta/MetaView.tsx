@@ -8,6 +8,7 @@ import { Tabs } from '../../shared/Tabs'
 import { accountAvailable, call } from '../account/account'
 import { loadCatalog, type Card } from '../decks/cards'
 import { colorPt } from '../decks/cardText'
+import { DIGITAL_ON } from '../../shared/digital'
 import './meta.css'
 
 const pct = (r: { wins: number; losses: number }) => Math.round(rateOf(r) * 100)
@@ -133,7 +134,9 @@ export function MetaView({ onClose }: { onClose: () => void }) {
       {rows && (
         <>
           <p className="muted small">
-            Quanto cada Líder vence nas partidas online do app. Contam as partidas entre dois jogadores com login, quando quem perdeu envia o resultado. Partidas contra o robô não entram.
+            {DIGITAL_ON
+              ? 'Quanto cada Líder vence nas partidas online do app. Contam as partidas entre dois jogadores com login, quando quem perdeu envia o resultado. Partidas contra o robô não entram.'
+              : 'Quanto cada Líder vence nas partidas online do app. Contam as partidas entre dois jogadores com login, quando quem perdeu envia o resultado.'}
           </p>
           {total === 0 ? (
             <div className="mt-empty">

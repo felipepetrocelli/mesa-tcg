@@ -1,6 +1,6 @@
 # Playmat Live (repositório mesa-tcg)
 
-App para jogar TCG à distância (começando por One Piece): com cartas físicas pela câmera ou com deck digital, contra amigos, partida rápida, robô ou em torneio.
+App para jogar TCG à distância (começando por One Piece) com cartas físicas pela câmera, contra amigos, em partida rápida ou em torneio. Tem reconhecimento das cartas, decks, coleção, ranking, ligas e grupos.
 Site: https://mesa-tcg.favpetrocelli.workers.dev (deploy automático da Cloudflare a cada push no `main`).
 
 ## Como trabalhar aqui
@@ -21,6 +21,7 @@ Site: https://mesa-tcg.favpetrocelli.workers.dev (deploy automático da Cloudfla
 - `npm run lint`, `npm run build`, `npm run build:arquivo`.
 
 ## Regras que valem sempre
+- Função nova não pode ser de jogar com carta digital (pedido do dono, por direitos autorais). O jogo digital antigo fica no código, desligado por `DIGITAL_ON`: veja "Jogo digital (desligado)" em `docs/ARCHITECTURE.md`.
 - Dados permanentes ficam no Supabase: mudança de tabela ou função só com arquivo novo em `supabase/migrations/` (nunca edite um já aplicado). Veja `docs/supabase.md`.
 - Não mude o formato de dado salvo em produção (chaves em `worker/db/keys.ts`) sem migração.
 - Segredos só em segredos do Worker (painel da Cloudflare ou `wrangler secret put`), nunca no código.

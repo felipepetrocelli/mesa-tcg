@@ -1,7 +1,7 @@
 {
   "name": "Playmat Live",
   "short_name": "Playmat Live",
-  "description": "Jogue One Piece Card Game com cartas físicas na câmera ou com deck virtual.",
+  "description": "Jogue One Piece Card Game à distância com suas cartas físicas, pela câmera.",
   "lang": "pt-BR",
   "start_url": "/",
   "scope": "/",

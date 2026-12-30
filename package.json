@@ -16,7 +16,8 @@
     "test:worker": "tsx --test worker/test/*.test.ts",
     "test:update": "UPDATE=1 tsx --test tests/unit/effects.test.ts",
     "test:e2e": "node e2e/run.mjs",
-    "build:e2e": "VITE_DIGITAL=1 VITE_PHONE_CAM=1 VITE_PEER_HOST=127.0.0.1 VITE_PEER_PORT=9000 VITE_PEER_SECURE=false VITE_PEER_PATH=/ vite build --mode arquivo --outDir dist-e2e --emptyOutDir"
+    "build:e2e": "VITE_DIGITAL=1 VITE_PHONE_CAM=1 VITE_PEER_HOST=127.0.0.1 VITE_PEER_PORT=9000 VITE_PEER_SECURE=false VITE_PEER_PATH=/ vite build --mode arquivo --outDir dist-e2e --emptyOutDir && npm run build:e2e:site",
+    "build:e2e:site": "VITE_PEER_HOST=127.0.0.1 VITE_PEER_PORT=9000 VITE_PEER_SECURE=false VITE_PEER_PATH=/ vite build --outDir dist-e2e-site --emptyOutDir"
   },
   "dependencies": {
     "@fontsource/bangers": "^5.3.1",

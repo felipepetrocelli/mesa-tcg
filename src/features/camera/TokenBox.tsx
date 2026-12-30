@@ -1,6 +1,7 @@
 import { Icon } from '../../shared/Icon'
 import { useState } from 'react'
 import type { Token } from '../../shared/types'
+import { DIGITAL_ON } from '../../shared/digital'
 
 export type TokenTool = Omit<Token, 'id' | 'x' | 'y'>
 export const CHIP_COLORS = ['#e74c3c', '#3498db', '#2ecc71', '#f1c40f', '#9b59b6', '#ecf0f1']
@@ -83,7 +84,13 @@ export function TokenBox(p: {
         )}
       </div>
       <div className="tb-hint muted small" hidden={p.compact && !p.tool}>
-        {p.tool ? 'Clique numa carta digital (poder muda o valor; texto e fichas viram etiqueta) ou na câmera. Shift: vários. Esc cancela.' : 'Escolha um marcador e clique numa carta (sua ou do oponente) ou na câmera. Clique numa etiqueta da carta para tirar.'}
+        {DIGITAL_ON
+          ? p.tool
+            ? 'Clique numa carta digital (poder muda o valor; texto e fichas viram etiqueta) ou na câmera. Shift: vários. Esc cancela.'
+            : 'Escolha um marcador e clique numa carta (sua ou do oponente) ou na câmera. Clique numa etiqueta da carta para tirar.'
+          : p.tool
+            ? 'Clique na câmera, em cima da carta. Shift: vários. Esc cancela.'
+            : 'Escolha um marcador e clique na câmera, em cima de uma carta sua ou do oponente.'}
       </div>
       {(p.myCount > 0 || p.oppCount > 0) && (
         <div className="tb-row">
