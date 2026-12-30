@@ -2,6 +2,8 @@
 export default {
   'Exportar a coleção': 'Export your collection',
   'Em “Minha coleção”, clique em “Exportar” e copie a lista das suas cartas, como “3 Nami”, para colar em outro site': 'In “My collection”, click “Export” and copy the list of your cards, like “3 Nami”, to paste into another site',
+  'Aviso de luz ruim': 'Bad light warning',
+  'Com cartas físicas, o app avisa antes da partida se a mesa tem sombra, reflexo ou pouca luz, e mostra onde': 'With physical cards, the app warns you before the match if the table has shadow, glare or low light, and shows where',
   'Com cartas físicas, no Chrome ou Edge do computador: clique em “Voz” na partida e diga “mesa, menos uma vida”': 'With physical cards, in Chrome or Edge on a computer: click “Voice” in the match and say “table, minus one life”',
   'Nome e relógio na mesa': 'Name and clock on the board',
   'Com o relógio ligado em “Sala e opções”, o tempo que resta a cada jogador fica ao lado do nome dele, junto da mesa': 'With the clock turned on in “Room and options”, the time each player has left shows next to their name, by the board',

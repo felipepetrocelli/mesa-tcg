@@ -2423,6 +2423,76 @@ function tableVideo(cardIds) {
   return file
 }
 
+test('cartas físicas: aviso de sombra na mesa antes da partida, com o lugar marcado; some quando a luz melhora ou a partida começa (29/12)', async (errs) => {
+  const A = await page(browser, { errs, mobile: process.env.PHONE === '1', decks: [camDeck()] }), B = await page(browser, { errs, decks: [camDeck()] })
+  // Mesa de mentira: playmat com desenho e, com __shade, uma sombra no lado direito. CAMPHOTO=foto usa uma foto de verdade.
+  const photo = process.env.CAMPHOTO ? `data:image/jpeg;base64,${fs.readFileSync(process.env.CAMPHOTO, 'base64')}` : null
+  for (const P of [A, B])
+    await P.addInitScript((photo) => {
+      window.__shade = true
+      const cv = Object.assign(document.createElement('canvas'), { width: 1280, height: 720 })
+      const g = cv.getContext('2d')
+      const img = photo ? Object.assign(new Image(), { src: photo }) : null
+      const draw = () => {
+        if (img) return img.complete && g.drawImage(img, 0, 0, 1280, 720)
+        g.fillStyle = 'rgb(180,160,175)'
+        g.fillRect(0, 0, 1280, 720)
+        g.fillStyle = 'rgb(130,115,126)'
+        for (let y = 0; y < 720; y += 40) for (let x = (y / 40) % 2 ? 20 : 0; x < 1280; x += 40) g.fillRect(x, y, 20, 22)
+        if (!window.__shade) return
+        const dark = g.createLinearGradient(660, 0, 700, 0)
+        dark.addColorStop(0, 'rgba(0,0,0,0)')
+        dark.addColorStop(1, 'rgba(0,0,0,.5)')
+        g.fillStyle = dark
+        g.fillRect(660, 0, 620, 720)
+      }
+      setInterval(draw, 100)
+      navigator.mediaDevices.getUserMedia = async () => cv.captureStream(10)
+    }, photo)
+  for (const [P, name] of [[A, 'Felipe'], [B, 'Will']]) {
+    await P.goto(APP)
+    await homeTab(P, 'Jogar')
+    await P.click('.mode-pick >> text=Cartas físicas')
+    const sel = P.locator('select').filter({ has: P.locator('option', { hasText: 'Meu deck' }) }).first()
+    await sel.selectOption({ label: (await sel.locator('option', { hasText: 'Meu deck' }).first().textContent()) ?? '' })
+    await P.fill('input[placeholder="Ex.: Felipe"]', name)
+  }
+  const note = (P) => P.locator('.light-note')
+  await note(A).waitFor({ timeout: 15000 })
+  if (process.env.SHOTS) {
+    await A.locator('.lp-cam-body .video').scrollIntoViewIfNeeded()
+    await A.locator('.lp-cam-body').screenshot({ path: `${process.env.SHOTS}/inicio.png` })
+  }
+  if (!photo) {
+    assert.match(await note(A).textContent(), /sombra/)
+    // O contorno cai no lado escuro da imagem.
+    const xs = (await A.locator('.light-svg polygon').getAttribute('points')).split(' ').map((q) => Number(q.split(',')[0]))
+    assert.ok(Math.min(...xs) > 560 && Math.max(...xs) > 800, `contorno fora do lugar: ${xs}`)
+    await A.evaluate(() => { window.__shade = false })
+    await note(A).waitFor({ state: 'detached', timeout: 15000 })
+    await A.evaluate(() => { window.__shade = true })
+  }
+  // Na sala o aviso aparece na minha mesa, só para mim, até a partida começar.
+  await A.click('text=Criar sala')
+  await A.waitForSelector('.wait-code', { timeout: 20000 })
+  await A.waitForSelector('.my-cam .light-note', { timeout: 15000 })
+  if (process.env.SHOTS) await A.screenshot({ path: `${process.env.SHOTS}/sala.png` })
+  if (photo) return
+  await B.fill('input[placeholder="Código da sala"]', (await A.textContent('.wait-code')).trim())
+  await B.click('.join button:text-is("Entrar")')
+  await B.waitForSelector('.my-cam .light-note', { timeout: 20000 })
+  assert.equal(await B.locator('.opp-cam .light-note').count(), 0, 'avisou da mesa do oponente')
+  await B.click('.light-note button:has-text("Ignorar")')
+  await B.waitForTimeout(6000)
+  assert.equal(await note(B).count(), 0, 'avisou de novo depois de ignorar')
+  assert.equal(await note(A).count(), 1)
+  await A.click('button:has-text("Jogar dados")')
+  const pick = '.dice-btns button:enabled'
+  const W = await Promise.any([A, B].map((P) => P.waitForSelector(pick, { timeout: 20000 }).then(() => P)))
+  await W.locator(pick).first().click()
+  await note(A).waitFor({ state: 'detached', timeout: 5000 })
+})
+
 test('coleção pela câmera: anota a mesa, não conta duas vezes, confere, soma e desfaz (29/12)', async (errs) => {
   const onTable = Object.keys(camDeck().cards).slice(0, 3)
   const cam = await launch([`--use-file-for-fake-video-capture=${process.env.CAMVIDEO ?? tableVideo(onTable)}`])
