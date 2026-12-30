@@ -110,11 +110,11 @@ test('funções do jogo digital: rotas fechadas, com e sem login', async () => {
 })
 
 test('limpeza diária: destaques e desafios vencidos saem, os outros ficam', async () => {
-  await db.pg.exec(`insert into accounts (name) values ('limpa1'), ('limpa2');
-    insert into highlights (id, player, opponent, status, room, won, played_at, created_at, turns, low, swings) values
-      ('velho', 'limpa1', 'limpa2', 'shown', 'A', true, now(), now() - interval '181 days', 9, 1, 1),
-      ('parado', 'limpa1', 'limpa2', 'pending', 'B', true, now(), now() - interval '8 days', 9, 1, 1),
-      ('novo', 'limpa1', 'limpa2', 'shown', 'C', true, now(), now() - interval '8 days', 9, 1, 1);
+  await db.pg.exec(`insert into accounts (name, salt, hash) values ('limpa1', 'x', 'x'), ('limpa2', 'x', 'x');
+    insert into highlights (id, player, opponent, status, room, won, played_at, created_at, shown_at, turns, low, swings) values
+      ('velho', 'limpa1', 'limpa2', 'shown', 'A', true, now(), now() - interval '181 days', now(), 9, 1, 1),
+      ('parado', 'limpa1', 'limpa2', 'pending', 'B', true, now(), now() - interval '8 days', null, 9, 1, 1),
+      ('novo', 'limpa1', 'limpa2', 'shown', 'C', true, now(), now() - interval '8 days', now(), 9, 1, 1);
     insert into challenges (code, author, title, board, created_at) values
       ('VELHO1', 'limpa1', 'x', '{}', now() - interval '366 days'), ('NOVO11', 'limpa1', 'y', '{}', now() - interval '300 days');
     select daily_cleanup();`)

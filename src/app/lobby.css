@@ -168,3 +168,6 @@
 .home-nav-dot { position: absolute; top: 6px; left: calc(50% + 12px); width: 9px; height: 9px; border-radius: 50%; background: var(--ok-2); }
 .home-nav-dot.news { background: var(--accent); }
 .lobby.has-nav { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+/* Sem "Treinar" ao lado (DIGITAL_ON desligado), "Competir" ocupa a linha toda. */
+.lobby-grid > .lp-more:only-child { grid-column: 1 / -1; }
+.lobby-grid > .lp-more:only-child .lp-tiles { grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); }
