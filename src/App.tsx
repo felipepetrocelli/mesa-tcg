@@ -18,6 +18,7 @@ import type { LessonAt } from './features/lessons/lessons'
 import type { LessonPlay } from './features/lessons/LessonPuzzle'
 import { VideoView, type Teach } from './features/camera/VideoView'
 import { Counters } from './features/game/Counters'
+import { VoiceCounters } from './features/voice/VoiceCounters'
 import { IdentifyDialog } from './features/camera/IdentifyDialog'
 import { CardPanel } from './shared/CardPanel'
 import { VirtualBoard } from './features/camera/VirtualBoard'
@@ -2464,6 +2465,7 @@ export default function App() {
                 <h2>{myTag}</h2>
                 <ClockFace clock={clock} host={room.isHost} />
                 <Counters state={me} editable onChange={updateMe} />
+                {opp && <VoiceCounters state={me} onChange={updateMe} stream={local} />}
               </div>
               {cameraId === PHONE_CAM && <PhoneCamNote status={phone.status} onAsk={phone.ask} />}
               <VideoView
@@ -2474,6 +2476,7 @@ export default function App() {
                 zones
                 recognize
                 recognizeKey="mesa.readMine"
+                lightCheck={!turn}
                 side="mine"
                 onCardClick={(c, cropImg, teach) => pickSeen(c, cropImg, teach, true)}
                 tokens={myTokens}

@@ -284,7 +284,7 @@ export function Lobby(p: Props) {
         Assistente de câmera
       </button>
       </div>
-      <VideoView stream={p.preview} muted label="Prévia" placeholder={p.cameraId === PHONE_CAM ? 'Esperando a imagem do celular…' : p.camError ? 'Sem imagem da câmera' : 'Permita o acesso à câmera'} zones />
+      <VideoView stream={p.preview} muted label="Prévia" placeholder={p.cameraId === PHONE_CAM ? 'Esperando a imagem do celular…' : p.camError ? 'Sem imagem da câmera' : 'Permita o acesso à câmera'} zones lightCheck={p.mode === 'fisico' && !camWiz} />
     </div>
   )
 
