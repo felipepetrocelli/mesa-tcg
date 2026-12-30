@@ -2,6 +2,9 @@ import { Icon } from '../../shared/Icon'
 import { useEffect, useRef, useState } from 'react'
 import { hasEmptyMat, setEmptyMat, useRecognition, type Tracked } from './useRecognition'
 import { englishImg, type Card } from '../decks/cards'
+import { LIGHT_TEXT } from './light'
+import { voiceOnlyStreams } from './media'
+import { skipLight, useLight } from './useLight'
 import { FACELESS, ZONES, zoneAt } from './zones'
 import type { Token } from '../../shared/types'
 import { CardLangFlags } from '../../shared/cardLang'
@@ -28,6 +31,8 @@ type Props = {
   side?: 'opp' | 'mine'
   /** Leitura opcional: começa desligada e a escolha do jogador fica guardada com esta chave. */
   recognizeKey?: string
+  /** Avisa se a mesa está escura, com sombra ou com reflexo (antes da partida). */
+  lightCheck?: boolean
   /** Fora da partida (coleção): só este vídeo é lido, sem pausa longa, e a mesa inteira vale, sem as zonas do playmat. */
   solo?: boolean
   /** Espera (ms) antes de ligar o reconhecimento. */
@@ -112,6 +117,10 @@ export function VideoView(p: Props) {
   const [showZones, setShowZones] = useState(!!p.zones)
   const recognizing = !!p.recognize && auto && !!stream
   const { tracks, busyMs, teachAt } = useRecognition(ref, recognizing, p.recognizeWait, side, p.solo)
+
+  const [lightSkip, setLightSkip] = useState<string[]>([])
+  const measured = useLight(ref, !!p.lightCheck && !!stream && !voiceOnlyStreams.has(stream))
+  const light = measured && !lightSkip.includes(measured.kind) ? measured : null
 
   useEffect(() => {
     const v = ref.current
@@ -342,6 +351,11 @@ export function VideoView(p: Props) {
                 ))}
               </svg>
             )}
+            {light?.area && (
+              <svg className="overlay-svg light-svg" viewBox={`0 0 ${vw} ${vh}`} preserveAspectRatio="xMidYMid meet">
+                <polygon points={light.area.map((q) => `${q.x * vw},${q.y * vh}`).join(' ')} />
+              </svg>
+            )}
             {recognizing && (
               <svg className="overlay-svg" viewBox={`0 0 ${vw} ${vh}`} preserveAspectRatio="xMidYMid meet">
                 {p.overlayCards &&
@@ -428,6 +442,22 @@ export function VideoView(p: Props) {
           </div>
         )}
       </div>
+      {light && (
+        <div className="light-note" role="status">
+          <Icon name="report" size={18} />
+          <span>{LIGHT_TEXT[light.kind]}</span>
+          <button
+            className="small-btn"
+            title="Não avisar disso de novo"
+            onClick={() => {
+              skipLight(light.kind)
+              setLightSkip((l) => [...l, light.kind])
+            }}
+          >
+            Ignorar
+          </button>
+        </div>
+      )}
       {p.autoFrame && barHidden ? (
         <button className="video-bar-show" onClick={() => setBarHidden(false)} title="Mostrar os controles do vídeo">
           <Icon name="menu" size={18} />
