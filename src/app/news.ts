@@ -17,6 +17,8 @@ export type NewsItem = {
  * Função nova ⇒ uma entrada no começo, no mesmo envio que publica a função. Passou de umas 20? Tire as últimas.
  */
 export const NEWS: NewsItem[] = [
+  { id: 'voz-contadores', icon: 'mic', title: 'Vida e DON!! por voz', text: 'Com cartas físicas, no Chrome ou Edge do computador: clique em “Voz” na partida e diga “mesa, menos uma vida”.', go: 'online' },
+  { id: 'colecao-camera', icon: 'library', title: 'Coleção pela câmera', text: 'Em “Minha coleção”, clique em “Somar pela câmera”, espalhe as cartas na mesa e o app anota quais são.', go: 'colecao' },
   { id: 'ler-minhas-cartas', icon: 'camera', title: 'Leia as suas cartas também', text: 'No seu vídeo, clique em “Ler minhas cartas” e passe o mouse numa carta para ver o texto dela em português ou inglês.', go: 'online' },
   { id: 'nao-ler-don', icon: 'camera', title: 'Câmera sem ler os DON!!', text: 'O app marcou um DON!! como carta? Clique no contorno, depois em “Não é essa carta? Corrigir” e em “É DON!! ou não é carta”.', go: 'online' },
   { id: 'nome-e-relogio', icon: 'clock', title: 'Nome e relógio na mesa', text: 'Com o relógio ligado em “Sala e opções”, o tempo que resta a cada jogador fica ao lado do nome dele, junto da mesa.', go: 'online' },

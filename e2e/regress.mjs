@@ -978,6 +978,80 @@ for (const [nome, size] of [['PC largo', [1920, 940]], ['PC menor', [1600, 800]]
     }
   })
 
+/** Reconhecimento de fala de mentira: `__say('frase')` é o que o navegador teria entendido. */
+const fakeSpeech = (local) => {
+  window.__voice = { live: null, starts: [], installs: 0 }
+  window.SpeechRecognition = class {
+    static available = async () => local
+    static install = async () => (window.__voice.installs++, true)
+    start(track) {
+      window.__voice.live = this
+      window.__voice.starts.push({ local: !!this.processLocally, lang: this.lang, heard: track?.enabled })
+      setTimeout(() => this.onstart?.(), 0)
+    }
+    abort() {
+      if (window.__voice.live === this) window.__voice.live = null
+      setTimeout(() => this.onend?.(), 0)
+    }
+  }
+  window.__say = (...alts) => window.__voice.live.onresult({ resultIndex: 0, results: [Object.assign(alts.map((transcript) => ({ transcript })), { isFinal: true })] })
+}
+
+for (const [nome, size] of [['PC largo', [1920, 940]], ['PC quadrado', [1366, 768]]])
+  test(`Vida e DON!! por voz: aviso do áudio, comandos, conversa e desfazer: ${nome} (30/12)`, async (errs) => {
+    const A = await page(browser, { errs }), B = await page(browser, { errs, decks: [camDeck()] })
+    await B.setViewportSize({ width: size[0], height: size[1] })
+    await B.addInitScript(fakeSpeech, nome === 'PC largo' ? 'unavailable' : 'downloadable')
+    await B.context().grantPermissions(['camera', 'microphone'])
+    for (const [P, mode, name, deck] of [[A, 'Deck virtual', 'Felipe', 'Nico Robin'], [B, 'Cartas físicas', 'Will', 'Meu deck']]) {
+      await P.goto(APP)
+      await P.click(`.mode-pick >> text=${mode}`)
+      const sel = P.locator('select').filter({ has: P.locator('option', { hasText: deck }) }).first()
+      await sel.selectOption({ label: (await sel.locator('option', { hasText: deck }).first().textContent()) ?? '' })
+      await P.fill('input[placeholder="Ex.: Felipe"]', name)
+    }
+    await A.click('text=Criar sala')
+    await A.waitForSelector('.status.aguardando', { state: 'attached', timeout: 20000 })
+    await B.fill('input[placeholder="Código da sala"]', (await A.textContent('.wait-code')).trim())
+    await B.click('.join button:text-is("Entrar")')
+    await B.waitForSelector('.voice-btn', { timeout: 30000 })
+    const count = (P, who, i) => P.locator(`.counters.${who} .c-value`).nth(i).textContent()
+    const life = Number(await count(B, 'mine', 0))
+    // Nada escuta antes de o jogador ler o aviso e ligar.
+    await B.click('.voice-btn')
+    await B.waitForSelector('.voice-dialog .voice-privacy.warn')
+    if (process.env.SHOT) await B.screenshot({ path: process.env.SHOT.replace('.png', `-aviso-${size[0]}.png`) })
+    assert.equal(await B.evaluate(() => window.__voice.starts.length), 0, 'ouviu antes de ligar')
+    await B.click(nome === 'PC largo' ? '.voice-dialog button:has-text("Entendi, ligar")' : '.voice-dialog button:has-text("Baixar e ligar")')
+    await B.waitForSelector('.voice-btn.on:has-text("Ouvindo")')
+    // No "Mudo" (como a partida começa), o comando ouve, e a voz continua sem ir para o oponente.
+    assert.deepEqual(await B.evaluate(() => window.__voice.starts), [{ local: nome !== 'PC largo', lang: 'pt-BR', heard: true }])
+    assert.equal(await B.locator('.mp-tools button:has-text("Mudo")').count(), 1)
+    await B.evaluate(() => window.__say('acho que perdi uma vida'))
+    await B.waitForTimeout(200)
+    assert.equal(Number(await count(B, 'mine', 0)), life, 'a conversa mudou a Vida')
+    await B.evaluate(() => window.__say('Mesa, menos uma vida.'))
+    await B.waitForFunction((n) => document.querySelector('.counters.mine .c-value').textContent === String(n), life - 1)
+    await A.waitForFunction((n) => document.querySelector('.counters.theirs .c-value').textContent === String(n), life - 1)
+    if (process.env.SHOT) await B.screenshot({ path: process.env.SHOT.replace('.png', `-mesa-${size[0]}.png`) })
+    const note = await B.locator('.voice-note').boundingBox(), half = await B.locator('.my-cam').boundingBox()
+    assert.ok(note.y + note.height <= half.y + half.height && note.x + note.width <= half.x + half.width, 'o aviso ficou cortado')
+    await B.click('.voice-note button:has-text("Desfazer")')
+    assert.equal(Number(await count(B, 'mine', 0)), life, 'não desfez')
+    await B.evaluate(() => (window.__say('mesa don seis'), 0))
+    await B.waitForFunction(() => document.querySelectorAll('.counters.mine .c-value')[1].textContent === '6/10')
+    await B.evaluate(() => window.__say('mesa usar 2 dons'))
+    await B.waitForFunction(() => document.querySelectorAll('.counters.mine .c-value')[2].textContent === '4')
+    await B.evaluate(() => window.__say('mesa menos vida que você'))
+    await B.waitForSelector('.voice-note.bad:has-text("Não entendi")')
+    // O navegador encerra sozinho: volta a ouvir. Desligado: para de vez.
+    await B.evaluate(() => window.__voice.live.onend())
+    await B.waitForFunction(() => window.__voice.starts.length === 2)
+    await B.click('.voice-btn')
+    await B.waitForTimeout(700)
+    assert.deepEqual(await B.evaluate(() => [window.__voice.live, window.__voice.starts.length]), [null, 2])
+  })
+
 test('ordem do começo: dados antes da mão inicial (21/12)', async (errs) => {
   const A = await page(browser, { errs }), B = await page(browser, { errs })
   for (const [P, name] of [[A, 'Felipe'], [B, 'Rival']]) {
@@ -2317,6 +2391,54 @@ function tableVideo(cardIds) {
   fs.writeFileSync(file, Buffer.concat([Buffer.from(`YUV4MPEG2 W${W} H${H} F10:1 Ip A1:1 C420mpeg2\nFRAME\n`), Y, U, V]))
   return file
 }
+
+test('coleção pela câmera: anota a mesa, não conta duas vezes, confere, soma e desfaz (29/12)', async (errs) => {
+  const onTable = Object.keys(camDeck().cards).slice(0, 3)
+  const cam = await launch([`--use-file-for-fake-video-capture=${process.env.CAMVIDEO ?? tableVideo(onTable)}`])
+  const web = await serveDist()
+  try {
+    const P = await page(cam, { errs })
+    await P.goto(web.url)
+    await P.click('text=Minha coleção')
+    await P.click('text=Somar pela câmera')
+    await P.click('button:has-text("Anotar 3 cartas da mesa")', { timeout: 60000 })
+    const rows = P.locator('.ca-list li')
+    assert.deepEqual((await rows.evaluateAll((l) => l.map((x) => x.dataset.cardId.split('_')[0]))).sort(), [...onTable].sort())
+    // As mesmas cartas na mesa: nada novo para anotar, a não ser que o jogador diga que são outras cópias.
+    assert.ok(await P.locator('.ca-take:has-text("já anotadas")').isDisabled())
+    await P.waitForTimeout(6000)
+    assert.ok(await P.locator('.ca-take').isDisabled(), 'a mesma mesa contou de novo')
+    await P.click('text=São outras cópias?')
+    assert.deepEqual(await rows.locator('.col-ctl b').allInnerTexts(), ['2', '2', '2'])
+    const first = rows.filter({ hasText: onTable[0] })
+    await first.locator('button').nth(0).click()
+    // Fechar com cartas na lista pergunta antes.
+    await P.click('.cam-add .dialog-x')
+    await P.waitForSelector('text=Você ainda não somou')
+    await P.click('.ca-leave >> text=Continuar')
+    // Corrigir uma carta no vídeo troca na lista.
+    const box = await center(P.locator(`.cam-add .card-box[data-card-id^="${onTable[0]}"]`))
+    await P.mouse.click(box.x, box.y)
+    await P.fill('.identify input', 'OP01-120')
+    await P.click('.identify .result >> nth=0')
+    assert.equal(await first.count(), 0)
+    assert.equal(await rows.filter({ hasText: 'OP01-120' }).locator('.col-ctl b').innerText(), '1')
+    const owned = () => P.evaluate(() => JSON.parse(localStorage.getItem('mesa.collection.v1') ?? '{}').cards ?? {})
+    assert.deepEqual(await owned(), {}, 'somou antes de o jogador confirmar')
+    await P.click('text=Somar 5 cartas à coleção')
+    await P.waitForSelector('text=5 cartas somadas')
+    assert.deepEqual(await owned(), { [onTable[1]]: 2, [onTable[2]]: 2, 'OP01-120': 1 })
+    await P.click('.cam-add >> text=Desfazer')
+    assert.deepEqual(await owned(), {})
+    // Fechou: a câmera desliga e a coleção continua aberta.
+    await P.click('.cam-add .dialog-x')
+    assert.equal(await P.locator('.cam-add').count(), 0)
+    await P.waitForSelector('.col-grid')
+  } finally {
+    web.close()
+    await cam.close()
+  }
+})
 
 test('ler minhas cartas: opção no meu vídeo, com o texto no idioma escolhido e sem atrapalhar os marcadores (29/12)', async (errs) => {
   const deck = camDeck(), onTable = Object.keys(deck.cards).slice(0, 3)
