@@ -1,2 +1,4 @@
 /pokemon/*
   Access-Control-Allow-Origin: *
+/magic/*
+  Access-Control-Allow-Origin: *

@@ -18,7 +18,7 @@ header('skip', 'maybeboard,maybe,considering,tokens,token')
 const headerOf = (line: string) => (/^\d/.test(line) ? undefined : HEADERS[plainName(line.replace(/[\s:([]*\d+[\s)\]:]*$/, ''))])
 
 function nameIndex(cards: MagicCard[]) {
-  const full = new Map<string, MagicCard>(), faces = new Map<string, MagicCard>()
+  const full = new Map<string, MagicCard>(), faces = new Map<string, MagicCard>(), local = new Map<string, MagicCard>()
   const add = (map: Map<string, MagicCard>, name: string, card: MagicCard) => {
     const key = plainName(name)
     if (key && !map.has(key)) map.set(key, card)
@@ -26,10 +26,14 @@ function nameIndex(cards: MagicCard[]) {
   for (const card of cards) {
     add(full, card.name, card)
     if (card.name.includes('//')) add(faces, front(card.name), card)
+    if (card.local) {
+      add(local, card.local, card)
+      add(local, front(card.local), card)
+    }
   }
   return (name: string) => {
     const key = plainName(name)
-    return full.get(key) ?? faces.get(key)
+    return full.get(key) ?? faces.get(key) ?? local.get(key)
   }
 }
 
@@ -52,11 +56,12 @@ const size = (list: Entry[]) => list.reduce((s, e) => s + e.n, 0)
 /** Uma ou duas cartas que valem como zona de comando. */
 const canCommand = (list: Entry[]) => size(list) <= 2 && list.every((e) => e.card && e.n === 1) && !commanderProblem(list.map((e) => e.card!))
 
-/** Lê a lista. `unknown`: nomes que não estão em `cards`, como foram escritos. */
-export function parseMagicList(text: string, cards: MagicCard[]): { deck: MagicDeck; unknown: string[] } {
+/** Lê a lista. `unknown`: nomes que não estão em `cards`, como foram escritos. `prints`: impressão pedida na lista ("(LEA) 161"), por carta. */
+export function parseMagicList(text: string, cards: MagicCard[]): { deck: MagicDeck; unknown: string[]; prints: Map<string, { set: string; num: string }> } {
   const find = nameIndex(cards)
   const list: Entry[] = []
   const unknown = new Set<string>()
+  const prints = new Map<string, { set: string; num: string }>()
   let zone: Zone = 'main', about = false, headers = false, part = 0
 
   for (const raw of text.split(/\r\n|\r|\n/)) {
@@ -91,6 +96,8 @@ export function parseMagicList(text: string, cards: MagicCard[]): { deck: MagicD
     // "A-" na frente é a versão rebalanceada do Arena
     const card = whole ?? find(name) ?? find(short) ?? find(short.replace(/^A-/, ''))
     if (!card) unknown.add(short || rest)
+    const print = /\(([A-Za-z0-9]{2,6})\)\s+(\S+)$/.exec(name)
+    if (card && !whole && print && !prints.has(card.id)) prints.set(card.id, { set: print[1].toLowerCase(), num: print[2].toLowerCase() })
     list.push({ card, n, zone: here, part })
   }
 
@@ -114,7 +121,7 @@ export function parseMagicList(text: string, cards: MagicCard[]): { deck: MagicD
   // o Arena repete o companion na reserva: só entra se ainda não estiver lá
   for (const { card } of inZone('companion')) if (card) deck.side[card.id] ??= 1
   if (inZone('commander').length || size(inZone('main')) === 100) deck.format = 'commander'
-  return { deck, unknown: [...unknown] }
+  return { deck, unknown: [...unknown], prints }
 }
 
 /** O Arena só aceita o nome completo em carta dividida ("Fire // Ice") e sala; nas outras, o nome da frente. */

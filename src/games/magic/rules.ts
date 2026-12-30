@@ -51,8 +51,10 @@ const COMPANIONS = new Set([
 /** As duas cartas podem ser comandantes juntas? */
 export function canPair(a: MagicCard, b: MagicCard): boolean {
   if (a.id === b.id) return false
-  const p = (a.pair ?? '').toLowerCase(), q = (b.pair ?? '').toLowerCase()
-  if (!p || !q) return false
+  const ways = (c: MagicCard) => (c.pair ?? '').toLowerCase().split('|').filter(Boolean)
+  return ways(a).some((p) => ways(b).some((q) => pairs(a, p, b, q)))
+}
+function pairs(a: MagicCard, p: string, b: MagicCard, q: string): boolean {
   const both = (x: string, y: string) => (p === x && q === y) || (p === y && q === x)
   if (both('background', 'is-background') || both('doctor', 'companion-doctor')) return true
   const names = (pair: string, c: MagicCard) => {
@@ -133,7 +135,7 @@ export function checkDeck(deck: MagicDeck, byId: Map<string, MagicCard>): DeckCh
 }
 
 /** Do mais específico para o mais geral: cada carta conta em um tipo só (criatura artefato = Criatura). */
-const TYPES = [
+export const TYPES = [
   ['Terreno', /\bLand\b/], ['Criatura', /\bCreature\b/], ['Planeswalker', /\bPlaneswalker\b/], ['Batalha', /\bBattle\b/],
   ['Mágica instantânea', /\bInstant\b/], ['Feitiço', /\bSorcery\b/], ['Artefato', /\bArtifact\b/], ['Encantamento', /\bEnchantment\b/],
 ] as const

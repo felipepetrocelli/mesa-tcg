@@ -13,10 +13,12 @@ export const LEGAL_ORDER = ['commander', 'standard', 'pioneer', 'modern', 'legac
 
 /** Uma carta (pelo nome). As impressões ficam em `prints`: o deck conta cópias por carta, não por impressão. */
 export type MagicCard = {
-  /** Identidade da carta em todas as coleções (oracle_id da Scryfall). Fica salva nos decks. */
+  /** Identidade da carta em todas as coleções: o código da impressão mais antiga (`Card.same`). */
   id: string
   /** Nome em inglês; carta de duas faces: "Delver of Secrets // Insectile Aberration". */
   name: string
+  /** Nome impresso em português, para achar a carta em listas escritas em português. */
+  local?: string
   /** Custo de mana da frente: "{2}{U}{U}". Vazio em terrenos. */
   mana: string
   /** Valor de mana. */
@@ -32,9 +34,9 @@ export type MagicCard = {
   max?: number
   /** Pode ser comandante. */
   commander?: true
-  /** Como divide a zona de comando: "partner", "partner with X", "friends forever", "background" (escolhe um), "is-background" (é um), "doctor", "companion-doctor". */
+  /** Como divide a zona de comando: "partner", "partner with X", "friends forever", "background" (escolhe um), "is-background" (é um), "doctor", "companion-doctor". Mais de uma: separadas por "|". */
   pair?: string
-  /** Impressões, da preferida para a mais antiga. */
+  /** Impressões, da mais antiga para a mais nova. */
   prints: MagicPrint[]
 }
 

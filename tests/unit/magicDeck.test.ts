@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { canPair, checkDeck, deckStats, FORMAT_INFO } from '../../src/features/magic/rules.ts'
-import { magicListText, parseMagicList } from '../../src/features/magic/deckText.ts'
-import type { FormatId, MagicCard, MagicDeck } from '../../src/features/magic/types.ts'
+import { canPair, checkDeck, deckStats, FORMAT_INFO } from '../../src/games/magic/rules.ts'
+import { magicListText, parseMagicList } from '../../src/games/magic/deckText.ts'
+import type { FormatId, MagicCard, MagicDeck } from '../../src/games/magic/types.ts'
 
 const card = (id: string, name: string, more: Partial<MagicCard> = {}): MagicCard =>
   ({ id, name, mana: '{1}', mv: 1, type: 'Artifact', colors: [], identity: [], legal: 'lllllll', prints: [{ sid: id, set: 'tst', num: '1' }], ...more })
@@ -111,7 +111,10 @@ test('magic: números do deck', () => {
   assert.deepEqual([s.types.Terreno, s.types.Criatura, s.types.Artefato, s.types['Mágica instantânea'], s.types.Feitiço], [10, 2, 0, 4, 1])
 })
 
-const parse = (text: string) => parseMagicList(text, CARDS)
+const parse = (text: string) => {
+  const { deck, unknown } = parseMagicList(text, CARDS)
+  return { deck, unknown }
+}
 
 test('magic: lê os jeitos de escrever uma carta', () => {
   for (const line of ['4 Raio Teste', '4x raio teste', '4 Raio Teste (LEA) 161', '4 Raio Teste (PLST) LEA-161 *F*', '4x Raio Teste (lea) 161 [Burn] ^Have,#37d67a^', '4 Raio Teste <161> [LEA] (F)', '4 Raio Teste #burn', '4 [LEA:161] Raio Teste'])

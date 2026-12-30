@@ -1,11 +1,12 @@
 import { gameOfCard, type GameId } from '../../shared/games'
 import { GAME } from './current'
+import { magic } from './magic'
 import { onepiece } from './onepiece'
 import { pokemon } from './pokemon'
 import type { GameData, GameDef } from './types'
 
 /** Jogos que aparecem na escolha da tela inicial, nesta ordem. Jogo novo: uma linha aqui (docs/JOGOS.md). */
-export const GAMES: Partial<Record<GameId, GameDef>> & { onepiece: GameDef } = { onepiece, pokemon }
+export const GAMES: Partial<Record<GameId, GameDef>> & { onepiece: GameDef } = { onepiece, pokemon, magic }
 
 /** Jogo escolhido agora. */
 export const G: GameDef = GAMES[GAME] ?? onepiece
