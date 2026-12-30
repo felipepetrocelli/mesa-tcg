@@ -1,6 +1,7 @@
 import { Icon } from '../../shared/Icon'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { hasEmptyMat, setEmptyMat, useRecognition, type Tracked } from './useRecognition'
+import { OFFICIAL_ART } from '../../shared/officialArt'
 import { englishImg, type Card } from '../decks/cards'
 import { LIGHT_TEXT } from './light'
 import { voiceOnlyStreams } from './media'
@@ -371,7 +372,7 @@ export function VideoView(p: Props) {
             )}
             {recognizing && (
               <svg className="overlay-svg" viewBox={`0 0 ${vw} ${vh}`} preserveAspectRatio="xMidYMid meet">
-                {p.overlayCards &&
+                {OFFICIAL_ART && p.overlayCards &&
                   recognized.map((t) => {
                     const pl = cardPlacement(t.quad)
                     return (

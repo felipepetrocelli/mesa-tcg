@@ -59,6 +59,7 @@ import { PRESET_DECKS } from './data/presetDecks'
 import { applyMod, emptyBoard, endBattle, expireTags, findField, mapCard, moveTo, noteEv, removeTag, type CardMod, startGame, startTurn, toPublic, type PublicBoard, type VCard, type VState } from './features/game/virtual'
 import { setPreferredCards, type Tracked } from './features/camera/useRecognition'
 import { loadCatalog, loadDetail, type Card } from './features/decks/cards'
+import { OFFICIAL_ART } from './shared/officialArt'
 import { BattlePanel } from './features/game/BattlePanel'
 import { EffectQueue, OppAskBox } from './features/game/EffectQueue'
 import { applyVact, atkCostPrompt, detectEffects, endOfTurnPrompts, promptFor, withCont, type Prompt, type VAct } from './features/game/effectRun'
@@ -802,7 +803,11 @@ export default function App() {
 
   // Como ver o oponente que joga com câmera: vídeo, vídeo com cartas digitais por cima ou só o tabuleiro digital.
   const oppCamRef = useRef<HTMLDivElement>(null)
-  const [oppView, setOppView] = useState<'cam' | 'overlay' | 'digital'>(() => (localStorage.getItem('mesa.oppView') as 'cam' | 'overlay' | 'digital' | null) ?? 'overlay')
+  const [oppView, setOppView] = useState<'cam' | 'overlay' | 'digital'>(() => {
+    const v = (localStorage.getItem('mesa.oppView') as 'cam' | 'overlay' | 'digital' | null) ?? 'overlay'
+    // Sem as imagens oficiais não há o que pôr por cima do vídeo.
+    return !OFFICIAL_ART && v === 'overlay' ? 'cam' : v
+  })
   const chooseOppView = (v: 'cam' | 'overlay' | 'digital') => {
     setOppView(v)
     localStorage.setItem('mesa.oppView', v)
@@ -2408,7 +2413,7 @@ export default function App() {
               ['overlay', 'Câmera com cartas digitais', 'As cartas reconhecidas aparecem nítidas por cima do vídeo'],
               ['digital', 'Tabuleiro digital', 'Só as cartas reconhecidas, num tabuleiro; o vídeo fica pequeno no canto'],
             ] as const
-          ).map(([k, label, tip]) => (
+          ).filter(([k]) => OFFICIAL_ART || k !== 'overlay').map(([k, label, tip]) => (
             <button key={k} className={oppView === k ? 'on' : ''} title={tip} onClick={() => chooseOppView(k)}>
               {label}
             </button>

@@ -190,6 +190,15 @@ button.on { background: var(--accent-2); color: #111; border-color: var(--accent
 .tc-top { display: flex; justify-content: space-between; font-weight: 800; font-size: 12cqw; }
 .tc-name { font-weight: 700; font-size: 9cqw; line-height: 1.15; margin-top: auto; }
 .tc-meta, .tc-id { font-size: 7cqw; color: var(--muted); }
+/* Carta desenhada pelo app: letra grande, porque quase sempre aparece pequena. */
+.text-card.drawn { display: flex !important; gap: 0; padding: 6%; text-align: left; line-height: 1.12; }
+.text-card.drawn .tc-top { font-size: 15cqw; min-height: 1em; }
+.text-card.drawn .tc-name { margin-top: 5cqw; font-size: 14cqw; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; flex-shrink: 0; }
+.text-card.drawn .tc-meta { margin-top: 4cqw; display: flex; flex-direction: column; gap: 1cqw; font-size: 10.5cqw; color: #cdd6e8; min-height: 0; overflow: hidden; }
+.text-card.drawn .tc-id { margin-top: auto; padding-top: 2cqw; font-size: 12cqw; font-weight: 700; color: var(--text); }
+.vcard .text-card { height: 100%; border-width: 1px; }
+.vcard.rested .text-card { transform: rotate(90deg) scale(0.72); }
+.official-link { color: #7fc4ff; }
 
 /* ---------- Deck virtual ---------- */
 
@@ -682,11 +691,11 @@ button.mini, .a-btns .mini { font-size: var(--fs-xs); padding: 2px 8px; }
 .solo-log { flex: 1; min-height: 120px; overflow: auto; }
 .solo-trigger { position: relative; z-index: 5; }
 .log-card { color: #7fc4ff; text-decoration: underline dotted; cursor: help; }
-/* Verso real das cartas */
-.vback { background: url('./assets/card-back.webp') center / cover no-repeat; border: 1px solid #1d1f3d; }
+/* Verso padrão, desenhado pelo app */
+.vback { background: url('./assets/look/back-padrao.svg') center / cover no-repeat; border: 1px solid #1d1f3d; }
 .vback .vb-n, .vback .vb-l { background: rgba(10, 12, 30, 0.72); padding: 0 6px; border-radius: 6px; line-height: 1.25; }
-.life-card { background: url('./assets/card-back-h.webp') center / cover no-repeat; border: 1px solid #1d1f3d; }
-.mini-back { background: url('./assets/card-back.webp') center / cover no-repeat; border: 1px solid #1d1f3d; }
+.life-card { background: url('./assets/look/back-padrao-h.svg') center / cover no-repeat; border: 1px solid #1d1f3d; }
+.mini-back { background: url('./assets/look/back-padrao.svg') center / cover no-repeat; border: 1px solid #1d1f3d; }
 .cf { display: inline-flex; align-items: center; gap: 4px; flex: none; width: max-content; padding: 1px 8px; border-radius: 8px; background: #1b2433; border: 1px solid var(--border); color: var(--text); font-variant-numeric: tabular-nums; font-weight: 700; font-size: var(--fs-sm); line-height: 1.5; }
 .cf.run { opacity: 1; border-color: var(--ok-2); box-shadow: 0 0 8px #2ecc7155; }
 .cf.low { color: #ff6b5f; }
@@ -704,12 +713,12 @@ button.mini, .a-btns .mini { font-size: var(--fs-xs); padding: 2px 8px; }
 .vc-tag.cnt { background: #3498db; color: #fff; min-width: 16px; height: 16px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; border: 2px solid #fff; }
 .placing-cards .mat .vp-card { cursor: crosshair; }
 .placing-cards .mat .vp-card:hover { outline: 2px dashed var(--accent-2); outline-offset: 2px; }
-/* DON!! com a imagem do card */
-.don-chip { background: #111 url('./assets/don.webp') center / cover no-repeat; border: 1px solid #000; color: transparent; font-size: 0 !important; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); }
+/* DON!! desenhado pelo app */
+.don-chip { background: url('./assets/look/don.svg') center / cover no-repeat; border: 1px solid #000; color: transparent; font-size: 0 !important; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); }
 .don-chip.rested { opacity: 0.6; filter: grayscale(0.3) brightness(0.8); }
 button.don-chip:hover { outline: 2px solid var(--accent-2); }
 .vc-don { display: inline-flex; align-items: center; gap: 3px; }
-.vc-don::before { content: ''; width: 10px; height: 14px; border-radius: 2px; background: url('./assets/don.webp') center / cover no-repeat; }
+.vc-don::before { content: ''; width: 10px; height: 14px; border-radius: 2px; background: url('./assets/look/don.svg') center / cover no-repeat; }
 /* Turno e marcadores à direita da mão (partida virtual) */
 .hand-extra { display: flex; gap: 10px; align-items: stretch; flex-shrink: 0; align-self: stretch; max-height: calc(var(--cw) * 1.4 + 12px); border-left: 1px solid var(--border); padding-left: 10px; }
 .hand-turn { display: flex; flex-direction: column; gap: 4px; justify-content: center; font-size: var(--fs-sm); min-width: 120px; max-width: 170px; }

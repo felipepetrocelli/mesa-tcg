@@ -1,5 +1,7 @@
 /** Novidades do app (src/app/news.ts). */
 export default {
+  'Cartas sem a arte oficial': 'Cards without the official art',
+  'Cada carta mostra nome, código e números. A imagem e o texto ficam no site oficial: abra a carta e toque no link': 'Each card shows its name, code and numbers. The image and text are on the official site: open the card and tap the link',
   'Agora só com cartas físicas': 'Physical cards only now',
   'O deck virtual, o robô e os treinos saíram do app. Seus decks, coleção, histórico e pontos continuam aqui': 'The virtual deck, the bot and the training modes left the app. Your decks, collection, history and points are still here',
   'Foto da mesa nos stories': 'Table photo in your stories',

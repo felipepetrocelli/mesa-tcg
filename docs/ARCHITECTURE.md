@@ -27,6 +27,13 @@ Navegador (React + Vite)                       Cloudflare
 - **Dados**: nada foi apagado, nem no Supabase, nem no KV, nem no navegador. Os prazos são os da política de privacidade (`public/privacidade.html`), e apagar a conta continua limpando tudo. Vencidos de `highlights` e `challenges` saem na limpeza diária (`daily_cleanup`). As rotas dessas funções (`DIGITAL_API`, em `worker/index.ts`) respondem 410.
 - **Testes**: `npm run build:e2e` já liga com `VITE_DIGITAL=1`; os testes da API usam `DIGITAL: '1'` no ambiente falso. `npm run build` e `npm run build:arquivo` saem desligados.
 
+## Imagens e textos oficiais das cartas (desligados)
+- **Motivo**: a Bandai não deixa reproduzir imagens, textos e dados do site dela sem autorização. O Felipe escolheu tirar e pedir autorização (30/12/2026).
+- **Chave**: `OFFICIAL_ART` (`src/shared/officialArt.ts`). Desligada, `CardImg` desenha a carta (nome, código, números) e a janela da carta traz um link para o site oficial e a explicação das palavras-chave, que é texto nosso. Se a Bandai autorizar, troque por `true`.
+- Tela nova que mostra carta usa `CardImg`; nunca ponha a imagem ou o texto oficial direto.
+- **Câmera**: `useRecognition` ainda baixa a foto das cartas que não estão no índice, só para comparar com o vídeo. Ela não aparece na tela.
+- O verso padrão e a carta de DON!! são desenhos nossos (`scripts/look-art.ts`).
+
 ## Servidor (`worker/`)
 
 | Pasta | O que tem | Regra |

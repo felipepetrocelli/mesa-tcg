@@ -146,6 +146,9 @@ export function loadPackNames(): Promise<Record<string, string>> {
   return packNames
 }
 
+/** Palavras-chave da carta ([Blocker], [Rush]…), para explicar com as palavras do app sem mostrar o texto oficial. */
+export const keywordText = (c: Card) => c.keywords?.map((k) => `[${k}]`).join(' ') ?? ''
+
 /** Imagem em inglês principal (dotgg libera CORS, então também serve para o reconhecimento). */
 export function englishImg(id: string): string {
   const tpl = (import.meta.env.VITE_IMG_TEMPLATE as string | undefined) ?? 'https://static.dotgg.gg/onepiece/card/{id}.webp'
