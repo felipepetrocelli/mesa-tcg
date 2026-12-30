@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { devices } from 'playwright-core'
 import { spawn } from 'node:child_process'
-import { APP, ROOT, active, camRoom, center, digitalRoom, drag, homeTab, keepHands, launch, page, pass, serveDist } from './lib.mjs'
+import { APP, ROOT, active, camRoom, center, digitalRoom, drag, homeTab, keepHands, launch, page, pass, pickDeck, serveDist } from './lib.mjs'
 
 const only = process.argv[2]
 const browser = await launch()
@@ -565,6 +565,63 @@ const camDeck = () => {
   return { name: 'Meu deck', leader: pre.leader, cards, updated: Date.now() }
 }
 
+test('vídeo lento: avisa os dois lados, baixa a resolução na internet fraca e volta ao Full HD (30/12)', async (errs) => {
+  const A = await page(browser, { errs, decks: [camDeck()] }), B = await page(browser, { errs, decks: [camDeck()] })
+  // Números da conexão trocados na página: o resultado não depende da máquina do teste. O vídeo é de verdade.
+  for (const P of [A, B])
+    await P.addInitScript(() => {
+      window.__link = { src: 30, fps: 30, limit: 'none', kbps: 8000 }
+      const count = { src: 0, fps: 0, at: performance.now() }
+      const real = RTCPeerConnection.prototype.getStats
+      RTCPeerConnection.prototype.getStats = async function (...a) {
+        const now = performance.now(), l = window.__link, secs = (now - count.at) / 1000
+        count.at = now
+        count.src += l.src * secs
+        count.fps += l.fps * secs
+        const out = new Map()
+        ;(await real.apply(this, a)).forEach((s, k) => {
+          const c = { ...s }
+          if (s.kind === 'video' && s.type === 'outbound-rtp') Object.assign(c, { framesSent: count.fps, qualityLimitationReason: l.limit })
+          if (s.kind === 'video' && s.type === 'media-source') c.frames = count.src
+          if (s.kind === 'video' && s.type === 'remote-inbound-rtp') c.fractionLost = 0
+          if (s.type === 'candidate-pair') c.availableOutgoingBitrate = l.kbps * 1000
+          out.set(k, c)
+        })
+        return out
+      }
+    })
+  const link = (P, l) => P.evaluate((x) => void (window.__link = x), l)
+  for (const [P, name] of [[A, 'Felipe'], [B, 'Will']]) {
+    await P.goto(APP)
+    await P.click('.mode-pick >> text=Cartas físicas')
+    const sel = P.locator('select').filter({ has: P.locator('option', { hasText: 'Meu deck' }) }).first()
+    await sel.selectOption({ label: (await sel.locator('option', { hasText: 'Meu deck' }).first().textContent()) ?? '' })
+    await P.fill('input[placeholder="Ex.: Felipe"]', name)
+  }
+  await A.click('text=Criar sala')
+  await A.waitForSelector('.status.aguardando', { state: 'attached', timeout: 20000 })
+  await B.fill('input[placeholder="Código da sala"]', (await A.textContent('.wait-code')).trim())
+  await B.click('.join button:text-is("Entrar")')
+  const height = () => A.evaluate(() => document.querySelector('.opp-cam video')?.videoHeight ?? 0)
+  await A.waitForFunction(() => document.querySelector('.opp-cam video')?.videoHeight === 1080, null, { timeout: 40000 })
+  // Só o envio do Will fica ruim.
+  await link(B, { src: 30, fps: 12, limit: 'bandwidth', kbps: 1000 })
+  await B.waitForSelector('.my-cam .video-notice:has-text("Sua internet está fraca")', { timeout: 40000 })
+  await A.waitForSelector('.opp-cam .video-notice:has-text("internet fraca do outro lado")', { timeout: 10000 })
+  await A.waitForFunction(() => document.querySelector('.opp-cam video').videoHeight < 1080, null, { timeout: 15000 })
+  if (process.env.SHOT) for (const [P, n] of [[A, 'oponente'], [B, 'meu']]) await P.screenshot({ path: process.env.SHOT.replace('.png', `-${n}.png`) })
+  // O aviso fecha com um clique.
+  await B.click('.my-cam .video-notice button', { timeout: 5000 })
+  assert.equal(await B.locator('.my-cam .video-notice').count(), 0, 'o aviso não fechou')
+  await link(B, { src: 30, fps: 30, limit: 'none', kbps: 8000 })
+  await A.waitForFunction(() => document.querySelector('.opp-cam video').videoHeight === 1080, null, { timeout: 150000 }).catch(async () => assert.fail(`continuou em ${await height()} linhas`))
+  assert.equal(await A.locator('.my-cam .video-notice').count(), 0, 'a conexão boa também foi avisada')
+  await A.waitForFunction(() => !/internet fraca/.test(document.querySelector('.opp-cam .video-notice')?.textContent ?? ''), null, { timeout: 40000 })
+  await link(B, { src: 17, fps: 17, limit: 'none', kbps: 8000 })
+  await B.waitForSelector('.my-cam .video-notice:has-text("Sua câmera está lenta")', { timeout: 30000 })
+  await A.waitForSelector('.opp-cam .video-notice:has-text("câmera lenta")', { timeout: 10000 })
+})
+
 test('ataque arrastado até o vídeo da câmera; Concluído apaga a marca (17/12)', async (errs) => {
   const A = await page(browser, { errs }), B = await page(browser, { errs, decks: [camDeck()] })
   await A.goto(APP)
@@ -786,6 +843,152 @@ test('sem câmera: explica, tem "Tentar de novo" e a imagem abre sozinha quando 
   })
   await P.waitForFunction(() => document.querySelector('.lp-cam-body video')?.videoWidth === 1280, null, { timeout: 5000 })
   assert.equal(await P.locator('.lp-cam-body .error').count(), 0)
+})
+
+test('celular como câmera: QR code, imagem no PC e no oponente, girar, quedas e troca de câmera (30/12)', async (errs) => {
+  const srv = await serveDist()
+  const [P, B] = [await page(browser, { errs, decks: [camDeck()] }), await page(browser, { errs })]
+  for (const X of [P, B]) X.setDefaultTimeout(12000)
+  const c = await browser.newContext({ ...devices['Pixel 7'], locale: 'pt-BR', permissions: ['camera'] })
+  const newPhone = async () => {
+    const F = await c.newPage()
+    F.on('pageerror', (e) => errs.push('celular: ' + e.message))
+    return F
+  }
+  const shot = async (X, name) => process.env.SHOTS && X.screenshot({ path: `${process.env.SHOTS}/${name}.png` })
+  try {
+    // PC sem webcam, só com microfone. A câmera de mentira do celular tem outro tamanho, para saber de quem é a imagem.
+    await P.addInitScript(() => {
+      const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+      navigator.mediaDevices.getUserMedia = async (k) => {
+        if (k.video && !window.__webcam) throw new DOMException('Requested device not found', 'NotFoundError')
+        return real(k)
+      }
+    })
+    await c.addInitScript(() => {
+      window.__mics = 0
+      navigator.mediaDevices.getUserMedia = async (k) => {
+        if (k.audio) window.__mics++
+        const cv = Object.assign(document.createElement('canvas'), { width: 960, height: 540 })
+        const g = cv.getContext('2d')
+        // Metade esquerda vermelha, direita azul: mostra se girou.
+        setInterval(() => {
+          g.fillStyle = '#e00000'
+          g.fillRect(0, 0, 480, 540)
+          g.fillStyle = '#0000e0'
+          g.fillRect(480, 0, 480, 540)
+          g.fillStyle = '#fff'
+          g.fillRect(470 + (Date.now() % 20), 260, 20, 20)
+        }, 50)
+        return cv.captureStream(20)
+      }
+    })
+    const size = (X, sel, w, h, ms = 25000) => X.waitForFunction(([q, W, H]) => [...document.querySelectorAll(q)].some((v) => v.videoWidth === W && v.videoHeight === H), [sel, w, h], { timeout: ms })
+    /** Cor no canto de cima à esquerda do vídeo. */
+    const corner = (X, sel) =>
+      X.evaluate((q) => {
+        const v = [...document.querySelectorAll(q)].find((x) => x.videoWidth)
+        const cv = Object.assign(document.createElement('canvas'), { width: 20, height: 20 })
+        const g = cv.getContext('2d')
+        g.drawImage(v, 0, 0, 20, 20)
+        const [r, , b] = g.getImageData(2, 2, 1, 1).data
+        return r > b ? 'vermelho' : 'azul'
+      }, sel)
+
+    await P.goto(srv.url)
+    await P.waitForSelector('text=não encontrou nenhuma câmera')
+    await P.click('button:has-text("Usar o celular como câmera")')
+    await P.waitForSelector('.phc-qr path', { state: 'attached' })
+    await P.waitForTimeout(300)
+    await shot(P, 'celular-qr')
+    // O QR code da tela, lido de verdade.
+    const { default: jsQR } = await import('jsqr')
+    const { default: sharp } = await import('sharp')
+    const { data, info } = await sharp(await P.locator('.phc-qr').screenshot()).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+    const link = jsQR(new Uint8ClampedArray(data), info.width, info.height)?.data
+    assert.match(link ?? '', /\?camera=[A-Z0-9]{16}&lang=pt$/, `QR code: ${link}`)
+
+    let F = await newPhone()
+    await F.goto(link)
+    await F.waitForSelector('.phc-state.ligado', { timeout: 25000 })
+    await size(P, '.lp-cam-body video', 960, 540)
+    assert.equal(await P.locator('.phc-dialog').count(), 0, 'o QR code não fechou sozinho')
+    assert.equal(await P.locator('.lp-cam-body .error').count(), 0)
+    assert.equal(await F.evaluate(() => window.__mics), 0, 'o celular pediu o microfone')
+    await shot(P, 'celular-inicio')
+    await shot(F, 'celular-tela')
+
+    // Girar: 90 graus fica em pé (com aviso) e 180 fica de ponta-cabeça.
+    assert.equal(await corner(P, '.lp-cam-body video'), 'vermelho')
+    await F.click('text=Girar')
+    await size(P, '.lp-cam-body video', 540, 960)
+    await F.waitForSelector('text=A imagem está em pé')
+    await F.click('.phc-tools button')
+    await size(P, '.lp-cam-body video', 960, 540)
+    await P.waitForTimeout(500)
+    assert.equal(await corner(P, '.lp-cam-body video'), 'azul')
+
+    // Partida: o oponente recebe a imagem do celular, com o microfone do PC.
+    const mine = P.locator('select').filter({ has: P.locator('option', { hasText: 'Meu deck' }) }).first()
+    if (await mine.count()) await mine.selectOption({ label: (await mine.locator('option', { hasText: 'Meu deck' }).first().textContent()) ?? '' })
+    await P.fill('input[placeholder="Ex.: Felipe"]', 'Felipe')
+    await P.click('text=Criar sala')
+    await P.waitForSelector('.status.aguardando', { timeout: 20000 })
+    const code = (await P.textContent('.room code')).trim()
+    await B.goto(APP)
+    await pickDeck(B)
+    await B.fill('input[placeholder="Ex.: Felipe"]', 'Rival')
+    await B.fill('input[placeholder="Código da sala"]', code)
+    await B.click('.join button:text-is("Entrar")')
+    await B.waitForSelector('.status.conectado', { state: 'attached', timeout: 30000 })
+    await size(B, 'video', 960, 540)
+    const audio = await P.evaluate(() => window.__mesaRoom.localStream.getAudioTracks().map((t) => t.readyState))
+    assert.deepEqual(audio, ['live'], 'sem o microfone do PC')
+
+    // O celular fecha a página no meio da partida: aviso no PC; aberta de novo, a imagem volta para os dois.
+    await F.close()
+    await P.waitForSelector('.my-cam .phc-note', { timeout: 25000 })
+    await shot(P, 'celular-caiu')
+    F = await newPhone()
+    await F.goto(link)
+    await F.waitForSelector('.phc-state.ligado', { timeout: 25000 })
+    await P.waitForSelector('.phc-note', { state: 'detached' })
+    const moving = async (X, sel) => {
+      const t = () => X.evaluate((q) => Math.max(0, ...[...document.querySelectorAll(q)].filter((v) => v.videoWidth === 960).map((v) => v.getVideoPlaybackQuality().totalVideoFrames)), sel)
+      const a = await t()
+      await X.waitForTimeout(2500)
+      return (await t()) - a
+    }
+    assert.ok((await moving(P, '.my-cam video')) > 5, 'a imagem não voltou no PC')
+    assert.ok((await moving(B, 'video')) > 5, 'a imagem não voltou para o oponente')
+
+    // Recarregar o PC: o celular volta sozinho, sem ler o código de novo.
+    await P.reload()
+    await size(P, '.lp-cam-body video', 960, 540, 40000)
+
+    // Segundo celular com o mesmo código: vale o último, e o primeiro é avisado.
+    const G = await newPhone()
+    await G.goto(link)
+    await G.waitForSelector('.phc-state.ligado', { timeout: 25000 })
+    await F.waitForSelector('text=O computador parou de usar esta câmera', { timeout: 10000 })
+    await shot(F, 'celular-encerrado')
+
+    // Escolher a webcam solta o celular.
+    await P.evaluate(() => {
+      window.__webcam = true
+      navigator.mediaDevices.dispatchEvent(new Event('devicechange'))
+    })
+    await P.waitForTimeout(1000)
+    const sel = P.locator('.lp-cam-body select')
+    const cam = await sel.locator('option').evaluateAll((o) => o.map((x) => x.value).find((v) => v !== 'celular'))
+    await sel.selectOption(cam)
+    await P.waitForFunction(() => { const v = document.querySelector('.lp-cam-body video'); return v?.videoWidth && v.videoWidth !== 960 }, null, { timeout: 10000 })
+    await G.waitForSelector('text=O computador parou de usar esta câmera', { timeout: 10000 })
+    assert.equal(await P.locator('button:has-text("Usar o celular como câmera")').count(), 1)
+  } finally {
+    await c.close()
+    srv.close()
+  }
 })
 
 test('partida online só digital não liga o reconhecimento da câmera, que baixa vários MB (23/12)', async (errs) => {

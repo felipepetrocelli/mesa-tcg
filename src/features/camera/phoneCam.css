@@ -1,0 +1,27 @@
+/* Janela do QR code (PC) */
+.phc-dialog { width: min(680px, 100%); }
+.phc-ask { display: grid; grid-template-columns: 260px 1fr; gap: 20px; align-items: start; }
+.phc-qr { width: 100%; aspect-ratio: 1; background: #fff; border-radius: 10px; }
+.phc-ask ol { margin: 0 0 12px; padding-left: 20px; line-height: 1.5; }
+.phc-ask p { margin: 0 0 12px; }
+.phc-ask .small-btn { margin-bottom: 12px; }
+.phc-wait { display: flex; align-items: center; gap: 6px; color: var(--accent-2); }
+@media (max-width: 760px) { .phc-ask { grid-template-columns: 1fr; } .phc-qr { max-width: 280px; margin: 0 auto; } }
+.phc-btn { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+.phc-note { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; margin-bottom: 8px; border: 1px solid var(--accent-2); border-radius: 8px; background: var(--float); font-size: var(--fs-sm); }
+.phc-note span { flex: 1; min-width: 160px; }
+.phc-note .icon { flex: none; color: var(--accent-2); }
+
+/* Página do celular */
+.phc-page { position: fixed; inset: 0; display: flex; flex-direction: column; background: #000; overflow: hidden; }
+/* O texto fica fora da imagem: a parte de baixo do playmat (DON!!) precisa aparecer para encaixar. */
+.phc-page video { flex: 1; width: 100%; min-height: 0; object-fit: contain; }
+.phc-state { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: var(--float); color: var(--accent-2); font-weight: 600; white-space: nowrap; }
+.phc-state.ligado { color: var(--ok-2); }
+.phc-foot { flex: none; display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: var(--bg); }
+.phc-foot p { flex: 1 1 220px; max-width: 560px; margin: 0; font-size: var(--fs-sm); }
+.phc-foot button, .phc-foot select, .phc-over button { min-height: 44px; }
+.phc-foot button, .phc-over button { display: inline-flex; align-items: center; gap: 6px; }
+.phc-tools { display: flex; gap: 8px; min-width: 0; }
+.phc-tools select { max-width: 200px; }
+.phc-over { align-items: center; justify-content: center; gap: 16px; padding: 24px; background: var(--bg); text-align: center; }
