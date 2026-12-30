@@ -1,7 +1,7 @@
 import type { IconName } from '../shared/Icon'
 
 /** Para onde o botão da novidade leva (a tela inicial sabe abrir cada um). */
-export type NewsGo = 'online' | 'robo' | 'treino' | 'desafio' | 'visual' | 'decks' | 'colecao' | 'trocas' | 'cartas' | 'meta' | 'destaques' | 'liga' | 'historico' | 'missoes' | 'desafiar' | 'grupos' | 'perfil' | 'agenda' | 'confrontos' | 'aulas' | 'selado'
+export type NewsGo = 'online' | 'robo' | 'treino' | 'desafio' | 'visual' | 'decks' | 'colecao' | 'trocas' | 'cartas' | 'meta' | 'destaques' | 'liga' | 'historico' | 'missoes' | 'desafiar' | 'grupos' | 'perfil' | 'agenda' | 'confrontos' | 'aulas' | 'selado' | 'anotacoes'
 export type NewsItem = {
   /** Fica salvo no navegador de quem já viu: não mude nem reaproveite. */
   id: string
@@ -18,6 +18,7 @@ export type NewsItem = {
  */
 export const NEWS: NewsItem[] = [
   { id: 'trocas-amigos', icon: 'swap', title: 'Trocas entre amigos', text: 'Em “Minha coleção”, abra “Trocas” e veja qual amigo tem repetida a carta que falta para você, e o contrário.', go: 'trocas' },
+  { id: 'anotacoes', icon: 'pencil', title: 'Anotações por confronto', text: 'Escreva o que funcionou contra cada Líder. O app mostra o aviso quando você enfrentar esse Líder de novo.', go: 'anotacoes' },
   { id: 'exportar-colecao', icon: 'download', title: 'Exportar a coleção', text: 'Em “Minha coleção”, clique em “Exportar” e copie a lista das suas cartas, pronta para colar na Liga One Piece.', go: 'colecao' },
   { id: 'video-lento', icon: 'camera', title: 'Vídeo com menos travadas', text: 'Com a internet fraca, a imagem fica mais simples para não travar. E o app avisa quem está com o vídeo lento, e por quê.', go: 'online' },
   { id: 'resumo-camera', icon: 'image', title: 'Resumo da partida por câmera', text: 'Jogou com cartas físicas? No fim aparecem os Líderes, a Vida, a duração e fotos da mesa. Depois, fica no histórico.', go: 'historico' },

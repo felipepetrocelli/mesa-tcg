@@ -48,6 +48,7 @@ export const LessonsView = later(async () => {
   const [{ LessonsView: View }, { default: texts }, { default: drills }] = await Promise.all([import('../features/lessons/LessonsView'), LANG === 'en' ? import('../data/lessons/en') : import('../data/lessons/pt'), import('../data/lessonDrills.json')])
   return (p: LessonsProps) => <View {...p} texts={texts} drills={drills as unknown as Record<string, Drills>} />
 })
+export const NotesDialog = later(() => import('../features/notes/NotesDialog').then((m) => m.NotesDialog))
 export const LiveDialog = later(() => import('../features/live/LiveDialog').then((m) => m.LiveDialog))
 export const PhoneCamView = later(() => import('../features/camera/PhoneCamView').then((m) => m.PhoneCamView))
 export const LiveView = later(() => import('../features/live/LiveView').then((m) => m.LiveView))

@@ -2,6 +2,7 @@
 export default {
   'Trocas entre amigos': 'Trades with friends',
   'Em “Minha coleção”, abra “Trocas” e veja qual amigo tem repetida a carta que falta para você, e o contrário': 'In “My collection”, open “Trades” and see which friend has a spare of the card you are missing, and the other way around',
+  'Escreva o que funcionou contra cada Líder. O app mostra o aviso quando você enfrentar esse Líder de novo': 'Write down what worked against each Leader. The app reminds you when you face that Leader again',
   'Exportar a coleção': 'Export your collection',
   'Em “Minha coleção”, clique em “Exportar” e copie a lista das suas cartas, pronta para colar na Liga One Piece': 'In “My collection”, click “Export” and copy the list of your cards, ready to paste into Liga One Piece',
   'Vídeo com menos travadas': 'Video that freezes less',

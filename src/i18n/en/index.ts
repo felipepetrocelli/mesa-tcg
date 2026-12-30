@@ -18,6 +18,7 @@ import lessons from './lessons.ts'
 import live from './live.ts'
 import look from './look.ts'
 import news from './news.ts'
+import notes from './notes.ts'
 import online from './online.ts'
 import player from './player.ts'
 import rules from './rules.ts'
@@ -30,4 +31,4 @@ import tip from './tip.ts'
 import tourney from './tourney.ts'
 import voice from './voice.ts'
 
-export default { ...account, ...agenda, ...app, ...camera, ...challenges, ...common, ...daily, ...decks, ...game, ...goals, ...groups, ...highlights, ...league, ...lessons, ...live, ...look, ...matchups, ...meta, ...news, ...online, ...player, ...rules, ...safety, ...sealed, ...series, ...server, ...summary, ...tip, ...tourney, ...voice } as Record<string, string>
+export default { ...account, ...agenda, ...app, ...camera, ...challenges, ...common, ...daily, ...decks, ...game, ...goals, ...groups, ...highlights, ...league, ...lessons, ...live, ...look, ...matchups, ...meta, ...news, ...notes, ...online, ...player, ...rules, ...safety, ...sealed, ...series, ...server, ...summary, ...tip, ...tourney, ...voice } as Record<string, string>

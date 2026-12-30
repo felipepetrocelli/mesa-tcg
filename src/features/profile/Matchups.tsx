@@ -6,6 +6,7 @@ import { CardImg } from '../../shared/CardImg'
 import { Tabs } from '../../shared/Tabs'
 import { call, type Session } from '../account/account'
 import { loadCatalog, type Card } from '../decks/cards'
+import { NoteButton } from '../notes/NoteButton'
 import { loadStats, type StatRow } from './stats'
 import './matchups.css'
 
@@ -61,6 +62,7 @@ export function Matchups({ session }: { session: Session }) {
                 <b>{pct(f)}%</b>
                 <span className="muted small" title="Vitórias e derrotas">{score(f)}</span>
               </span>
+              <NoteButton at={{ foe: f.id, mine }} byId={byId} leaders={leaders} compact />
             </li>
           ))}
         </ol>
@@ -115,6 +117,7 @@ export function Matchups({ session }: { session: Session }) {
                   <th>{pick('V', 'W')}</th>
                   <th>{pick('D', 'L')}</th>
                   <th>Vitórias</th>
+                  <th>Notas</th>
                 </tr>
               </thead>
               <tbody>
@@ -130,6 +133,9 @@ export function Matchups({ session }: { session: Session }) {
                         <span style={{ width: `${pct(f)}%` }} className={pct(f) >= 50 ? 'good' : 'bad'} />
                       </span>{' '}
                       {pct(f)}%
+                    </td>
+                    <td>
+                      <NoteButton at={{ foe: f.id, mine }} byId={byId} leaders={leaders} compact />
                     </td>
                   </tr>
                 ))}
