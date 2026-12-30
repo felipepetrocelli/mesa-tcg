@@ -5,7 +5,8 @@ import { VideoView } from './VideoView'
 import { setEmptyMat, type Tracked } from './useRecognition'
 import { LIGHT_TEXT } from './light'
 import { useLight } from './useLight'
-import { zoneAt } from './zones'
+import { ZONES, zoneAt } from './zones'
+import { G } from '../../games'
 
 export const CAMWIZ_KEY = 'mesa.camwiz'
 
@@ -79,7 +80,7 @@ export function CameraWizard({ stream, onClose }: { stream: MediaStream | null; 
                 <h3>1. Posição da câmera</h3>
                 <ul>
                   <li>Coloque a câmera <b>em cima</b> do playmat, olhando reto para baixo (um suporte ou braço articulado ajuda).</li>
-                  <li>O playmat deve <b>preencher a imagem</b>, com o seu lado (líder, área de DON!!) na parte de baixo.</li>
+                  <li>O playmat deve <b>preencher a imagem</b>{G.mat ? `, com o seu lado (${G.mat.near}) na parte de baixo.` : ', com o seu lado na parte de baixo.'}</li>
                   <li>As linhas tracejadas mostram onde fica cada zona. Elas devem cair mais ou menos em cima das zonas do seu playmat.</li>
                 </ul>
                 {upright && (
@@ -125,13 +126,13 @@ export function CameraWizard({ stream, onClose }: { stream: MediaStream | null; 
             {step === 3 && (
               <>
                 <h3>4. Teste com cartas</h3>
-                <p>Coloque o seu líder e uma ou duas cartas na área de Personagens. Em alguns segundos elas aparecem aqui:</p>
+                <p>{`${G.mat?.test ?? 'Coloque duas ou três cartas na mesa.'} Em alguns segundos elas aparecem aqui:`}</p>
                 {found.length ? (
                   <ul className="camwiz-found">
                     {found.map((f, i) => (
                       <li key={i}>
                         <Icon name="check" size={16} /> {f.name}
-                        {f.zone ? <span className="muted small"> · zona {f.zone === 'characters' ? 'Personagens' : f.zone === 'leader' ? 'Líder' : f.zone}</span> : null}
+                        {f.zone ? <span className="muted small"> · zona {ZONES.find((z) => z.id === f.zone)?.label.replace(/ \(.*/, '')}</span> : null}
                       </li>
                     ))}
                   </ul>

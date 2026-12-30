@@ -1,22 +1,35 @@
-import { CARD_RE } from '../core/validate.ts'
+import { gameTag, isCardId, toGame, type GameId } from '../../shared/games.ts'
+import type { PlayerDeck } from '../../shared/player.ts'
 import { K } from './keys.ts'
 import type { Db } from './open.ts'
 import { getJson, putJson } from './store.ts'
 
-export type DeckData = { name: string; leader: string | null; cards: Record<string, number> }
+export type DeckData = PlayerDeck
 export type SharedDeck = { id: string; from: string; at: number; deck: DeckData }
 const INBOX_TTL = 60 * 60 * 24 * 30
-export const MAX_DECKS_BYTES = 400_000
+export const MAX_DECKS_BYTES = 800_000
 
-/** Limpa um deck vindo de fora: só códigos de carta válidos e quantidades de 1 a 50. */
-export function cleanDeck(d: unknown): DeckData {
-  const x = (d ?? {}) as { name?: unknown; leader?: unknown; cards?: unknown }
+const MAX_PARTS = 6
+/** Só códigos de carta do jogo. One Piece: até 80 cartas diferentes e 50 cópias. Os outros têm energia ou terreno básico sem limite e decks maiores. */
+function cleanCards(x: unknown, game: GameId): Record<string, number> {
+  const [kinds, copies] = game === 'onepiece' ? [80, 50] : [250, 99]
   const cards: Record<string, number> = {}
-  if (x.cards && typeof x.cards === 'object')
-    for (const [k, v] of Object.entries(x.cards as Record<string, unknown>).slice(0, 80))
-      if (CARD_RE.test(k) && Number.isInteger(v) && (v as number) > 0 && (v as number) <= 50) cards[k] = v as number
-  const leader = typeof x.leader === 'string' && CARD_RE.test(x.leader) ? x.leader : null
-  return { name: String(x.name ?? 'Deck').slice(0, 60), leader, cards }
+  if (x && typeof x === 'object')
+    for (const [k, v] of Object.entries(x as Record<string, unknown>).slice(0, kinds))
+      if (isCardId(k, game) && Number.isInteger(v) && (v as number) > 0 && (v as number) <= copies) cards[k] = v as number
+  return cards
+}
+/** Limpa um deck vindo de fora. `game` só sai quando não é One Piece; `parts`, só com as partes que têm carta. */
+export function cleanDeck(d: unknown): DeckData {
+  const x = (d ?? {}) as Partial<Record<keyof DeckData, unknown>>
+  const game = toGame(x.game)
+  const leader = isCardId(x.leader, game) ? x.leader : null
+  const parts = Object.entries(x.parts && typeof x.parts === 'object' ? x.parts : {})
+    .filter(([id]) => /^[a-z]{1,16}$/.test(id))
+    .slice(0, MAX_PARTS)
+    .map(([id, cards]) => [id, cleanCards(cards, game)] as const)
+    .filter(([, cards]) => Object.keys(cards).length)
+  return { name: String(x.name ?? 'Deck').slice(0, 60), leader, cards: cleanCards(x.cards, game), ...gameTag(game), ...(parts.length && { parts: Object.fromEntries(parts) }) }
 }
 
 export const getDecks = (db: Db, user: string) =>

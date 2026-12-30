@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
-import type { Card } from './cards'
-import { collectionLines, LIGA_MAX, type Cards, type ListFormat } from './collection'
+import { ONE_PIECE } from '../../games/current'
+import { cardTag, type Card } from './cards'
+import { collectionLines, taggedLines, LIGA_MAX, type Cards, type ListFormat } from './collection'
 import { CopyButton } from '../../shared/CopyButton'
 import { Dialog } from '../../shared/Dialog'
 import { Icon } from '../../shared/Icon'
@@ -9,17 +10,17 @@ import './export-list.css'
 type Props = { owned: Cards; byId: Map<string, Card>; onClose: () => void }
 
 const FORMATS: [ListFormat, string][] = [
-  ['liga', 'Liga One Piece'],
+  ...(ONE_PIECE ? [['liga', 'Liga One Piece'] as [ListFormat, string]] : []),
   ['name', 'Só o nome'],
   ['both', 'Nome e código'],
   ['code', 'Só o código'],
 ]
 
-/** Coleção em texto ("3 Nami", uma carta por linha) para colar na Liga One Piece, em outro site ou guardar. */
+/** Coleção em texto (uma carta por linha) para colar em outro site ou guardar: "3 Nami" ou, nos outros jogos, "4 Nest Ball SVI 181". */
 export function ExportList({ owned, byId, onClose }: Props) {
-  const [format, setFormat] = useState<ListFormat>('liga')
+  const [format, setFormat] = useState<ListFormat>(ONE_PIECE ? 'liga' : 'both')
   const [part, setPart] = useState(0)
-  const lines = useMemo(() => collectionLines(owned, byId, format), [owned, byId, format])
+  const lines = useMemo(() => (ONE_PIECE ? collectionLines(owned, byId, format) : taggedLines(owned, byId, format, cardTag)), [owned, byId, format])
   const parts = format === 'liga' ? Math.ceil(lines.length / LIGA_MAX) : 1
   const text = (parts > 1 ? lines.slice(part * LIGA_MAX, (part + 1) * LIGA_MAX) : lines).join('\n')
 

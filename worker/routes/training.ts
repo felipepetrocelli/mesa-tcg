@@ -1,12 +1,12 @@
+import { isCardId } from '../../shared/games.ts'
 import { TRAIN_BATCH, type TrainGame } from '../../shared/training.ts'
 import { body, fail, json } from '../core/http.ts'
 import type { AuthCtx, Route } from '../core/router.ts'
-import { CARD_RE } from '../core/validate.ts'
 import { addTraining, getTraining, removeTraining } from '../db/training.ts'
 
 const LEVELS = ['easy', 'normal', 'hard']
 const ID_RE = /^[\w-]{3,40}$/
-const leader = (x: unknown) => (typeof x === 'string' && CARD_RE.test(x) ? x : undefined)
+const leader = (x: unknown) => (isCardId(x) ? x : undefined)
 
 /** Limpa uma partida vinda do app; null se não der para usar. */
 function cleanGame(x: unknown, now: number): TrainGame | null {

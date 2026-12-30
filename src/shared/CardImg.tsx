@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react'
-import { fallbackImgs, type Card } from '../features/decks/cards'
+import { cardFacts, cardTag, fallbackImgs, type Card } from '../features/decks/cards'
 
 type Props = { id: string; src?: string; alt: string; className?: string; card?: Card }
 
-/** Imagem da carta em inglês; se nenhuma fonte carregar, desenha a carta em texto (inglês). */
+/** Imagem da carta em inglês; se nenhuma fonte carregar, desenha a carta em texto. */
 export function CardImg({ id, alt, className, card }: Props) {
   const urls = useMemo(() => fallbackImgs(id), [id])
   const [n, setN] = useState(0)
   if (n >= urls.length) {
     if (!card) return <div className={`img-missing ${className ?? ''}`}>{alt}</div>
+    const facts = cardFacts(card)
     return (
       <div className={`text-card ${className ?? ''}`} data-color={card.colors[0]?.toLowerCase()}>
         <div className="tc-top">
@@ -17,10 +18,9 @@ export function CardImg({ id, alt, className, card }: Props) {
         </div>
         <div className="tc-name">{card.name}</div>
         <div className="tc-meta">
-          {card.category} · {card.colors.join('/')}
-          {card.counter ? ` · +${card.counter}` : ''}
+          {facts ? facts.slice(0, 3).map(([, v]) => v).join(' · ') : `${card.category} · ${card.colors.join('/')}${card.counter ? ` · +${card.counter}` : ''}`}
         </div>
-        <div className="tc-id">{card.id}</div>
+        <div className="tc-id">{cardTag(card.id, card)}</div>
       </div>
     )
   }

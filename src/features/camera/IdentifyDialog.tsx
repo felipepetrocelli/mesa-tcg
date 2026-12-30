@@ -1,6 +1,8 @@
 import { Dialog } from '../../shared/Dialog'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { loadCatalog, searchCards, type Card } from '../decks/cards'
+import { cardTag, loadCatalog, searchCards, type Card } from '../decks/cards'
+import { G } from '../../games'
+import { ONE_PIECE } from '../../games/current'
 import { CardImg } from '../../shared/CardImg'
 
 type Props = {
@@ -32,7 +34,7 @@ export function IdentifyDialog({ crop, onChoose, onIgnore, onClose }: Props) {
           <div className="crop">
             <img src={crop} alt="Recorte do vídeo" />
             <p className="muted small">Recorte do vídeo</p>
-            <button className="ignore" onClick={onIgnore}>É DON!! ou não é carta</button>
+            <button className="ignore" onClick={onIgnore}>{ONE_PIECE ? 'É DON!! ou não é carta' : 'Não é carta ou está virada'}</button>
             <p className="muted small">O app para de ler essa imagem na mesa.</p>
           </div>
           <div className="search">
@@ -41,7 +43,7 @@ export function IdentifyDialog({ crop, onChoose, onIgnore, onClose }: Props) {
               value={q}
               onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && results[0] && onChoose(results[0])}
-              placeholder="Nome ou código (ex.: Chopper, OP01-016)"
+              placeholder={ONE_PIECE ? 'Nome ou código (ex.: Chopper, OP01-016)' : G.id === 'pokemon' ? 'Nome ou código (ex.: Pikachu, SVI 181)' : 'Nome da carta'}
             />
             {err && <div className="error">{err}</div>}
             {!all && !err && <p className="muted">Carregando cartas…</p>}
@@ -49,11 +51,11 @@ export function IdentifyDialog({ crop, onChoose, onIgnore, onClose }: Props) {
             {all && !q && <p className="muted small">{all.length} cartas disponíveis. Digite o nome ou o código impresso no canto da carta.</p>}
             <div className="results">
               {results.map((c) => (
-                <button key={c.id} data-card-id={c.id} className="result" onClick={() => onChoose(c)} title={`${c.name} · ${c.id}`}>
+                <button key={c.id} data-card-id={c.id} className="result" onClick={() => onChoose(c)} title={`${c.name} · ${cardTag(c.id, c)}`}>
                   <CardImg id={c.id} alt={c.name} card={c} />
                   <span className="r-name">{c.name}</span>
                   <span className="r-id">
-                    {c.id}
+                    {cardTag(c.id, c)}
                     {c.id !== c.baseId ? ' (arte alt.)' : ''}
                   </span>
                 </button>

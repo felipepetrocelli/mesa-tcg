@@ -1,8 +1,9 @@
+import { G } from '../../games'
 import { baseOf, type Cards } from './collection'
 import type { Deck } from './decks'
 
-/** Chances da mão inicial (sem tela). Mão de 5; uma vez, dá para devolver a mão inteira, embaralhar e comprar 5 de novo. */
-export const HAND = 5
+/** Chances da mão inicial (sem tela). No One Piece, mão de 5; uma vez, dá para devolver a mão inteira, embaralhar e comprar 5 de novo. */
+export const HAND = G.hand
 
 /** Cópias de cada carta no deck, somando artes diferentes da mesma carta. */
 export function copiesOf(cards: Cards): Cards {
@@ -47,8 +48,38 @@ export function mulliganOdds(size: number, copies: number[], draws: number, want
   return p + (1 - p) * drawOdds(size, copies, HAND + draws, want)
 }
 
-/** Compras feitas até o seu turno `turn`: quem começa não compra no primeiro. */
-export const drawsBy = (turn: number, first: boolean) => (first ? turn - 1 : turn)
+/** Chance de uma mão não ter nenhuma das `good` cartas que ela precisa ter. */
+export const noneOdds = (size: number, good: number, hand = HAND) => 1 - drawOdds(size, [good], hand, 'any')
+
+/** Carta marcada no deck: `n` cópias; `good` se é uma das que a mão precisa ter. */
+export type Marked = { n: number; good: boolean }
+/**
+ * Jogo em que a mão se refaz até vir uma carta obrigatória (Pokémon Básico): chance de ter visto as marcadas na mão que
+ * valeu e em mais `draws` compras. `good` = quantas cartas do deck servem como obrigatória.
+ */
+export function redealOdds(size: number, good: number, marked: Marked[], draws: number, want: Want, hand = HAND): number {
+  const valid = 1 - noneOdds(size, good, hand)
+  if (!marked.length || valid <= 0) return 0
+  if (want === 'all' && marked.length > hand + draws) return 0
+  /** Nenhuma das `s` marcadas em toda a compra, com mão que valeu. */
+  const none = (s: Marked[]) => {
+    const k = s.reduce((t, x) => t + x.n, 0)
+    const kPlain = s.reduce((t, x) => t + (x.good ? 0 : x.n), 0)
+    const never = noneOdds(size, k, hand + draws)
+    // Desconta as mãos que não valeriam: sem obrigatória e sem marcada na mão, e sem marcada nas compras.
+    return never - noneOdds(size, good + kPlain, hand) * (draws ? noneOdds(size - hand, k, draws) : 1)
+  }
+  if (want === 'any') return Math.min(1, Math.max(0, 1 - none(marked) / valid))
+  let p = 0
+  for (let mask = 0; mask < 1 << marked.length; mask++) {
+    const s = marked.filter((_, i) => mask & (1 << i))
+    p += (s.length % 2 ? -1 : 1) * (s.length ? none(s) : valid)
+  }
+  return Math.min(1, Math.max(0, p / valid))
+}
+
+/** Compras feitas até o seu turno `turn`. Quem começa não compra no primeiro, a não ser que o jogo deixe (`firstDraws`). */
+export const drawsBy = (turn: number, first: boolean, firstDraws = false) => (first && !firstDraws ? turn - 1 : turn)
 
 export function pct(p: number): string {
   if (p > 0 && p < 0.01) return '<1%'

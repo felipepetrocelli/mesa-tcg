@@ -1,7 +1,7 @@
+import { isCardId, toGame } from '../../shared/games.ts'
 import { randomB64 } from '../core/crypto.ts'
 import { body, clientIp, cors, fail, json, query } from '../core/http.ts'
 import type { Ctx, Route } from '../core/router.ts'
-import { CARD_RE } from '../core/validate.ts'
 import { K } from '../db/keys.ts'
 import { addLearned, getLearned } from '../db/learned.ts'
 import { putJson, rateLimit } from '../db/store.ts'
@@ -41,12 +41,12 @@ export const publicRoutes: Route<Ctx>[] = [
       return new Response(`{"match":${raw}}`, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=86400', ...cors } })
     },
   },
-  // Correções do reconhecimento compartilhadas: quem corrige uma carta na câmera ensina o app de todos.
+  // Correções do reconhecimento compartilhadas: quem corrige uma carta na câmera ensina o app de todos. Só as do jogo pedido em `?game=`.
   {
     method: 'GET',
     path: '/api/learned',
-    handler: async ({ env }) =>
-      new Response(JSON.stringify({ entries: await getLearned(env.DB) }), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=900', ...cors } }),
+    handler: async ({ req, env }) =>
+      new Response(JSON.stringify({ entries: await getLearned(env.DB, toGame(query(req, 'game'))) }), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=900', ...cors } }),
   },
   {
     method: 'POST',
@@ -55,7 +55,7 @@ export const publicRoutes: Route<Ctx>[] = [
       const b = await body<{ id: string; feat: number[] }>(req)
       const id = String(b.id ?? '')
       const feat = Array.isArray(b.feat) ? b.feat : []
-      if (!CARD_RE.test(id) || feat.length < 100 || feat.length > 600 || !feat.every((x) => Number.isInteger(x) && x >= -128 && x <= 127)) return fail('Dados inválidos.')
+      if (!isCardId(id) || feat.length < 100 || feat.length > 600 || !feat.every((x) => Number.isInteger(x) && x >= -128 && x <= 127)) return fail('Dados inválidos.')
       if (!(await rateLimit(env.DB, K.rate('lrnrate', clientIp(req)), 60))) return fail('Muitas correções seguidas. Tente de novo mais tarde.', 429)
       await addLearned(env.DB, id, btoa(String.fromCharCode(...feat.map((x) => x & 255))))
       return json({ ok: true })

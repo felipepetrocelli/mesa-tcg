@@ -1,7 +1,8 @@
 import { Icon } from './Icon'
 import { useEffect, useRef, useState } from 'react'
-import { loadCatalog, loadDetail, type Card, type CardDetail } from '../features/decks/cards'
+import { cardFacts, cardTag, loadCatalog, loadDetail, type Card, type CardDetail } from '../features/decks/cards'
 import { categoryPt, colorPt } from '../features/decks/cardText'
+import { CardFacts } from './CardFacts'
 import { CardImg } from './CardImg'
 import { CardLangFlags, useCardLang, useCardText } from './cardLang'
 import { KeywordHelp } from '../features/game/RulesView'
@@ -30,7 +31,7 @@ function place(h: Hover) {
 }
 
 const inWindow = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.('.hover-preview')
-const typing = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"]')
+const typing = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.('input:not([type=checkbox]), textarea, select, [contenteditable="true"]')
 
 /**
  * Mostra a carta grande ao passar o mouse sobre qualquer elemento com data-card-id
@@ -190,6 +191,8 @@ function CardWindow({ id, card, touch, at, pinned, onMove, onPin, onClose }: Win
   const d = detail?.id === id ? detail : null
   const trigger = d?.trigger?.replace(/^\s*\[Trigger\]\s*/, '')
   const canUse = pinned || touch
+  /** Carta de outro jogo: os dados vêm do registro. */
+  const other = !!card && cardFacts(card) !== null
   return (
     <div className={`hover-preview with-text ${touch ? 'touch' : ''} ${pinned ? 'pinned' : ''}`} style={{ left, top, width: W }} onPointerDown={drag}>
       <div className="hp-img" style={{ width: IW }}>
@@ -212,23 +215,32 @@ function CardWindow({ id, card, touch, at, pinned, onMove, onPin, onClose }: Win
             </div>
           ) : null}
           <div className="hp-body">
-            <strong>{card.name}</strong>
-            <span className="muted small">
-              {card.id} · {pt ? categoryPt(card.category) : card.category} · {card.colors.map((c) => (pt ? colorPt(c) : c)).join('/')}
-            </span>
-            <span className="small">
-              {card.cost != null && <>{card.category === 'Leader' ? 'Vida' : 'Custo'} {card.cost}</>}
-              {card.power != null && <> · Poder {card.power}</>}
-              {card.counter ? <> · Counter +{card.counter}</> : null}
-            </span>
-            {card.types.length > 0 && <span className="muted small">{card.types.join(' / ')}</span>}
+            <strong>{pt ? card.name : (card.enName ?? card.name)}</strong>
+            {other ? (
+              <>
+                <span className="muted small">{cardTag(card.id, card)}</span>
+                <CardFacts card={card} className="hp-facts" />
+              </>
+            ) : (
+              <>
+                <span className="muted small">
+                  {card.id} · {pt ? categoryPt(card.category) : card.category} · {card.colors.map((c) => (pt ? colorPt(c) : c)).join('/')}
+                </span>
+                <span className="small">
+                  {card.cost != null && <>{card.category === 'Leader' ? 'Vida' : 'Custo'} {card.cost}</>}
+                  {card.power != null && <> · Poder {card.power}</>}
+                  {card.counter ? <> · Counter +{card.counter}</> : null}
+                </span>
+                {card.types.length > 0 && <span className="muted small">{card.types.join(' / ')}</span>}
+              </>
+            )}
             {d?.effect && d.effect !== '-' ? <p translate="no">{tr(d.effect)}</p> : <p>{d ? 'Sem efeito.' : 'Carregando o texto…'}</p>}
             {trigger && (
               <p translate="no">
                 <b>[Trigger]</b> {tr(trigger)}
               </p>
             )}
-            {d && <KeywordHelp text={`${d.effect ?? ''} ${d.trigger ? '[Trigger]' : ''}`} />}
+            {d && !other && <KeywordHelp text={`${d.effect ?? ''} ${d.trigger ? '[Trigger]' : ''}`} />}
           </div>
           {!canUse && (
             <div className="hp-hint">

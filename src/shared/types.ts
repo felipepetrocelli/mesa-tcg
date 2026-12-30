@@ -1,3 +1,4 @@
+import type { GameDef } from '../games/types'
 import type { PublicBoard } from '../features/game/virtual'
 import type { AttackMsg, BattleResult } from '../features/game/rules'
 
@@ -87,4 +88,10 @@ export const initialState = (name: string, life = 5): PlayerState => ({
   life,
   don: 0,
   donActive: 0,
+})
+
+/** Começo da partida em qualquer jogo. `start`: a Vida do Líder (One Piece) ou o começo que o jogador escolheu (Magic: 40). */
+export const initialFor = (g: Pick<GameDef, 'counters'>, name: string, start = g.counters[0].start): PlayerState => ({
+  ...initialState(name, start),
+  ...(g.counters.length > 1 && { extra: Object.fromEntries(g.counters.slice(1).map((c) => [c.id, c.start])) }),
 })

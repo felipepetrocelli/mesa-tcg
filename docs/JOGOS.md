@@ -18,6 +18,9 @@ Modelo pronto: `src/games/pokemon/`.
 - `Card.id` é a impressão; `Card.same` junta as impressões da mesma carta. Limite de cópias e nomes são do `GameData` (`room`, `issues`).
 - `Deck.cards` é a parte principal; reserva, deck extra, runas… ficam em `Deck.parts[id]`. `Deck.leader` é a carta que representa o deck (comandante, lenda, Pokémon principal): `lead.inside` diz se ela já está nas 60 cartas.
 - `PlayerState.life` é o primeiro contador de `GameDef.counters`; os outros vão em `PlayerState.extra`.
+- Contador que vence ao chegar a um valor (prêmios em 0, 8 pontos) leva `win`; sem ele, o mínimo é derrota. `voice` liga os comandos de voz, `act` cria o botão grande.
+- Marcador `count` com `step` é uma quantidade (dano): soma, junta e some em 0. Linha de marcadores com `more` fica dentro de "Mais marcadores".
+- Guia de regras do jogo: `src/games/<jogo>/rules.ts` (`GameRules`), ligado em `GameDef.rules`.
 - `Card.name` já vem no idioma do app; `Card.enName` guarda o inglês (importar, exportar, regra).
 - Dado antigo ou mensagem sem `game` = One Piece. No servidor, o jogo de uma carta sai do código (`gameOfCard`).
 - `without` desliga ranking, meta, histórico por confronto, placar por versão do deck ou preço em um jogo.

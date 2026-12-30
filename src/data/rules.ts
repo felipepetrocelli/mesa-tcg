@@ -1,5 +1,7 @@
 /** Guia de regras do One Piece Card Game, em português e com palavras nossas (resumo para jogar, não o texto oficial). */
 
+import type { GameRules } from '../games/types'
+
 export type Keyword = { key: string; name: string; text: string }
 
 /** Palavras-chave que aparecem no texto das cartas: a regex acha no efeito, o texto explica. */
@@ -93,3 +95,10 @@ export const RULES: RuleSection[] = [
     ],
   },
 ]
+
+export default {
+  sections: RULES,
+  keywords: KEYWORDS,
+  note: 'Resumo feito para jogar no app. Na dúvida, vale a regra oficial da Bandai.',
+  search: 'Buscar (ex.: blocker, counter, vida, DON)',
+} satisfies GameRules

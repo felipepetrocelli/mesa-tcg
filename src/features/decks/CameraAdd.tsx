@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Card } from './cards'
+import { cardTag, type Card } from './cards'
 import type { Cards } from './collection'
 import { addRows, batchSize, batchTotals, emptyBatch, fixCard, freshCards, readTable, setRow, takeTable, type OnTable } from './cameraBatch'
 import { IdentifyDialog } from '../camera/IdentifyDialog'
@@ -155,7 +155,7 @@ export function CameraAdd({ owned, byId, onChange, onClose }: Props) {
                     <span className="ca-name">
                       <strong>{name}</strong>
                       <small className="muted">
-                        {r.base} · {owned[r.base] ? `você já tem ${owned[r.base]}` : 'nova na coleção'}
+                        {cardTag(r.base, byId.get(r.base))} · {owned[r.base] ? `você já tem ${owned[r.base]}` : 'nova na coleção'}
                       </small>
                       {r.check && <small className="ca-check">Confira: leitura sem certeza</small>}
                     </span>

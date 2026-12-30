@@ -2,6 +2,7 @@
 import type { Dispatch, SetStateAction } from 'react'
 import type { ClockState } from '../game/ChessClock'
 import { EMOTES, type EmoteShow } from './Emotes'
+import { counterChanges } from '../game/counters'
 import { showDefense } from '../game/FxLayer'
 import type { Act } from '../game/VirtualPlay'
 import type { Card } from '../decks/cards'
@@ -108,9 +109,7 @@ export function handleRoomMessage(m: Msg, x: MsgCtx) {
       break
     case 'state': {
       const prev = x.oppRef.current
-      if (prev && prev.life !== m.state.life) {
-        x.addLog('oponente', `Vida ${prev.life} → ${m.state.life}`)
-      }
+      if (prev) for (const c of counterChanges(prev, m.state)) x.addLog('oponente', c)
       x.oppRef.current = m.state
       x.setOpp(m.state)
       break

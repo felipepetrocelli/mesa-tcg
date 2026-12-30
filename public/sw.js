@@ -1,7 +1,7 @@
 // Playmat Live: service worker. O que ele guarda no aparelho:
 // - arquivos de /assets/ (o nome muda quando o conteúdo muda): da cópia, sem perguntar ao servidor;
 // - página inicial: rede primeiro, para pegar versão nova; sem internet ou com a rede travada, a cópia;
-// - fotos das cartas (~240 KB cada): da cópia, para não baixar de novo a cada partida;
+// - fotos das cartas (até ~240 KB cada): da cópia, para não baixar de novo a cada partida;
 // - catálogo e textos das cartas: da cópia na hora, e atualiza por trás para a próxima vez.
 // Chamadas da API e /version.json não passam por aqui.
 const APP = 'playmat-live-v2'
@@ -9,7 +9,9 @@ const CARDS = 'playmat-live-cards'
 const DATA = 'playmat-live-data'
 // Quantos itens cada cópia guarda; passou disso, saem os mais antigos. 250 fotos são uns 60 MB.
 const MAX = { [APP]: 150, [CARDS]: 250, [DATA]: 1500 }
-const CARD_IMG = 'https://static.dotgg.gg/onepiece/card/'
+const CARD_IMG = /^https:\/\/static\.dotgg\.gg\/[a-z]+\/card\//
+// Cartas, textos e índice de reconhecimento dos outros jogos (public/<jogo>/).
+const GAME_DATA = /^\/(pokemon|magic|yugioh|riftbound)\//
 const CARD_DATA = 'https://raw.githubusercontent.com/buhbbl/punk-records/'
 const PAGE_WAIT = 3000
 
@@ -64,7 +66,7 @@ async function photo(e, url) {
 
 async function data(e, url) {
   const net = fetch(e.request).then((res) => {
-    if (res.ok) e.waitUntil(keep(DATA, url, res.clone()))
+    if (isFile(res)) e.waitUntil(keep(DATA, url, res.clone()))
     return res
   })
   const hit = await kept(DATA, url)
@@ -80,10 +82,11 @@ self.addEventListener('fetch', (e) => {
   if (url.origin === location.origin) {
     if (url.pathname.startsWith('/api/') || url.pathname === '/version.json') return
     if (url.pathname.startsWith('/assets/')) return e.respondWith(asset(e, url.href))
+    if (GAME_DATA.test(url.pathname)) return e.respondWith(data(e, url.href))
     // Convite, torneio e desafio (/?sala=…) são a mesma página inicial.
     return e.respondWith(page(e, url.origin + url.pathname))
   }
-  if (req.destination === 'image' && req.url.startsWith(CARD_IMG)) return e.respondWith(photo(e, req.url))
+  if (req.destination === 'image' && CARD_IMG.test(req.url)) return e.respondWith(photo(e, req.url))
   if (req.url.startsWith(CARD_DATA)) e.respondWith(data(e, req.url))
 })
 // O app manda a lista do que já baixou antes de o service worker existir (src/features/account/pwa.ts).
@@ -125,10 +128,12 @@ const EN = [
   [/^Convite para jogar$/, 'Invitation to play'],
   [/^(.+) chamou você para uma partida com cartas físicas\. .*$/, '$1 invited you to a match with physical cards. Tap to join the room.'],
   [/^(.+) chamou você para uma partida com deck digital\. .*$/, '$1 invited you to a match with a virtual deck. Tap to join the room.'],
+  [/^(.+) chamou você para uma partida de (.+) com cartas físicas\. .*$/, '$1 invited you to a $2 match with physical cards. Tap to join the room.'],
   [/^(.+) chamou você para uma partida .*$/, '$1 invited you to a match. Tap to join the room.'],
   // Agenda (worker/routes/meetups.ts e worker/services/reminders.ts)
   [/^Partida marcada\?$/, 'Match request'],
   [/^(.+) quer jogar com você com cartas físicas: (.+)\. Você pode\?$/, '$1 wants to play you with physical cards: $2. Can you make it?'],
+  [/^(\S+) quer jogar de (.+) com você com cartas físicas: (.+)\. Você pode\?$/, '$1 wants to play $2 with you with physical cards: $3. Can you make it?'],
   [/^(.+) quer jogar com você com deck digital: (.+)\. Você pode\?$/, '$1 wants to play you with virtual decks: $2. Can you make it?'],
   [/^Partida confirmada$/, 'Match confirmed'],
   [/^(.+) aceitou: (.+)\.$/, '$1 accepted: $2.'],
@@ -142,6 +147,7 @@ const EN = [
   [/^(.+) já está na sala esperando você\.$/, '$1 is in the room waiting for you.'],
   [/^Hora da partida$/, 'Match time'],
   [/^Sua partida com (.+) é agora\. .*$/, 'Your match with $1 is now. Tap to join the room.'],
+  [/^Sua partida de (.+) com (\S+) é agora\. .*$/, 'Your $1 match with $2 is now. Tap to join the room.'],
   [/^Partida chegando$/, 'Match coming up'],
   [/^Você joga com (.+): (.+)\. A sala já está aberta\.$/, 'You play $1: $2. The room is open.'],
   [/^Convite para um grupo$/, 'Invitation to a group'],

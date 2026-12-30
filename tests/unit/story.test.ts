@@ -8,6 +8,7 @@ const store = new Map<string, string>([['mesa.name', 'Felipe']])
 Object.assign(globalThis, { localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) } })
 Object.assign(import.meta, { env: {} })
 const { winStory } = await import('../../src/features/share/story')
+const { finalLabel, matchGame } = await import('../../src/features/game/counters')
 
 const byId = new Map([
   ['OP01-001', { name: 'Roronoa Zoro', colors: ['Red'] }],
@@ -40,4 +41,17 @@ test('só com câmera (sem líder conhecido) ainda tem imagem', () => {
 })
 test('derrota, prática solo e robô × robô não têm imagem', () => {
   for (const m of [{ result: 'loss' }, { result: null }, { kind: 'solo' }, { kind: 'robo', watched: true }] as Partial<Match>[]) assert.equal(winStory(match(m), byId), null)
+})
+test('partida de Pokémon: a imagem diz o jogo e o placar é de prêmios, com ou sem carta do deck', () => {
+  const pk = { cam: true, end: { at: 2, life: [0, 3] } } as Partial<Match>
+  const byCard = match({ ...pk, me: { name: 'Ana', deck: '', leader: 'sv3-125' }, opp: { name: 'Rival', deck: '' } })
+  const byGame = match({ ...pk, game: 'pokemon', me: { name: 'Ana', deck: '' }, opp: { name: 'Rival', deck: '' } })
+  for (const m of [byCard, byGame]) {
+    const s = winStory(m, byId)!
+    assert.ok(s.kind === 'win' && s.game === 'pokemon')
+    assert.equal(s.text, 'Venci uma partida online de Pokémon em 9 turnos')
+    assert.equal(finalLabel(matchGame(m)), 'Prêmios no fim')
+  }
+  // Partida antiga, só com câmera e sem carta: One Piece.
+  assert.equal(finalLabel(matchGame(match({ me: { name: 'Ana', deck: '' }, opp: { name: 'Rival', deck: '' } }))), 'Vida final')
 })

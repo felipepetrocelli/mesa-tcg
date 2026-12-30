@@ -3,6 +3,8 @@ import { ACHIEVEMENTS } from '../../../shared/goals'
 import type { PlayerDeck, PlayerPage } from '../../../shared/player'
 import { LangButton } from '../../i18n/LangButton'
 import { pick, tr } from '../../i18n'
+import { gameOfCard } from '../../../shared/games'
+import { G, gameOf } from '../../games'
 import { CardImg } from '../../shared/CardImg'
 import { CopyButton } from '../../shared/CopyButton'
 import { Dialog } from '../../shared/Dialog'
@@ -47,6 +49,7 @@ export function PlayerView({ user }: { user: string }) {
   }, [user])
   const name = (id: string) => byId.get(id)?.name ?? id
   const leaders = Object.entries(p?.leaders ?? {}).sort((a, b) => b[1].w + b[1].l - (a[1].w + a[1].l))
+  const onlyLeaders = leaders.every(([id]) => gameOfCard(id) === 'onepiece')
   const medals = ACHIEVEMENTS.filter((a) => p?.medals.includes(a.id))
   const games = p ? p.wins + p.losses : 0
 
@@ -91,7 +94,7 @@ export function PlayerView({ user }: { user: string }) {
             {leaders[0] && (
               <div className="pp-fav" data-card-id={leaders[0][0]}>
                 <CardImg id={leaders[0][0]} alt={name(leaders[0][0])} card={byId.get(leaders[0][0])} />
-                <small>Líder mais usado</small>
+                <small>{gameOf(leaders[0][0]).id === 'onepiece' ? 'Líder mais usado' : 'Carta mais usada'}</small>
               </div>
             )}
           </section>
@@ -114,7 +117,7 @@ export function PlayerView({ user }: { user: string }) {
                   <span className="pp-art">{d.leader && <CardImg id={d.leader} alt="" />}</span>
                   <span>
                     <strong translate="no">{d.name}</strong>
-                    {d.leader && <small>Líder: {name(d.leader)}</small>}
+                    {d.leader && <small>{gameOf(d.leader).lead.label}: {name(d.leader)}</small>}
                     <small>{deckSize(d)} cartas</small>
                   </span>
                 </button>
@@ -145,11 +148,11 @@ export function PlayerView({ user }: { user: string }) {
 
           {leaders.length > 0 && (
             <section>
-              <h2>Líderes mais usados</h2>
+              <h2>{onlyLeaders ? 'Líderes mais usados' : 'Cartas mais usadas'}</h2>
               <table className="stats-table">
                 <thead>
                   <tr>
-                    <th>Líder</th>
+                    <th>{onlyLeaders ? 'Líder' : 'Carta do deck'}</th>
                     <th>{pick('V', 'W')}</th>
                     <th>{pick('D', 'L')}</th>
                     <th>Vitórias</th>
@@ -177,8 +180,8 @@ export function PlayerView({ user }: { user: string }) {
           {!mine && (
             <section className="pp-cta">
               <div>
-                <strong>Jogue One Piece Card Game à distância</strong>
-                <p>Com suas cartas físicas na câmera ou com deck virtual. Grátis, direto no navegador.</p>
+                <strong>{`Jogue ${G.name} à distância`}</strong>
+                <p>{G.id === 'onepiece' ? 'Com suas cartas físicas na câmera ou com deck virtual. Grátis, direto no navegador.' : 'Com suas cartas físicas na câmera. Grátis, direto no navegador.'}</p>
               </div>
               <a className="pp-btn primary" href="/">
                 Jogar no Playmat Live
@@ -239,7 +242,7 @@ function DeckDialog({ deck, from, mine, byId, onClose }: { deck: PlayerDeck; fro
     const mineNow = loadDecks()
     const name = copyName(deck.name, `de ${from}`, mineNow)
     // O app lê esta lista ao abrir e, com login, manda para a conta.
-    saveDecks([{ name, leader: deck.leader, cards: deck.cards, updated: Date.now() }, ...mineNow])
+    saveDecks([{ name, leader: deck.leader, cards: deck.cards, ...(deck.game && { game: deck.game }), ...(deck.parts && { parts: deck.parts }), updated: Date.now() }, ...mineNow])
     localStorage.setItem('mesa.activeDeck', '0')
     setSaved(name)
   }
@@ -262,7 +265,7 @@ function DeckDialog({ deck, from, mine, byId, onClose }: { deck: PlayerDeck; fro
         {deck.leader && (
           <span className="pp-card lead" data-card-id={deck.leader}>
             <CardImg id={deck.leader} alt={byId.get(deck.leader)?.name ?? deck.leader} card={byId.get(deck.leader)} />
-            <b>Líder</b>
+            <b>{gameOf(deck.leader).lead.label}</b>
           </span>
         )}
         {cards.map(([id, n]) => (

@@ -1,0 +1,4 @@
+/* Dados da carta nos jogos do registro (CardFacts.tsx). */
+.hp-facts, .card-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; margin: 0; font-size: var(--fs-sm); }
+.hp-facts dt, .card-facts dt { color: var(--muted); }
+.hp-facts dd, .card-facts dd { margin: 0; overflow-wrap: anywhere; }

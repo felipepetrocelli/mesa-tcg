@@ -184,6 +184,9 @@ export function deckToText(d: Deck): string {
   return lines.join('\n')
 }
 
+export { decksOf, mergeDecks, gameOfDeck, partCards, partSize, withPart, allCards, isFull } from './deckParts'
+
+/** Cartas da parte principal. As outras partes: `partSize`. */
 export const deckSize = (d: Pick<Deck, 'cards'>) => Object.values(d.cards).reduce((a, b) => a + b, 0)
 
 const fixId = (id: string) => id.toUpperCase().replace(/_([A-Z0-9]+)$/, (_, x: string) => '_' + x.toLowerCase())
