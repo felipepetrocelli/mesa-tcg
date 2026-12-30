@@ -37,6 +37,7 @@ import * as profile from './routes/profile.ts'
 import * as push from './routes/push.ts'
 import * as safety from './routes/safety.ts'
 import * as lessons from './routes/lessons.ts'
+import * as trades from './routes/trades.ts'
 import * as training from './routes/training.ts'
 import { playerFromPath } from '../shared/player.ts'
 import { daily } from './services/backup.ts'
@@ -88,6 +89,7 @@ const authRoutes: Route<AuthCtx>[] = [
   ...decks.authRoutes,
   ...database.authRoutes,
   ...collection.authRoutes,
+  ...trades.authRoutes,
 ]
 
 async function api(req: Request, bindings: Env, path: string): Promise<Response> {

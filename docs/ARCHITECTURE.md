@@ -113,7 +113,7 @@ A partida em si o servidor não vê (vai direto entre os navegadores), então o 
 | `features/online/` | sala e conexão (`room`, `roomMessages`, `matchmaking`, `version`), salas abertas (`openRooms`, `OpenRooms`), agenda (`meetups`, `Agenda`, `MeetupDialog`), `GameDialogs`, `useWatch` (acompanhar uma partida de fora), `SpectatorView`, `FriendsPanel`, `Emotes`, denunciar e bloquear (`safety`, `PlayerSafety`) |
 | `features/account/` | conta (`account`, `AccountBox`, `RecoveryCode`, `AdminReset`), `Feedback`, erros automáticos (`CrashGuard`, `errorReport`), avisos (`bgNotify`, `pwa`), `usage` |
 | `features/profile/` | `PlayerView` (perfil público, `/j/<nome>`), `ShareProfile` (link e decks que aparecem), `RankingView`, `PendingResults` (confirmar partida rápida), `StatsView`, `stats`, `Matchups` (contra cada Líder) |
-| `features/decks/` | cartas e decks (`cards`, `decks`, `deckCode`, `qr`, `DeckBuilder`, `DeckOptions`, `DeckFriends`), versões do deck (`versions`, `DeckVersions`), mão inicial (`handOdds` faz as contas, `HandTest` mostra) e coleção (`collection`, `useCollection`, `CollectionView`, `MissingCards`, `ExportList` (lista em texto); pela câmera: `cameraBatch` faz as contas, `CameraAdd` mostra) |
+| `features/decks/` | cartas e decks (`cards`, `decks`, `deckCode`, `qr`, `DeckBuilder`, `DeckOptions`, `DeckFriends`), versões do deck (`versions`, `DeckVersions`), mão inicial (`handOdds` faz as contas, `HandTest` mostra) e coleção (`collection`, `useCollection`, `CollectionView`, `MissingCards`, `ExportList` (lista em texto), `TradesPanel` (trocas entre amigos); pela câmera: `cameraBatch` faz as contas, `CameraAdd` mostra) |
 | | personalizar (`features/profile/`): `look` (escolha, conta e figuras dos outros), `LookView` (janela), `Avatar`, `lookArt` e `look.css`; ids em `/shared/look.ts` |
 | `features/tourney/` | `tourney` (chaves e classificação, sem rede), `tourneyStore` (guardar, carregar e a partida em andamento), `TourneyView` |
 | `features/league/` | liga entre amigos (`LeagueView`); pontos e classificação ficam em `/shared/league.ts` |
@@ -163,6 +163,12 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 - Quantas cópias o jogador tem de cada carta, pelo código base (arte alternativa conta igual). Navegador: `mesa.collection.v1`; conta: `coll:<conta>`.
 - `src/features/decks/collection.ts` tem as regras (sem tela) e `useCollection.ts` guarda e sincroniza. O envio diz em qual versão se baseia; se outro aparelho salvou antes, o servidor devolve a versão atual e o app junta as duas.
 - Preço: `shop.ts` só monta o link da carta na Liga One Piece ("Ver preço"). O app não busca nem guarda preço de lá: o site bloqueia acesso automático e falta autorização.
+
+### Trocas entre amigos
+- Aba “Trocas” da coleção (`TradesPanel`, contas da tela em `trades.ts`; `GET/PUT /api/trades`). A comparação é feita no banco (`trades_get`), para sair de lá só a carta que serve de troca, nunca a coleção do outro.
+- Vem desligada. Só compara quando os dois ligaram (`trade_shares`) **e** cada um tem o outro na lista: ser adicionado por alguém não mostra nada. O app não diz qual das condições falta. Bloquear desfaz a amizade, e suspenso fica de fora.
+- Repetida = o que passa de 1 cópia e do que o deck da pessoa que mais usa a carta pede. Falta = nenhuma cópia, ou menos do que um deck pede (`need`).
+- Só existe no Supabase (sem caminho no KV).
 
 ### Versões do deck
 - `src/features/decks/versions.ts` (sem tela) e `DeckVersions.tsx` (janela). Cada lista salva fica em `versions`, dentro do próprio deck: vai para a conta e para os outros aparelhos junto com ele, sem tabela própria. Amigos não veem (`cleanDeck` deixa de fora).

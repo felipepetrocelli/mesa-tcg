@@ -11,6 +11,7 @@ import { StartHere, useNewcomer } from './StartHere'
 import { Tile } from './Tile'
 import { markNews, newsDue, readNews, unseenNews, type NewsGo } from './news'
 import { NewsView } from './NewsView'
+import type { CollectionTab } from '../features/decks/CollectionView'
 import { FriendsPanel } from '../features/online/FriendsPanel'
 import { GoalsPanel } from '../features/goals/Goals'
 import { readDaily, streakOf } from '../features/game/daily'
@@ -182,7 +183,7 @@ export function Lobby(p: Props) {
     })
   }
   const [rank, setRank] = useState<'rank' | 'me' | null>(null)
-  const [collection, setCollection] = useState(false)
+  const [collection, setCollection] = useState<CollectionTab | null>(null)
   /** Cartas novas: a coleção aberta ('' = a mais nova). */
   const [newSet, setNewSet] = useState<string | null>(null)
   const [tourney, setTourney] = useState<string | null>(() => new URLSearchParams(location.search).get('torneio'))
@@ -312,7 +313,8 @@ export function Lobby(p: Props) {
     desafio: p.onDaily,
     visual: p.onLook,
     decks: p.onOpenDecks,
-    colecao: () => setCollection(true),
+    colecao: () => setCollection('cards'),
+    trocas: () => setCollection('trades'),
     cartas: () => setNewSet(''),
     meta: () => setMeta(true),
     destaques: p.byId && (() => setHighlights(true)),
@@ -467,7 +469,7 @@ export function Lobby(p: Props) {
                 <button onClick={p.onOpenDecks}>
                   <Icon name="cards" size={17} /> Meus decks ({p.decks.filter(isMine).length})
                 </button>
-                <button onClick={() => setCollection(true)} title="Marque as cartas que você tem e veja o que falta para montar um deck">
+                <button onClick={() => setCollection('cards')} title="Marque as cartas que você tem e veja o que falta para montar um deck">
                   <Icon name="library" size={17} /> Minha coleção
                 </button>
                 <button onClick={() => setNewSet('')} title="Veja as cartas da coleção mais nova e o que trocar nos seus decks">
@@ -594,7 +596,7 @@ export function Lobby(p: Props) {
           <h2>Seus decks</h2>
           <div className="lp-tiles">
             <Tile icon="cards" tone="gold" title={`Meus decks (${p.decks.filter(isMine).length})`} text="Monte, importe e ajuste seus decks" hint="Abrir o montador de decks" onClick={p.onOpenDecks} />
-            <Tile icon="library" tone="gold" title="Minha coleção" text="Marque as cartas que você tem e veja o que falta" hint="Marque as cartas que você tem e veja o que falta para montar um deck" onClick={() => setCollection(true)} />
+            <Tile icon="library" tone="gold" title="Minha coleção" text="Marque as cartas que você tem e veja o que falta" hint="Marque as cartas que você tem e veja o que falta para montar um deck" onClick={() => setCollection('cards')} />
             <Tile icon="spark" tone="gold" title="Cartas novas" text="A coleção mais nova e trocas para os seus decks" hint="Veja as cartas da coleção mais nova e o que trocar nos seus decks" onClick={() => setNewSet('')} />
             {p.onLook && <Tile icon="palette" tone="gold" title="Personalizar" text="Tapete, verso das cartas e figura do perfil" hint="Escolha o tapete, o verso das cartas e a figura do perfil" onClick={p.onLook} />}
           </div>
@@ -667,7 +669,7 @@ export function Lobby(p: Props) {
           }}
         />
       )}
-      {collection && <CollectionView decks={p.decks} session={p.session ?? null} onClose={() => setCollection(false)} />}
+      {collection && <CollectionView start={collection} decks={p.decks} session={p.session ?? null} onClose={() => setCollection(null)} />}
       {newSet !== null && (
         <NewCardsView initialSet={newSet} decks={p.decks.filter(isMine)} deckIdx={p.deckIdx} onSave={p.onSaveDecks} onClose={() => setNewSet(null)} />
       )}

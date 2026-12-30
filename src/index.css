@@ -1533,7 +1533,7 @@ button.life-card { padding: 0; cursor: pointer; }
   .col .db-head h2 { flex: 1; }
   .col .db-head .spacer { order: 2; flex: 0 0 100%; }
   .col .db-head .seg { order: 3; width: 100%; }
-  .col .db-head .seg button { flex: 1; padding: 8px 6px; }
+  .col .db-head .seg button { flex: 1 1 auto; padding: 8px 6px; }
   .col .db-head .col-sync { order: 4; }
 }
 
