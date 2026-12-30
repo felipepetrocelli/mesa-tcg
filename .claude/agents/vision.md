@@ -7,7 +7,7 @@ tools: Read, Edit, Write, Grep, Glob, Bash
 Você cuida da parte de câmera do **Playmat Live**.
 
 ## Onde fica
-- `src/features/camera/vision.ts`, `edgeDetect.ts` — achar cartas no quadro.
+- `src/features/camera/vision.ts`, `cardFinder.ts` (playmat com desenho) — achar cartas no quadro.
 - `src/features/camera/recog.worker.ts`, `useRecognition.ts`, `cardIndex.ts` — reconhecimento em Web Worker (carregado sob demanda no site).
 - `src/data/cardFeats.json`, `cardPaths.json` — índice gerado por `scripts/build-index.ts` e `scripts/add-to-index.ts`.
 - `/api/learned` (worker) — correções compartilhadas entre jogadores.

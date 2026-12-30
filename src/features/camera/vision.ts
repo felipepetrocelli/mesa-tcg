@@ -97,7 +97,7 @@ export function feature(norm: Float32Array): Float32Array {
 }
 
 /** Normaliza brilho/contraste por canal, depois a norma total. */
-function normFeat(f: Float32Array): Float32Array {
+export function normFeat(f: Float32Array): Float32Array {
   for (let c = 0; c < 3; c++) {
     let m = 0
     for (let i = c; i < FEAT_LEN; i += 3) m += f[i]
@@ -112,58 +112,6 @@ function normFeat(f: Float32Array): Float32Array {
   n = Math.sqrt(n) || 1
   for (let i = 0; i < FEAT_LEN; i++) f[i] /= n
   return f
-}
-
-/** Somas acumuladas (por canal) para tirar a cor média de qualquer retângulo em tempo constante. */
-export type Sat = { w: number; h: number; r: Float64Array; g: Float64Array; b: Float64Array }
-export function makeSat(img: Img): Sat {
-  const w = img.width, h = img.height, W = w + 1
-  const r = new Float64Array(W * (h + 1)), g = new Float64Array(W * (h + 1)), b = new Float64Array(W * (h + 1))
-  const d = img.data
-  for (let y = 0; y < h; y++) {
-    let sr = 0, sg = 0, sb = 0
-    for (let x = 0; x < w; x++) {
-      const k = (y * w + x) * 4
-      sr += d[k]; sg += d[k + 1]; sb += d[k + 2]
-      const o = (y + 1) * W + x + 1
-      r[o] = r[o - W] + sr; g[o] = g[o - W] + sg; b[o] = b[o - W] + sb
-    }
-  }
-  return { w, h, r, g, b }
-}
-
-/**
- * Impressão digital rápida de um retângulo alinhado (sem perspectiva), igual à de feature(warpCard(...)):
- * para a busca por janela deslizante. flip = carta de cabeça para baixo; landscape = carta deitada.
- */
-export function rectFeature(S: Sat, x0: number, y0: number, w: number, h: number, landscape: boolean, flip: boolean, inset = 0.045): Float32Array {
-  const f = new Float32Array(FEAT_LEN)
-  const W = S.w + 1
-  const sum = (A: Float64Array, ax: number, ay: number, bx: number, by: number) => A[by * W + bx] - A[ay * W + bx] - A[by * W + ax] + A[ay * W + ax]
-  const ix = x0 + w * inset, iy = y0 + h * inset, iw = w * (1 - 2 * inset), ih = h * (1 - 2 * inset)
-  for (let cy = 0; cy < FEAT_H; cy++)
-    for (let cx = 0; cx < FEAT_W; cx++) {
-      let gx = flip ? FEAT_W - 1 - cx : cx
-      let gy = flip ? FEAT_H - 1 - cy : cy
-      let ax: number, ay: number, bx: number, by: number
-      if (!landscape) {
-        ax = ix + (iw * gx) / FEAT_W; bx = ix + (iw * (gx + 1)) / FEAT_W
-        ay = iy + (ih * gy) / FEAT_H; by = iy + (ih * (gy + 1)) / FEAT_H
-      } else {
-        // Deitada: o eixo x da carta desce pela imagem e o eixo y vai da direita para a esquerda.
-        ;[gx, gy] = [gx, gy]
-        ay = iy + (ih * gx) / FEAT_W; by = iy + (ih * (gx + 1)) / FEAT_W
-        bx = ix + iw - (iw * gy) / FEAT_H; ax = ix + iw - (iw * (gy + 1)) / FEAT_H
-      }
-      const X0 = Math.max(0, Math.min(S.w, Math.round(ax))), X1 = Math.max(X0 + 1, Math.min(S.w, Math.round(bx)))
-      const Y0 = Math.max(0, Math.min(S.h, Math.round(ay))), Y1 = Math.max(Y0 + 1, Math.min(S.h, Math.round(by)))
-      const n = (X1 - X0) * (Y1 - Y0)
-      const o = (cy * FEAT_W + cx) * 3
-      f[o] = sum(S.r, X0, Y0, X1, Y1) / n
-      f[o + 1] = sum(S.g, X0, Y0, X1, Y1) / n
-      f[o + 2] = sum(S.b, X0, Y0, X1, Y1) / n
-    }
-  return normFeat(f)
 }
 
 /** Quanto o brilho varia dentro do recorte (desvio padrão, 0 a 127). Playmat vazio fica perto de 0 a 5; carta, mesmo com reflexo, passa de 15. */
@@ -194,7 +142,7 @@ export type Detection = { quad: Quad; landscape: boolean; area: number }
  * Ideia: estima a cor do fundo, marca o que é diferente, preenche buracos,
  * separa em componentes e encaixa um retângulo mínimo em cada um.
  */
-export function detectCards(frame: Img, dbg?: { mask?: Uint8Array; rects?: unknown[] }, ref?: Img | null): Detection[] {
+export function detectCards(frame: Img, dbg?: { mask?: Uint8Array; rects?: unknown[]; biggest?: number }, ref?: Img | null): Detection[] {
   const W = frame.width, H = frame.height, N = W * H
   const d = frame.data
   // Foto do playmat vazio (playmat ilustrado): carta = o que mudou em relação a ela.
@@ -272,6 +220,8 @@ export function detectCards(frame: Img, dbg?: { mask?: Uint8Array; rects?: unkno
 
   const minArea = N / 600
   const rects: { r: Rect; area: number; fill: number; pts: number[] }[] = []
+  // Maior mancha (parte do quadro): num playmat com desenho, quase tudo vira uma mancha só.
+  if (dbg) dbg.biggest = comps.reduce((m, c) => Math.max(m, c.pts.length), 0) / N
   for (const c of comps) {
     if (c.pts.length < minArea) continue
     const r = minAreaRect(c.pts, W)
