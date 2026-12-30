@@ -17,6 +17,7 @@ export type NewsItem = {
  * Função nova ⇒ uma entrada no começo, no mesmo envio que publica a função. Passou de umas 20? Tire as últimas.
  */
 export const NEWS: NewsItem[] = [
+  { id: 'video-lento', icon: 'camera', title: 'Vídeo com menos travadas', text: 'Com a internet fraca, a imagem fica mais simples para não travar. E o app avisa quem está com o vídeo lento, e por quê.', go: 'online' },
   { id: 'celular-camera', icon: 'camera', title: 'Celular como câmera', text: 'Jogue no computador e filme a mesa com o celular: em “Sua câmera”, clique em “Usar o celular como câmera” e leia o QR code.', go: 'online' },
   { id: 'resumo-camera', icon: 'image', title: 'Resumo da partida por câmera', text: 'Jogou com cartas físicas? No fim aparecem os Líderes, a Vida, a duração e fotos da mesa. Depois, fica no histórico.', go: 'historico' },
   { id: 'aviso-luz', icon: 'bulb', title: 'Aviso de luz ruim', text: 'Com cartas físicas, o app avisa antes da partida se a mesa tem sombra, reflexo ou pouca luz, e mostra onde.', go: 'online' },
