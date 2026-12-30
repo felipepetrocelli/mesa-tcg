@@ -1,5 +1,18 @@
 /** Português → inglês. Regras das chaves em ../README.md. */
 export default {
+  // src/features/online/VideoNotice.tsx
+  'Sua internet está fraca': 'Your internet is weak',
+  'A imagem foi simplificada para não travar. Chegue perto do Wi-Fi ou use o cabo': 'The picture was simplified so it doesn\'t freeze. Move closer to the Wi-Fi or use a cable',
+  'Seu aparelho está sobrecarregado': 'Your device is overloaded',
+  'O seu vídeo está lento para o oponente. Feche outros programas e abas': 'Your video is slow for your opponent. Close other programs and tabs',
+  'Sua câmera está lenta': 'Your camera is slow',
+  'Quase sempre é pouca luz. Acenda uma luz acima da mesa': 'It\'s almost always low light. Turn on a light above the table',
+  'Vídeo de': 'Video from',
+  'internet fraca do outro lado': 'weak internet on the other side',
+  'aparelho sobrecarregado do outro lado': 'overloaded device on the other side',
+  'câmera lenta, talvez por pouca luz na mesa': 'slow camera, maybe because of low light on the table',
+  'Fechar o aviso': 'Close this notice',
+  'imagem quase parada': 'picture almost frozen',
   // src/features/camera/media.ts
   'O computador não deixa o navegador usar a câmera. No Mac, abra Ajustes do Sistema, Privacidade e Segurança, Câmera, ligue o seu navegador e abra ele de novo. No Windows, abra Configurações, Privacidade, Câmera': 'Your computer isn\'t letting the browser use the camera. On a Mac, open System Settings, Privacy & Security, Camera, turn on your browser and reopen it. On Windows, open Settings, Privacy, Camera',
   'O navegador não encontrou nenhuma câmera neste aparelho. Conecte uma webcam ou, se for um notebook fechado, abra a tampa: a imagem aparece aqui sozinha. Sem webcam? Use o celular como câmera': 'The browser found no camera on this device. Plug in a webcam or, if your laptop is closed, open the lid: the picture shows up here by itself. No webcam? Use your phone as the camera',

@@ -1,5 +1,7 @@
 /** Novidades do app (src/app/news.ts). */
 export default {
+  'Vídeo com menos travadas': 'Video that freezes less',
+  'Com a internet fraca, a imagem fica mais simples para não travar. E o app avisa quem está com o vídeo lento, e por quê': 'With weak internet, the picture gets simpler so it doesn\'t freeze. And the app tells you whose video is slow, and why',
   'Celular como câmera': 'Phone as camera',
   'Jogue no computador e filme a mesa com o celular: em “Sua câmera”, clique em “Usar o celular como câmera” e leia o QR code': 'Play on the computer and film the table with your phone: in “Your camera”, click “Use your phone as the camera” and scan the QR code',
   'Aviso de luz ruim': 'Bad light warning',

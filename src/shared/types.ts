@@ -31,6 +31,8 @@ export type Msg =
   | { type: 'look'; look: import('../../shared/look').Look; acc?: string }
   | { type: 'state'; state: PlayerState }
   | { type: 'chat'; text: string; at: number }
+  /** Como está o vídeo de quem manda: tem câmera de verdade? Está lento, e por quê? */
+  | { type: 'video'; cam: boolean; slow: import('../features/online/videoHealth').SlowCause | null }
   | { type: 'coin'; result: 'cara' | 'coroa'; by: string; at: number }
   | { type: 'turn'; activeIsHost: boolean; turn: number }
   | { type: 'identify'; cardId: string; name: string; by: string }

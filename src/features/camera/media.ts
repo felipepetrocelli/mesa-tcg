@@ -130,6 +130,10 @@ async function preferFullHd(st: MediaStream) {
   if (caps?.width?.max && caps.width.max < 1920) return
   try {
     await t.applyConstraints({ width: { exact: 1920 }, height: { exact: 1080 }, frameRate: { ideal: 30 } })
+    // Algumas webcams só dão 1080p com poucos quadros: aí vale mais 720p fluido.
+    const now = t.getSettings()
+    if ((now.frameRate ?? 30) < 20 && (s.frameRate ?? 30) > (now.frameRate ?? 30))
+      await t.applyConstraints({ width: { ideal: s.width ?? 1280 }, height: { ideal: s.height ?? 720 }, frameRate: { ideal: 30 } })
   } catch {
     try {
       await t.applyConstraints({ width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } })

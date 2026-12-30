@@ -15,6 +15,7 @@ Navegador (React + Vite)                       Cloudflare
 ```
 
 - Partida entre dois jogadores: vídeo, áudio e jogadas vão **direto** entre os navegadores (WebRTC via PeerJS). O servidor não vê a partida.
+- Vídeo lento (`features/online/videoHealth.ts`): cada jogador mede a cada 2 s o vídeo que manda. Internet ou aparelho sem folga ⇒ a resolução desce um degrau (1080p, 720p, 540p) e sobe de novo quando melhora. O motivo (`net`, `pc`, `cam`) vai para o oponente na mensagem `video`, e os dois veem o aviso (`VideoNotice.tsx`).
 - Servidor (Worker): contas, decks na nuvem, amigos, convites, avisos push, ranking, torneios, fila da partida rápida, feedback, replays e estatísticas.
 
 ## Servidor (`worker/`)

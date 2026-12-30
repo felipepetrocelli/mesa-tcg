@@ -9,11 +9,13 @@ export function loadPeer(): Promise<typeof Peer> {
   return peerLoading
 }
 import type { Msg } from '../../shared/types'
+import { voiceOnlyStreams } from '../camera/media'
+import { applyLevel, readOutbound, SAMPLE_MS, sampleFrom, VideoHealth, type RawOut, type SlowCause } from './videoHealth'
 
 const PREFIX = 'mesatcg-'
 
 /** Mensagens que só valem pela última versão: na queda, guarda só a mais nova de cada tipo. */
-const LATEST_ONLY = new Set<Msg['type']>(['state', 'vboard', 'tokens', 'clock', 'hello', 'look', 'decklist'])
+const LATEST_ONLY = new Set<Msg['type']>(['state', 'vboard', 'tokens', 'clock', 'hello', 'look', 'decklist', 'video'])
 /** Envelope com número de sequência (as outras mensagens chegam uma vez só, mesmo com queda no meio). */
 type Wire = { t: 'env'; sid: string; s: number; m: Msg } | { t: 'ack'; sid: string; s: number } | { t: 'ping' }
 const isWire = (d: unknown): d is Wire => typeof d === 'object' && !!d && 't' in d && !('type' in d)
@@ -50,6 +52,10 @@ export type RoomEvents = {
   onMessage: (m: Msg) => void
   /** Quantas pessoas estão assistindo e quantas telas de transmissão estão abertas (só o anfitrião recebe). */
   onSpectators?: (n: number, live: number) => void
+  /** O vídeo que mando ficou lento (e por quê), ou voltou ao normal (null). */
+  onMyVideo?: (cause: SlowCause | null) => void
+  /** O vídeo que recebo quase parou, ou voltou. */
+  onVideoStall?: (stalled: boolean) => void
 }
 
 /** Mensagem repassada aos espectadores: de quem veio (anfitrião ou convidado) e o conteúdo. */
@@ -90,6 +96,13 @@ export class Room {
   private unacked: { s: number; m: Msg; at: number }[] = []
   private latest = new Map<Msg['type'], Msg>()
   private onOnline = () => this.kick()
+  /** Saúde do vídeo: ajusta a resolução que mando e percebe quando o vídeo recebido para. */
+  private health = new VideoHealth()
+  private healthTimer: ReturnType<typeof setInterval> | null = null
+  private lastRaw: RawOut | null = null
+  private lastIn: { frames: number; at: number } | null = null
+  private slowIn = 0
+  private stalled = false
   // Espectadores (só no anfitrião): canais de dados, último estado de cada jogador e o vídeo do convidado.
   private specs: DataConnection[] = []
   private specCache = new Map<string, SpecMsg>()
@@ -277,6 +290,7 @@ export class Room {
   }
 
   start() {
+    this.healthTimer ??= setInterval(() => void this.checkVideo(), SAMPLE_MS)
     if (!this.beat) {
       window.addEventListener('online', this.onOnline)
       // Batimento: mostra que a conexão está viva e detecta queda silenciosa.
@@ -377,6 +391,7 @@ export class Room {
       this.wasConnected = true
       this.lastHeard = Date.now()
       this.ev.onStatus('conectado')
+      this.tellVideo()
       this.flush()
     })
     conn.on('data', (d) => this.receive(conn, d))
@@ -400,6 +415,9 @@ export class Room {
 
   private attachCall(call: MediaConnection) {
     this.call = call
+    this.lastRaw = null
+    this.lastIn = null
+    this.setStalled(false)
     call.on('stream', (s) => {
       this.ev.onRemoteStream(s)
       if (this.isHost && this.remote !== s) {
@@ -417,36 +435,75 @@ export class Room {
     })
   }
 
+  /** Manda o vídeo na melhor resolução que a conexão aguenta agora (em videoHealth.ts). */
   private async tuneVideo() {
     const pc = this.call?.peerConnection
-    if (pc) await tuneSenders(pc)
+    if (pc) await tuneSenders(pc, this.health.level)
   }
 
-  /** Resolução e taxa do vídeo que estou mandando e recebendo (para mostrar a qualidade real). */
-  async videoStats(): Promise<VideoStats | null> {
-    const pc = this.call?.peerConnection
-    if (!pc) return null
-    const r = await pc.getStats()
-    const out: VideoStats = {}
-    const now = performance.now()
-    r.forEach((st) => {
-      if (st.type === 'outbound-rtp' && st.kind === 'video') {
-        out.sendW = st.frameWidth
-        out.sendH = st.frameHeight
-        out.sendFps = st.framesPerSecond
-        out.limit = st.qualityLimitationReason
-        if (this.lastOut) out.sendKbps = Math.round(((st.bytesSent - this.lastOut.bytes) * 8) / (now - this.lastOut.at))
-        this.lastOut = { bytes: st.bytesSent, at: now }
-      }
-      if (st.type === 'inbound-rtp' && st.kind === 'video') {
-        out.recvW = st.frameWidth
-        out.recvH = st.frameHeight
-        out.recvFps = st.framesPerSecond
-      }
-    })
-    return out
+  /** Há câmera de verdade no vídeo que mando? (sem câmera, vai uma imagem parada) */
+  private get hasCamera() {
+    const t = this.localStream.getVideoTracks()[0]
+    return !!t && t.readyState === 'live' && !t.muted && !voiceOnlyStreams.has(this.localStream)
   }
-  private lastOut: { bytes: number; at: number } | null = null
+
+  /** Conta ao oponente como está o meu vídeo. */
+  private tellVideo() {
+    if (!this.closed) this.send({ type: 'video', cam: !voiceOnlyStreams.has(this.localStream), slow: this.health.cause })
+  }
+
+  private async checkVideo() {
+    const pc = this.call?.peerConnection
+    if (!pc || !this.data?.open || pc.connectionState !== 'connected') {
+      this.lastRaw = null
+      this.lastIn = null
+      return
+    }
+    let stats: RTCStatsReport
+    try {
+      stats = await pc.getStats()
+    } catch {
+      return // a chamada fechou no meio
+    }
+    if (this.closed || pc !== this.call?.peerConnection) return
+    const list: Record<string, unknown>[] = []
+    stats.forEach((st) => list.push(st))
+    const at = performance.now()
+    this.checkIncoming(list, at)
+    // Aba escondida: o navegador atrasa tudo, e a medição não diz nada sobre a conexão.
+    if (!this.hasCamera || document.visibilityState !== 'visible') {
+      this.lastRaw = null
+      return
+    }
+    const raw = readOutbound(list, at)
+    const sample = sampleFrom(this.lastRaw, raw)
+    this.lastRaw = raw
+    if (!sample) return
+    const { level, cause } = this.health
+    this.health.push(sample)
+    if (this.health.level !== level) void this.tuneVideo()
+    if (this.health.cause !== cause) {
+      this.ev.onMyVideo?.(this.health.cause)
+      this.tellVideo()
+    }
+  }
+
+  /** Vídeo recebido abaixo de 5 quadros por segundo durante 6 s: quase parou. */
+  private checkIncoming(stats: Record<string, unknown>[], at: number) {
+    const st = stats.find((s) => s.type === 'inbound-rtp' && s.kind === 'video')
+    const frames = Number(st?.framesReceived ?? st?.framesDecoded ?? NaN)
+    const last = this.lastIn
+    this.lastIn = Number.isNaN(frames) ? null : { frames, at }
+    if (!last || !this.lastIn || frames < last.frames) return
+    this.slowIn = ((frames - last.frames) * 1000) / (at - last.at) < 5 ? this.slowIn + 1 : 0
+    this.setStalled(this.slowIn >= 3)
+  }
+  private setStalled(on: boolean) {
+    if (!on && this.lastIn === null) this.slowIn = 0
+    if (on === this.stalled) return
+    this.stalled = on
+    this.ev.onVideoStall?.(on)
+  }
 
   send(m: Msg) {
     this.relay('host', m)
@@ -480,6 +537,13 @@ export class Room {
       const next = stream.getTracks().find((t) => t.kind === kind)
       if (next) await sender.replaceTrack(next)
     }
+    // Câmera nova: as medições da antiga não valem.
+    if (changed) {
+      this.lastRaw = null
+      this.health = new VideoHealth()
+      this.ev.onMyVideo?.(null)
+      this.tellVideo()
+    }
     await this.tuneVideo()
   }
 
@@ -488,6 +552,7 @@ export class Room {
     if (this.retryTimer) clearTimeout(this.retryTimer)
     if (this.restartTimer) clearTimeout(this.restartTimer)
     if (this.beat) clearInterval(this.beat)
+    if (this.healthTimer) clearInterval(this.healthTimer)
     window.removeEventListener('online', this.onOnline)
     this.call?.close()
     this.data?.close()
@@ -567,29 +632,10 @@ export class Spectator {
   }
 }
 
-/**
- * Prioriza nitidez em vez de fluidez: para ler e reconhecer cartas,
- * resolução importa mais que quadros por segundo.
- */
-export async function tuneSenders(pc: RTCPeerConnection) {
-  for (const sender of pc.getSenders()) {
-    if (sender.track?.kind !== 'video') continue
-    sender.track.contentHint = 'detail'
-    const params = sender.getParameters()
-    params.degradationPreference = 'maintain-resolution'
-    if (!params.encodings?.length) params.encodings = [{}]
-    params.encodings[0].maxBitrate = 8_000_000
-    params.encodings[0].maxFramerate = 30
-    params.encodings[0].scaleResolutionDownBy = 1
-    try {
-      await sender.setParameters(params)
-    } catch {
-      /* navegador sem suporte: segue com o padrão */
-    }
-  }
+/** Vídeo em Full HD nítido, sem ajuste pela conexão (celular mandando a mesa para o PC, em geral no mesmo Wi-Fi). */
+export async function tuneSenders(pc: RTCPeerConnection, level = 0) {
+  for (const sender of pc.getSenders()) if (sender.track?.kind === 'video') await applyLevel(sender, level)
 }
-
-export type VideoStats = { sendW?: number; sendH?: number; sendFps?: number; sendKbps?: number; limit?: string; recvW?: number; recvH?: number; recvFps?: number }
 
 /**
  * Faz o Chrome começar o vídeo já com taxa alta (em vez de subir aos poucos a partir de ~300 kbps),
