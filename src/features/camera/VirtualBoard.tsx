@@ -61,7 +61,7 @@ export function VirtualBoard({ tracks, size, player, onFocus }: Props) {
                   </span>
                 ))}
               {(z.id === 'donDeck' || PILES.has(z.id)) && (byZone.get(z.id)?.length ?? 0) > 0 && (
-                z.id === 'donDeck' ? <div className="don-back">DON!!</div> : <div className={ONE_PIECE ? 'vback small-back' : 'small-back plain-back'} />
+                z.id === 'donDeck' ? <div className="don-back">DON!!</div> : <div className="vback small-back" />
               )}
               {!FACELESS.has(z.id) && (byZone.get(z.id) ?? []).map((t) => (
                 <button
