@@ -2439,6 +2439,7 @@ export default function App() {
                 zones
                 recognize
                 recognizeKey="mesa.readMine"
+                lightCheck={!turn}
                 side="mine"
                 onCardClick={(c, cropImg, teach) => pickSeen(c, cropImg, teach, true)}
                 tokens={myTokens}
