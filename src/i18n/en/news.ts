@@ -1,5 +1,7 @@
 /** Novidades do app (src/app/news.ts). */
 export default {
+  'Lista de compras do deck': 'Deck shopping list',
+  'Em “O que falta nos decks”, abra um deck e clique em “Lista de compras”: anote os preços e veja o total': 'In “Missing from decks”, open a deck and click “Shopping list”: write down the prices and see the total',
   'Exportar a coleção': 'Export your collection',
   'Em “Minha coleção”, clique em “Exportar” e copie a lista das suas cartas, pronta para colar na Liga One Piece': 'In “My collection”, click “Export” and copy the list of your cards, ready to paste into Liga One Piece',
   'Vídeo com menos travadas': 'Video that freezes less',
