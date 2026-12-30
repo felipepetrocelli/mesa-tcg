@@ -21,3 +21,8 @@ Os termos em português (PV, Fase de Apoio, Deck Adicional, Marcador de Magia, F
 Conferido em 30/12/2026. Não achamos uma regra da Konami para apps de fãs. Os termos dos sites dela dizem que ilustrações, textos e marcas só podem ser usados com autorização por escrito ([EUA](https://legal.konami.com/kdeus/yugioh/terms/tou/en/), [Europa](https://www.yugioh-card.com/eu/website-terms/)). Em 2016, a empresa que licencia o anime mandou o Dueling Network [tirar todas as imagens](https://ygorganization.com/cd-order-filed-against-dueling-network). Jogar por câmera é aceito: a própria Konami faz isso no Remote Duel.
 
 **Decisão do Felipe (30/12/2026): sem imagens nem textos oficiais.** O app mostra nome, números e um link para a carta no banco oficial (`officialUrl`). As fotos são baixadas uma única vez, só para calcular o índice da câmera, e não vão para o repositório nem para o site.
+
+## Reconhecimento pela câmera
+- `scripts/yugioh-index.ts` calcula o índice só com a janela da ilustração (`art.ts`, `artFeature` em `vision.ts`), porque as cartas dividem quase a mesma moldura.
+- Medido em 30/12/2026 com 14.936 fotos no índice e 900 consultas simuladas (luz, reflexo, desfoque, cantos tortos; carta com 100, 140 e 190 px). Certas com nota 0,8 e folga 0,1: 93% a 95% só com a arte, contra 64% a 68% com a carta inteira. Nenhuma errada nesse critério. Ainda falta testar com câmera e cartas de verdade.
+- Fotos: YGOPRODeck, que pede para baixar cada uma só uma vez e não usar o link direto no site.
