@@ -654,6 +654,9 @@ test('cartas físicas: a Vida começa com a do Líder e o próximo jogo zera os 
   await W.locator(pick, { hasText: W === A ? /Eu começo/ : /começa/ }).first().click()
   await seen('Vida 4 · DON!! 1/1', 'Vida 4 · DON!! 0/0')
   await lose(A)
+  // O histórico guarda os dois Líderes, mesmo sem tabuleiro virtual.
+  for (const P of [A, B])
+    await P.waitForFunction(() => Object.values(localStorage).some((v) => /"opp":\{[^}]*"leader":"EB05-010"/.test(v) && /"me":\{[^}]*"leader":"EB05-010"/.test(v)), null, { timeout: 8000 })
   await A.click('.gameover button:has-text("Jogar o jogo 2")')
   await B.click('.gameover button:has-text("Jogar o jogo 2")')
   await A.waitForSelector('.first-pick')
