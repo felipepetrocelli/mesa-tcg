@@ -8,6 +8,8 @@ export type PlayerState = {
   donActive: number
   /** Último turno meu em que os DON!! já entraram (modo câmera). */
   donTurn?: number
+  /** Outros contadores do jogo (GameDef.counters, menos o primeiro): veneno, energia… */
+  extra?: Record<string, number>
 }
 
 /** Marcador colocado sobre a câmera (posição relativa ao quadro do vídeo, 0..1). */
@@ -17,6 +19,8 @@ export type Token = {
   x: number
   y: number
   value?: number
+  /** Quanto o clique soma no contador (padrão 1; dano de Pokémon: 10). */
+  step?: number
   text?: string
   color?: string
   /** Sinal de ataque: uid da carta digital que está atacando (a seta sai dela). */
@@ -26,7 +30,7 @@ export type Token = {
 export type Msg =
   /** on: 'sender' = marcadores sobre a câmera de quem manda; 'receiver' = sobre a câmera de quem recebe. */
   | { type: 'tokens'; tokens: Token[]; on?: 'sender' | 'receiver' }
-  | { type: 'hello'; name: string; v?: string; /** Conta de quem está logado (para o placar entre amigos). */ acc?: string; /** Este app responde ao aviso de bloqueio ('block'). */ blk?: true; /** Este app sabe jogar melhor de 3. */ bo3?: true }
+  | { type: 'hello'; name: string; v?: string; /** Conta de quem está logado (para o placar entre amigos). */ acc?: string; /** Este app responde ao aviso de bloqueio ('block'). */ blk?: true; /** Este app sabe jogar melhor de 3. */ bo3?: true; /** Jogo de quem manda (sem isto = One Piece). */ game?: import('../../shared/games').GameId }
   /** Aparência: tapete, verso e figura. `acc` = conta, para buscar a foto aprovada no servidor (a imagem nunca vem do outro jogador). */
   | { type: 'look'; look: import('../../shared/look').Look; acc?: string }
   | { type: 'state'; state: PlayerState }

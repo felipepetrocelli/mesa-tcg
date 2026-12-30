@@ -1,0 +1,23 @@
+# Vários jogos no app
+
+One Piece é o jogo original e continua nos arquivos de sempre. Os outros entram por um **registro**: as telas genéricas (montar deck, coleção, mesa por câmera, marcadores) leem tudo de lá, então jogo novo não mexe em tela.
+
+## O que um jogo novo cria
+1. `shared/games.ts`: o id já está em `GAME_IDS`, com o formato do código das cartas (`mtg:`, `ygo:`, `rift:`). O código não pode ter `_` (reservado para arte alternativa).
+2. `src/games/<jogo>/index.ts`: um `GameDef` (`src/games/types.ts`), pequeno, que vai no pacote de todo mundo: nome, partes do deck, contadores, marcadores, zonas, fotos.
+3. `src/games/<jogo>/data.ts`: um `GameData`, baixado só quando o jogo é escolhido: catálogo, busca, filtros, regras, importar e exportar.
+4. Uma linha em `src/games/index.ts` (`GAMES`). Com `off: true`, só abre com `?jogo=<id>` no endereço.
+5. Arquivos de dados em `public/<jogo>/` (até 25 MB cada; peça por `assetUrl`). `public/sw.js` guarda no aparelho o que está nessas pastas.
+6. Índice de reconhecimento: um script que chama `buildIndex` (`scripts/lib/cardIndex.ts`) e grava `public/<jogo>/index.json` e `index.bin`. Carta com duas faces ou duas artes: repita o id com outra foto. O recog.worker já testa a carta deitada.
+7. `public/_headers`: libera a pasta para o app aberto como arquivo.
+
+Modelo pronto: `src/games/pokemon/`.
+
+## Combinados
+- `GAME` e `G` (`src/games`) valem para a página inteira: trocar de jogo recarrega.
+- `Card.id` é a impressão; `Card.same` junta as impressões da mesma carta. Limite de cópias e nomes são do `GameData` (`room`, `issues`).
+- `Deck.cards` é a parte principal; reserva, deck extra, runas… ficam em `Deck.parts[id]`. `Deck.leader` é a carta que representa o deck (comandante, lenda, Pokémon principal): `lead.inside` diz se ela já está nas 60 cartas.
+- `PlayerState.life` é o primeiro contador de `GameDef.counters`; os outros vão em `PlayerState.extra`.
+- `Card.name` já vem no idioma do app; `Card.enName` guarda o inglês (importar, exportar, regra).
+- Dado antigo ou mensagem sem `game` = One Piece. No servidor, o jogo de uma carta sai do código (`gameOfCard`).
+- `without` desliga ranking, meta, histórico por confronto, placar por versão do deck ou preço em um jogo.
