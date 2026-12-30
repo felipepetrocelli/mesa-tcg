@@ -921,6 +921,8 @@ export default {
   'Deixar esta janela aberta': 'Keep this window open',
   'Travar': 'Pin',
   'Fechar a janela da carta': 'Close the card window',
+  'trava a janela e mostra o link da carta oficial': 'pins the window and shows the official card link',
+  'Ver a carta no site oficial': 'See the card on the official site',
   'trava a janela e mostra os idiomas': 'pins the window and shows the languages',
   'Idioma do texto da carta': 'Card text language',
   'Texto das cartas em português': 'Card text in Portuguese',

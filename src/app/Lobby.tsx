@@ -2,7 +2,7 @@ import { SMOOTH } from '../shared/motion'
 import { LangButton } from '../i18n/LangButton'
 import '../features/game/guided.css'
 import './lobby.css'
-import cardBack from '../assets/card-back.webp'
+import cardBack from '../assets/look/back-padrao.svg'
 import { CardImg } from '../shared/CardImg'
 import { Icon } from '../shared/Icon'
 import { usePhone } from '../shared/usePhone'
@@ -469,7 +469,7 @@ export function Lobby(p: Props) {
           </h2>
           <div className="lp-deck">
             <div className="lp-leader" data-card-id={deck?.leader ?? undefined}>
-              {deck?.leader ? <CardImg key={deck.leader} id={deck.leader} alt={leader?.name ?? deck.name} card={leader} /> : ONE_PIECE ? <img src={cardBack} alt="" /> : <div className="vback plain-back" />}
+              {deck?.leader ? <CardImg key={deck.leader} id={deck.leader} alt={leader?.name ?? deck.name} card={leader} /> : <img src={cardBack} alt="" />}
             </div>
             <div className="lp-deck-main">
               <select aria-label="Deck" value={deck ? p.deckIdx : -1} onChange={(e) => p.setDeckIdx(Number(e.target.value))}>
