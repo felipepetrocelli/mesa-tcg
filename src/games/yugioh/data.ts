@@ -1,6 +1,6 @@
 import type { Card } from '../../features/decks/cards'
-import { LANG } from '../../i18n'
-import { assetUrl, fold, setCardPt } from '../kit'
+import { LANG, pick } from '../../i18n'
+import { assetUrl, fold } from '../kit'
 import type { DeckList, GameData, ImportResult } from '../types'
 
 /** Catálogo gerado por scripts/yugioh-catalog.ts, a partir do YAML Yugi. */
@@ -124,7 +124,7 @@ const RACE_PT: Record<string, string> = {
 const TYPE_PT: Record<string, string> = {
   Effect: 'Efeito', Normal: 'Normal', Fusion: 'Fusão', Synchro: 'Sincro', Xyz: 'Xyz', Link: 'Link', Ritual: 'Ritual', Pendulum: 'Pêndulo', Tuner: 'Regulador', Flip: 'Virar', Gemini: 'Gêmeos', Union: 'União', Spirit: 'Espírito', Toon: 'Toon',
 }
-const PROP_PT: Record<string, string> = { Normal: 'Normal', Continuous: 'Contínua', 'Quick-Play': 'Rápida', Equip: 'de Equipamento', Field: 'de Campo', Ritual: 'de Ritual', Counter: 'de Resposta' }
+const PROP_PT: Record<string, string> = { Normal: 'Normal', Continuous: 'Contínua', 'Quick-Play': pick('Rápida', 'Quick-Play'), Equip: 'de Equipamento', Field: 'de Campo', Ritual: 'de Ritual', Counter: 'de Resposta' }
 const ATTR: [string, string, string][] = [
   ['LIGHT', 'LUZ', '#d8b21a'],
   ['DARK', 'TREVAS', '#5b3b7a'],
@@ -153,7 +153,7 @@ function cardIssue(c: Card, format: string): string | null {
   if (format === 'livre') return null
   if (!(Number(c.more?.region) & (format === 'ocg' ? 2 : 1))) return format === 'ocg' ? 'Ainda não saiu no OCG' : 'Ainda não saiu no TCG'
   if (format === 'genesys') return isLink(c) || isPendulum(c) ? 'Link e Pêndulo não entram no Genesys' : null
-  return regulation(c, format as 'tcg' | 'ocg') === 0 ? 'Proibida' : null
+  return regulation(c, format as 'tcg' | 'ocg') === 0 ? pick('Proibida', 'Forbidden') : null
 }
 
 type Row = { c: Card; n: number; part: string }
@@ -257,6 +257,10 @@ export function coverOf(d: DeckList, byId: Map<string, Card>): string | null {
 const ydkPart = (cards: Record<string, number> | undefined) => Object.entries(cards ?? {}).flatMap(([id, n]) => (/^ygo:\d+$/.test(id) ? Array<string>(n).fill(id.slice(4)) : []))
 export const toYdk = (d: DeckList) => ['#created by Playmat Live', '#main', ...ydkPart(d.cards), '#extra', ...ydkPart(d.parts?.extra), '!side', ...ydkPart(d.parts?.side), ''].join('\n')
 
+/** A carta no banco oficial da Konami, com foto e texto. */
+export const officialUrl = (c: Card): string | null =>
+  c.more?.konami ? `https://www.db.yugioh-card.com/yugiohdb/card_search.action?ope=2&cid=${c.more.konami}&request_locale=${LANG === 'pt' ? 'pt' : 'en'}` : null
+
 const byLine = (id: string, label: string, list: string[], pt: Record<string, string>, category?: string) => ({
   id,
   label,
@@ -279,19 +283,9 @@ const yugiohData: GameData = {
       ([d, l]) => readCatalog(d, l),
       (e) => ((catalog = null), Promise.reject(e)),
     )),
+  // Sem o texto oficial, por regra da Konami (docs/yugioh.md): a janela da carta leva ao site dela.
   async text(c) {
-    if (c.effect !== undefined) return
-    const code = c.id.slice(4)
-    const file = code[0] === 'k' ? `kdb${code.slice(1)}` : code[0] === 'y' ? `yugipedia${code.slice(1)}` : code.padStart(8, '0')
-    type T = Record<string, string | null> | undefined
-    try {
-      const d = await getJson<{ text: T; pendulum_effect?: T }>(`${SOURCE}/yaml-yugi/HEAD/data/cards/${file}.json`)
-      const join = (l: string) => [d.pendulum_effect?.[l] && `[${l === 'pt' ? 'Efeito de Pêndulo' : 'Pendulum Effect'}] ${d.pendulum_effect[l]}`, d.text?.[l]].filter(Boolean).join('\n')
-      c.effect = join('en') || null
-      if (c.effect && d.text?.pt) setCardPt(c.effect, join('pt'))
-    } catch {
-      // Sem internet: continua `undefined` e tenta de novo na próxima vez que a carta abrir.
-    }
+    c.effect = null
   },
   categories: [
     ['Monster', 'Monstro'],
@@ -307,7 +301,7 @@ const yugiohData: GameData = {
       { id: 'prop', label: 'Magia ou Armadilha', options: Object.entries(PROP_PT), test: (c, v) => c.category !== 'Monster' && c.types.includes(v) },
       range('level', 'Nível, Classe ou Link', (c) => c.cost, [['1 a 3', 1, 3], ['4', 4, 4], ['5 e 6', 5, 6], ['7 e 8', 7, 8], ['9 ou mais', 9, 13]]),
       range('atk', 'ATK', (c) => c.power, [['até 1000', 0, 1000], ['1001 a 1900', 1001, 1900], ['1901 a 2500', 1901, 2500], ['2501 a 3000', 2501, 3000], ['mais de 3000', 3001, 99999]]),
-      { id: 'limit', label: 'Lista do TCG', options: [['0', 'Proibida'], ['1', 'Limitada (1)'], ['2', 'Semilimitada (2)']], test: (c, v) => regulation(c, 'tcg') === Number(v) },
+      { id: 'limit', label: 'Lista do TCG', options: [['0', pick('Proibida', 'Forbidden')], ['1', 'Limitada (1)'], ['2', 'Semilimitada (2)']], test: (c, v) => regulation(c, 'tcg') === Number(v) },
     ]
   },
   sets: async () => Object.entries((await loadRaw()).sets).map(([code, name]) => ({ code, name: `${name} (${code})`, date: '' })),
@@ -411,7 +405,7 @@ const yugiohData: GameData = {
       ['ATK', c.more?.atk],
       ['DEF', c.more?.def],
       ['Escala de Pêndulo', c.more?.scale],
-      ['TCG', limit === undefined ? '' : limit === 0 ? 'Proibida' : limit === 1 ? 'Limitada (1 cópia)' : 'Semilimitada (2 cópias)'],
+      ['TCG', limit === undefined ? '' : limit === 0 ? pick('Proibida', 'Forbidden') : limit === 1 ? 'Limitada (1 cópia)' : 'Semilimitada (2 cópias)'],
       ['Genesys', points(c) ? `${points(c)} pontos` : ''],
       ['Código', /^ygo:\d/.test(c.id) ? c.id.slice(4).padStart(8, '0') : ''],
     ].flatMap(([k, v]) => (v !== undefined && v !== null && v !== '' ? [[String(k), String(v)] as [string, string]] : []))

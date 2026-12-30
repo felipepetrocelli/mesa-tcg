@@ -65,7 +65,7 @@ export const yugioh: GameDef = {
     { id: 'deck', label: 'Deck', x: 0.86, y: 0.63, w: 0.13, h: 0.35 },
   ],
   faceless: ['deck', 'extra'],
-  // Sem foto oficial até o Felipe decidir (regras da Konami, em docs/yugioh.md).
+  // Sem foto oficial, por regra da Konami (decisão do Felipe em 30/12/2026, em docs/yugioh.md).
   images: () => [],
   index: null,
   load: () => import('./data'),

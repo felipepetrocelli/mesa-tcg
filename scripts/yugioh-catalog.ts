@@ -2,7 +2,7 @@
 // Uso: npx tsx scripts/yugioh-catalog.ts <pasta data/cards do yaml-yugi> [artes.json]
 //   Baixe https://codeload.github.com/DawnbrandBots/yaml-yugi/zip/refs/heads/master e extraia só data/cards.
 //   artes.json: cardinfo.php do YGOPRODeck, para os códigos das artes alternativas.
-// O texto das cartas não entra aqui: o app baixa carta por carta (text() em src/games/yugioh/data.ts).
+// O texto das cartas não entra no app, por regra da Konami (docs/yugioh.md).
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { RawLimits, RawYgo } from '../src/games/yugioh/data.ts'

@@ -59,7 +59,7 @@ test('deck: 3 cópias pelo nome, somando as partes, e "Harpie Lady 1" conta como
 test('deck: proibida, limitada e Genesys', () => {
   assert.equal(ygo.room(deck({}), find('Pot of Greed'), byId, 'tcg'), 0)
   assert.equal(ygo.room(deck({}), find('Monster Reborn'), byId, 'tcg'), 1)
-  assert.match(ygo.issues(deck({ ...fill(), [id('Pot of Greed')]: 1, [id('Monster Reborn')]: 2 }), byId, 'tcg').join(), /Proibida: .*Mais de 1 cópia/)
+  assert.match(ygo.issues(deck({ ...fill(), [id('Pot of Greed')]: 1, [id('Monster Reborn')]: 2 }), byId, 'tcg').join(), /(Proibida|Forbidden): .*Mais de 1 cópia/)
   assert.deepEqual(ygo.issues(deck({ ...fill(), [id('Pot of Greed')]: 1 }), byId, 'genesys'), [])
   assert.match(ygo.issues(deck({ ...fill(), [id('Pot of Greed')]: 2 }), byId, 'genesys').join(), /120 pontos/)
   assert.match(ygo.issues(deck(fill(), { [id('Decode Talker')]: 1 }), byId, 'genesys').join(), /Link e Pêndulo/)
