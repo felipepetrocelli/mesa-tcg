@@ -2318,6 +2318,54 @@ function tableVideo(cardIds) {
   return file
 }
 
+test('coleção pela câmera: anota a mesa, não conta duas vezes, confere, soma e desfaz (29/12)', async (errs) => {
+  const onTable = Object.keys(camDeck().cards).slice(0, 3)
+  const cam = await launch([`--use-file-for-fake-video-capture=${process.env.CAMVIDEO ?? tableVideo(onTable)}`])
+  const web = await serveDist()
+  try {
+    const P = await page(cam, { errs })
+    await P.goto(web.url)
+    await P.click('text=Minha coleção')
+    await P.click('text=Somar pela câmera')
+    await P.click('button:has-text("Anotar 3 cartas da mesa")', { timeout: 60000 })
+    const rows = P.locator('.ca-list li')
+    assert.deepEqual((await rows.evaluateAll((l) => l.map((x) => x.dataset.cardId.split('_')[0]))).sort(), [...onTable].sort())
+    // As mesmas cartas na mesa: nada novo para anotar, a não ser que o jogador diga que são outras cópias.
+    assert.ok(await P.locator('.ca-take:has-text("já anotadas")').isDisabled())
+    await P.waitForTimeout(6000)
+    assert.ok(await P.locator('.ca-take').isDisabled(), 'a mesma mesa contou de novo')
+    await P.click('text=São outras cópias?')
+    assert.deepEqual(await rows.locator('.col-ctl b').allInnerTexts(), ['2', '2', '2'])
+    const first = rows.filter({ hasText: onTable[0] })
+    await first.locator('button').nth(0).click()
+    // Fechar com cartas na lista pergunta antes.
+    await P.click('.cam-add .dialog-x')
+    await P.waitForSelector('text=Você ainda não somou')
+    await P.click('.ca-leave >> text=Continuar')
+    // Corrigir uma carta no vídeo troca na lista.
+    const box = await center(P.locator(`.cam-add .card-box[data-card-id^="${onTable[0]}"]`))
+    await P.mouse.click(box.x, box.y)
+    await P.fill('.identify input', 'OP01-120')
+    await P.click('.identify .result >> nth=0')
+    assert.equal(await first.count(), 0)
+    assert.equal(await rows.filter({ hasText: 'OP01-120' }).locator('.col-ctl b').innerText(), '1')
+    const owned = () => P.evaluate(() => JSON.parse(localStorage.getItem('mesa.collection.v1') ?? '{}').cards ?? {})
+    assert.deepEqual(await owned(), {}, 'somou antes de o jogador confirmar')
+    await P.click('text=Somar 5 cartas à coleção')
+    await P.waitForSelector('text=5 cartas somadas')
+    assert.deepEqual(await owned(), { [onTable[1]]: 2, [onTable[2]]: 2, 'OP01-120': 1 })
+    await P.click('.cam-add >> text=Desfazer')
+    assert.deepEqual(await owned(), {})
+    // Fechou: a câmera desliga e a coleção continua aberta.
+    await P.click('.cam-add .dialog-x')
+    assert.equal(await P.locator('.cam-add').count(), 0)
+    await P.waitForSelector('.col-grid')
+  } finally {
+    web.close()
+    await cam.close()
+  }
+})
+
 test('ler minhas cartas: opção no meu vídeo, com o texto no idioma escolhido e sem atrapalhar os marcadores (29/12)', async (errs) => {
   const deck = camDeck(), onTable = Object.keys(deck.cards).slice(0, 3)
   const cam = await launch([`--use-file-for-fake-video-capture=${process.env.CAMVIDEO ?? tableVideo(onTable)}`])

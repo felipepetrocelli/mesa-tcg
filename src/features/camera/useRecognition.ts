@@ -161,8 +161,9 @@ export function learnedCount() {
 }
 
 /** Procura e reconhece cartas no vídeo periodicamente, num worker para não travar a tela.
- *  `wait`: quanto esperar (ms) antes de baixar e ligar o reconhecimento. */
-export function useRecognition(video: React.RefObject<HTMLVideoElement | null>, enabled: boolean, wait = 0, side: Side = 'opp') {
+ *  `wait`: quanto esperar (ms) antes de baixar e ligar o reconhecimento.
+ *  `solo`: não há outro vídeo sendo lido, então a minha mesa não precisa da pausa longa. */
+export function useRecognition(video: React.RefObject<HTMLVideoElement | null>, enabled: boolean, wait = 0, side: Side = 'opp', solo = false) {
   const [tracks, setTracks] = useState<Tracked[]>([])
   const [busyMs, setBusyMs] = useState(0)
   const state = useRef<{ tracks: Tracked[]; key: number; byId: Map<string, Card>; last: RecogResult[] }>({
@@ -215,7 +216,7 @@ export function useRecognition(video: React.RefObject<HTMLVideoElement | null>, 
         /* quadro indisponível; tenta de novo */
       }
       // Playmat ilustrado demora segundos por leitura: a minha mesa descansa o dobro do que gastou, para não atrasar a do oponente.
-      timer = window.setTimeout(tick, side === 'mine' ? Math.max(INTERVAL.mine, 2 * (performance.now() - t0)) : INTERVAL.opp)
+      timer = window.setTimeout(tick, side === 'mine' && !solo ? Math.max(INTERVAL.mine, 2 * (performance.now() - t0)) : INTERVAL.opp)
     }
 
     const update = (res: RecogResult[]) => {
@@ -267,7 +268,7 @@ export function useRecognition(video: React.RefObject<HTMLVideoElement | null>, 
       stop = true
       window.clearTimeout(timer)
     }
-  }, [enabled, video, wait, side])
+  }, [enabled, video, wait, side, solo])
 
   /** Ensina ao app que a carta nesta posição (coordenadas do vídeo) é `card`; null = não é para ler (DON!!, verso). */
   const teachAt = useCallback((pt: Pt, card: Card | null): boolean => {
