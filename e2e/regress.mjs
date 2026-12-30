@@ -2380,6 +2380,12 @@ test('ler minhas cartas: opção no meu vídeo, com o texto no idioma escolhido 
     assert.equal(await B.locator('text=identificou sua carta').count(), 0, 'avisou o oponente')
     // A escolha fica guardada; desligar tira os contornos.
     assert.equal(await A.evaluate(() => localStorage.getItem('mesa.readMine')), '1')
+    // Nada por cima do botão, nem nas pontas (o quadro "Quem começa?" flutua no pé da mesa).
+    const covered = await btn.evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      return [0.04, 0.5, 0.96].map((k) => document.elementFromPoint(r.x + r.width * k, r.y + r.height / 2)).filter((t) => !el.contains(t)).map((t) => t?.className)
+    })
+    assert.deepEqual(covered, [], 'o botão está coberto')
     await btn.click()
     assert.equal(await A.locator('.my-cam .card-box').count(), 0)
     assert.equal(await A.evaluate(() => localStorage.getItem('mesa.readMine')), '0')

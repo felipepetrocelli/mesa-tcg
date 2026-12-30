@@ -132,6 +132,8 @@
 
 /* ——— Câmera ——— */
 .my-cam { position: relative; }
+/* No PC, os botões do meu vídeo ficam em cima dele: embaixo, o quadro flutuante da partida cobria. */
+@media (min-width: 901px) { .my-cam .video-bar { order: -1; } }
 .half-head .counters { flex-wrap: nowrap; }
 .opp-cam:has(.wait-card) .video-bar, .opp-cam:has(.wait-card) .video-bar-show { display: none; }
 .side2 .fold.grow { flex: 1 0 180px; }
