@@ -17,6 +17,7 @@ export type NewsItem = {
  * Função nova ⇒ uma entrada no começo, no mesmo envio que publica a função. Passou de umas 20? Tire as últimas.
  */
 export const NEWS: NewsItem[] = [
+  { id: 'resumo-camera', icon: 'image', title: 'Resumo da partida por câmera', text: 'Jogou com cartas físicas? No fim aparecem os Líderes, a Vida, a duração e fotos da mesa. Depois, fica no histórico.', go: 'historico' },
   { id: 'nao-ler-don', icon: 'camera', title: 'Câmera sem ler os DON!!', text: 'O app marcou um DON!! como carta? Clique no contorno, depois em “Não é essa carta? Corrigir” e em “É DON!! ou não é carta”.', go: 'online' },
   { id: 'nome-e-relogio', icon: 'clock', title: 'Nome e relógio na mesa', text: 'Com o relógio ligado em “Sala e opções”, o tempo que resta a cada jogador fica ao lado do nome dele, junto da mesa.', go: 'online' },
   { id: 'modo-selado', icon: 'gift', title: 'Modo selado', text: 'Abra 6 boosters virtuais, monte um deck só com o que sair e jogue contra o robô ou com um amigo.', go: 'selado' },

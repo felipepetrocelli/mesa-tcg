@@ -65,13 +65,15 @@ import { deckOut, gameStartPrompt, settle, startOfTurnPrompts, turnStart } from 
 import { attackEvents, battleEndEvents, blockEvents, diffMine, reactionPrompts, type RxEvent } from './features/game/reactions'
 import { PlayFrom, type FromStart } from './features/game/playFrom'
 import { hiddenOf, pushFrame } from './features/game/frames'
+import { SummaryHead, SummaryPhotos } from './features/summary/MatchSummary'
+import { useMoments, type Snap } from './features/summary/useMoments'
 import { loadHistory, saveMatch, type Match } from './features/game/history'
 import { ChoicePrompt } from './features/game/ChoicePrompt'
 import { CardChoice, frontOf, Queued } from './features/game/CardChoice'
 import { reportGames, setResult } from './features/tourney/tourney'
 import { curMatch, reportFromRoom, updateRemote } from './features/tourney/tourneyStore'
 import { awaitsNext, gameEnded, mergeSeries, newSeries, nextGame, picksFirst, readSeries, recordGame, seriesDone, seriesFrom, SINGLE, toBest3, type Seat, type Series } from '../shared/series'
-import { FirstPick, SeriesMini, SeriesScore } from './features/online/SeriesBar'
+import { FirstPick, scoreFor, SeriesMini, SeriesScore } from './features/online/SeriesBar'
 import type { BotMatch } from './features/tourney/TourneyView'
 import { ATK_COST, attackBan, hasKw, hasTag, powerOf, type AttackMsg, type BattleResult } from './features/game/rules'
 import { useWakeLock } from './shared/wakeLock'
@@ -252,6 +254,13 @@ export default function App() {
   /** Tela de transmissão aberta nesta partida: os dois jogadores ficam sabendo. */
   const [onAir, setOnAir] = useState(false)
   const [showLive, setShowLive] = useState(false)
+  /** Fotos da mesa para o resumo do fim: cada jogador decide sobre a própria câmera. */
+  const [myPhotos, setMyPhotosRaw] = useState(() => localStorage.getItem('mesa.photos') !== '0')
+  const [oppPhotos, setOppPhotos] = useState(false)
+  const setMyPhotos = (on: boolean) => {
+    setMyPhotosRaw(on)
+    localStorage.setItem('mesa.photos', on ? '1' : '0')
+  }
 
   // Conta: decks salvos na nuvem.
   const [session, setSession] = useState<Session | null>(loadSession)
@@ -358,12 +367,12 @@ export default function App() {
   const [byId, setById] = useState<Map<string, Card>>(new Map())
   useEffect(() => {
     // Os treinos usam sempre o deck virtual, mesmo com "Cartas físicas" marcado na tela inicial.
-    if (mode !== 'virtual' && !oppBoard && !solo && !daily && !challenges && !lessons && !guided && !tmatch && !train && !showTrain && !showHistory && !replayId && !watching) return
+    if (mode !== 'virtual' && !oppBoard && !solo && !daily && !challenges && !lessons && !guided && !tmatch && !train && !showTrain && !showHistory && !replayId && !watching && !turn) return
     if (byId.size) return
     loadCatalog()
       .then((all) => setById(new Map(all.map((c) => [c.id, c]))))
       .catch(() => {})
-  }, [mode, oppBoard, byId.size, solo, daily, challenges, lessons, guided, tmatch, train, showTrain, showHistory, replayId, watching])
+  }, [mode, oppBoard, byId.size, solo, daily, challenges, lessons, guided, tmatch, train, showTrain, showHistory, replayId, watching, turn])
   const oppRef = useRef<PlayerState | null>(null)
   /** Cartas que o oponente buscou para a mão (janela para eu ver qual foi). */
   const [battleHidden, setBattleHidden] = useState(false)
@@ -581,6 +590,10 @@ export default function App() {
   useEffect(() => {
     if (status === 'conectado') room?.send({ type: 'look', look: myLook, acc: sessionRef.current?.user })
   }, [status, room, myLook])
+
+  useEffect(() => {
+    if (status === 'conectado') room?.send({ type: 'photos', on: myPhotos })
+  }, [status, room, myPhotos])
 
   // Só o anfitrião sabe quem está assistindo: ele conta ao convidado, também quando a conexão volta.
   const airSent = useRef(false)
@@ -1451,6 +1464,8 @@ export default function App() {
   /** Imagem da vitória para os stories. */
   const [story, setStory] = useState<Story | null>(null)
   const shareWin = () => matchRef.current && setStory(winStory(matchRef.current, byId))
+  /** Partida por câmera que acabou, para o resumo. */
+  const [camEnd, setCamEnd] = useState<Match | null>(null)
   const matchLogId = useRef(0)
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => {
@@ -1483,15 +1498,33 @@ export default function App() {
       opp: { name: oppNameRef.current, deck: oppBoard?.deckName ?? m.opp.deck, leader: oppBoard?.leader?.id ?? m.opp.leader },
       sealed: vs?.sealed || oppBoard?.sealed ? 'online' : m.sealed,
       result: gameOver ? (gameOver.won ? 'win' : 'loss') : m.result,
+      cam: mode === 'fisico' || !oppBoard ? true : m.cam,
+      end: m.end ?? (gameOver ? { at: Date.now(), life: [me.life, oppRef.current?.life ?? 0], ...(seriesRef.current.best === 3 && { score: scoreFor(seriesRef.current, seat) }) } : undefined),
       frames: pushFrame(m.frames, frame),
       log: mlog,
     }
     matchRef.current = m
+    if (gameOver && m.cam) setCamEnd(m)
     if (saveTimer.current) clearTimeout(saveTimer.current)
     const snap = m
-    saveTimer.current = setTimeout(() => saveMatch(snap), gameOver ? 0 : 1500)
+    saveTimer.current = setTimeout(
+      () => {
+        saveTimer.current = null
+        saveMatch(snap)
+      },
+      gameOver ? 0 : 1500,
+    )
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room, turn, vs, oppBoard, log, gameOver])
+  // Depois do efeito acima: as fotos vão para a partida que ele abriu.
+  const mySnap = useRef<Snap | null>(null)
+  const oppSnap = useRef<Snap | null>(null)
+  const hasCam = mode === 'fisico' || !oppBoard
+  const moments = useMoments({ on: !!room && !!turn && hasCam, match: matchRef, turn: turn?.turn, life: me.life, oppLife: opp?.life, over: !!gameOver || ended, mine: mySnap, opp: oppSnap, allowMine: myPhotos, allowOpp: oppPhotos })
+  const photoNote = !!room && status === 'conectado' && mode === 'fisico' && myPhotos
+  useEffect(() => {
+    if (photoNote) addLog('sistema', 'Os dois apps guardam fotos das mesas para o resumo do fim da partida. Para deixar a sua de fora, abra “Sala e opções”.')
+  }, [photoNote, addLog])
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       const el = e.target as HTMLElement | null
@@ -1654,6 +1687,12 @@ export default function App() {
     setAllowSpec(on)
   }
   const leave = () => {
+    // Grava já o que faltava: depois de sair, a partida pode ser apagada do histórico e não deve voltar.
+    if (saveTimer.current) {
+      clearTimeout(saveTimer.current)
+      saveTimer.current = null
+      if (matchRef.current) saveMatch(matchRef.current)
+    }
     setSafety(null)
     setSeries(SINGLE)
     setReady({ me: false, opp: false })
@@ -1671,6 +1710,7 @@ export default function App() {
     setRemote(null)
     setOpp(null)
     setOppLook(DEFAULT_LOOK)
+    setOppPhotos(false)
     setTurn(null)
     setFirst(null)
     setLog([])
@@ -1690,7 +1730,7 @@ export default function App() {
 
   const deckDialog = showDecks && <DeckBuilder decks={decks} presets={PRESET_DECKS} onSave={setDecks} onClose={closeDecks} account={accountBox} session={session} />
 
-  msgCtx.current = { actRef, battleRef, byIdRef, cardsRef, effectsRef, fireRxRef, oppAccRef, oppBlkRef, oppBoardRef, oppNameRef, oppRef, reqMsgRef, revealRef, roomRef, seriesMsgRef, turnRef, vsRef, addLog, notify, setOweBlock, setAsks, setBattle, setBattleHidden, setChooseAsk, setClock, setDice, setEmote, setFirst, setGameOver, setHandAsk, setHandPop, setMyTokens, setOnAir, setOpp, setOppLook, setOppBoard, setOppIds, setOppTokens, setRepAsk, setTurn, setVerWarn }
+  msgCtx.current = { actRef, battleRef, byIdRef, cardsRef, effectsRef, fireRxRef, oppAccRef, oppBlkRef, oppBoardRef, oppNameRef, oppRef, reqMsgRef, revealRef, roomRef, seriesMsgRef, turnRef, vsRef, addLog, notify, setOweBlock, setAsks, setBattle, setBattleHidden, setChooseAsk, setClock, setDice, setEmote, setFirst, setGameOver, setHandAsk, setHandPop, setMyTokens, setOnAir, setOpp, setOppLook, setOppPhotos, setOppBoard, setOppIds, setOppTokens, setRepAsk, setTurn, setVerWarn }
   const newVerEl = newVersion && <VersionWarning text={`Saiu uma versão nova do app. Seu app está numa versão mais antiga: recarregue para atualizar${room ? ' (a partida volta sozinha)' : ''}.`} onClose={() => setNewVersion(false)} />
   setErrorScreen(room ? 'partida online' : watching ? 'assistindo uma partida' : daily ? 'desafio do dia' : puzzle ? 'desafio entre amigos' : lessonPlay ? 'aula por líder' : guided ? 'partida guiada' : from ? 'partida a partir do replay' : tmatch ? 'partida de torneio' : train ? (train.setup.sealed ? 'modo selado' : 'treino de confronto') : solo ? 'prática solo' : showDecks ? 'montar deck' : 'início')
   if (!room && watching) {
@@ -2152,6 +2192,11 @@ export default function App() {
               ))}
             </select>
           </label>
+          {mode === 'fisico' && (
+            <label className="small spec-allow" title="No começo, quando alguém perde Vida e no fim. As fotos ficam só no seu aparelho e no do oponente">
+              <input type="checkbox" checked={myPhotos} onChange={(e) => setMyPhotos(e.target.checked)} /> Fotos da minha mesa no resumo da partida
+            </label>
+          )}
           <ClockLimit clock={clock} onLimit={setClockLimit} />
           {canBest3 && series.best === 1 && !ended && !req && (
             <button onClick={askBest3} title="Vence quem ganhar 2 jogos. A partida atual vale como jogo 1.">
@@ -2315,6 +2360,7 @@ export default function App() {
                   placeholder={waiting ? ' ' : 'Aguardando vídeo do oponente'}
                   controls
                   autoFrame
+                  snapRef={oppSnap}
                   tokens={oppTokens}
                   onTokens={(t) => {
                     setOppTokens(t)
@@ -2373,6 +2419,7 @@ export default function App() {
                 label="Sua mesa (como o oponente vê)"
                 className="big"
                 zones
+                snapRef={mySnap}
                 tokens={myTokens}
                 tool={tokTool}
                 onToolUsed={() => setTokTool(null)}
@@ -2743,7 +2790,7 @@ export default function App() {
           setReq(null)
         }}
       />
-      <GameOverDialog result={gameOver} end={{ series, seat, names, ready, onNext: askNext, onBest3: canBest3 ? askBest3 : null }} canRematch={!!room && status === 'conectado'} waiting={req?.from === 'me'} onRematch={() => askReq('rematch')} onAnalyze={vs && oppBoard ? () => setReview(matchRef.current) : undefined} onShare={gameOver?.won ? shareWin : undefined} onNominate={vs && oppBoard && session && oppAccRef.current && oppAccRef.current !== session.user && (turn?.turn ?? 0) >= MIN_TURNS ? () => setNominee(matchRef.current) : undefined} onClose={() => setGameOver(null)} />
+      <GameOverDialog result={gameOver} end={{ series, seat, names, ready, onNext: askNext, onBest3: canBest3 ? askBest3 : null }} canRematch={!!room && status === 'conectado'} waiting={req?.from === 'me'} onRematch={() => askReq('rematch')} onAnalyze={vs && oppBoard ? () => setReview(matchRef.current) : undefined} onShare={gameOver?.won ? shareWin : undefined} onNominate={vs && oppBoard && session && oppAccRef.current && oppAccRef.current !== session.user && (turn?.turn ?? 0) >= MIN_TURNS ? () => setNominee(matchRef.current) : undefined} summary={camEnd && hasCam ? <SummaryHead m={camEnd} byId={byId} /> : undefined} photos={camEnd && hasCam ? <SummaryPhotos moments={moments} names={names} /> : undefined} onClose={() => setGameOver(null)} />
       {story && <ShareStory story={story} onClose={() => setStory(null)} />}
       {review && <Replay m={review} byId={byId} analysis onClose={() => setReview(null)} />}
       {nominee && session && <NominateDialog m={nominee} session={session} byId={byId} onClose={() => setNominee(null)} />}

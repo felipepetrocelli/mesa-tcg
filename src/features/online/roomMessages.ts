@@ -64,6 +64,7 @@ export type MsgCtx = {
   setMyTokens: Set<Token[]>
   setOnAir: Set<boolean>
   setOppLook: Set<OppLook>
+  setOppPhotos: Set<boolean>
   setOpp: Set<PlayerState | null>
   setOppBoard: Set<PublicBoard | null>
   setOppIds: Set<string[]>
@@ -118,6 +119,9 @@ export function handleRoomMessage(m: Msg, x: MsgCtx) {
       break
     case 'live':
       x.setOnAir(m.on === true)
+      break
+    case 'photos':
+      x.setOppPhotos(m.on === true)
       break
     case 'coin':
       x.addLog('sistema', `${m.by} jogou a moeda: ${m.result.toUpperCase()}`)

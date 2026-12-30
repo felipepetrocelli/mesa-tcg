@@ -4,6 +4,7 @@ import { setEmptyMat, useRecognition, type Tracked } from './useRecognition'
 import { englishImg, type Card } from '../decks/cards'
 import { FACELESS, ZONES, zoneAt } from './zones'
 import type { Token } from '../../shared/types'
+import type { SnapRef } from '../summary/useMoments'
 
 /** Ensina ao app qual é a carta clicada (null = não ler: DON!!, verso); devolve false se não havia carta detectada ali. */
 export type Teach = (card: Card | null) => boolean
@@ -46,6 +47,8 @@ type Props = {
   onAtkDrop?: (n: { x: number; y: number }) => void
   /** Escolhendo o alvo do ataque: um clique no vídeo marca o ponto (chama onAtkDrop). */
   atkPick?: boolean
+  /** Recebe a função que fotografa este vídeo, do jeito que está girado na tela (resumo da partida). */
+  snapRef?: SnapRef
 }
 
 
@@ -117,7 +120,15 @@ export function VideoView(p: Props) {
     }
   }, [stream])
 
-  const { onTracks } = p
+  const { onTracks, snapRef } = p
+  useEffect(() => {
+    if (!snapRef) return
+    const snap = () => snapshot(ref.current, rotate)
+    snapRef.current = snap
+    return () => {
+      if (snapRef.current === snap) snapRef.current = null
+    }
+  }, [snapRef, rotate])
   useEffect(() => {
     const v = ref.current
     onTracks?.(tracks, { w: v?.videoWidth || 1280, h: v?.videoHeight || 720 })
@@ -498,6 +509,23 @@ export function VideoView(p: Props) {
 function toVideoPx(v: HTMLVideoElement, W: number, H: number, x: number, y: number) {
   const s = Math.min(W / v.videoWidth, H / v.videoHeight)
   return { x: (x - (W - v.videoWidth * s) / 2) / s, y: (y - (H - v.videoHeight * s) / 2) / s }
+}
+
+/** Foto do quadro atual do vídeo, menor, para o resumo da partida. */
+async function snapshot(v: HTMLVideoElement | null, rotate: boolean): Promise<Blob | null> {
+  if (!v?.videoWidth || v.readyState < 2) return null
+  const s = Math.min(1, 960 / Math.max(v.videoWidth, v.videoHeight))
+  const c = document.createElement('canvas')
+  c.width = Math.round(v.videoWidth * s)
+  c.height = Math.round(v.videoHeight * s)
+  const g = c.getContext('2d')
+  if (!g) return null
+  if (rotate) {
+    g.translate(c.width, c.height)
+    g.rotate(Math.PI)
+  }
+  g.drawImage(v, 0, 0, c.width, c.height)
+  return new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.8))
 }
 
 /** Recorta um quadrado em volta do ponto (coordenadas do elemento) a partir do quadro atual do vídeo. */

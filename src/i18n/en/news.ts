@@ -54,4 +54,6 @@ export default {
   'Marque as cartas que você tem e veja o que falta para montar cada deck': 'Mark the cards you own and see what you\'re missing to build each deck',
   'Câmera sem ler os DON!!': 'Camera skips DON!! cards',
   'O app marcou um DON!! como carta? Clique no contorno, depois em “Não é essa carta? Corrigir” e em “É DON!! ou não é carta”': 'Did the app mark a DON!! as a card? Click the outline, then “Not this card? Correct it” and “It\'s a DON!! or not a card”',
+  'Resumo da partida por câmera': 'Camera match summary',
+  'Jogou com cartas físicas? No fim aparecem os Líderes, a Vida, a duração e fotos da mesa. Depois, fica no histórico': 'Played with physical cards? At the end you get the Leaders, Life, match length and photos of the table. It stays in your history',
 }
