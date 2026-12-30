@@ -5,6 +5,7 @@ import { CopyButton } from '../../shared/CopyButton'
 import { Thumb } from '../summary/MatchSummary'
 import { bestShot, myShots, type Moment } from '../summary/moments'
 import { loadShots } from '../summary/shotStore'
+import { GAMES } from '../../games'
 import { drawStory, type Story } from './story'
 import './share.css'
 
@@ -13,6 +14,8 @@ export function ShareStory({ story, moments, onClose }: { story: Story; moments?
   const [img, setImg] = useState<{ file: File; url: string } | null>(null)
   const [msg, setMsg] = useState('')
   const from = story.kind === 'win' ? story.shots : undefined
+  /** Onde os meus golpes aparecem: na Vida do oponente ou nos meus prêmios. */
+  const hits = story.kind === 'win' && (GAMES[story.game ?? 'onepiece'] ?? GAMES.onepiece).counters[0].win !== undefined ? 'me' : 'opp'
   const [saved, setSaved] = useState<Moment[] | null>(null)
   useEffect(() => {
     if (!from || moments) return
@@ -26,7 +29,7 @@ export function ShareStory({ story, moments, onClose }: { story: Story; moments?
   const shots = useMemo(() => (from ? (moments ?? saved) && myShots(moments ?? saved ?? []) : []), [from, moments, saved])
   /** Momento escolhido; null = sem foto; undefined = o sugerido. */
   const [at, setAt] = useState<number | null>()
-  const shot = at === null ? undefined : (shots?.find((m) => m.at === at) ?? bestShot(shots ?? []))
+  const shot = at === null ? undefined : (shots?.find((m) => m.at === at) ?? bestShot(shots ?? [], hits))
   const photo = shot?.mine
   const ready = !!shots
   // Muitas fotos: a escolhida aparece sem precisar rolar.

@@ -289,4 +289,6 @@ export default {
   'Toque em “Cartas” para escolher': 'Tap “Cards” to choose',
   'Entre na sua conta na tela inicial para trocar decks com amigos': 'Log in on the home screen to trade decks with friends',
   '{} Veja as {} cartas e o que trocar nos seus decks': '{} See the {} cards and what to swap in your decks',
+  'Contam as partidas que chegaram ao fim. As de antes de o app guardar versões não entram. Trocar só a arte da carta não cria versão': "Finished matches count. Those from before the app kept versions are not included. Changing only a card's art doesn't create a version",
+  'Deck pronto: mude o que quiser e clique em "Salvar" para guardar uma cópia sua': "Ready-made deck: change anything you like and click \"Save\" to keep your own copy",
 } satisfies Record<string, string>

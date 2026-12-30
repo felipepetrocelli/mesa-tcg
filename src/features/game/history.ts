@@ -2,6 +2,7 @@
 import type { Frame } from './frames'
 import type { BotLevel } from '../../../shared/goals'
 import { recordGoal } from '../goals/goals'
+import type { GameId } from '../../../shared/games'
 import { recordResult } from '../profile/stats'
 
 /** said: mensagem do chat (não vai para os destaques). */
@@ -13,6 +14,8 @@ export type Match = {
   /** Última atualização. */
   upd: number
   kind: 'online' | 'solo' | 'robo'
+  /** Jogo da partida. Sem isto, sai da carta que representa o deck; sem ela também, One Piece. */
+  game?: GameId
   /** list: a lista jogada (`listId`), para o placar das versões do deck. */
   me: { name: string; deck: string; leader?: string; list?: string }
   opp: { name: string; deck: string; leader?: string }
@@ -32,7 +35,7 @@ export type Match = {
   turns: number
   /** Alguém jogou com cartas físicas: a partida tem resumo com fotos (`features/summary/`, guardadas à parte). */
   cam?: true
-  /** Como terminou, do meu ponto de vista: Vida dos dois e jogos da melhor de 3. */
+  /** Como terminou, do meu ponto de vista: contador principal dos dois (Vida, Prêmios) e jogos da melhor de 3. */
   end?: { at: number; life: [number, number]; score?: [number, number] }
   frames: Frame[]
   log: LogLine[]

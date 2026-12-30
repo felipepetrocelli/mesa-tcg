@@ -143,4 +143,5 @@ export default {
   // Botão da conta
   'guarde o seu código de recuperação': 'save your recovery code',
   'crie o seu código de recuperação': 'create your recovery code',
+  'Últimos 30 dias: {} jogadores únicos. Cada pessoa conta uma vez, mesmo em dois aparelhos com a mesma conta. Sem login, conta por navegador': "Last 30 days: {} unique players. Each person counts once, even on two devices with the same account. Without login, it counts per browser",
 } satisfies Record<string, string>

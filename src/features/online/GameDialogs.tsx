@@ -9,6 +9,7 @@ import { CardImg } from '../../shared/CardImg'
 import { Movable } from '../../shared/Movable'
 import { awaitsNext, type Seat, type Series } from '../../../shared/series'
 import { scoreFor, SeriesScore } from './SeriesBar'
+import { DIGITAL_ON } from '../../shared/digital'
 
 /** Cartas que o oponente pegou do deck/lixo para a mão (ele mostra para você). */
 export function HandPopWindow({ cards, oppName, byId, onClose }: { cards: { id: string; name: string; from: 'deck' | 'trash' }[]; oppName: string; byId: Map<string, Card>; onClose: () => void }) {
@@ -111,8 +112,8 @@ export function OppCardMenu({ m, name, atkWhy, onClose, onAttack, onEffect }: { 
   )
 }
 
-export type GameReq = { kind: 'rematch' | 'undo' | 'bo3'; from: 'me' | 'opp'; text?: string }
-export const REQ_NAME = { rematch: 'revanche (jogar de novo)', undo: 'desfazer a última ação', bo3: 'uma melhor de 3' } as const
+export type GameReq = { kind: keyof typeof REQ_NAME; from: 'me' | 'opp'; text?: string }
+export const REQ_NAME = { rematch: 'revanche (jogar de novo)', undo: 'desfazer a última ação', bo3: 'uma melhor de 3', win: 'para confirmar que venceu a partida' } as const
 
 /** Pedido de revanche ou de desfazer: quem pediu espera, o outro aceita ou recusa. */
 export function ReqBar({ req, oppName, onAnswer, onCancel }: { req: GameReq | null; oppName: string; onAnswer: (yes: boolean) => void; onCancel: () => void }) {
@@ -180,7 +181,7 @@ export function GameOverDialog({ result, end, canRematch, waiting, onRematch, on
           )}
           {onShare && <button onClick={onShare}><Icon name="image" size={16} /> Compartilhar vitória</button>}
           {onAnalyze && <button onClick={onAnalyze}><Icon name="trend" size={16} /> Analisar partida</button>}
-          {onNominate && <button onClick={onNominate}><Icon name="star" size={16} /> Indicar para os destaques</button>}
+          {DIGITAL_ON && onNominate && <button onClick={onNominate}><Icon name="star" size={16} /> Indicar para os destaques</button>}
           {note}
         </div>
         {photos}

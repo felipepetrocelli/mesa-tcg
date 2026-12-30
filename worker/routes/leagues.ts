@@ -1,3 +1,4 @@
+import { gameQuery, NO_RANKING, toGame } from '../../shared/games.ts'
 import { LEAGUE_PER_PAIR, LEAGUE_WEEKS } from '../../shared/league.ts'
 import { body, fail, json, query } from '../core/http.ts'
 import type { AuthCtx, Route } from '../core/router.ts'
@@ -26,17 +27,19 @@ export const authRoutes: Route<AuthCtx>[] = [
     method: 'POST',
     path: '/api/leagues',
     handler: notSuspended(async (c) => {
-      const b = await body<{ name: string; weeks: number; perPair: number; bestOf: number }>(c.req)
+      const b = await body<{ name: string; weeks: number; perPair: number; bestOf: number; game: string }>(c.req)
       const name = String(b.name ?? '').trim().slice(0, 40)
       if (!name) return fail('Dê um nome para a liga.')
       if (!LEAGUE_WEEKS.includes(b.weeks!) || !LEAGUE_PER_PAIR.includes(b.perPair!)) return fail('Duração ou número de partidas inválido.')
       // App de antes da melhor de 3 não manda o formato.
       const bestOf = b.bestOf ?? 1
       if (bestOf !== 1 && bestOf !== 3) return fail('Formato inválido.')
+      const game = toGame(b.game)
+      if (NO_RANKING.includes(game)) return fail('Esse jogo não pode ter liga com pontos.')
       if (!(await rateLimit(c.env.DB, K.rate('lgrate', c.user), 10))) return fail('Muitas ligas criadas seguidas. Espere um pouco.', 429)
       for (let i = 0; i < 5; i++) {
         const code = newCode()
-        const problem = await createLeague(c.env.DB, code, c.user, name, b.weeks!, b.perPair!, bestOf)
+        const problem = await createLeague(c.env.DB, code, c.user, name, b.weeks!, b.perPair!, bestOf, game)
         if (problem === null) return show(c, code)
         if (problem) return fail(problem)
       }
@@ -66,7 +69,7 @@ export const authRoutes: Route<AuthCtx>[] = [
       if (!league) return fail(NOT_FOUND, 404)
       if (!to || !(await areFriends(env.DB, user, to))) return fail('Só dá para convidar amigos.', 403)
       if (!(await rateLimit(env.DB, K.rate('invrate', user), 30))) return fail('Muitos convites seguidos. Espere um pouco.', 429)
-      const sent = await sendPush(env.DB, [`user:${to}`], { title: 'Convite para uma liga', body: `${user} chamou você para a liga "${league.name}".`, url: `/?liga=${league.code}`, tag: `liga-${league.code}` }, origin)
+      const sent = await sendPush(env.DB, [`user:${to}`], { title: 'Convite para uma liga', body: `${user} chamou você para a liga "${league.name}".`, url: `/?liga=${league.code}${gameQuery(toGame(league.game))}`, tag: `liga-${league.code}` }, origin)
       return json({ sent })
     }),
   },

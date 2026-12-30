@@ -23,7 +23,7 @@ export const riftbound: GameDef = {
   ],
   hand: 4,
   counters: [
-    { id: 'life', label: 'Pontos', start: 0, max: 20, hint: 'Vence quem chega a 8 com mais pontos que o oponente (11 em duplas).' },
+    { id: 'life', label: 'Pontos', start: 0, max: 20, win: 8, act: { label: 'Marquei 1 ponto', add: 1 }, voice: { pt: 'pontos?', en: 'points?', say: { pt: ['um ponto', 'pontos'], en: ['one point', 'points'] } }, hint: 'Vence quem chega a 8 com mais pontos que o oponente (11 em duplas).' },
     { id: 'xp', label: 'XP', start: 0, max: 99, hint: 'XP de cartas como as de Caçada (Hunt). Não some no fim do turno.' },
   ],
   tokens: [
@@ -38,7 +38,7 @@ export const riftbound: GameDef = {
         { ...label('Temporária', '#4a5568'), hint: 'Temporary' },
       ],
     },
-    { title: 'Fichas', tools: ['Recruit', 'Gold', 'Sprite', 'Mech', 'Bird'].map((text) => label(text, '#1f6f8b')) },
+    { title: 'Fichas', more: true, tools: ['Recruit', 'Gold', 'Sprite', 'Mech', 'Bird'].map((text) => label(text, '#1f6f8b')) },
     {
       title: 'Turno',
       tools: [{ ...label('Já pontuou', '#8b6a1f'), hint: 'Cada campo de batalha dá ponto uma vez por turno para cada jogador' }, label('Habilidade usada', '#4a5568')],
@@ -56,7 +56,9 @@ export const riftbound: GameDef = {
   ],
   faceless: ['runeDeck', 'runes', 'deck', 'trash'],
   images: (id) => [assetUrl(`/api/riftbound/img/${encodeURIComponent(id)}`)],
+  mat: { near: 'Runas', test: 'Coloque a Lenda e o Campeão nos lugares deles.' },
   // O índice só pode ser gerado com as fotos da API oficial: scripts/riftbound-index.ts, depois da aprovação.
   index: null,
+  rules: () => import('./rules'),
   load: () => import('./data'),
 }

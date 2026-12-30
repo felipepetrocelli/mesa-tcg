@@ -190,6 +190,13 @@ button.on { background: var(--accent-2); color: #111; border-color: var(--accent
 .tc-top { display: flex; justify-content: space-between; font-weight: 800; font-size: 12cqw; }
 .tc-name { font-weight: 700; font-size: 9cqw; line-height: 1.15; margin-top: auto; }
 .tc-meta, .tc-id { font-size: 7cqw; color: var(--muted); }
+/* Jogos sem foto das cartas: nome grande e a cor do tipo. O código fica no pé da carta, com espaço para o contador. */
+.text-card.game { --c: var(--tint, #8a94a8); display: flex !important; gap: 0; border-color: var(--c); text-align: left; background: linear-gradient(170deg, color-mix(in srgb, var(--c) 42%, #141b2b), #141b2b 70%); }
+.text-card.game .tc-name { margin-top: 0; font-size: 15cqw; line-height: 1.1; overflow-wrap: anywhere; }
+.text-card.game .tc-meta { margin-top: 5cqw; display: flex; flex-direction: column; gap: 1cqw; font-size: 12cqw; line-height: 1.2; color: var(--text); }
+.text-card.game .tc-id { margin-top: auto; font-size: 12cqw; font-weight: 700; color: var(--text); }
+/* O aviso de carta que não vale não cobre o nome. */
+:is(.db-card, .db-dcard):has(.text-card.game) .db-ban { top: 60%; }
 
 /* ---------- Deck virtual ---------- */
 
@@ -684,6 +691,8 @@ button.mini, .a-btns .mini { font-size: var(--fs-xs); padding: 2px 8px; }
 .log-card { color: #7fc4ff; text-decoration: underline dotted; cursor: help; }
 /* Verso real das cartas */
 .vback { background: url('./assets/card-back.webp') center / cover no-repeat; border: 1px solid #1d1f3d; }
+/* Verso sem marca, para os outros jogos. */
+.plain-back { background: repeating-linear-gradient(45deg, #1d2a47 0 6px, #24345a 6px 12px); border: 1px solid #3b4c75; }
 .vback .vb-n, .vback .vb-l { background: rgba(10, 12, 30, 0.72); padding: 0 6px; border-radius: 6px; line-height: 1.25; }
 .life-card { background: url('./assets/card-back-h.webp') center / cover no-repeat; border: 1px solid #1d1f3d; }
 .mini-back { background: url('./assets/card-back.webp') center / cover no-repeat; border: 1px solid #1d1f3d; }

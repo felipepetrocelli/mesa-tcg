@@ -142,6 +142,7 @@ const riftboundData: GameData = {
   async text() {
     /* o texto já vem no catálogo */
   },
+  official: { name: 'playriftbound.com', url: () => 'https://playriftbound.com/en-us/card-gallery/' },
   categories: ['Legend', 'Unit', 'Spell', 'Gear', 'Battlefield', 'Rune'].map((k) => [k, KIND_PT[k]]),
   colors: { label: 'Domínio', list: DOMAINS },
   filters: (all) => {
@@ -286,6 +287,11 @@ const riftboundData: GameData = {
       ['Campeões da lenda', `${legend ? count(main, (c) => fitsLegend(c, legend)) : 0}`],
       ['Energia média', n ? (cost / n).toFixed(1).replace('.', ',') : '0'],
     ]
+  },
+  hand: {
+    mulligans: 0,
+    firstDraws: true,
+    hint: 'No Riftbound você troca até 2 cartas da mão, e o Campeão escolhido começa fora do deck: aqui ele entra na conta junto com as outras.',
   },
   tag: code,
   facts: (c) =>

@@ -1,6 +1,7 @@
+import { gameQuery, toGame } from '../../shared/games.ts'
 import { body, fail, json, query } from '../core/http.ts'
 import type { AuthCtx, Route } from '../core/router.ts'
-import { cleanCode, normUser } from '../core/validate.ts'
+import { cleanCode, modeProblem, normUser } from '../core/validate.ts'
 import { hasBlocked } from '../db/blocks.ts'
 import { K } from '../db/keys.ts'
 import { addFriend, areFriends, getFriends, removeFriend } from '../db/social.ts'
@@ -9,6 +10,7 @@ import { getVersus } from '../db/versus.ts'
 import { userExists } from '../db/users.ts'
 import { lastSeen } from '../durable/stats.ts'
 import { sendPush } from '../services/push.ts'
+import { ofGame } from '../services/reminders.ts'
 import { notSuspended } from './safety.ts'
 
 /** Amigos: lista da conta, quem está online e convite para jogar (chega como aviso no aparelho do amigo). */
@@ -61,14 +63,17 @@ export const authRoutes: Route<AuthCtx>[] = [
     method: 'POST',
     path: '/api/friends/invite',
     handler: notSuspended(async ({ req, env, user, origin }) => {
-      const b = await body<{ to: string; code: string; mode: string }>(req)
+      const b = await body<{ to: string; code: string; mode: string; game: string }>(req)
       const to = normUser(b.to)
       const code = cleanCode(b.code, 12)
       if (!to || !code) return fail('Convite inválido.')
+      const gone = b.mode === 'virtual' && modeProblem(env, b.mode)
+      if (gone) return fail(gone)
       if (!(await areFriends(env.DB, user, to))) return fail('Só dá para convidar amigos.', 403)
       if (!(await rateLimit(env.DB, K.rate('invrate', user), 30))) return fail('Muitos convites seguidos. Espere um pouco.', 429)
-      const modo = b.mode === 'fisico' ? 'com cartas físicas' : b.mode === 'virtual' ? 'com deck digital' : ''
-      const sent = await sendPush(env.DB, [`user:${to}`], { title: 'Convite para jogar', body: `${user} chamou você para uma partida ${modo}. Toque para entrar na sala.`, url: `/?sala=${code}`, tag: `convite-${user}` }, origin)
+      const game = toGame(b.game)
+      const modo = b.mode === 'fisico' || game !== 'onepiece' ? 'com cartas físicas' : b.mode === 'virtual' ? 'com deck digital' : ''
+      const sent = await sendPush(env.DB, [`user:${to}`], { title: 'Convite para jogar', body: `${user} chamou você para uma partida${ofGame(game)} ${modo}. Toque para entrar na sala.`, url: `/?sala=${code}${gameQuery(game)}`, tag: `convite-${user}` }, origin)
       return json({ sent })
     }),
   },

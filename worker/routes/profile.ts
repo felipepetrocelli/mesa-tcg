@@ -1,3 +1,4 @@
+import { gameTag, isCardId, NO_RANKING, toGame } from '../../shared/games.ts'
 import type { Env } from '../core/env.ts'
 import { body, fail, json, query } from '../core/http.ts'
 import type { AuthCtx, Ctx, Route } from '../core/router.ts'
@@ -13,7 +14,7 @@ import { addLoss, type LossRow } from '../db/versus.ts'
 import { playerPage } from '../services/playerPage.ts'
 import { confirmRanked, listRanked, RankedError, reportRanked } from '../durable/ranked.ts'
 
-/** Ranking da partida rápida e perfis (leitura pública). */
+/** Ranking da partida rápida e perfis (leitura pública). `?game=` escolhe o jogo; sem ele, One Piece. */
 export const publicRoutes: Route<Ctx>[] = [
   {
     method: 'GET',
@@ -22,8 +23,9 @@ export const publicRoutes: Route<Ctx>[] = [
       const now = Date.now()
       const cur = seasonOf(now)
       const want = query(req, 'season') ?? cur
-      const champs = await champions(env.DB, now)
-      const list = await getRanking(env.DB, want === 'all' ? null : want.replace(/[^0-9-]/g, ''))
+      const game = toGame(query(req, 'game'))
+      const champs = await champions(env.DB, now, game)
+      const list = await getRanking(env.DB, want === 'all' ? null : want.replace(/[^0-9-]/g, ''), game)
       return json({ list, season: want === 'all' ? 'all' : want, current: cur, champions: champs })
     },
   },
@@ -31,7 +33,7 @@ export const publicRoutes: Route<Ctx>[] = [
     // Meta do app: partidas somadas por par de Líderes, sem dizer quem jogou. `days` fora da lista = desde o começo.
     method: 'GET',
     path: '/api/meta',
-    handler: async ({ req, env }) => json({ rows: await getMeta(env.DB, META_DAYS.find((d) => String(d) === query(req, 'days')) ?? null) }),
+    handler: async ({ req, env }) => json({ rows: await getMeta(env.DB, META_DAYS.find((d) => String(d) === query(req, 'days')) ?? null, toGame(query(req, 'game'))) }),
   },
   {
     method: 'GET',
@@ -63,7 +65,8 @@ export async function onLoss(env: Env, loser: string, winner: string, row: LossR
   // Vale a hora em que a derrota foi admitida: o placar ignora uma derrota mais velha que a última da dupla.
   if (await areFriends(env.DB, loser, winner)) await addLoss(env.DB, loser, winner, { ...lossOnly(row), at: Date.now() })
   await addMeta(env.DB, loser, winner, row)
-  const [leagues, groups] = await Promise.all([addLeagueLoss(env.DB, loser, winner, row), addGroupLoss(env.DB, loser, winner, row)])
+  // O ranking do mês do grupo também é ranking: jogo que não pode ter fica de fora.
+  const [leagues, groups] = await Promise.all([addLeagueLoss(env.DB, loser, winner, row), NO_RANKING.includes(toGame(row.game)) ? [] : addGroupLoss(env.DB, loser, winner, row)])
   return { leagues, groups }
 }
 /** Jogos que o perdedor venceu numa melhor de 3 (2 × 0 ou 2 × 1); outra coisa não é fim de série. */
@@ -76,21 +79,25 @@ export const readBo3 = (x: unknown) => (x === 0 || x === 1 ? x : undefined)
  */
 async function result({ req, env, user }: AuthCtx) {
   const b = await body<MatchRow & { vs: string; code: string; bo3: number }>(req)
+  const game = toGame(b.game)
+  // One Piece fica como sempre foi; nos outros jogos, só código de carta do jogo. Jogo sem estatística por regra do dono: não guarda o deck.
+  const leader = (x: unknown) => (NO_RANKING.includes(game) ? '' : game === 'onepiece' ? String(x ?? '').slice(0, 16) : isCardId(x, game) ? x : '')
   const row: MatchRow = {
     at: Date.now(),
     won: !!b.won,
     quick: false, // quem decide se vale ranking é o servidor
     opp: String(b.opp ?? '').slice(0, 24),
-    leader: String(b.leader ?? '').slice(0, 16),
-    oppLeader: String(b.oppLeader ?? '').slice(0, 16),
-    deck: String(b.deck ?? '').slice(0, 40),
+    leader: leader(b.leader),
+    oppLeader: leader(b.oppLeader),
+    deck: NO_RANKING.includes(game) ? '' : String(b.deck ?? '').slice(0, 40),
     turns: Math.max(0, Math.min(99, Math.round(Number(b.turns)) || 0)),
+    ...gameTag(game),
   }
   const code = cleanCode(b.code, 8)
   const r = code ? await reportRanked(env, user, code, row) : { state: null }
   const prof = r.state ? await profileOf(env.DB, user) : await recordMatch(env.DB, user, row)
   const vs = normUser(b.vs)
-  const counted = !row.won && vs !== user && USER_RE.test(vs) ? await onLoss(env, user, vs, { ...lossOnly(row), bo3: readBo3(b.bo3) }) : undefined
+  const counted = !row.won && vs !== user && USER_RE.test(vs) ? await onLoss(env, user, vs, { ...lossOnly(row), bo3: readBo3(b.bo3), ...gameTag(game) }) : undefined
   return json({ ...prof, ...(r.state && { ranked: r }), ...counted })
 }
 
@@ -100,7 +107,7 @@ export const authRoutes: Route<AuthCtx>[] = [
     // Histórico contra cada Líder: só a própria conta vê.
     method: 'GET',
     path: '/api/matchups',
-    handler: async ({ env, user }) => json({ rows: await getMatchups(env.DB, user) }),
+    handler: async ({ req, env, user }) => json({ rows: await getMatchups(env.DB, user, toGame(query(req, 'game'))) }),
   },
   {
     // Partidas da conta que valem ranking: as que esperam a resposta dela e as que ela já mandou.
@@ -117,7 +124,7 @@ export const authRoutes: Route<AuthCtx>[] = [
       if (typeof b.lost !== 'boolean') return fail('Resposta inválida.')
       try {
         const { winner, row } = await confirmRanked(env, user, String(b.id ?? ''), b.lost)
-        if (b.lost) await onLoss(env, user, winner, lossOnly(row))
+        if (b.lost) await onLoss(env, user, winner, { ...lossOnly(row), game: row.game })
       } catch (e) {
         if (e instanceof RankedError) return fail(e.message, e.status)
         throw e

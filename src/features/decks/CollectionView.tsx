@@ -1,16 +1,19 @@
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { ONE_PIECE } from '../../games/current'
 import type { Session } from '../account/account'
 import { loadCatalog, searchCards, type Card } from './cards'
-import { baseOf, deckNeeds, deckProgress, MAX_OWNED } from './collection'
-import { deckSize, importDeck, type Deck } from './decks'
+import { deckNeeds, deckProgress, MAX_OWNED } from './collection'
+import { importDeck, type Deck } from './decks'
 import { useCollection } from './useCollection'
 import { CardImg } from '../../shared/CardImg'
 import { Icon } from '../../shared/Icon'
 import { Tabs } from '../../shared/Tabs'
 import { useWindow } from '../../shared/windows'
-import { MissingCards } from './MissingCards'
+import { DeckNeedRow } from './DeckNeedRow'
 import { CameraAdd } from './CameraAdd'
 import { ExportList } from './ExportList'
+
+const GameCollection = lazy(() => import('./GameCollection').then((m) => ({ default: m.GameCollection })))
 
 type Props = {
   /** Decks do jogador e decks prontos. */
@@ -32,7 +35,16 @@ const setOf = (id: string) => id.split('-')[0]
 const setRank = (x: string) => ['OP', 'EB', 'PRB', 'ST'].findIndex((p) => x.startsWith(p)) >>> 0
 
 /** Coleção: marcar as cartas que você tem e ver o que falta para cada deck. */
-export function CollectionView({ decks, session, onClose }: Props) {
+export function CollectionView(p: Props) {
+  if (ONE_PIECE) return <OnePieceCollection {...p} />
+  return (
+    <Suspense fallback={<div className="lazy-wait">Carregando…</div>}>
+      <GameCollection {...p} />
+    </Suspense>
+  )
+}
+
+function OnePieceCollection({ decks, session, onClose }: Props) {
   const { owned, sync, change } = useCollection(session)
   const [all, setAll] = useState<Card[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
@@ -100,23 +112,7 @@ export function CollectionView({ decks, session, onClose }: Props) {
   }
 
   const deckRow = ({ key, deck, p }: (typeof rows)[number]) => (
-    <div key={key} className="col-deck">
-      <button className="col-dhead" aria-expanded={openDeck === key} onClick={() => setOpenDeck(openDeck === key ? null : key)}>
-        {deck.leader && <CardImg id={baseOf(deck.leader)} alt="" card={byId.get(deck.leader)} />}
-        <span className="col-dname">
-          <strong>{deck.name}</strong>
-          <span className="col-bar">
-            <i style={{ width: `${(p.have / p.total) * 100}%` }} />
-          </span>
-          <small className="muted">
-            {p.missing.length ? `Você tem ${p.have} de ${p.total} · ${p.total - p.have === 1 ? 'falta 1' : `faltam ${p.total - p.have}`}` : 'Você tem todas as cartas'}
-            {deckSize(deck) < 50 && ' · deck ainda incompleto'}
-          </small>
-        </span>
-        <Icon name={openDeck === key ? 'up' : 'down'} size={16} />
-      </button>
-      {openDeck === key && <MissingCards deck={deck} owned={owned} byId={byId} onChange={change} />}
-    </div>
+    <DeckNeedRow key={key} deck={deck} p={p} open={openDeck === key} onToggle={() => setOpenDeck(openDeck === key ? null : key)} owned={owned} byId={byId} onChange={change} />
   )
 
   return (

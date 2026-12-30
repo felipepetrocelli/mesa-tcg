@@ -8,6 +8,9 @@
  * que todo mundo usa ([Blocker], [Rush], [Trigger]…).
  */
 
+import { ONE_PIECE } from '../../games/current'
+import { cardPt } from '../../games/kit'
+
 type G = 'm' | 'f'
 /** Grupo nominal: texto sem artigo, gênero, plural e artigo definido (quando pede "o/a"). */
 type NP = { t: string; g: G; p: boolean; def?: boolean }
@@ -1245,6 +1248,9 @@ export function translateCard(src: string): CardTr {
 const cache = new Map<string, string>()
 /** Texto da carta em português. */
 export function cardTextPt(src: string): string {
+  // Outros jogos: texto oficial em português, quando a carta tem; sem ele, fica o inglês.
+  const official = cardPt(src)
+  if (official || !ONE_PIECE) return official ?? src
   let r = cache.get(src)
   if (r == null) {
     try {

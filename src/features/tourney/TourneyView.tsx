@@ -1,3 +1,6 @@
+import { GAME_NAMES, gameTag, toGame } from '../../../shared/games'
+import { G, PLAYABLE } from '../../games'
+import { GAME, setGame } from '../../games/current'
 import { Dialog } from '../../shared/Dialog'
 import { Icon } from '../../shared/Icon'
 import { LOCALE, pick, tr } from '../../i18n'
@@ -29,6 +32,7 @@ import {
   type Tourney,
 } from './tourney'
 import { createRemote, forgetTourney, loadRemote, myTourneys, rememberTourney, setCurMatch, tourneyOnline, updateRemote } from './tourneyStore'
+import { DIGITAL_ON } from '../../shared/digital'
 
 type Props = {
   myName: string
@@ -210,6 +214,14 @@ export function TourneyView(p: Props) {
         {err && <p className="tn-err">{err}</p>}
         {!code && <Start myName={myName} setMyName={setMyName} id={ids[0]} group={p.group} onOpen={(c) => setCode(c)} />}
         {code && !t && !err && <p className="muted">Carregando o torneio…</p>}
+        {code && t && toGame(t.game) !== GAME && (
+          <p className="resume-bar small">
+            <span>Este torneio é de {GAME_NAMES[toGame(t.game)]}. Mude o jogo do app para jogar.</span>
+            <button className="primary" onClick={() => setGame(toGame(t.game), { torneio: code })}>
+              Mudar para {GAME_NAMES[toGame(t.game)]}
+            </button>
+          </p>
+        )}
         {code && t && t.status === 'lobby' && (
           <Lobby
             t={t}
@@ -242,8 +254,8 @@ export function TourneyView(p: Props) {
             report={report}
             invite={invite}
             copied={copied}
-            ready={p.ready}
-            notReadyText={p.notReadyText}
+            ready={p.ready && toGame(t.game) === GAME}
+            notReadyText={toGame(t.game) === GAME ? p.notReadyText : `Este torneio é de ${GAME_NAMES[toGame(t.game)]}.`}
             onPlay={(r, m, host, room) => {
               setCurMatch({ code, r, m, room, me, ...(t.best === 3 && { g: t.rounds[r][m].g ?? [0, 0] }) })
               p.onPlay(room, host)
@@ -280,7 +292,7 @@ function Start({ myName, setMyName, id, group, onOpen }: { id: string; myName: s
     setBusy(true)
     setErr(null)
     try {
-      const t = newLobby(name.trim() || 'Torneio', format, myName.trim(), id, roundMin, best)
+      const t = { ...newLobby(name.trim() || 'Torneio', format, myName.trim(), id, roundMin, best), ...gameTag(GAME) }
       const code = await createRemote(t)
       rememberTourney(code, t.name)
       await group?.add(code, when ? new Date(when).getTime() : null)
@@ -294,6 +306,7 @@ function Start({ myName, setMyName, id, group, onOpen }: { id: string; myName: s
     <div className="tn-start">
       <section className="panel">
         <h3>Criar torneio</h3>
+        {PLAYABLE.length > 1 && <p className="muted small">Torneio de {G.short}, o jogo que você escolheu na tela inicial.</p>}
         {group && (
           <p className="small">
             <b translate="no">{group.name}</b> · <span>Os membros recebem um aviso e entram pela página do grupo.</span>
@@ -479,7 +492,7 @@ function Lobby({ t, code, ids, staff, myName, onJoin, busy, invite, copied, onRe
           </li>
         ))}
       </ul>
-      {isOwner && (
+      {DIGITAL_ON && isOwner && (
         <div className="row tn-addbot">
           <strong>Completar com robô</strong>
           <label>
@@ -635,7 +648,7 @@ function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notRea
                           <Icon name="eye" size={15} /> Assistir
                         </button>
                       )}
-                      {m.w === null && vsBot && onPlayBot && (
+                      {DIGITAL_ON && m.w === null && vsBot && onPlayBot && (
                         <button className="primary" onClick={() => onPlayBot(r, i, oppIdx)}>
                           {m.g ? 'Continuar contra o robô' : 'Jogar contra o robô'}
                         </button>
@@ -680,7 +693,8 @@ function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notRea
                         </button>
                       )}
                     </span>
-                    {m.w === null && vsBot && <span className="muted small tn-hint">Partida na Prática solo contra o robô ({botOf(t, oppIdx)!.deck ?? 'deck sorteado'}). O resultado entra sozinho no fim.</span>}
+                    {!DIGITAL_ON && m.w === null && vsBot && editable(r) && <span className="muted small tn-hint">O app não tem mais partidas contra o robô. Quem criou o torneio marca aqui quem venceu.</span>}
+                    {DIGITAL_ON && m.w === null && vsBot && <span className="muted small tn-hint">Partida na Prática solo contra o robô ({botOf(t, oppIdx)!.deck ?? 'deck sorteado'}). O resultado entra sozinho no fim.</span>}
                     {m.w === null && mine && !vsBot && (
                       <span className="muted small tn-hint">
                         {!ready && <b>{notReadyText} </b>}

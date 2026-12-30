@@ -18,9 +18,12 @@ export class OpenRooms {
   /** Guarda quem se encontrou em cada sala, para denunciar ou bloquear depois. */
   private met: (code: string, now: number, players: Player[]) => Promise<void>
   private barred: (seat: Seat, before?: Seat) => Promise<Response | null>
-  constructor(met: OpenRooms['met'], barred: OpenRooms['barred']) {
+  /** Modo de jogo que o servidor não aceita: o texto da recusa, ou null. */
+  private modeProblem: (mode: string) => string | null
+  constructor(met: OpenRooms['met'], barred: OpenRooms['barred'], modeProblem: OpenRooms['modeProblem']) {
     this.met = met
     this.barred = barred
+    this.modeProblem = modeProblem
   }
 
   async fetch(req: Request, path: string, now: number): Promise<Response> {
@@ -29,7 +32,9 @@ export class OpenRooms {
     if (req.method !== 'POST') return fail('Pedido inválido.')
     const { seat, room } = await readSeat(req, now)
     if (!seat.id) return fail('Pedido inválido.')
-    if (path === '/api/rooms/list') return json({ rooms: this.visible(seat, now).slice(0, MAX_LIST).map((r) => ({ id: r.pub, name: r.name, mode: r.mode, secs: Math.round((now - r.since) / 1000) })) })
+    if (path === '/api/rooms/list') return json({ rooms: this.visible(seat, now).filter((r) => r.game === seat.game).slice(0, MAX_LIST).map((r) => ({ id: r.pub, name: r.name, mode: r.mode, secs: Math.round((now - r.since) / 1000) })) })
+    const gone = this.modeProblem(seat.mode)
+    if (gone) return fail(gone)
     if (path === '/api/rooms/join') return this.join(seat, room, now)
     return this.publish(seat, now)
   }
@@ -54,7 +59,7 @@ export class OpenRooms {
     return json({ opp: r && held(r, now) ? r.taken!.name : null })
   }
   private visible(who: Seat, now: number) {
-    return [...this.rooms.values()].filter((r) => r.id !== who.id && !held(r, now) && !blocked(r, who) && !blocked(who, r)).sort((a, b) => a.since - b.since)
+    return [...this.rooms.values()].filter((r) => r.id !== who.id && !this.modeProblem(r.mode) && !held(r, now) && !blocked(r, who) && !blocked(who, r)).sort((a, b) => a.since - b.since)
   }
   private async join(seat: Seat, pub: string, now: number) {
     const no = await this.barred(seat)
@@ -62,6 +67,7 @@ export class OpenRooms {
     const r = this.visible(seat, now).find((x) => x.pub === pub)
     // A mesma resposta para sala cheia, fechada ou bloqueada: ninguém descobre que foi bloqueado.
     if (!r) return fail('Essa sala não está mais aberta. Escolha outra.', 409)
+    if (r.game !== seat.game) return fail('Essa sala é de outro jogo.')
     if (r.mode !== seat.mode) return fail('Essa sala é do outro modo de jogo.')
     // Cada jogador segura uma sala por vez.
     for (const x of this.rooms.values()) if (x.taken?.by === seat.id) x.taken = undefined

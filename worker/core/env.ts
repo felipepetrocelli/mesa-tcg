@@ -27,6 +27,8 @@ export type Env = {
   GOOGLE_CLIENT_SECRET?: string
   /** API oficial de Riftbound; só existe depois que a Riot aprovar o app (docs/riftbound.md). */
   RIOT_API_KEY?: string
+  /** '1' aceita partida com deck digital. Só os testes ligam (worker/test/fakes.ts): em produção fica sem, por causa dos direitos autorais. */
+  DIGITAL?: string
   /** Supabase (banco dos dados permanentes): endereço em wrangler.jsonc, chave secreta no painel da Cloudflare. */
   SUPABASE_URL?: string
   SUPABASE_SECRET_KEY?: string

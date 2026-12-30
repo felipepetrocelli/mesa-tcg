@@ -2,17 +2,21 @@ import { Icon } from '../../shared/Icon'
 import { LOCALE } from '../../i18n'
 import { useEffect, useState } from 'react'
 import { call, type Session } from '../account/account'
+import { G } from '../../games'
+import { GAME, ONE_PIECE } from '../../games/current'
+import { gameOfDeck } from './deckParts'
 import type { Deck } from './decks'
 
-type Shared = { id: string; from: string; at: number; deck: Pick<Deck, 'name' | 'leader' | 'cards'> }
+type Sent = Pick<Deck, 'name' | 'leader' | 'cards' | 'game' | 'parts'>
+type Shared = { id: string; from: string; at: number; deck: Sent }
 
 /** Decks com amigos: mandar o deck aberto, ver os recebidos e os decks públicos dos amigos (abre uma cópia). */
-export function DeckFriends({ session, draft, onOpen, onPublic }: { session: Session | null; draft: Deck; onOpen: (d: Pick<Deck, 'name' | 'leader' | 'cards'>, from: string) => void; onPublic: (v: boolean) => void }) {
+export function DeckFriends({ session, draft, onOpen, onPublic }: { session: Session | null; draft: Deck; onOpen: (d: Sent, from: string) => void; onPublic: (v: boolean) => void }) {
   const [friends, setFriends] = useState<string[]>([])
   const [to, setTo] = useState('')
   const [inbox, setInbox] = useState<Shared[] | null>(null)
   const [who, setWho] = useState('')
-  const [theirs, setTheirs] = useState<Pick<Deck, 'name' | 'leader' | 'cards'>[] | null>(null)
+  const [theirs, setTheirs] = useState<Sent[] | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   useEffect(() => {
     if (!session) return
@@ -25,14 +29,14 @@ export function DeckFriends({ session, draft, onOpen, onPublic }: { session: Ses
       })
       .catch(() => {})
     call<{ decks: Shared[] }>('/api/decks/inbox', { token: session.token })
-      .then((r) => setInbox(r.decks))
+      .then((r) => setInbox(r.decks.filter((x) => gameOfDeck(x.deck) === GAME)))
       .catch(() => setInbox([]))
   }, [session])
   if (!session) return <p className="muted small">Entre na sua conta na tela inicial para trocar decks com amigos.</p>
   const send = async () => {
     setMsg(null)
     try {
-      await call('/api/decks/share', { method: 'POST', token: session.token, body: JSON.stringify({ to, deck: { name: draft.name, leader: draft.leader, cards: draft.cards } }) })
+      await call('/api/decks/share', { method: 'POST', token: session.token, body: JSON.stringify({ to, deck: { name: draft.name, leader: draft.leader, cards: draft.cards, ...(!ONE_PIECE && { game: GAME, parts: draft.parts }) } }) })
       setMsg(`Deck "${draft.name}" enviado para ${to}.`)
     } catch (e) {
       setMsg((e as Error).message)
@@ -42,7 +46,7 @@ export function DeckFriends({ session, draft, onOpen, onPublic }: { session: Ses
     setTheirs(null)
     try {
       const r = await call<{ decks: Shared['deck'][] }>(`/api/decks/friend?u=${encodeURIComponent(who)}`, { token: session.token })
-      setTheirs(r.decks)
+      setTheirs(r.decks.filter((d) => gameOfDeck(d) === GAME))
     } catch (e) {
       setMsg((e as Error).message)
     }
@@ -66,7 +70,7 @@ export function DeckFriends({ session, draft, onOpen, onPublic }: { session: Ses
                 <option key={f}>{f}</option>
               ))}
             </select>
-            <button className="primary" disabled={!to || !draft.leader} onClick={() => void send()}>
+            <button className="primary" disabled={!to || (G.lead.required ? !draft.leader : !Object.keys(draft.cards).length)} onClick={() => void send()}>
               Mandar "{draft.name}"
             </button>
           </div>

@@ -1,0 +1,11 @@
+/* Telas de deck e coleção dos outros jogos (usa também .db, .col e .chip do index.css). */
+.gf-selects select { flex: 0 1 auto; max-width: 11rem; min-width: 0; }
+.lobby .gf-selects select, .lobby .col .gf-selects select { width: auto; margin: 0; }
+.db.new > .chip { align-self: flex-start; }
+.gd-parts { align-self: flex-start; }
+.gd-leads { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.gd-leads .db-card { width: 100%; }
+.gd-progress { display: flex; flex-direction: column; gap: 4px; max-width: 420px; }
+@media (max-width: 760px) {
+  .gf-selects select { flex: 1 1 140px; max-width: none; }
+}

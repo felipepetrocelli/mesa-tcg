@@ -4,6 +4,7 @@ import type { Card } from '../decks/cards'
 import { OppAvatar } from '../profile/Avatar'
 import { Icon } from '../../shared/Icon'
 import { isTurnLine, LogText } from '../../shared/LogText'
+import { counterLine } from '../game/counters'
 import { OppBoardView } from '../game/VirtualPlay'
 import { SeriesScore } from './SeriesBar'
 import { useWatch, type Who } from './useWatch'
@@ -18,7 +19,7 @@ function Vid({ stream }: { stream: MediaStream }) {
 
 /** Modo espectador: assiste a uma partida pelo código da sala, sem poder mexer em nada. */
 export function SpectatorView({ code, byId, onExit }: { code: string; byId: Map<string, Card>; onExit: () => void }) {
-  const { status, sides, turn, series, log } = useWatch(code)
+  const { status, sides, turn, series, log, game } = useWatch(code)
   const [live, setLive] = useState(false)
   const [sound, setSound] = useState(false)
   const audio = useRef<HTMLAudioElement[]>([])
@@ -49,7 +50,7 @@ export function SpectatorView({ code, byId, onExit }: { code: string; byId: Map<
           <strong>{nm(w)}</strong>
           {s.state && !s.board && (
             <span className="muted small">
-              Vida {s.state.life} · DON!! {s.state.donActive}/{s.state.don}
+              {counterLine(s.state, game)}
             </span>
           )}
           {active === w && <span className="my-turn">jogando</span>}

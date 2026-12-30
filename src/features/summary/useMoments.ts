@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { G } from '../../games'
+import { risesToWin } from '../game/counters'
 import { addLife, trim, type Moment } from './moments'
 import { loadShots, pruneShots, saveShots } from './shotStore'
 
@@ -82,7 +84,7 @@ export function useMoments(p: Props): Moment[] {
     if (!on || over || turn == null || !id.current) return
     for (const [who, from, to] of [['me', old.me, life], ['opp', old.opp, oppLife]] as const) {
       if (from == null || to == null || from === to) continue
-      const r = addLife(list.current, { who, from, to }, Date.now(), turn)
+      const r = addLife(list.current, { who, from, to }, Date.now(), turn, risesToWin(G.counters[0]))
       if (r.add) {
         list.current = r.list
         void shoot(r.add)

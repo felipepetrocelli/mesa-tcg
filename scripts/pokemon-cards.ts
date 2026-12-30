@@ -1,4 +1,4 @@
-// Gera o catálogo de Pokémon (public/pokemon/cards.json e public/pokemon/text/<coleção>.json).
+// Gera o catálogo de Pokémon (public/pokemon/cards.json).
 // Uso: npx tsx scripts/pokemon-cards.ts <pasta do PokemonTCG/pokemon-tcg-data> <pasta do tcgdex/cards-database>
 // O primeiro dá os códigos das cartas (os mesmos das fotos); o segundo, licença MIT, dá os nomes e textos em português.
 // Saiu coleção nova: baixe os dois de novo, rode este e depois scripts/pokemon-index.ts.
@@ -128,43 +128,9 @@ function dexOf(s: RawSet) {
   }
 }
 
-// ------------------------------------------------- textos
-const TYPE_PT: Record<string, string> = { Grass: 'Planta', Fire: 'Fogo', Water: 'Água', Lightning: 'Raios', Psychic: 'Psíquico', Fighting: 'Luta', Darkness: 'Escuridão', Metal: 'Metal', Dragon: 'Dragão', Fairy: 'Fada', Colorless: 'Incolor', Free: 'Sem custo' }
-const typeName = (t: string, br: boolean) => (br ? (TYPE_PT[t] ?? t) : t)
-const costText = (cost: string[] = [], br: boolean) => {
-  const n = new Map<string, number>()
-  for (const c of cost) n.set(c, (n.get(c) ?? 0) + 1)
-  return [...n].map(([t, k]) => (t === 'Free' ? typeName(t, br) : `${k} ${typeName(t, br)}`)).join(' + ')
-}
-/** Texto da carta numa língua. Em português, o que a fonte não tem fica em inglês. */
-function cardText(c: Raw, d: DexCard | undefined, br: boolean): string {
-  const out: string[] = []
-  const say = (l: L | undefined, en: string | undefined) => (br ? pt(l) : undefined) ?? en ?? ''
-  c.abilities?.forEach((a, i) => out.push(`[${br && /ability/i.test(a.type) ? 'Habilidade' : a.type}] ${say(d?.abilities?.[i]?.name, a.name)}: ${say(d?.abilities?.[i]?.effect, a.text)}`))
-  c.attacks?.forEach((a, i) => {
-    const same = d?.attacks?.length === c.attacks!.length ? d.attacks[i] : undefined
-    const head = [say(same?.name, a.name), costText(a.cost, br) && `(${costText(a.cost, br)})`, a.damage].filter(Boolean).join(' ')
-    const text = a.text ? say(same?.effect, a.text) : ''
-    out.push(text ? `${head}: ${text}` : head)
-  })
-  if (c.supertype !== 'Pokémon' && c.rules?.length) {
-    // A última linha é a regra geral do tipo de carta ("You may play any number of Item cards…"), igual em todas.
-    const own = c.rules.filter((r) => !/^(You (may|can) play|Attach a Pokémon Tool|This card stays in play)/.test(r))
-    const ptx = br ? pt(d?.effect) : undefined
-    out.push(...(ptx ? [ptx] : own.length ? own : c.rules))
-  }
-  if (c.supertype === 'Pokémon') {
-    const w = c.weaknesses?.map((x) => `${typeName(x.type, br)} ${x.value}`).join(', ')
-    const r = c.resistances?.map((x) => `${typeName(x.type, br)} ${x.value}`).join(', ')
-    out.push([w && `${br ? 'Fraqueza' : 'Weakness'}: ${w}`, r && `${br ? 'Resistência' : 'Resistance'}: ${r}`, `${br ? 'Recuo' : 'Retreat'}: ${c.retreatCost?.length ?? 0}`].filter(Boolean).join(' · '))
-  }
-  return out.join('\n')
-}
-
 // ------------------------------------------------- cartas
 type Row = { c: Raw; set: string; id: string; ptName?: string; sig: string; std: boolean; exp: boolean }
 const rows: Row[] = []
-const texts: Record<string, Record<string, [string, string?]>> = {}
 const sets: unknown[] = []
 /** Marcas de regulamentação que valem no Standard (rotação de 2026). */
 const STANDARD = new Set(['H', 'I', 'J'])
@@ -185,7 +151,6 @@ for (const s of rawSets) {
       }
     }
   let hits = 0
-  const text: Record<string, [string, string?]> = {}
   for (const c of cards) {
     // "cel25c-2_A": o sublinhado separa arte alternativa no app, então sai do código (a foto o recoloca, em pokemon.ts).
     const id = c.id.replace('_', '')
@@ -194,14 +159,10 @@ for (const s of rawSets) {
     // Confere que é a mesma carta: a numeração das duas fontes pode diferir.
     const ok = x && key(x.name.en ?? '').slice(0, 5) === key(cleanName(c)).slice(0, 5) ? x : undefined
     if (ok) hits++
-    const en = cardText(c, undefined, false)
-    const br = cardText(c, ok, true)
-    text[id.slice(s.id.length + 1)] = br === en ? [en] : [en, br]
     const ptName = pt(ok?.name)
     const sig = c.supertype === 'Pokémon' ? [c.name, c.hp, ...(c.attacks ?? []).map((a) => `${a.name}${a.cost?.join('')}${a.damage ?? ''}`), ...(c.abilities ?? []).map((a) => a.name)].join('|') : `${c.supertype}|${cleanName(c)}`
     rows.push({ c, set: s.id, id, sig, ...(ptName && ptName !== cleanName(c) && { ptName }), std: STANDARD.has(c.regulationMark ?? ''), exp: s.releaseDate >= '2011/04/25' })
   }
-  texts[s.id] = text
   sets.push([s.id, s.ptcgoCode ?? s.id.toUpperCase(), s.name, pt(d?.set.name) ?? '', s.releaseDate.replaceAll('/', '-'), s.printedTotal])
   if (hits < cards.length * 0.9) console.log(`${s.id} ${s.name}: ${hits}/${cards.length} com português${d ? '' : ' (coleção não achada)'}`)
 }
@@ -224,7 +185,6 @@ const table = rows.map((r) => {
   while (row.at(-1) === 0) row.pop()
   return row
 })
-mkdirSync(join(OUT, 'text'), { recursive: true })
+mkdirSync(OUT, { recursive: true })
 writeFileSync(join(OUT, 'cards.json'), JSON.stringify({ sets, rarities: RARE, subtypes: SUB, types: TYPES, cards: table }))
-for (const [id, t] of Object.entries(texts)) writeFileSync(join(OUT, 'text', `${id}.json`), JSON.stringify(t))
 console.log(rows.length, 'cartas,', groups.size, 'diferentes,', rows.filter((r) => r.ptName).length, 'com nome em português,', sets.length, 'coleções')

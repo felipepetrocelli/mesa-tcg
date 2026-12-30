@@ -5,6 +5,7 @@ import { Dialog } from '../../shared/Dialog'
 import { call, type Session } from '../account/account'
 import { askNotif, notifOn, notifSupported } from '../account/bgNotify'
 import { addMeetup, moveMeetup, whenText } from './meetups'
+import { DIGITAL_ON } from '../../shared/digital'
 
 const two = (n: number) => String(n).padStart(2, '0')
 /** Data no formato do campo de data, no fuso do aparelho. */
@@ -22,7 +23,7 @@ export function MeetupDialog({ session, to: to0, move, mode: mode0, onDone, onCl
   const [to, setTo] = useState(to0 ?? '')
   const [day, setDay] = useState(dayOf(start))
   const [time, setTime] = useState(move ? `${two(start.getHours())}:${two(start.getMinutes())}` : '20:00')
-  const [mode, setMode] = useState<MeetupMode>(mode0)
+  const [mode, setMode] = useState<MeetupMode>(DIGITAL_ON ? mode0 : 'fisico')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [done, setDone] = useState<{ m: Meetup; sent: number } | null>(null)
@@ -117,7 +118,7 @@ export function MeetupDialog({ session, to: to0, move, mode: mode0, onDone, onCl
               <input type="time" required value={time} onChange={(e) => setTime(e.target.value)} />
             </label>
           </div>
-          {!move && (
+          {DIGITAL_ON && !move && (
             <label>
               Como vão jogar
               <select value={mode} onChange={(e) => setMode(e.target.value as MeetupMode)}>

@@ -1,8 +1,9 @@
+import { isCardId } from '../../shared/games.ts'
 import { rankHighlights, MIN_TURNS } from '../../shared/highlights.ts'
 import { randomB64 } from '../core/crypto.ts'
 import { body, cors, fail, json } from '../core/http.ts'
 import type { AuthCtx, Ctx, Route } from '../core/router.ts'
-import { CARD_RE, cleanCode, normUser, USER_RE } from '../core/validate.ts'
+import { cleanCode, normUser, USER_RE } from '../core/validate.ts'
 import { hasBlocked } from '../db/blocks.ts'
 import { addHighlight, answerHighlight, canWatch, dropReplay, getReplay, likeHighlight, listHighlights, pendingHighlights, putReplay, removeHighlight } from '../db/highlights.ts'
 import { K } from '../db/keys.ts'
@@ -13,7 +14,7 @@ import { notSuspended } from './safety.ts'
 
 const MAX_REPLAY = 900_000
 const GONE = 'Essa partida não está mais nos destaques.'
-const card = (x: unknown) => (typeof x === 'string' && CARD_RE.test(x) ? x : '')
+const card = (x: unknown) => (isCardId(x, 'onepiece') ? x : '')
 const int = (x: unknown, max: number) => Math.max(0, Math.min(max, Math.round(Number(x)) || 0))
 
 type Line = { from?: unknown; text?: unknown }

@@ -1,4 +1,5 @@
 import type { AttackMsg } from './rules'
+import type { GameId } from '../../../shared/games'
 import type { LogEntry, PlayerState } from '../../shared/types'
 import type { VState } from './virtual'
 import { awaitsNext, type Series } from '../../../shared/series'
@@ -7,7 +8,7 @@ import { awaitsNext, type Series } from '../../../shared/series'
 export type Turn = { activeIsHost: boolean; turn: number } | null
 
 /** Partida salva no navegador: recarregar a página ou cair a conexão não perde o jogo. */
-export type SavedGame = { at: number; isHost: boolean; me: PlayerState; vs: VState | null; turn: Turn; battle?: { role: 'attacker' | 'defender'; attack: AttackMsg } | null; log?: LogEntry[]; over?: boolean; series?: Series }
+export type SavedGame = { at: number; isHost: boolean; me: PlayerState; vs: VState | null; turn: Turn; battle?: { role: 'attacker' | 'defender'; attack: AttackMsg } | null; log?: LogEntry[]; over?: boolean; series?: Series; /** Só quando não é One Piece. */ game?: GameId }
 /** Dá para voltar a esta partida? A que acabou só interessa se for uma melhor de 3 com jogo pela frente. */
 export const canResume = (g: SavedGame) => (!g.over || (!!g.series && awaitsNext(g.series))) && !!(g.vs || g.turn || (g.series?.game ?? 1) > 1)
 export const gameKey = (code: string) => `mesa.game.${code}`

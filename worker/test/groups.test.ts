@@ -63,6 +63,8 @@ test('grupo: a partida do app entra no ranking do mês, só pelo registro de que
   const lost = { won: false, vs: 'ana', leader: 'OP01-001', oppLeader: 'OP02-001', turns: 9 }
   await raw.ana('POST', '/api/result', { ...lost, won: true, vs: 'beto' })
   assert.deepEqual((await raw.caio('POST', '/api/result', lost)).data.groups, [])
+  // Riftbound não pode ter ranking (regra da Riot): a partida não entra no do grupo.
+  assert.deepEqual((await raw.beto('POST', '/api/result', { ...lost, game: 'riftbound', leader: '', oppLeader: '' })).data.groups, [])
   assert.deepEqual((await raw.beto('POST', '/api/result', lost)).data.groups, [NEW.name])
   assert.deepEqual((await raw.beto('POST', '/api/result', lost)).data.groups, [])
   const g = (await as.ana('GET', `/${code}`)).data.group.inside

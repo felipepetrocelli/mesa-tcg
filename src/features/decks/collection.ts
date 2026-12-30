@@ -1,4 +1,6 @@
+import type { Card } from './cards'
 import type { Deck } from './decks'
+import { allCards, defOfDeck, gameOfDeck } from './deckParts'
 
 /**
  * Coleção do jogador: quantas cópias ele tem de cada carta. A chave é sempre o código base
@@ -69,19 +71,35 @@ export function markSent(s: CollectionState, sent: Cards, updated: number): Coll
   return { ...s, updated, pending }
 }
 
-/** Cartas que o deck pede (com o líder), somando artes diferentes da mesma carta. */
-export function deckNeeds(d: Pick<Deck, 'leader' | 'cards'>): Cards {
+type List = Pick<Deck, 'leader' | 'cards' | 'parts'>
+type ById = Map<string, Pick<Card, 'same'>>
+/** One Piece: o código base já junta as artes. Outros jogos: `same` junta as impressões da mesma carta. */
+const sameOf = (d: List, byId?: ById) => (byId && gameOfDeck(d) !== 'onepiece' ? (id: string) => byId.get(id)?.same ?? id : baseOf)
+
+/** Cartas que o deck pede, em todas as partes (com o líder, se ele não estiver contado nelas), somando artes diferentes da mesma carta. */
+export function deckNeeds(d: List): Cards {
   const out: Cards = {}
-  if (d.leader) out[baseOf(d.leader)] = 1
-  for (const [id, n] of Object.entries(d.cards)) out[baseOf(id)] = (out[baseOf(id)] ?? 0) + n
+  if (d.leader && !defOfDeck(d).lead.inside) out[baseOf(d.leader)] = 1
+  for (const [id, n] of Object.entries(allCards(d))) out[baseOf(id)] = (out[baseOf(id)] ?? 0) + n
   return out
 }
 
 export type DeckProgress = { total: number; have: number; missing: { id: string; need: number; have: number; n: number }[] }
-export function deckProgress(d: Pick<Deck, 'leader' | 'cards'>, owned: Cards): DeckProgress {
+/** Com `byId`, uma cópia de outra coleção (reimpressão) também vale nos jogos que têm isso. */
+export function deckProgress(d: List, owned: Cards, byId?: ById): DeckProgress {
   const r: DeckProgress = { total: 0, have: 0, missing: [] }
-  for (const [id, need] of Object.entries(deckNeeds(d))) {
-    const have = Math.min(need, owned[id] ?? 0)
+  const same = sameOf(d, byId)
+  const mine = new Map<string, number>()
+  for (const [id, n] of Object.entries(owned)) mine.set(same(id), (mine.get(same(id)) ?? 0) + n)
+  // O deck pode ter duas impressões da mesma carta: uma linha só, com o código da primeira.
+  const needs = new Map<string, { id: string; need: number }>()
+  for (const [id, n] of Object.entries(deckNeeds(d))) {
+    const x = needs.get(same(id))
+    if (x) x.need += n
+    else needs.set(same(id), { id, need: n })
+  }
+  for (const [k, { id, need }] of needs) {
+    const have = Math.min(need, mine.get(k) ?? 0)
     r.total += need
     r.have += have
     if (have < need) r.missing.push({ id, need, have, n: need - have })
@@ -132,7 +150,21 @@ export function collectionLines(owned: Cards, byId: Map<string, { name: string }
   return [...lines].map(([label, n]) => `${n} ${label}`)
 }
 
+/** O mesmo nos outros jogos, na ordem do catálogo: "4 Nest Ball SVI 181". O nome vai em inglês, como nas listas de deck. */
+export function taggedLines(owned: Cards, byId: Map<string, Card>, format: ListFormat, tag: (id: string, c: Card) => string): string[] {
+  const lines = new Map<string, number>()
+  for (const [id, c] of byId) {
+    if (!owned[id]) continue
+    const name = c.enName ?? c.name
+    const label = format === 'name' ? name : format === 'code' ? tag(id, c) : `${name} ${tag(id, c)}`
+    lines.set(label, (lines.get(label) ?? 0) + owned[id])
+  }
+  return [...lines].map(([label, n]) => `${n} ${label}`)
+}
+
 /** Marca como suas todas as cartas do deck (sem diminuir o que já estava marcado). */
-export function ownDeck(d: Pick<Deck, 'leader' | 'cards'>, owned: Cards): Cards {
-  return Object.fromEntries(Object.entries(deckNeeds(d)).map(([id, n]) => [id, Math.max(n, owned[id] ?? 0)]))
+export function ownDeck(d: List, owned: Cards, byId?: ById): Cards {
+  const out: Cards = Object.fromEntries(Object.keys(deckNeeds(d)).map((id) => [id, owned[id] ?? 0]))
+  for (const m of deckProgress(d, owned, byId).missing) out[m.id] += m.n
+  return out
 }

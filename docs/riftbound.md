@@ -9,7 +9,7 @@ Fontes: [regra para apps de Riftbound](https://developer.riotgames.com/policies/
 |---|---|
 | App usado por jogadores precisa ser registrado | pedido de registro do Felipe; até lá, `off` |
 | Cartas e fotos só da API da Riot | `worker/routes/riftbound.ts`; sem `RIOT_API_KEY` não sai nenhuma carta. Nada de cartas ou fotos no repositório |
-| Sem ranking, escada ou pareamento por habilidade | `without: ['ranking']` |
+| Sem ranking, escada ou pareamento por habilidade | `without: ['ranking']` no site e `NO_RANKING` no servidor (partida rápida, ligas e ranking dos grupos) |
 | Não publicar nem guardar taxa de uso ou de vitória | `without: ['meta', 'matchups', 'deckScore']` |
 | Não automatizar as regras da partida | mesa por câmera: contadores e marcadores são manuais |
 | Texto oficial em inglês | `effect` sai como veio, sem tradução nossa |
@@ -26,4 +26,5 @@ O campeão escolhido não tem parte própria: ele conta nas 40 cartas, e `issues
 1. `RIOT_API_KEY` como segredo do Worker (painel da Cloudflare).
 2. Abrir `/api/riftbound/cards` e conferir com `readRiot` (`shared/riftbound.ts`): o formato foi escrito pela documentação, sem a chave. Olhar `type`, `faction` e o endereço das fotos.
 3. `npx tsx scripts/riftbound-index.ts`, `index: '/riftbound/index'` em `src/games/riftbound/index.ts` e `/riftbound/*` em `public/_headers`.
-4. Tirar `off: true` e pôr a entrada em `src/app/news.ts`.
+4. Conferir o texto e as fotos numa partida com `?jogo=riftbound` no endereço.
+5. Tirar `off: true` e pôr a entrada em `src/app/news.ts`.

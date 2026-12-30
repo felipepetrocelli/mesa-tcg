@@ -13,7 +13,7 @@ Você garante que nada quebrou no **Playmat Live**.
 - `npm run lint` — sem erros novos.
 - `npm run build` — o site gera; `npm run build:arquivo` se mexeu em algo que roda no arquivo único.
 - Telas: Playwright com o Chromium já instalado; verifique celular (390×844) e computador (1366×768).
-- Jogo: além do `test:e2e`, partidas robô × robô (Treinar → "🤖 × 🤖 Assistir robô contra robô"; `localStorage mesa.botFast='1'` acelera) para mudanças de regra.
+- Jogo digital (desligado no site; só no build de teste, `VITE_DIGITAL=1`): além do `test:e2e`, partidas robô × robô (Treinar → "🤖 × 🤖 Assistir robô contra robô"; `localStorage mesa.botFast='1'` acelera) para mudanças de regra.
 
 ## Regras
 - Relate o resultado com números (ex.: "14/14 testes passaram").

@@ -1,3 +1,8 @@
+import { gameOfCard } from '../../../shared/games'
+import { G, gameData, gameOf } from '../../games'
+import { GAME, ONE_PIECE } from '../../games/current'
+import type { GameData } from '../../games/types'
+
 /**
  * Catálogo de cartas de One Piece Card Game.
  * Fonte: punk-records (dados do site oficial, gerados pelo vegapull), servido pelo
@@ -52,8 +57,16 @@ type RawCard = {
 }
 
 let catalog: Promise<Card[]> | null = null
+/** Outros jogos: cartas e regras, depois que o catálogo chegou (busca e legenda não podem esperar). */
+let loaded: GameData | null = null
 
 export function loadCatalog(): Promise<Card[]> {
+  if (!ONE_PIECE)
+    return gameData().then(async (d) => {
+      const all = await d.catalog()
+      loaded = d
+      return all
+    })
   if (!catalog) {
     catalog = fetch(`${BASE}/index/cards_by_id.json`)
       .then((r) => {
@@ -89,6 +102,11 @@ export function loadCatalog(): Promise<Card[]> {
 const details = new Map<string, Promise<CardDetail>>()
 
 export function loadDetail(card: Card): Promise<CardDetail> {
+  const game = gameOfCard(card.id) ?? 'onepiece'
+  if (game !== 'onepiece') {
+    const text = game === GAME ? gameData().then((d) => d.text?.(card)) : Promise.resolve()
+    return text.catch(() => {}).then(() => ({ ...card, effect: card.effect ?? null, trigger: null }))
+  }
   let p = details.get(card.id)
   if (!p) {
     p = fetch(`${BASE}/cards/${card.packId}/${card.id}.json`)
@@ -115,6 +133,7 @@ const packs = new Map<string, Promise<Map<string, RawText>>>()
 
 /** Texto de uma coleção inteira num pedido só (loadDetail baixa carta por carta). */
 export async function loadPackTexts(packId: string, cards: Card[]): Promise<void> {
+  if (!ONE_PIECE) return void (await Promise.all(cards.map(loadDetail)))
   let p = packs.get(packId)
   if (!p) {
     p = fetch(`${BASE}/data/${packId}.json`)
@@ -142,6 +161,11 @@ export async function loadPackTexts(packId: string, cards: Card[]): Promise<void
 let packNames: Promise<Record<string, string>> | null = null
 /** Nome de cada coleção pelo `packId` ("THE DOMINANCE OF GOD"). Sem rede, vem vazio. */
 export function loadPackNames(): Promise<Record<string, string>> {
+  if (!ONE_PIECE)
+    return gameData()
+      .then((d) => d.sets())
+      .then((l) => Object.fromEntries(l.map((s) => [s.code, s.name])))
+      .catch(() => ({}))
   packNames ??= fetch(`${BASE}/packs.json`)
     .then((r) => (r.ok ? r.json() : {}) as Promise<Record<string, { title_parts?: { title?: string } }>>)
     .then((d) => Object.fromEntries(Object.entries(d).map(([id, x]) => [id, x.title_parts?.title ?? ''])))
@@ -152,22 +176,24 @@ export function loadPackNames(): Promise<Record<string, string>> {
   return packNames
 }
 
-/** Imagem em inglês principal (dotgg libera CORS, então também serve para o reconhecimento). */
-export function englishImg(id: string): string {
-  const tpl = (import.meta.env.VITE_IMG_TEMPLATE as string | undefined) ?? 'https://static.dotgg.gg/onepiece/card/{id}.webp'
-  return tpl.replace('{id}', id).replace('{set}', id.split('-')[0])
-}
+/** Imagens da carta, em ordem de preferência, no jogo dela (um perfil pode mostrar cartas de outro jogo). */
+export const fallbackImgs = (id: string): string[] => gameOf(id).images(id)
+/** Imagem principal (libera CORS, então também serve para o reconhecimento). */
+export const englishImg = (id: string): string | undefined => fallbackImgs(id)[0]
 
-/** Imagens em inglês, em ordem de preferência. */
-export function fallbackImgs(id: string): string[] {
-  const set = id.split('-')[0]
-  const [base, alt] = id.split('_')
-  return [
-    englishImg(id),
-    `https://optcgapi.com/media/static/Card_Images/${id}.jpg`,
-    `https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/${set}/${base}${alt ? '_' + alt.toUpperCase() : ''}_EN.webp`,
-  ]
+/** Código que o jogador reconhece: "OP01-016" ou, nos outros jogos, coleção e número ("SVI 181"). */
+export const cardTag = (id: string, card?: Card): string => (card && loaded && gameOfCard(id) === GAME ? loaded.tag(card) : id)
+/** Dados da carta para a janela dela; null no One Piece, que tem a linha própria. */
+export const cardFacts = (card: Card): [label: string, value: string][] | null => (gameOf(card.id).id === 'onepiece' ? null : loaded && gameOf(card.id) === G ? loaded.facts(card) : [])
+/** O jogo mostra o texto das cartas? */
+export const hasText = (card: Card) => gameOf(card.id).id === 'onepiece' || !!loaded?.text
+/** A carta no site do dono dela, no jogo escolhido. */
+export const officialLink = (card: Card): { name: string; url: string } | null => {
+  const url = loaded && gameOf(card.id) === G ? loaded.official?.url(card) : null
+  return url ? { name: loaded!.official!.name, url } : null
 }
+/** Onde ver o preço, no jogo escolhido (fora do One Piece). */
+export const cardPrice = (card: Card | undefined) => (card && loaded?.price ? { name: loaded.price.name, url: loaded.price.url(card) } : null)
 
 const fold = (s: string) =>
   s
@@ -184,6 +210,7 @@ export function normalizeId(q: string): string | null {
 }
 
 export function searchCards(all: Card[], query: string, limit = 40): Card[] {
+  if (!ONE_PIECE) return loaded?.search(all, query, limit) ?? []
   const q = query.trim()
   if (!q) return []
   const asId = normalizeId(q)

@@ -7,16 +7,28 @@ Navegador (React + Vite)                       Cloudflare
 ┌───────────────────────────────┐   /api/*   ┌──────────────────────────────┐
 │ src/features    telas+lógica  │──────────▶│ worker/  API (Worker)         │
 │ src/shared      peças comuns  │            │   routes/   rotas por assunto │
-│   jogo: rules, effects, bot   │            │   services/ push, OAuth, deck │
+│   jogo: tabuleiro, histórico  │            │   services/ push, OAuth, deck │
 │   câmera: vision, recog.worker│            │   db/       acesso a dados ───┼──▶ Supabase + KV
 │   rede: room (PeerJS/WebRTC)  │◀─────────▶│   durable/  fila, torneio,    │──▶ Durable Objects
 └───────────────────────────────┘  P2P vídeo └──────────────────────────────┘
         ▲ e dados entre jogadores               dist/ servido como estático
 ```
 
+- O app é só para **cartas físicas** pela câmera. O jogo com cartas digitais está desligado (seção abaixo).
 - Partida entre dois jogadores: vídeo, áudio e jogadas vão **direto** entre os navegadores (WebRTC via PeerJS). O servidor não vê a partida.
 - Vídeo lento (`features/online/videoHealth.ts`): cada jogador mede a cada 2 s o vídeo que manda. Internet ou aparelho sem folga ⇒ a resolução desce um degrau (1080p, 720p, 540p) e sobe de novo quando melhora. O motivo (`net`, `pc`, `cam`) vai para o oponente na mensagem `video`, e os dois veem o aviso (`VideoNotice.tsx`).
 - Servidor (Worker): contas, decks na nuvem, amigos, convites, avisos push, ranking, torneios, fila da partida rápida, feedback, replays e estatísticas.
+
+## Vários jogos
+One Piece e Pokémon hoje. O jogador escolhe no topo da tela inicial (`src/app/GamePick.tsx`) e a página inteira passa a valer para ele. Como incluir um jogo, os combinados e as regras de uso de fotos e textos de cada empresa: `docs/JOGOS.md`. Decks, coleção e anotações ficam juntos na conta e são separados pelo código da carta (`shared/games.ts`); ranking, meta, ligas, torneios, fila e salas levam `game` (sem ele = One Piece). Migração: `20261230210000_jogos.sql`.
+
+## Jogo digital (desligado)
+- **Motivo**: pedido do Felipe em 30/12/2026, por causa dos direitos autorais. Função nova não pode ser de jogar com carta digital.
+- **Chave**: `DIGITAL_ON` (`src/shared/digital.ts`). Escreva `DIGITAL_ON && …` direto no lugar, para o código desligado ficar fora do que é publicado. No servidor, sem a variável `DIGITAL` igual a `'1'`, fila, salas abertas, convites e agenda recusam partida com deck virtual (`modeProblem`, em `worker/core/validate.ts`); não a configure em produção.
+- **Esconde**: deck virtual, robô, Prática solo, partida guiada, treino de confronto, desafio do dia, desafios entre amigos, aulas por líder, modo selado, robôs em torneio e partidas em destaque. As seções dessas funções, abaixo, levam "(desligado)".
+- **Continua**: o tabuleiro montado com as cartas físicas reconhecidas, o histórico, os replays pessoais antigos e a mão inicial do montador.
+- **Dados**: nada foi apagado, nem no Supabase, nem no KV, nem no navegador. Os prazos são os da política de privacidade (`public/privacidade.html`), e apagar a conta continua limpando tudo. Vencidos de `highlights` e `challenges` saem na limpeza diária (`daily_cleanup`). As rotas dessas funções (`DIGITAL_API`, em `worker/index.ts`) respondem 410.
+- **Testes**: `npm run build:e2e` já liga com `VITE_DIGITAL=1`; os testes da API usam `DIGITAL: '1'` no ambiente falso. `npm run build` e `npm run build:arquivo` saem desligados.
 
 ## Servidor (`worker/`)
 
@@ -55,6 +67,7 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 - Tela nova em `App.tsx` ⇒ acrescente o nome dela em `setErrorScreen`.
 
 ### Teste com duas contas
+- `e2e/jogos.mjs` (`node e2e/run.mjs jogos`): Pokémon no site como é publicado. Janelas no PC e no celular sem palavra de outro jogo e sem pedir foto de carta, deck importado, convite que troca o jogo sozinho e partida até o fim com a confirmação do oponente.
 - `e2e/accounts.mjs`: ana e beto criam a conta, viram amigos, entram em duas ligas e num grupo e jogam 7 partidas: partida rápida até o último golpe, revanche, partida em que a internet de quem perdeu cai, melhor de 3 e partida da agenda. No fim, ranking, ligas, grupo e placar entre amigos são conferidos nas telas dos dois.
 - Usa o servidor de verdade (`worker/`) com Postgres em memória e PeerJS local; não toca nos dados dos jogadores. Roda em todo PR e em todo push no `main` (`testes.yml`). A Cloudflare publica o `main` sem esperar por ele: **só junte o PR com "Testes" verde**.
 - Os passos dependem um do outro: o primeiro que falha para o teste e salva fotos das duas telas. Função nova que muda resultado ou placar ⇒ um passo aqui.
@@ -178,7 +191,7 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 - A coleção nova aparece sozinha: o catálogo (punk-records) vem da internet a cada abertura, e `newCards.ts` compara as coleções dele com as que o jogador já viu (`mesa.sets.v1`, só no navegador). Não é preciso publicar nada quando sai uma coleção. A faixa da tela inicial é `NewSetBar`; a tela, `NewCardsView`.
 - Trocas (`suggestSwaps`): contas sobre líder, tipo, texto do efeito, custo, poder e counter, mais a lista do meta (`data/metaLists`) quando ela já tem cartas da coleção. Essa lista é atualizada à mão. O que o meta usa com o líder nunca sai para entrar carta fora do meta. Nada muda no deck sem o jogador clicar.
 
-### Modo selado
+### Modo selado (desligado)
 - Regra oficial ("Rules for Sealed"): 6 boosters, 40 cartas, qualquer cor, sem limite de cópias nem lista de banidas; o Líder não sai dos boosters. `validateDeck` segue isso quando o deck tem `sealed`. Boosters de graça, sem compra nem moeda.
 - O conteúdo do booster (`openPack`) usa médias relatadas por caixa: a Bandai não publica as chances.
 - Uma rodada por vez, só neste navegador (`mesa.sealed.v1`). O deck pronto entra no fim de `playDecks` e nunca em `decks`: não vai para a conta nem aparece em "Meus decks" (`isMine`). Lista que só aceita deck de 50 usa `plainDecks`.
@@ -231,7 +244,7 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 - Dois aparelhos: cada mudança diz em qual versão (`rev`) se baseia, e o servidor recusa a que ficou velha. `mergeNotes` (`shared/notes.ts`) junta: se os dois lados mudaram, ficam os dois textos. Nada escrito se perde.
 - No modo selado não aparecem: o deck é sorteado.
 
-### Partidas em destaque
+### Partidas em destaque (desligado)
 - Entra na lista só o que os **dois** autorizaram: um indica (fim da partida, Histórico ou a própria tela) e o outro responde na conta dele em 7 dias, ou indica a mesma partida. O servidor não vê a partida, então é a resposta do oponente que confirma que ela aconteceu.
 - O navegador guarda na partida as duas contas (`accs`) e marca o chat (`said`), que sai antes de enviar; os apelidos viram os nomes das contas (`publicMatch`).
 - Ordem (`shared/highlights.ts`): cada voto vale 10; a emoção (menor chance do vencedor e trocas de vantagem, da análise pós-partida) vale até 30 e decide enquanto há poucos votos. "Semana" são os últimos 7 dias; o resto vai para "Semanas anteriores".
@@ -252,44 +265,44 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 - Frase que não couber em nenhum padrão aparece inteira em inglês. O teste `tests/unit/cardText.test.ts` exige que todas as cartas de `tests/fixtures/effects.json` saiam em português; carta nova que falhar pede um padrão novo ou uma linha em `ONE_OFF`.
 - O idioma (bandeiras Brasil/EUA) fica em `mesa.cardLang` (`shared/cardLang.tsx`) e vale para a janela da carta, o painel "Carta" e a janela de efeitos.
 
-### Primeira partida guiada
+### Primeira partida guiada (desligado)
 `guided.ts` tem os dois decks já em ordem e `nextTip`, que olha a mesa e devolve a próxima dica (por isso ela se adapta quando o jogador faz outra coisa). `GuidedCoach.tsx` mostra a dica e destaca onde clicar. Roda dentro do `SoloPractice` (prop `guided`), com o robô no Fácil, 3 vidas e fora do histórico. Mudou o robô Fácil ou os seletores da mesa? O teste "primeira partida guiada" do `e2e/regress.mjs` joga a partida inteira só seguindo o destaque.
 
-### Desafio do dia
+### Desafio do dia (desligado)
 - `src/data/dailyPuzzles.json`: mesas prontas, uma por dia (o nº sai da data em Brasília, sem servidor, então é igual para todos; no fim da lista recomeça). **Não mude a ordem nem apague**: acrescente no fim.
 - `features/game/daily.ts` monta a mesa e guarda o progresso no navegador (`mesa.daily.v1`: tentativas, dias resolvidos). `DailyPanel.tsx` são as janelas; a partida roda no `SoloPractice` (prop `daily`). O link `/?desafio` abre direto.
 - `features/game/lethal.ts` é o resolvedor exato: "existe jogada que vence neste turno contra **toda** defesa?". Roda no worker do robô e decide a defesa do oponente, a dica e "Ver a solução". Linhas que dependem da ordem do deck não valem como solução.
 - Desafios novos: `scripts/daily-puzzles.ts` (`gera` acha as mesas em partidas de robôs, `escolhe` monta a lista). `tests/unit/daily.test.ts` confere que todos têm solução: mudou uma regra ou um efeito e um deles quebrou? O teste diz qual.
 
-### Desafio do dia na conta e ranking
+### Desafio do dia na conta e ranking (desligado)
 - `dailySync.ts` junta o registro do navegador com o da conta (`daily_plays`). O registro marca a conta (`acc`) para não misturar o progresso de duas pessoas no mesmo navegador.
 - O jogo acontece no navegador, então o servidor não confere a jogada. O que ele garante: cada tentativa é avisada na **primeira jogada** (recarregar, limpar o navegador ou trocar de aparelho não apaga), a conta só aumenta, só vale o desafio do dia pelo relógio do servidor, a primeira vitória é definitiva, e vitória sem tentativa aberta, jogada sem login ou depois de ver a solução não entra no ranking.
 - Limite conhecido: quem descobre a jogada em outra conta, ou sem login em outro navegador, entra com 1 tentativa; e quem mexe no próprio navegador pode mandar uma vitória falsa.
 - Ranking (`DailyRank`): sem dica primeiro, depois menos tentativas; empatados dividem a posição.
 
-### Desafios entre amigos
+### Desafios entre amigos (desligado)
 - O jogador monta a mesa carta por carta e o app só deixa criar se `puzzleCheck.ts` provar, com o mesmo resolvedor, que dá para vencer contra toda defesa. É o navegador de quem cria que confere; o servidor só valida o formato (`cleanBoard`).
 - Recusadas na conferência: carta do oponente com escolha no meio da batalha (`trickyCards`), solução que depende do deck e mesa com jogadas demais para o limite de tempo. O deck e a vida de quem resolve são completados com uma carta sem efeito (`FILLER`).
 - A partida é a do desafio do dia: `SoloPractice` recebe `daily` (a mesa) e `kit` (`PuzzleKit`: onde fica o registro e as janelas de começo e fim).
 - `challenge_plays` guarda quem recebeu (tries 0) ou jogou. O placar só aparece para quem criou e para quem participa; o link `/?desafio=CÓDIGO` abre a mesa para qualquer um, com ou sem conta. Quem criou não entra no placar.
 - Mudou uma regra ou efeito? Um desafio antigo de jogador pode deixar de ter solução: não há trava para eles, só para a lista do desafio do dia.
 
-### Dica no treino
+### Dica no treino (desligado)
 - Botão "Dica" (`TipButton`) na Prática solo e no treino de confronto, em qualquer nível do robô: no turno, na defesa, dentro de um efeito e no [Trigger]. Não aparece em torneio; o desafio do dia e a partida guiada têm as deles.
 - `features/game/advise.ts` roda no worker do robô: escolhe com a busca do robô difícil (`botSearch`, sem ver o que está escondido) e depois joga partidas novas comparando a escolha com a segunda melhor e com não fazer nada. Dali saem a chance de vitória e os motivos, junto com os fatos da mesa (poder, counter que falta, vidas).
 - Usar a dica não muda o resultado guardado: a partida conta no placar do confronto como as outras.
 - Texto novo de motivo ⇒ frase inteira em `advise.ts` e a tradução em `i18n/en/tip.ts`.
 
-### Treinar um confronto
+### Treinar um confronto (desligado)
 `TrainView` escolhe os dois decks, o nível e quem começa; a partida roda no `SoloPractice` (prop `train`), remontado a cada jogo. A taxa sai das linhas de `mesa.stats.v1` com `train: true` (contas em `training.ts`): o confronto é deck + líder dos dois lados + nível do robô. A partida em andamento fica em `mesa.train.save`, separada da Prática solo. Com login, as partidas terminadas vão para a conta (`trainSync.ts`, tabela `training_games`): `acc` na linha diz que já subiu; uma que subiu e sumiu da conta foi zerada em outro aparelho. A partida em andamento fica só no navegador.
 
-### Jogar a partir de um turno
+### Jogar a partir de um turno (desligado)
 - Botão "Jogar daqui" do `Replay` (histórico, fim da partida contra o robô, link e destaques). `playFrom.ts` monta a mesa no começo do turno e `PlayFromDialog.tsx` pergunta o turno e o nível; a partida roda no `SoloPractice` (prop `from`), fora do histórico, das estatísticas e das missões. O contexto `PlayFrom` diz onde o botão aparece: sala online e torneio ficam de fora.
 - Só começos de turno: no meio dele o replay não sabe se havia batalha ou efeito aberto.
 - O quadro que abre o turno guarda em `x` as cartas escondidas que o navegador conhece (contra o robô, os dois lados; online, só o meu). **`x` não sai do aparelho**: o que é mandado para fora passa por `withoutHidden`.
 - Sem `x` (partida antiga, link, oponente online), o app completa: a lista jogada, a do deck com o mesmo nome ou a mais usada do Líder. A mão do oponente começa pelas cartas que apareceram até 3 turnos depois. A janela diz o que é igual e o que foi completado; mudou a conta, mude o texto.
 
-### Aulas por líder
+### Aulas por líder (desligado)
 - Uma aula para cada Líder dos decks prontos. Texto em `src/data/lessons/pt.ts` e `en.ts` (fora do `npm run i18n`: os dois mudam juntos); situações em `src/data/lessonDrills.json`. Só o que o jogador abre é baixado. Deck pronto novo ⇒ aula nova (`tests/unit/lessons.test.ts` cobra).
 - Quatro situações: ficar ou trocar a mão, a melhor jogada de uma mesa e duas mesas para vencer no turno. As de vencer rodam no `SoloPractice` como as do desafio entre amigos (`daily` + `kit`, em `LessonPuzzle.tsx`), com o resolvedor exato.
 - A resposta das duas perguntas sai de partidas de robôs. O robô não joga tudo bem: antes de aceitar uma mesa, confira se a jogada que perdeu não perdeu só porque o robô a usou mal (ex.: não deu o DON!! que liga a defesa do Líder).

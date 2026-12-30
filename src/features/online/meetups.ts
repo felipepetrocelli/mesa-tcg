@@ -1,6 +1,8 @@
 /** Agenda de partidas entre amigos: a lista da conta e as ações. */
 import { useCallback, useEffect, useState } from 'react'
 import type { Meetup, MeetupMode } from '../../../shared/meetups'
+import { gameTag } from '../../../shared/games'
+import { GAME } from '../../games/current'
 import { LOCALE } from '../../i18n'
 import { accountAvailable, call, type Session } from '../account/account'
 
@@ -9,7 +11,7 @@ const TICK_MS = 20_000
 
 type Sent = { meetup: Meetup; /** Em quantos aparelhos do outro o aviso chegou. */ sent: number }
 const post = <T,>(s: Session, path: string, data: object = {}) => call<T>(`/api/meetups${path}`, { method: 'POST', token: s.token, body: JSON.stringify(data) })
-export const addMeetup = (s: Session, to: string, at: number, mode: MeetupMode) => post<Sent>(s, '', { to, at, mode })
+export const addMeetup = (s: Session, to: string, at: number, mode: MeetupMode) => post<Sent>(s, '', { to, at, mode, ...gameTag(GAME) })
 export const moveMeetup = (s: Session, id: string, at: number) => post<Sent>(s, `/${id}/move`, { at })
 
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString()

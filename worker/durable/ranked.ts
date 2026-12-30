@@ -1,3 +1,4 @@
+import { gameTag, toGame, type GameId } from '../../shared/games.ts'
 import type { DOState, Env } from '../core/env.ts'
 import { body, fail, json } from '../core/http.ts'
 import { openDb, type Db } from '../db/open.ts'
@@ -15,6 +16,8 @@ type Match = {
   users: [string, string]
   /** Nome que cada um usou na mesa, na mesma ordem. */
   names: [string, string]
+  /** Só quando não é One Piece. */
+  game?: GameId
   at: number
   /** Quando olhar de novo: prazo de confirmação, nova tentativa de gravar ou hora de apagar. */
   due: number
@@ -24,8 +27,8 @@ type Match = {
   todo?: { user: string; row: MatchRow; tried?: boolean }[]
 }
 /** Partida que espera a resposta de quem perdeu. */
-export type RankedAsk = { id: string; opp: string; at: number }
-export type RankedMine = { id: string; opp: string; at: number; state: RankedState }
+export type RankedAsk = { id: string; opp: string; at: number; game?: GameId }
+export type RankedMine = { id: string; opp: string; at: number; state: RankedState; game?: GameId }
 
 const HOUR = 3600_000
 /** Ninguém mandou resultado: a partida foi abandonada. */
@@ -74,10 +77,10 @@ export class Ranked {
 
   private async handle(req: Request): Promise<Response> {
     const path = new URL(req.url).pathname
-    const b = await body<{ user: string; id: string; code: string; users: [string, string]; names: [string, string]; row: MatchRow; lost: boolean }>(req)
+    const b = await body<{ user: string; id: string; code: string; users: [string, string]; names: [string, string]; game: GameId; row: MatchRow; lost: boolean }>(req)
     const now = Date.now()
     if (path === '/open') {
-      const m: Match = { id: crypto.randomUUID(), code: b.code!, users: b.users!, names: b.names!, at: now, due: now + NO_RESULT, state: 'open', reports: {} }
+      const m: Match = { id: crypto.randomUUID(), code: b.code!, users: b.users!, names: b.names!, ...gameTag(toGame(b.game)), at: now, due: now + NO_RESULT, state: 'open', reports: {} }
       await this.save(m)
       return json({ id: m.id })
     }
@@ -87,7 +90,8 @@ export class Ranked {
       const m = mine.find((x) => x.code === b.code && !x.reports[b.user!])
       if (!m) return json({ state: null })
       const late = m.state !== 'open'
-      m.reports[b.user!] = b.row!
+      // O jogo é o da fila, não o que o navegador diz.
+      m.reports[b.user!] = { ...b.row!, game: m.game }
       if (late) await this.save(m)
       else await this.judge(m, now)
       return json({ state: m.state, id: m.id })
@@ -105,8 +109,8 @@ export class Ranked {
     if (path === '/list') {
       const waitsMe = (m: Match) => m.state === 'open' && !m.reports[b.user!] && !!m.reports[other(m, b.user!)]
       return json({
-        ask: mine.filter(waitsMe).map((m): RankedAsk => ({ id: m.id, opp: nameOf(m, other(m, b.user!)), at: (m.reports[other(m, b.user!)] as MatchRow).at })),
-        mine: mine.filter((m) => m.reports[b.user!]).map((m): RankedMine => ({ id: m.id, opp: nameOf(m, other(m, b.user!)), at: m.at, state: m.state })),
+        ask: mine.filter(waitsMe).map((m): RankedAsk => ({ id: m.id, opp: nameOf(m, other(m, b.user!)), at: (m.reports[other(m, b.user!)] as MatchRow).at, game: m.game })),
+        mine: mine.filter((m) => m.reports[b.user!]).map((m): RankedMine => ({ id: m.id, opp: nameOf(m, other(m, b.user!)), at: m.at, state: m.state, game: m.game })),
       })
     }
     if (path === '/forget') {
@@ -206,7 +210,7 @@ export class RankedError extends Error {
   }
 }
 /** A fila juntou duas contas: a próxima partida delas nessa sala vale ranking. */
-export const openRanked = (env: Env, code: string, users: [string, string], names: [string, string]) => ask<{ id: string }>(env, '/open', { code, users, names })
+export const openRanked = (env: Env, code: string, users: [string, string], names: [string, string], game: GameId) => ask<{ id: string }>(env, '/open', { code, users, names, game })
 /** Resultado de um dos lados. `state` nulo = essa sala não tem partida de ranking para a conta. */
 export const reportRanked = (env: Env, user: string, code: string, row: MatchRow) => ask<{ state: RankedState | null; id?: string }>(env, '/report', { user, code, row })
 /** Resposta de quem não mandou o resultado. Devolve quem venceu e a partida do ponto de vista de quem respondeu. */
