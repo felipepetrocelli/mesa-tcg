@@ -2,6 +2,9 @@ import { Icon } from '../../shared/Icon'
 import { useEffect, useRef, useState } from 'react'
 import { hasEmptyMat, setEmptyMat, useRecognition, type Tracked } from './useRecognition'
 import { englishImg, type Card } from '../decks/cards'
+import { LIGHT_TEXT } from './light'
+import { voiceOnlyStreams } from './media'
+import { skipLight, useLight } from './useLight'
 import { FACELESS, ZONES, zoneAt } from './zones'
 import type { Token } from '../../shared/types'
 import type { SnapRef } from '../summary/useMoments'
@@ -29,6 +32,10 @@ type Props = {
   side?: 'opp' | 'mine'
   /** Leitura opcional: começa desligada e a escolha do jogador fica guardada com esta chave. */
   recognizeKey?: string
+  /** Avisa se a mesa está escura, com sombra ou com reflexo (antes da partida). */
+  lightCheck?: boolean
+  /** Fora da partida (coleção): só este vídeo é lido, sem pausa longa, e a mesa inteira vale, sem as zonas do playmat. */
+  solo?: boolean
   /** Espera (ms) antes de ligar o reconhecimento. */
   recognizeWait?: number
   /** Clique numa área sem carta reconhecida: recorte (dataURL) da região clicada e função para ensinar o app. */
@@ -112,7 +119,11 @@ export function VideoView(p: Props) {
   const [hover, setHover] = useState<{ t: Tracked; x: number; y: number } | null>(null)
   const [showZones, setShowZones] = useState(!!p.zones)
   const recognizing = !!p.recognize && auto && !!stream
-  const { tracks, busyMs, teachAt } = useRecognition(ref, recognizing, p.recognizeWait, side)
+  const { tracks, busyMs, teachAt } = useRecognition(ref, recognizing, p.recognizeWait, side, p.solo)
+
+  const [lightSkip, setLightSkip] = useState<string[]>([])
+  const measured = useLight(ref, !!p.lightCheck && !!stream && !voiceOnlyStreams.has(stream))
+  const light = measured && !lightSkip.includes(measured.kind) ? measured : null
 
   useEffect(() => {
     const v = ref.current
@@ -311,6 +322,7 @@ export function VideoView(p: Props) {
   // Na área de DON!!, deck e lixo não mostramos identificação (lá ficam DON!! e cartas viradas).
   const recognized = tracks.filter((t) => {
     if (!t.card) return false
+    if (p.solo) return true
     const v = ref.current
     if (!v?.videoWidth) return true
     const z = zoneAt((t.quad[0].x + t.quad[2].x) / 2 / v.videoWidth, (t.quad[0].y + t.quad[2].y) / 2 / v.videoHeight)
@@ -348,6 +360,11 @@ export function VideoView(p: Props) {
                     </text>
                   </g>
                 ))}
+              </svg>
+            )}
+            {light?.area && (
+              <svg className="overlay-svg light-svg" viewBox={`0 0 ${vw} ${vh}`} preserveAspectRatio="xMidYMid meet">
+                <polygon points={light.area.map((q) => `${q.x * vw},${q.y * vh}`).join(' ')} />
               </svg>
             )}
             {recognizing && (
@@ -436,6 +453,22 @@ export function VideoView(p: Props) {
           </div>
         )}
       </div>
+      {light && (
+        <div className="light-note" role="status">
+          <Icon name="report" size={18} />
+          <span>{LIGHT_TEXT[light.kind]}</span>
+          <button
+            className="small-btn"
+            title="Não avisar disso de novo"
+            onClick={() => {
+              skipLight(light.kind)
+              setLightSkip((l) => [...l, light.kind])
+            }}
+          >
+            Ignorar
+          </button>
+        </div>
+      )}
       {p.autoFrame && barHidden ? (
         <button className="video-bar-show" onClick={() => setBarHidden(false)} title="Mostrar os controles do vídeo">
           <Icon name="menu" size={18} />
@@ -452,10 +485,12 @@ export function VideoView(p: Props) {
         )}
         {stream && (
           <span className="video-tools">
-            <button className={showZones ? 'on' : ''} onClick={() => setShowZones((z) => !z)} title="Mostrar onde colocar cada carta">
-              <Icon name="panelShow" size={16} /> Zonas
-            </button>
-            {p.recognize && (
+            {!p.solo && (
+              <button className={showZones ? 'on' : ''} onClick={() => setShowZones((z) => !z)} title="Mostrar onde colocar cada carta">
+                <Icon name="panelShow" size={16} /> Zonas
+              </button>
+            )}
+            {p.recognize && !p.solo && (
               optKey ? (
                 <button className={auto ? 'on' : ''} aria-pressed={auto} onClick={toggleAuto} title="Passe o mouse numa carta sua (no celular, segure) para ver a carta e o texto dela">
                   <Icon name="search" size={16} /> Ler minhas cartas{auto ? ` (${recognized.length})` : ''}
@@ -489,7 +524,7 @@ export function VideoView(p: Props) {
                 <Icon name="full" size={16} /> Tela cheia
               </button>
             )}
-            {controls && (
+            {controls && !p.solo && (
               <button onClick={() => setRotate((r) => !r)} title="Girar 180°">
                 ⟳ Girar
               </button>
@@ -499,7 +534,7 @@ export function VideoView(p: Props) {
                 <Icon name="target" size={16} /> Enquadrar
               </button>
             )}
-            {controls && [1, 1.5, 2, 3].map((z) => (
+            {controls && !p.solo && [1, 1.5, 2, 3].map((z) => (
               <button
                 key={z}
                 className={`zoom ${!frameOn && zoom === z ? 'on' : ''}`}
@@ -516,7 +551,7 @@ export function VideoView(p: Props) {
         )}
       </div>
       )}
-      {controls && onPick && stream && (
+      {controls && onPick && stream && !p.solo && (
         <div className="hint">
           {HINT}
           {recognizing && busyMs > 0 ? ` (análise: ${busyMs} ms)` : ''}

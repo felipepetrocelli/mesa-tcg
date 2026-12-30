@@ -28,5 +28,6 @@ import server from './server.ts'
 import summary from './summary.ts'
 import tip from './tip.ts'
 import tourney from './tourney.ts'
+import voice from './voice.ts'
 
-export default { ...account, ...agenda, ...app, ...camera, ...challenges, ...common, ...daily, ...decks, ...game, ...goals, ...groups, ...highlights, ...league, ...lessons, ...live, ...look, ...matchups, ...meta, ...news, ...online, ...player, ...rules, ...safety, ...sealed, ...series, ...server, ...summary, ...tip, ...tourney } as Record<string, string>
+export default { ...account, ...agenda, ...app, ...camera, ...challenges, ...common, ...daily, ...decks, ...game, ...goals, ...groups, ...highlights, ...league, ...lessons, ...live, ...look, ...matchups, ...meta, ...news, ...online, ...player, ...rules, ...safety, ...sealed, ...series, ...server, ...summary, ...tip, ...tourney, ...voice } as Record<string, string>
