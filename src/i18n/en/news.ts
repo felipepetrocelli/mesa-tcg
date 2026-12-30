@@ -1,5 +1,7 @@
 /** Novidades do app (src/app/news.ts). */
 export default {
+  'Foto da mesa nos stories': 'Table photo in your stories',
+  'Venceu com cartas físicas? “Compartilhar vitória” agora traz os Líderes, o placar e uma foto da sua mesa, que você escolhe': 'Won with physical cards? “Share win” now has the Leaders, the score and a photo of your table, which you choose',
   'Escreva o que funcionou contra cada Líder. O app mostra o aviso quando você enfrentar esse Líder de novo': 'Write down what worked against each Leader. The app reminds you when you face that Leader again',
   'Exportar a coleção': 'Export your collection',
   'Em “Minha coleção”, clique em “Exportar” e copie a lista das suas cartas, pronta para colar na Liga One Piece': 'In “My collection”, click “Export” and copy the list of your cards, ready to paste into Liga One Piece',

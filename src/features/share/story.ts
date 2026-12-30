@@ -1,6 +1,6 @@
 /**
  * Imagem de vitória ou conquista para postar nos stories (1080 × 1920), desenhada no próprio navegador.
- * O nome do oponente nunca entra: a imagem é pública e ele não pediu para aparecer.
+ * O nome e a mesa do oponente nunca entram: a imagem é pública e ele não pediu para aparecer.
  */
 import type { Achievement, BotLevel } from '../../../shared/goals'
 import { LOCALE, pick, tr } from '../../i18n'
@@ -10,7 +10,7 @@ import type { Match } from '../game/history'
 
 type Leader = { id: string; name?: string; color?: string }
 export type Story =
-  | { kind: 'win'; at: number; title: string; text: string; detail: string; me?: Leader; opp?: Leader }
+  | { kind: 'win'; at: number; title: string; text: string; detail: string; me?: Leader; opp?: Leader; /** Partida por câmera: onde estão as fotos dela. */ shots?: string; life?: [number, number]; score?: [number, number] }
   | { kind: 'medal'; at: number; title: string; text: string; detail: string; icon: string }
 
 const BOT: Record<BotLevel, string> = { easy: 'o robô fácil', normal: 'o robô normal', hard: 'o robô difícil' }
@@ -34,6 +34,9 @@ export function winStory(m: Match, byId: Map<string, Card>): Story | null {
     detail: [mine, rival].filter(Boolean).join(' '),
     me,
     opp,
+    ...(m.cam && { shots: m.id }),
+    life: m.end?.life,
+    score: m.end?.score,
   }
 }
 
@@ -188,41 +191,57 @@ function drawLogo(c: CanvasRenderingContext2D, x: number, y: number, size: numbe
   c.restore()
 }
 
-export async function drawStory(s: Story): Promise<Blob> {
-  const [mine, theirs] = await Promise.all([cardImg(s.kind === 'win' ? s.me : undefined), cardImg(s.kind === 'win' ? s.opp : undefined), document.fonts.load('100px Bangers').catch(() => [])])
-  const cv = document.createElement('canvas')
-  cv.width = W
-  cv.height = H
-  const c = cv.getContext('2d')
-  if (!c) throw new Error('Este navegador não consegue criar a imagem.')
+async function photoImg(b?: Blob) {
+  if (!b) return null
+  const url = URL.createObjectURL(b)
+  try {
+    return await loadImg(url)
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
 
-  const bg = c.createLinearGradient(0, 0, 0, H)
-  bg.addColorStop(0, NAVY)
-  bg.addColorStop(0.35, '#13264a')
-  bg.addColorStop(1, '#0b1222')
-  c.fillStyle = bg
-  c.fillRect(0, 0, W, H)
+/** Foto da mesa em destaque; embaixo, os dois Líderes e o placar entre eles. */
+function drawTable(c: CanvasRenderingContext2D, s: Extract<Story, { kind: 'win' }>, photo: HTMLImageElement, mine: HTMLImageElement | null, theirs: HTMLImageElement | null) {
+  const box = { x: 40, y: 566, w: W - 80, h: 562 }
+  const put = (scale: number) => {
+    const [w, h] = [photo.naturalWidth * scale, photo.naturalHeight * scale]
+    c.drawImage(photo, box.x + (box.w - w) / 2, box.y + (box.h - h) / 2, w, h)
+  }
+  const [sx, sy] = [box.w / photo.naturalWidth, box.h / photo.naturalHeight]
+  c.save()
+  c.beginPath()
+  c.roundRect(box.x, box.y, box.w, box.h, 28)
+  c.save()
+  c.clip()
+  // Câmera em pé ou quadrada: a foto vai inteira, com ela mesma escurecida nos lados.
+  put(Math.max(sx, sy))
+  c.fillStyle = 'rgba(11,18,34,.72)'
+  c.fillRect(box.x, box.y, box.w, box.h)
+  put(Math.min(sx, sy))
+  c.restore()
+  c.lineWidth = 8
+  c.strokeStyle = GOLD
+  c.stroke()
+  c.restore()
 
-  // Cabeçalho, abaixo da área que o Instagram cobre com o nome do perfil.
-  drawLogo(c, M, 196, 92)
-  c.textAlign = 'left'
-  c.font = '60px Bangers'
-  c.fillStyle = TEXT
-  const [first, ...rest] = APP_NAME.toUpperCase().split(' ')
-  c.fillText(first, 178, 264)
-  const firstW = c.measureText(`${first} `).width
-  c.fillStyle = GOLD
-  c.fillText(rest.join(' '), 178 + firstW, 264)
-  c.textAlign = 'right'
-  c.font = `500 34px ${BODY}`
-  c.fillStyle = MUTED
-  c.fillText(new Date(s.at).toLocaleDateString(LOCALE), W - M, 258)
-
+  if (s.me) drawCard(c, mine, s.me, 196, 1226, 244, -5, false)
+  if (s.opp) drawCard(c, theirs, s.opp, W - 196, 1226, 244, 5, true)
   c.textAlign = 'center'
-  c.fillStyle = GOLD
-  line(c, tr(s.title).toUpperCase(), W / 2, 515, W - 2 * M, 215, (px) => `${px}px Bangers`)
+  if (!s.life) return
+  const mid = 400
+  c.fillStyle = MUTED
+  line(c, tr('Vida final'), W / 2, 1204, mid, 36, (px) => `500 ${px}px ${BODY}`)
+  c.fillStyle = TEXT
+  line(c, `${s.life[0]} × ${s.life[1]}`, W / 2, 1330, mid, 140, (px) => `${px}px Bangers`)
+  if (s.score) {
+    c.fillStyle = GOLD
+    line(c, tr(`Melhor de 3: ${s.score[0]} × ${s.score[1]}`), W / 2, 1390, mid, 36, (px) => `700 ${px}px ${BODY}`)
+  }
+}
 
-  // Tapete dividido.
+/** Sem foto: tapete dividido na diagonal, com os Líderes grandes (ou a medalha). */
+function drawMat(c: CanvasRenderingContext2D, s: Story, mine: HTMLImageElement | null, theirs: HTMLImageElement | null) {
   const { y, h } = BAND
   const [top, bottom] = [690, 390]
   c.fillStyle = (s.kind === 'win' && MAT[s.me?.color ?? '']) || '#1f3f78'
@@ -256,6 +275,45 @@ export async function drawStory(s: Story): Promise<Blob> {
     if (s.me) drawCard(c, mine, s.me, s.opp ? 370 : W / 2, cy, 520, -5, false)
     if (!s.me && !s.opp) drawMedal(c, '🏆', W / 2, cy)
   }
+}
+
+/** `shot`: foto da minha mesa (partida por câmera). */
+export async function drawStory(s: Story, shot?: Blob): Promise<Blob> {
+  const [photo, mine, theirs] = await Promise.all([photoImg(shot), cardImg(s.kind === 'win' ? s.me : undefined), cardImg(s.kind === 'win' ? s.opp : undefined), document.fonts.load('100px Bangers').catch(() => [])])
+  const cv = document.createElement('canvas')
+  cv.width = W
+  cv.height = H
+  const c = cv.getContext('2d')
+  if (!c) throw new Error('Este navegador não consegue criar a imagem.')
+
+  const bg = c.createLinearGradient(0, 0, 0, H)
+  bg.addColorStop(0, NAVY)
+  bg.addColorStop(0.35, '#13264a')
+  bg.addColorStop(1, '#0b1222')
+  c.fillStyle = bg
+  c.fillRect(0, 0, W, H)
+
+  // Cabeçalho, abaixo da área que o Instagram cobre com o nome do perfil.
+  drawLogo(c, M, 196, 92)
+  c.textAlign = 'left'
+  c.font = '60px Bangers'
+  c.fillStyle = TEXT
+  const [first, ...rest] = APP_NAME.toUpperCase().split(' ')
+  c.fillText(first, 178, 264)
+  const firstW = c.measureText(`${first} `).width
+  c.fillStyle = GOLD
+  c.fillText(rest.join(' '), 178 + firstW, 264)
+  c.textAlign = 'right'
+  c.font = `500 34px ${BODY}`
+  c.fillStyle = MUTED
+  c.fillText(new Date(s.at).toLocaleDateString(LOCALE), W - M, 258)
+
+  c.textAlign = 'center'
+  c.fillStyle = GOLD
+  line(c, tr(s.title).toUpperCase(), W / 2, 515, W - 2 * M, 215, (px) => `${px}px Bangers`)
+
+  if (s.kind === 'win' && photo) drawTable(c, s, photo, mine, theirs)
+  else drawMat(c, s, mine, theirs)
 
   c.textAlign = 'center'
   c.fillStyle = TEXT

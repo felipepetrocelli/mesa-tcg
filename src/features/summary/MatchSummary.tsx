@@ -83,8 +83,9 @@ function Photo({ blob, label }: { blob?: Blob; label: string }) {
   )
 }
 
-function Thumb({ m, on, text, onClick }: { m: Moment; on: boolean; text: string; onClick: () => void }) {
-  const url = useUrl(m.opp ?? m.mine)
+/** Miniatura de um momento. `blob`: qual das fotos dele mostrar. */
+export function Thumb({ m, blob, on, text, onClick }: { m: Moment; blob?: Blob; on: boolean; text: string; onClick: () => void }) {
+  const url = useUrl(blob)
   return (
     <button className={`sum-thumb ${on ? 'on' : ''}`} aria-pressed={on} title={text} onClick={onClick}>
       {url && <img src={url} alt="" />}
@@ -130,7 +131,7 @@ export function SummaryPhotos({ moments, names }: { moments: Moment[]; names: [s
       </div>
       <div className="sum-strip">
         {moments.map((x, k) => (
-          <Thumb key={x.at} m={x} on={k === i} text={texts[k]} onClick={() => setAt(x.at)} />
+          <Thumb key={x.at} m={x} blob={x.opp ?? x.mine} on={k === i} text={texts[k]} onClick={() => setAt(x.at)} />
         ))}
       </div>
       <p className="muted small">As fotos ficam só neste aparelho e saem junto com a partida do histórico.</p>

@@ -1,19 +1,48 @@
 import { Dialog } from '../../shared/Dialog'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { SITE_URL } from '../../shared/brand'
 import { CopyButton } from '../../shared/CopyButton'
+import { Thumb } from '../summary/MatchSummary'
+import { bestShot, myShots, type Moment } from '../summary/moments'
+import { loadShots } from '../summary/shotStore'
 import { drawStory, type Story } from './story'
 import './share.css'
 
-/** Mostra a imagem pronta e abre o menu de compartilhar do aparelho (ou baixa, onde ele não aceita imagem). */
-export function ShareStory({ story, onClose }: { story: Story; onClose: () => void }) {
+/** `moments`: fotos da partida que acabou de terminar; sem elas, usa as guardadas com o histórico. Mostra a imagem pronta e abre o menu de compartilhar do aparelho (ou baixa, onde ele não aceita imagem). */
+export function ShareStory({ story, moments, onClose }: { story: Story; moments?: Moment[]; onClose: () => void }) {
   const [img, setImg] = useState<{ file: File; url: string } | null>(null)
   const [msg, setMsg] = useState('')
+  const from = story.kind === 'win' ? story.shots : undefined
+  const [saved, setSaved] = useState<Moment[] | null>(null)
+  useEffect(() => {
+    if (!from || moments) return
+    let live = true
+    void loadShots(from).then((x) => live && setSaved(x))
+    return () => {
+      live = false
+    }
+  }, [from, moments])
+  /** null: ainda lendo as fotos guardadas. */
+  const shots = useMemo(() => (from ? (moments ?? saved) && myShots(moments ?? saved ?? []) : []), [from, moments, saved])
+  /** Momento escolhido; null = sem foto; undefined = o sugerido. */
+  const [at, setAt] = useState<number | null>()
+  const shot = at === null ? undefined : (shots?.find((m) => m.at === at) ?? bestShot(shots ?? []))
+  const photo = shot?.mine
+  const ready = !!shots
+  // Muitas fotos: a escolhida aparece sem precisar rolar.
+  const strip = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    // Sem devolver nada: em navegador novo a rolagem devolve uma promessa, e o React tentaria chamá-la ao fechar.
+    strip.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [shot])
   // A imagem fica pronta antes do toque: o iPhone só abre o menu logo depois dele.
   useEffect(() => {
+    if (!ready) return
     let live = true
     let url = ''
-    drawStory(story)
+    setImg(null)
+    setMsg('')
+    drawStory(story, photo)
       .then((b) => {
         if (!live) return
         url = URL.createObjectURL(b)
@@ -24,7 +53,7 @@ export function ShareStory({ story, onClose }: { story: Story; onClose: () => vo
       live = false
       if (url) URL.revokeObjectURL(url)
     }
-  }, [story])
+  }, [story, photo, ready])
   const canShare = !!img && !!navigator.canShare?.({ files: [img.file] })
   const share = async () => {
     if (!img) return
@@ -36,8 +65,22 @@ export function ShareStory({ story, onClose }: { story: Story; onClose: () => vo
     }
   }
   return (
-    <Dialog className="share-story" overlayClass="share-overlay" icon="image" title="Imagem para os stories" onClose={onClose}>
+    <Dialog className={`share-story ${shots?.length ? 'with-shots' : ''}`} overlayClass="share-overlay" icon="image" title="Imagem para os stories" onClose={onClose}>
         <div className="share-prev">{img ? <img src={img.url} alt={`${story.title} ${story.text}. ${story.detail}`} /> : <span className="muted">{msg || 'Criando a imagem…'}</span>}</div>
+        {!!shots?.length && (
+          <div className="share-shots">
+            <span className="small">Foto da sua mesa</span>
+            <div className="sum-strip" ref={strip}>
+              <button className={`sum-thumb share-none ${shot ? '' : 'on'}`} aria-pressed={!shot} onClick={() => setAt(null)}>
+                Sem foto
+              </button>
+              {shots.map((m) => (
+                <Thumb key={m.at} m={m} blob={m.mine} on={m === shot} text="Usar esta foto" onClick={() => setAt(m.at)} />
+              ))}
+            </div>
+            <span className="muted small">A mesa e o nome do oponente nunca entram na imagem.</span>
+          </div>
+        )}
         {img && (
           <div className="row share-acts">
             {canShare && (

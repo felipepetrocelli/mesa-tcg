@@ -1333,6 +1333,22 @@ test('resumo da partida por câmera: fotos do dano, fim e histórico; mesa de qu
     await A.waitForSelector('.sum-pair figure >> nth=1')
     assert.match(await A.textContent('.sum-cap'), /Vida de Celular: (\d) → (\d)/)
     assert.ok(await A.locator('.sum-pair img').first().evaluate((i) => i.naturalWidth > 300), 'a foto não abriu')
+    // Imagem para os stories: abre com o golpe no oponente e deixa trocar ou tirar a foto. Só com a minha mesa.
+    const story = async (P) => {
+      const i = P.locator('.share-prev img')
+      await i.waitFor({ timeout: 15000 })
+      return i.evaluate(async (x) => (await x.decode(), { src: x.src, size: [x.naturalWidth, x.naturalHeight] }))
+    }
+    await A.click('.gameover button:has-text("Compartilhar vitória")')
+    const auto = await story(A)
+    assert.deepEqual(auto.size, [1080, 1920])
+    if (process.env.SHOTS) await A.screenshot({ path: `${process.env.SHOTS}/stories-pc.png` })
+    assert.equal(await A.locator('.share-shots .sum-thumb').count(), 5, 'quatro fotos e "Sem foto"')
+    assert.equal(await A.locator('.share-shots .sum-thumb').nth(2).getAttribute('aria-pressed'), 'true', 'não sugeriu o golpe no oponente')
+    await A.click('.share-shots >> text=Sem foto')
+    await A.waitForFunction((old) => { const i = document.querySelector('.share-prev img'); return i && i.src !== old }, auto.src)
+    assert.equal(await A.locator('.share-shots [aria-pressed=true]').count(), 1)
+    await A.click('.share-story .dialog-x')
     // No histórico, depois de sair da sala; apagar a partida leva as fotos.
     await A.click('.gameover .dialog-x')
     await A.click('button:has-text("Sair")')
@@ -1340,6 +1356,10 @@ test('resumo da partida por câmera: fotos do dano, fim e histórico; mesa de qu
     await A.click('.hist-open')
     await A.waitForSelector('.sum-saved .sum-thumb >> nth=3')
     await A.click('button:has-text("Lista")')
+    await A.click('[aria-label="Compartilhar vitória nos stories"]')
+    await story(A)
+    assert.equal(await A.locator('.share-shots .sum-thumb').count(), 5, 'as fotos guardadas não vieram do histórico')
+    await A.click('.share-story .dialog-x')
     await A.click('[aria-label="Apagar do histórico"]')
     await A.click('.dialog.history .dialog-x')
     const left = () => A.evaluate(() => new Promise((ok) => { const r = indexedDB.open('mesa.shots', 1); r.onsuccess = () => { const q = r.result.transaction('shots').objectStore('shots').count(); q.onsuccess = () => ok(q.result) } }))

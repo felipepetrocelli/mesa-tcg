@@ -23,6 +23,13 @@ test('vitória online: meu nome e os dois líderes, sem o nome do oponente', () 
   assert.equal(s.detail, 'Ana de Roronoa Zoro contra Dracule Mihawk')
   assert.doesNotMatch(JSON.stringify(s), /Rival/)
 })
+test('partida por câmera: a imagem sabe onde estão as fotos e leva o placar; a digital não tem foto', () => {
+  const s = winStory(match({ cam: true, end: { at: 2, life: [3, 0], score: [2, 1] } }), byId)!
+  assert.ok(s.kind === 'win')
+  assert.deepEqual([s.shots, s.life, s.score], ['x', [3, 0], [2, 1]])
+  const d = winStory(match({}), byId)!
+  assert.ok(d.kind === 'win' && d.shots === undefined)
+})
 test('vitória contra o robô diz o nível e usa o nome da tela inicial', () => {
   const s = winStory(match({ kind: 'robo', level: 'hard', me: { name: 'Jogador 1', deck: '', leader: 'OP01-001' } }), byId)!
   assert.equal(s.text, 'Venci o robô difícil em 9 turnos')

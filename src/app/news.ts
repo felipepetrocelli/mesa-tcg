@@ -17,6 +17,7 @@ export type NewsItem = {
  * Função nova ⇒ uma entrada no começo, no mesmo envio que publica a função. Passou de umas 20? Tire as últimas.
  */
 export const NEWS: NewsItem[] = [
+  { id: 'foto-stories', icon: 'image', title: 'Foto da mesa nos stories', text: 'Venceu com cartas físicas? “Compartilhar vitória” agora traz os Líderes, o placar e uma foto da sua mesa, que você escolhe.', go: 'historico' },
   { id: 'anotacoes', icon: 'pencil', title: 'Anotações por confronto', text: 'Escreva o que funcionou contra cada Líder. O app mostra o aviso quando você enfrentar esse Líder de novo.', go: 'anotacoes' },
   { id: 'exportar-colecao', icon: 'download', title: 'Exportar a coleção', text: 'Em “Minha coleção”, clique em “Exportar” e copie a lista das suas cartas, pronta para colar na Liga One Piece.', go: 'colecao' },
   { id: 'video-lento', icon: 'camera', title: 'Vídeo com menos travadas', text: 'Com a internet fraca, a imagem fica mais simples para não travar. E o app avisa quem está com o vídeo lento, e por quê.', go: 'online' },
