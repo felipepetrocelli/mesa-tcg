@@ -47,6 +47,7 @@ import type { DailyEvent } from '../../../shared/daily'
 import { useWakeLock } from '../../shared/wakeLock'
 import { setupRows, syncTrain } from './trainSync'
 import { nextFirst, summarize, type TrainSetup } from './training'
+import { NoteButton, NoteReminder } from '../notes/NoteButton'
 import { TrainScore } from './TrainScore'
 import type { FromStart } from './playFrom'
 import { loadSolo, SOLO_SAVE, trainKey, type SoloSave } from './soloSave'
@@ -863,6 +864,9 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
   /** Imagem da vitória para os stories. */
   const [story, setStory] = useState<Story | null>(null)
   const shareBtn = bot && !both && g.winner === 0 && <button onClick={() => setStory(winStory(matchNow(), byId))}><Icon name="image" size={16} /> Compartilhar vitória</button>
+  /** Anotações contra o Líder do robô: só onde eu jogo uma partida de verdade (no selado o deck é sorteado). */
+  const noteAt = bot && !both && !staged && !sealed && g.p[1]?.leader ? { foe: g.p[1].leader.id, mine: g.p[0]?.leader?.id } : null
+  const noteBtn = noteAt && <NoteButton at={noteAt} byId={byId} />
 
   // ---- Robô: uma jogada por vez, com pausa para você acompanhar. ----
   const botTried = useRef<{ turn: number; set: Set<string> }>({ turn: -1, set: new Set() })
@@ -1034,6 +1038,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
 
   return (
     <div className={`table solo ${staged ? 'guided' : train ? 'training' : ''}`} onClickCapture={guard} onDoubleClickCapture={guard}>
+      {noteAt && !from && g.turn < 3 && <NoteReminder key={`${noteAt.foe}|${gameNo}`} at={noteAt} byId={byId} />}
       {coachMe && coachOpp && g.turn > 0 && (
         <GuidedCoach
           key={guidedN}
@@ -1425,6 +1430,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
                   <Icon name="help" />
                 </button>
               )}
+              {noteBtn}
               {canGiveUp && (
                 <button onClick={giveUp} title={train && !sealed ? 'Encerra a partida e conta como derrota no confronto' : 'Encerra a partida: o robô vence'}>
                   <Icon name="flag" size={17} /> Desistir
@@ -1493,6 +1499,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
                         <Icon name="next" size={16} /> Próxima partida
                       </button>
                       {analyzeBtn}
+                      {noteBtn}
                       {shareBtn}
                       <button onClick={() => setEndClosed(hist.at)}>Ver o tabuleiro</button>
                       <button onClick={onExit}>{sealed ? 'Voltar ao selado' : 'Trocar confronto'}</button>
@@ -1516,6 +1523,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
                     </button>
                     {shareBtn}
                     {analyzeBtn}
+                    {noteBtn}
                     <button onClick={() => setEndClosed(hist.at)}>Ver o tabuleiro</button>
                   </div>
                 ) : from ? (
@@ -1524,6 +1532,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
                       <Icon name="repeat" size={16} /> {`Tentar de novo do turno ${from.start.turn}`}
                     </button>
                     {analyzeBtn}
+                    {noteBtn}
                     <button onClick={() => setEndClosed(hist.at)}>Ver o tabuleiro</button>
                     <button onClick={onExit}>Sair</button>
                   </div>
@@ -1534,6 +1543,7 @@ export function SoloPractice({ decks, byId, onOpenDecks, onExit, match, guided, 
                   </button>
                   {shareBtn}
                   {analyzeBtn}
+                  {noteBtn}
                   <button onClick={() => (setEndClosed(null), goTo(hist.at - 1))}><Icon name="prev" size={16} /> Voltar 1 jogada</button>
                   <button onClick={() => setEndClosed(hist.at)}>Ver o tabuleiro</button>
                   <button onClick={onExit}>Sair</button>

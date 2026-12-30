@@ -264,6 +264,117 @@ test('aulas na conta, em dois aparelhos (23/12)', async (errs) => {
   }
 })
 
+// Anotações: escritas sem conta no PC, sobem ao entrar, chegam no celular, avisam no começo da partida e dois aparelhos não apagam o texto um do outro.
+test('anotações por confronto: escrever, rever antes de jogar e juntar dois aparelhos (30/12)', async (errs) => {
+  const srv = spawn(process.execPath, [`${ROOT}/e2e/api-server.mjs`], { stdio: ['ignore', 'pipe', 'inherit'] })
+  const shot = (P, name) => process.env.SHOTS && P.waitForTimeout(1200).then(() => P.screenshot({ path: `${process.env.SHOTS}/notas-${name}.png` }))
+  try {
+    const url = await new Promise((ok, no) => (srv.stdout.once('data', (d) => ok(String(d).trim())), srv.once('exit', () => no(new Error('a API não subiu')))))
+    const ana = await (await fetch(`${url}api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user: 'ana', pass: 'segredo1' }) })).json()
+    const login = (P) => P.evaluate((s) => localStorage.setItem('mesa.account.v1', JSON.stringify(s)), { user: ana.user, token: ana.token })
+    const open = async (P) => {
+      await P.goto(url)
+      await homeTab(P, 'Treinar')
+      await P.click('.lp-tiles button:has-text("Anotações por confronto")')
+      await P.waitForSelector('.dialog.notes')
+    }
+    const general = '.nt-box:has-text("Com qualquer deck meu") textarea'
+    const PC = await page(browser, { errs })
+    await open(PC)
+    await PC.waitForSelector('.notes >> text=só neste navegador')
+    await PC.fill('.notes input[type=search]', 'op18-060')
+    await PC.click('.nt-list button:has-text("OP18-060")')
+    await PC.fill(general, 'Guardar counter para o turno 5.')
+    await shot(PC, 'pc-escrever')
+
+    // Entrou na conta: a anotação sobe e chega no celular.
+    await login(PC)
+    await open(PC)
+    await PC.waitForSelector('.notes >> text=guardadas na sua conta')
+    assert.match(await PC.textContent('.nt-list'), /Guardar counter/)
+    const M = await page(browser, { errs, mobile: true })
+    await M.goto(url)
+    await login(M)
+    await open(M)
+    await M.click('.nt-list button:has-text("Guardar counter")')
+    assert.equal(await M.inputValue(general), 'Guardar counter para o turno 5.')
+    await shot(M, 'celular-escrever')
+
+    // Os dois mudam a mesma anotação, o celular sem internet: ficam os dois textos.
+    await M.context().setOffline(true)
+    await M.fill(general, 'Do celular.')
+    await M.waitForSelector('.notes >> text=Não consegui falar')
+    await PC.click('.nt-list button:has-text("Guardar counter")')
+    const saved = PC.waitForResponse((r) => /api\/notes/.test(r.url()) && r.request().postData().includes('Do PC'))
+    await PC.fill(general, 'Do PC.')
+    await saved
+    await M.context().setOffline(false)
+    errs.length = 0
+    await open(M)
+    await M.waitForSelector('.notes >> text=guardadas na sua conta')
+    await M.click('.nt-list button:has-text("Do PC.")')
+    assert.equal(await M.inputValue(general), 'Do PC.\n\nDo celular.')
+
+    // Antes de jogar: o treino mostra o texto e a partida começa com o aviso.
+    for (const [P, name] of [[PC, 'pc'], [M, 'celular']]) {
+      await P.goto(url)
+      await homeTab(P, 'Treinar')
+      await P.click('.lp-tiles button:has-text("Treinar um confronto")')
+      await P.locator('.train-decks select').nth(1).selectOption({ label: 'Saint Gunko (50 cartas)' })
+      await P.waitForSelector('.nt-peek p:has-text("Do celular.")')
+      await shot(P, `${name}-treino`)
+      await P.click('.train-go')
+      await P.waitForSelector('.nt-bar')
+      await shot(P, `${name}-aviso`)
+      await P.click('.nt-bar >> text=Rever')
+      assert.match(await P.inputValue(general), /Do celular/)
+      await P.click('.notes .dialog-x')
+      assert.equal(await P.locator('.nt-bar').count(), 0, 'o aviso voltou depois de rever')
+    }
+
+    // Apagar o texto apaga a anotação nos dois.
+    await open(PC)
+    await PC.click('.nt-list button:has-text("Do celular")')
+    await PC.fill(general, '')
+    await PC.click('.notes >> text=Todas as anotações')
+    await PC.waitForSelector('.notes >> text=guardadas na sua conta')
+    assert.equal(await PC.locator('.nt-list button:has-text("Do celular")').count(), 0)
+    await PC.waitForTimeout(2500)
+    await open(M)
+    await M.waitForSelector('.notes >> text=guardadas na sua conta')
+    assert.equal(await M.locator('.nt-list button:has-text("Do celular")').count(), 0)
+  } finally {
+    srv.kill()
+  }
+})
+
+// Online: o aviso aparece quando o Líder do oponente aparece, sem cobrir a janela da mão inicial, e no fim dá para anotar.
+test('anotações na partida online: aviso no começo e botão no fim (30/12)', async (errs) => {
+  const A = await page(browser, { errs }), B = await page(browser, { errs, mobile: true })
+  // Contra qualquer Líder dos decks prontos.
+  const ids = JSON.parse(fs.readFileSync(`${ROOT}/src/data/presetDecks.json`, 'utf8')).decks.map((d) => d.leader)
+  for (const P of [A, B]) await P.addInitScript((l) => localStorage['mesa.notes.v1'] ??= JSON.stringify(l.map((foe) => ({ foe, mine: '', text: 'Atacar cedo.', rev: 0, at: 1, dirty: true }))), ids)
+  await digitalRoom(A, B)
+  for (const [P, name] of [[A, 'pc'], [B, 'celular']]) {
+    await P.waitForSelector('.nt-bar')
+    if (process.env.SHOTS) await P.waitForTimeout(800), await P.screenshot({ path: `${process.env.SHOTS}/notas-online-${name}.png` })
+    await P.click('.nt-bar >> text=Rever')
+    await P.waitForSelector('.notes textarea')
+    await P.click('.notes .dialog-x')
+    assert.equal(await P.locator('.nt-bar').count(), 0)
+  }
+  await A.click('button:has-text("Desistir")')
+  await A.click('.end-confirm >> text=Sim, desistir')
+  await B.waitForSelector('.gameover.won')
+  await A.click('.gameover button:has-text("Ver anotações")')
+  await A.locator('.nt-box textarea').first().fill('Ele guarda counter no fim.')
+  await A.click('.notes .dialog-x')
+  // A janela do fim continua embaixo, e o texto ficou guardado.
+  assert.equal(await A.locator('.gameover.lost').count(), 1)
+  assert.match(await A.evaluate(() => localStorage.getItem('mesa.notes.v1')), /Ele guarda counter no fim/)
+  if (process.env.SHOTS) await A.screenshot({ path: `${process.env.SHOTS}/notas-online-fim.png` })
+})
+
 // Desafio entre amigos: montar no PC, conferir, testar, mandar; o amigo resolve no celular e o placar chega em quem criou.
 test('desafio entre amigos: montar, mandar, resolver no celular e ver o placar (23/12)', async (errs) => {
   const srv = spawn(process.execPath, [`${ROOT}/e2e/api-server.mjs`], { stdio: ['ignore', 'pipe', 'inherit'] })

@@ -10,7 +10,7 @@ import { applyReplace, nextReplace, replaceVact, type RepAsk, type RepOpt } from
 import { boardView } from './features/game/contFx'
 import { useMemo, useCallback, useEffect, useRef, useState } from 'react'
 import { Lobby } from './app/Lobby'
-import { ChallengesView, DailyChallenge, DeckBuilder, FriendPuzzle, LessonPuzzle, LessonsView, LookView, ShareProfile, SoloPractice, TrainView, HistoryView, SpectatorView, SharedReplay, ShareStory, LiveDialog, Replay, NominateDialog } from './app/lazy'
+import { ChallengesView, DailyChallenge, DeckBuilder, FriendPuzzle, NotesDialog, LessonPuzzle, LessonsView, LookView, ShareProfile, SoloPractice, TrainView, HistoryView, SpectatorView, SharedReplay, ShareStory, LiveDialog, Replay, NominateDialog } from './app/lazy'
 import type { TrainSetup } from './features/game/training'
 import type { ChallengesAt } from './features/challenges/ChallengesView'
 import type { PuzzlePlay } from './features/challenges/FriendPuzzle'
@@ -92,6 +92,8 @@ import { initialState, startLife, type LogEntry, type Msg, type PlayerState, typ
 import { Fold, RemoteAudio } from './shared/Fold'
 import { MIN_TURNS } from '../shared/highlights'
 import { winStory, type Story } from './features/share/story'
+import { NoteButton, NoteReminder } from './features/notes/NoteButton'
+import { syncNotes } from './features/notes/noteStore'
 import { GameOverDialog, HandPopWindow, NextGameButton, OppCardMenu, REQ_NAME, ReqBar, VersionWarning, type CamAttack, type GameReq, type OppMenuTarget } from './features/online/GameDialogs'
 import { canResume, gameKey, latestGame, loadGame, type SavedGame, type Turn } from './features/game/savedGame'
 
@@ -258,6 +260,8 @@ export default function App() {
     // As janelas de onde ela saiu continuam abertas por baixo: ao sair, o jogador volta para elas.
     setFrom((cur) => ({ start, n: (cur?.n ?? 0) + 1 }))
   }
+  /** Anotações por confronto: a lista. */
+  const [showNotes, setShowNotes] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
   useEffect(() => startUsage(), [])
   const [replayId, setReplayId] = useState<string | null>(() => new URLSearchParams(location.search).get('replay'))
@@ -293,6 +297,8 @@ export default function App() {
   // Liga este aparelho à conta para receber avisos com o app fechado (convites de amigos, torneio).
   useEffect(() => {
     void syncPush()
+    // Traz as anotações dos outros aparelhos antes de precisar delas numa partida.
+    void syncNotes()
   }, [sessionUser])
   useEffect(() => {
     if (sessionUser) {
@@ -2060,6 +2066,7 @@ export default function App() {
         sealed={showSealed ? { run: sealedRun, onRun: setSealedRun, onPlay: startTrain, onClose: () => setShowSealed(false) } : undefined}
         onTourneyBot={setTmatch}
         onHistory={() => setShowHistory(true)}
+        onNotes={() => setShowNotes(true)}
         byId={byId}
         onWatch={(c) => setWatching(normalizeCode(c))}
       />
@@ -2107,6 +2114,7 @@ export default function App() {
         />
       )}
       {showTrain && <TrainView pick={typeof showTrain === 'object' ? showTrain.deck : undefined} decks={plainDecks} deckIdx={deckIdx} byId={byId} onStart={startTrain} onClose={() => setShowTrain(false)} />}
+      {showNotes && <NotesDialog at={{ mine: playDecks[deckIdx]?.leader ?? undefined }} byId={byId} leaders={playDecks.flatMap((d) => d.leader ?? [])} onClose={() => setShowNotes(false)} />}
       {showHistory && <HistoryView byId={byId} session={session} onClose={() => setShowHistory(false)} />}
       {replayId && (
         <SharedReplay
@@ -2230,6 +2238,8 @@ export default function App() {
     </button>
   )
   const waiting = status === 'aguardando'
+  /** Anotações contra o Líder do oponente (no selado o deck é sorteado). */
+  const noteAt = oppLeaderId() && !vs?.sealed && !oppBoard?.sealed ? { foe: oppLeaderId(), mine: (mode === 'fisico' ? activeDeck?.leader : vs?.leader?.id) ?? undefined } : null
   const myTag = (
     <>
       <Avatar name={me.name} avatar={myAvatar(lookState)} size={22} />
@@ -2327,6 +2337,7 @@ export default function App() {
             <button onClick={() => setShowLive(true)} title="Tela limpa para gravar ou transmitir a partida">
               <Icon name="live" size={17} /> Transmitir
             </button>
+            {noteAt && <NoteButton at={noteAt} byId={byId} />}
             <FeedbackButton where={`partida ${room.code}`} compact />
             {opp && accountAvailable && (
               <button className="safety-open" onClick={openSafety} title={`Denunciar ou bloquear ${opp.name}`}>
@@ -2903,6 +2914,7 @@ export default function App() {
         />
       )}
       <EmoteBubble show={emote} />
+      {noteAt && !ended && (turn?.turn ?? 0) < 3 && <NoteReminder key={noteAt.foe} at={noteAt} byId={byId} />}
       <ReqBar
         req={req}
         oppName={opp?.name ?? 'o oponente'}
@@ -2912,7 +2924,7 @@ export default function App() {
           setReq(null)
         }}
       />
-      <GameOverDialog result={gameOver} end={{ series, seat, names, ready, onNext: askNext, onBest3: canBest3 ? askBest3 : null }} canRematch={!!room && status === 'conectado'} waiting={req?.from === 'me'} onRematch={() => askReq('rematch')} onAnalyze={vs && oppBoard ? () => setReview(matchRef.current) : undefined} onShare={gameOver?.won ? shareWin : undefined} onNominate={vs && oppBoard && session && oppAccRef.current && oppAccRef.current !== session.user && (turn?.turn ?? 0) >= MIN_TURNS ? () => setNominee(matchRef.current) : undefined} summary={camEnd && hasCam ? <SummaryHead m={camEnd} byId={byId} /> : undefined} photos={camEnd && hasCam ? <SummaryPhotos moments={moments} names={names} /> : undefined} onClose={() => setGameOver(null)} />
+      <GameOverDialog result={gameOver} end={{ series, seat, names, ready, onNext: askNext, onBest3: canBest3 ? askBest3 : null }} canRematch={!!room && status === 'conectado'} waiting={req?.from === 'me'} onRematch={() => askReq('rematch')} onAnalyze={vs && oppBoard ? () => setReview(matchRef.current) : undefined} onShare={gameOver?.won ? shareWin : undefined} onNominate={vs && oppBoard && session && oppAccRef.current && oppAccRef.current !== session.user && (turn?.turn ?? 0) >= MIN_TURNS ? () => setNominee(matchRef.current) : undefined} note={noteAt && <NoteButton at={noteAt} byId={byId} />} summary={camEnd && hasCam ? <SummaryHead m={camEnd} byId={byId} /> : undefined} photos={camEnd && hasCam ? <SummaryPhotos moments={moments} names={names} /> : undefined} onClose={() => setGameOver(null)} />
       {story && <ShareStory story={story} moments={moments} onClose={() => setStory(null)} />}
       {review && <Replay m={review} byId={byId} analysis onClose={() => setReview(null)} />}
       {nominee && session && <NominateDialog m={nominee} session={session} byId={byId} onClose={() => setNominee(null)} />}

@@ -4,7 +4,7 @@ import { CopyButton } from '../../shared/CopyButton'
 import { Dialog } from '../../shared/Dialog'
 import { Icon } from '../../shared/Icon'
 import { useTouch } from '../../shared/usePhone'
-import { phoneCamUrl, type PhoneStatus } from './phoneCam'
+import { PHONE_CAM_ON, phoneCamUrl, type PhoneStatus } from './phoneCam'
 import './phoneCam.css'
 
 /** QR code em SVG: um quadradinho por módulo, com a margem branca que o leitor precisa. */
@@ -65,7 +65,7 @@ export function PhoneCamDialog({ code, status, onClose }: { code: string; status
 /** Botão que abre o QR code. Em tela de toque não aparece: ali a câmera já é a do próprio aparelho. */
 export function PhoneCamButton({ on, waiting, onAsk }: { on: boolean; waiting: boolean; onAsk: () => void }) {
   const touch = useTouch()
-  if (touch || on) return null
+  if (!PHONE_CAM_ON || touch || on) return null
   return (
     <button className="small-btn phc-btn" onClick={onAsk}>
       <Icon name="camera" size={16} /> {waiting ? 'Esperando o celular (ver QR code)' : 'Usar o celular como câmera'}

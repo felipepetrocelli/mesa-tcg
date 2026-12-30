@@ -74,6 +74,9 @@ Fluxo de um pedido: `index.ts` → rota pública que bate? responde : confere a 
 - No site: `features/online/openRooms.ts` (rede) e `OpenRooms.tsx` (lista na tela inicial).
 
 ### Celular como câmera
+- **Desligado no site** (30/12/2026, pedido do Felipe, por causa do custo). O código continua aqui e nos testes do navegador, que ligam com `VITE_PHONE_CAM=1` (`PHONE_CAM_ON`, em `phoneCam.ts`).
+- Motivo: com o celular dele no Wi-Fi, a ligação direta não abriu (pelos dados móveis, sim), e os servidores de reserva que vêm com o PeerJS (`*.turn.peerjs.com`) não respondem. Para voltar, falta um servidor TURN em `peerOptions()` (Cloudflare Realtime TURN: 1.000 GB grátis e depois US$ 0,05 por GB, chave só no Worker) ou aceitar que não funciona em toda rede.
+- Para ligar: `PHONE_CAM_ON = true`, a entrada em `news.ts` e a frase "Sem webcam? Use o celular como câmera." em `media.ts`, com o inglês.
 - Para jogar no PC e filmar a mesa com o celular: `usePhoneCam` (no `App`) mostra o QR code (`PhoneCam.tsx`), o celular abre `/?camera=<código>` e o `main.tsx` mostra só a `PhoneCamView`, sem o resto do app. O vídeo vai direto do celular para o PC (`phoneCam.ts`, WebRTC via PeerJS) e o PC manda para o oponente.
 - No PC a imagem vira a câmera escolhida (`cameraId` = `PHONE_CAM`), com o microfone do PC (`withVideo`): prévia, leitura das cartas e sala usam o mesmo `local` da webcam. O celular nunca abre o microfone.
 - O código tem 16 letras, porque quem o tem consegue mandar imagem para o PC. É um só por aba (`sessionStorage`): fechar a janela do QR code ou recarregar o PC não cancela a espera, e escolher outra câmera encerra a ligação sem trocar o código. Dois celulares com o mesmo código: vale o último.
@@ -221,6 +224,12 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 - `leader_matchups` (só Supabase) soma as vitórias e derrotas da conta por par de Líderes (o meu e o do oponente), dentro de `match_record`: entra tudo o que entra no perfil. Arte alternativa conta como o mesmo Líder.
 - `GET /api/matchups` só responde para a própria conta; não vai no perfil público. A aba "Contra o robô" usa as estatísticas deste navegador.
 - "Você mais ganha" e "Você mais perde" pedem 3 partidas contra aquele Líder (`MIN_FOE`); a lista completa mostra todos.
+
+### Anotações por confronto
+- `src/features/notes/`: a janela (`NotesDialog`), o botão, o resumo do treino e o aviso do começo da partida (`NoteButton.tsx`). Cada anotação é de um Líder do oponente e vale com qualquer deck meu (`mine` vazio) ou só com um Líder meu.
+- No navegador: `mesa.notes.v1` sem conta e `mesa.notes.v1:<conta>` para cada conta. As escritas sem login passam para a primeira conta que entrar. Na conta: tabela `matchup_notes` (só Supabase), rota `POST /api/notes`.
+- Dois aparelhos: cada mudança diz em qual versão (`rev`) se baseia, e o servidor recusa a que ficou velha. `mergeNotes` (`shared/notes.ts`) junta: se os dois lados mudaram, ficam os dois textos. Nada escrito se perde.
+- No modo selado não aparecem: o deck é sorteado.
 
 ### Partidas em destaque
 - Entra na lista só o que os **dois** autorizaram: um indica (fim da partida, Histórico ou a própria tela) e o outro responde na conta dele em 7 dias, ou indica a mesma partida. O servidor não vê a partida, então é a resposta do oponente que confirma que ela aconteceu.

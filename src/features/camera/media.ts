@@ -58,7 +58,7 @@ export function cameraErrorText(e: Error): string {
       ? 'O computador não deixa o navegador usar a câmera. No Mac, abra Ajustes do Sistema, Privacidade e Segurança, Câmera, ligue o seu navegador e abra ele de novo. No Windows, abra Configurações, Privacidade, Câmera.'
       : 'Acesso à câmera negado. Libere a câmera nas permissões do navegador (ícone de cadeado ao lado do endereço).'
   if (e.name === 'NotFoundError')
-    return 'O navegador não encontrou nenhuma câmera neste aparelho. Conecte uma webcam ou, se for um notebook fechado, abra a tampa: a imagem aparece aqui sozinha. Sem webcam? Use o celular como câmera.'
+    return 'O navegador não encontrou nenhuma câmera neste aparelho. Conecte uma webcam ou, se for um notebook fechado, abra a tampa: a imagem aparece aqui sozinha.'
   if (e.name === 'NotReadableError') return 'A câmera está sendo usada por outro programa (Zoom, Teams, Discord, OBS). Feche-o e clique em “Tentar de novo”.'
   return `Não consegui abrir a câmera: ${e.message}`
 }

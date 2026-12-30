@@ -106,6 +106,8 @@ type Props = {
   sealed?: SealedProps
   onSealed?: () => void
   onHistory?: () => void
+  /** Anotações por confronto. */
+  onNotes?: () => void
   /** Partida do torneio contra um robô. */
   onTourneyBot?: (m: import('../features/tourney/TourneyView').BotMatch) => void
   /** Cartas (para os nomes dos líderes no perfil). */
@@ -318,6 +320,7 @@ export function Lobby(p: Props) {
     destaques: p.byId && (() => setHighlights(true)),
     liga: () => setLeague(''),
     historico: p.onHistory,
+    anotacoes: p.onNotes,
     desafiar: p.onChallenges,
     aulas: p.onLessons,
     selado: p.onSealed,
@@ -621,6 +624,7 @@ export function Lobby(p: Props) {
               {p.onDaily && <Tile icon="puzzle" tone="gold" title="Desafio do dia" text={dailyText()} hint="Uma mesa pronta, igual para todos: ache a jogada que vence neste turno" onClick={p.onDaily} />}
               <Tile icon="robot" tone="gold" title="Contra o robô" text="Partida completa contra o computador" hint="Jogue contra um robô que joga cartas, usa efeitos, ataca e defende sozinho" onClick={() => { hit('bot', ux()); solo('1') }} />
               {p.onTrain && <Tile icon="target" tone="gold" title="Treinar um confronto" text="Várias partidas contra o mesmo deck e a sua taxa de vitória" hint="Escolha o seu deck e o deck do robô, jogue várias partidas e veja quantas você vence" onClick={p.onTrain} />}
+              {p.onNotes && <Tile icon="pencil" tone="gold" title="Anotações por confronto" text="O que funcionou contra cada Líder, para rever antes de jogar" hint="Escreva o que funcionou contra cada Líder e reveja antes da partida" onClick={p.onNotes} />}
               {p.onSealed && <Tile icon="gift" tone="gold" title="Modo selado" text="Abra 6 boosters, monte um deck com o que sair e jogue" hint="Boosters virtuais, de graça: monte um deck de 40 cartas só com o que sair" onClick={p.onSealed} />}
               <Tile icon="swap" tone="gold" title="Prática solo" text="Você joga pelos dois lados e pode voltar jogadas" hint="Jogue pelos dois lados para testar decks e linhas de jogo, com voltar jogadas" onClick={() => { hit('solo', ux()); solo('0') }} />
             </div>
