@@ -419,7 +419,7 @@ export function VideoView(p: Props) {
                   // texto sempre de pé para quem olha, mesmo com o vídeo girado
                   const flip = rotate ? `rotate(180 ${x} ${y})` : undefined
                   const label =
-                    t.kind === 'power' ? `${(t.value ?? 0) >= 0 ? '+' : '−'}${Math.abs(t.value ?? 0)}` : t.kind === 'count' ? String(t.value ?? 0) : t.kind === 'label' ? (t.text ?? '') : ''
+                    t.kind === 'power' ? `${(t.value ?? 0) >= 0 ? '+' : '−'}${Math.abs(t.value ?? 0)}` : t.kind === 'count' ? (t.text?.includes('/') ? t.text.replaceAll('1', String(t.value ?? 0)) : String(t.value ?? 0)) : t.kind === 'label' ? (t.text ?? '') : ''
                   const fill = t.kind === 'power' ? ((t.value ?? 0) >= 0 ? '#1e8e4e' : '#b83232') : t.kind === 'label' ? (t.color ?? '#c9961a') : (t.color ?? '#3498db')
                   const pillW = amount ? Math.max(R * 2.1, label.length * R * 0.72 + R) : Math.max(R * 2.4, label.length * R * 0.62 + R)
                   return (

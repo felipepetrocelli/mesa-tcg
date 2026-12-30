@@ -1,7 +1,7 @@
 import type { GameDef, TokenTool } from '../types'
 
 const label = (text: string, color = '#4a5568', hint?: string): TokenTool & { hint?: string } => ({ kind: 'label', text, color, ...(hint && { hint }) })
-const count = (text: string, value: number, color: string, hint: string): TokenTool & { name: string; hint: string } => ({ kind: 'count', value, text, color, name: text, hint })
+const count = (text: string, value: number, color: string, hint: string): TokenTool & { name: string; hint: string } => ({ kind: 'count', value, step: 1, text, color, name: text, hint })
 
 /** "mtg:" + id da impressão na Scryfall, sem os traços. */
 export const photoUrl = (id: string, face: 'front' | 'back' = 'front', size: 'small' | 'normal' = 'normal') => {
@@ -30,8 +30,8 @@ export const magic: GameDef = {
   ],
   hand: 7,
   counters: [
-    { id: 'life', label: 'Vida', start: 20, starts: [20, 40], min: -99, max: 999, steps: [1, 5], hint: '20 na maioria dos formatos, 40 no Commander.' },
-    { id: 'poison', label: 'Veneno', start: 0, max: 99, hint: 'Com 10 marcadores de veneno, o jogador perde.' },
+    { id: 'life', label: 'Vida', start: 20, starts: [20, 40], max: 999, steps: [1, 5], hint: '20 na maioria dos formatos, 40 no Commander.', voice: { pt: 'vidas?', en: 'life|lives', say: { pt: ['uma vida', 'vida'], en: ['one life', 'life'] } } },
+    { id: 'poison', label: 'Veneno', start: 0, max: 99, hint: 'Com 10 marcadores de veneno, o jogador perde.', voice: { pt: 'venenos?', en: 'poison', say: { pt: ['um veneno', 'veneno'], en: ['one poison', 'poison'] } } },
     { id: 'cmd', label: 'Dano de comandante', start: 0, max: 99, hint: 'Dano de combate que você levou do mesmo comandante: com 21, você perde. Tire a vida também.' },
     { id: 'tax', label: 'Taxa do comandante', start: 0, max: 40, steps: [2], hint: 'Mana a mais para conjurar o comandante de novo: 2 para cada vez que ele já saiu da zona de comando.' },
     { id: 'energy', label: 'Energia', start: 0, max: 999 },
@@ -40,14 +40,14 @@ export const magic: GameDef = {
     {
       title: 'Marcadores na carta',
       tools: [
-        count('+1/+1', 1, '#2f8f4e', 'Clique no marcador para somar 1 (Shift para tirar)'),
-        count('-1/-1', 1, '#a33a3a', 'Clique no marcador para somar 1 (Shift para tirar)'),
-        count('Lealdade', 3, '#4b5fb0', 'Planeswalker: clique para somar 1 (Shift para tirar)'),
-        count('Carga', 1, '#8a6d1f', 'Artefatos, sagas e outros: clique para somar 1 (Shift para tirar)'),
-        count('Dano', 1, '#c2512b', 'Dano neste turno: clique para somar 1 (Shift para tirar)'),
+        count('+1/+1', 1, '#2f8f4e', 'Clique na carta. Depois, clique no marcador para somar 1 (Shift para tirar)'),
+        count('-1/-1', 1, '#a33a3a', 'Clique na carta. Depois, clique no marcador para somar 1 (Shift para tirar)'),
+        count('Lealdade', 3, '#4b5fb0', 'Para Planeswalker. Clique no marcador para somar 1 (Shift para tirar)'),
+        count('Carga', 1, '#8a6d1f', 'Para artefatos, sagas e outros. Clique no marcador para somar 1 (Shift para tirar)'),
+        count('Dano', 1, '#c2512b', 'Dano que a criatura levou neste turno. Tire no fim do turno'),
       ],
     },
-    { title: 'Habilidades', tools: ['Voar', 'Atropelar', 'Vigilância', 'Ímpeto', 'Toque mortífero', 'Vínculo com a vida', 'Indestrutível', 'Resistência a magia'].map((t) => label(t, '#33597a')) },
+    { title: 'Habilidades', more: true, tools: ['Voar', 'Atropelar', 'Vigilância', 'Ímpeto', 'Toque mortífero', 'Vínculo com a vida', 'Indestrutível', 'Resistência a magia'].map((t) => label(t, '#33597a')) },
     { title: 'Situação', tools: [label('Enjoo de invocação', '#4a5568', 'Entrou neste turno: não ataca nem vira para usar habilidade'), label('Não desvira'), label('Copiada'), label('Ficha'), label('Monarca', '#8b6a1f'), label('Iniciativa', '#8b6a1f')] },
   ],
   zones: [
@@ -59,7 +59,9 @@ export const magic: GameDef = {
     { id: 'graveyard', label: 'Cemitério', x: 0.85, y: 0.68, w: 0.13, h: 0.28 },
   ],
   faceless: ['library', 'graveyard', 'exile'],
+  mat: { near: 'Terrenos', test: 'Coloque um terreno e uma criatura no campo de batalha.' },
   images: (id) => [photoUrl(id)],
   index: '/magic/index',
+  rules: () => import('./rules'),
   load: () => import('./data'),
 }

@@ -253,6 +253,10 @@ const magicData: GameData = {
       ] as [string, string | undefined][]
     ).flatMap(([k, v]) => (v ? [[k, v] as [string, string]] : []))
   },
+  hand: {
+    mulligans: 6,
+    hint: 'A cada troca, compre 7 de novo e, ao ficar com a mão, ponha no fundo do grimório 1 carta para cada troca que fez.',
+  },
   price: { name: 'Liga Magic', url: (c) => `https://www.ligamagic.com.br/?${new URLSearchParams({ view: 'cards/search', card: enName(c).split(' // ')[0], tipo: '1' })}` },
 }
 export default magicData
