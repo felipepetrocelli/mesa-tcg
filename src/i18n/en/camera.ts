@@ -39,6 +39,8 @@ export default {
   'Identificar carta': 'Identify card',
   'Recorte do vídeo': 'Video crop',
   'Recorte do vídeo do oponente': 'Crop of the opponent\'s video',
+  'É DON!! ou não é carta': 'It\'s a DON!! or not a card',
+  'O app para de ler essa imagem na mesa': 'The app stops reading this image on the table',
   'Nome ou código (ex.: Chopper, OP01-016)': 'Name or code (e.g. Chopper, OP01-016)',
   'Carregando cartas': 'Loading cards',
   'Nenhuma carta encontrada': 'No cards found',

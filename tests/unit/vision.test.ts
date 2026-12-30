@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import type { Img } from '../../src/features/camera/vision.ts'
+
+// Reconhecimento pela câmera (o mesmo código do worker), numa mesa desenhada aqui.
+;(globalThis as unknown as { self: object }).self = { postMessage() {} }
+const W = await import('../../src/features/camera/recog.worker.ts')
+
+const ids = (JSON.parse(readFileSync('src/data/cardPaths.json', 'utf8')) as { ids: string }).ids.split(',')
+const F = JSON.parse(readFileSync('src/data/cardFeats.json', 'utf8')) as { featLen: number; feats: string }
+const feats = new Int8Array(Uint8Array.from(Buffer.from(F.feats, 'base64')).buffer)
+
+const CW = 128, CH = 179
+const mat = (): Img => {
+  const data = new Uint8ClampedArray(1280 * 720 * 4)
+  for (let i = 0; i < 1280 * 720; i++) data.set([42, 48, 54, 255], i * 4)
+  return { data, width: 1280, height: 720 }
+}
+/** Desenha a carta do índice (as cores médias que o app guarda dela). */
+function card(im: Img, id: string, x0: number, y0: number) {
+  const o = ids.indexOf(id) * F.featLen
+  for (let y = 0; y < CH; y++)
+    for (let x = 0; x < CW; x++) {
+      const c = (Math.floor((y / CH) * 11) * 8 + Math.floor((x / CW) * 8)) * 3
+      const edge = x < 4 || y < 4 || x >= CW - 4 || y >= CH - 4
+      for (let k = 0; k < 3; k++) im.data[((y0 + y) * im.width + x0 + x) * 4 + k] = edge ? 230 : 150 + feats[o + c + k] * 1.6
+    }
+}
+/** Faixa de luz lisa, mais clara de um lado: sem carta nenhuma. */
+function glare(im: Img, x0: number, y0: number, w: number, h: number) {
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) for (let k = 0; k < 3; k++) im.data[((y0 + y) * im.width + x0 + x) * 4 + k] += 100 - (14 * x) / w
+}
+const A = 'OP17-119', B = 'OP18-092', C = 'EB05-047'
+const table = () => {
+  const im = mat()
+  card(im, A, 200, 100)
+  card(im, B, 500, 100)
+  card(im, C, 800, 100)
+  return im
+}
+const seen = (im: Img) => W.recognizeFrame(im, im).filter((r) => r.top[0].score >= 0.7).map((r) => r.top[0].id.split('_')[0]).sort()
+
+test('acha as cartas da mesa', () => assert.deepEqual(seen(table()), [C, A, B].sort()))
+
+test('playmat vazio com reflexo não vira carta', () => {
+  for (const [w, h] of [[2 * CH, Math.round(CW * 0.75)], [CW, CH], [2 * CW, CH]]) {
+    const im = table()
+    glare(im, 300, 420, w, h)
+    assert.equal(W.recognizeFrame(im, im).length, 3, `faixa ${w}x${h}: ${W.recognizeFrame(im, im).map((r) => r.top[0].id + ' ' + r.top[0].score.toFixed(2))}`)
+  }
+})
+
+test('foto do playmat tirada com carta na mesa não esconde a carta', () => {
+  const ref = mat()
+  card(ref, A, 200, 100)
+  W.setBgRefForTest(ref)
+  assert.deepEqual(seen(table()), [C, A, B].sort())
+  W.setBgRefForTest(null)
+})
+
+test('DON!! marcado pelo jogador deixa de ser lido, e as outras cartas continuam', () => {
+  const im = table()
+  const don = W.recognizeFrame(im, im).find((r) => r.top[0].id.startsWith(B))!
+  W.setLearnedForTest([{ id: W.NOT_CARD, feat: don.feat }])
+  assert.deepEqual(seen(im), [W.NOT_CARD, C, A].sort())
+  W.setLearnedForTest([])
+})
+
+test('com a lista do deck do oponente, leitura fraca (DON!!, verso) não conta como carta', () => {
+  const im = mat()
+  card(im, A, 200, 100)
+  card(im, B, 500, 100)
+  // Um DON!!: colorido, mas sem ser nenhuma carta.
+  for (let y = 0; y < CH; y++)
+    for (let x = 0; x < CW; x++) for (let k = 0; k < 3; k++) im.data[((100 + y) * 1280 + 800 + x) * 4 + k] = 150 + 90 * Math.sin(x / 9 + k) * Math.cos(y / 13 - k)
+  W.setPreferForTest([A, B])
+  const r = W.recognizeFrame(im, im)
+  W.setPreferForTest([])
+  assert.equal(r.length, 3)
+  assert.deepEqual(r.filter((x) => !x.weak).map((x) => x.top[0].id.split('_')[0]).sort(), [A, B].sort())
+})

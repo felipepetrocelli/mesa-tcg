@@ -166,6 +166,18 @@ export function rectFeature(S: Sat, x0: number, y0: number, w: number, h: number
   return normFeat(f)
 }
 
+/** Quanto o brilho varia dentro do recorte (desvio padrão, 0 a 127). Playmat vazio fica perto de 0 a 5; carta, mesmo com reflexo, passa de 15. */
+export function contrast(norm: Float32Array): number {
+  const n = norm.length / 3
+  let s = 0, s2 = 0
+  for (let i = 0; i < norm.length; i += 3) {
+    const l = 0.299 * norm[i] + 0.587 * norm[i + 1] + 0.114 * norm[i + 2]
+    s += l
+    s2 += l * l
+  }
+  return Math.sqrt(Math.max(0, s2 / n - (s / n) ** 2))
+}
+
 /** Quantiza para int8 (índice compacto). */
 export function quantize(f: Float32Array): Int8Array {
   const q = new Int8Array(f.length)
@@ -286,6 +298,8 @@ export function detectCards(frame: Img, dbg?: { mask?: Uint8Array; rects?: unkno
       if (k === 1 && (aspect(r) < 1.2 || aspect(r) > 1.65)) continue
     } else if (aspect(r) < 1.25 || aspect(r) > 1.6) continue
     for (const sub of k > 1 ? splitPoints(pts, r, k, W) : [r]) {
+      // Uma faixa comprida (sombra, reflexo) também se divide em pedaços: só vale o que ficou com formato de carta.
+      if (k > 1 && (aspect(sub) < 1.1 || aspect(sub) > 1.75)) continue
       const q = rectToQuad(sub)
       out.push({ ...q, area: sub.w * sub.h })
     }

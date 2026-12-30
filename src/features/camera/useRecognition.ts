@@ -50,6 +50,8 @@ export type Tracked = {
   taught: boolean
 }
 
+/** O mesmo NOT_CARD do worker (importar de lá traria o índice inteiro para a página). */
+const NOT_CARD = '-'
 const MIN_SCORE = 0.7
 const CONFIDENT = 0.76
 const INTERVAL = 1200
@@ -219,7 +221,12 @@ export function useRecognition(video: React.RefObject<HTMLVideoElement | null>, 
         const c = center(r.quad)
         const size = side(r.quad)
         let t = prev.find((p) => !used.has(p) && dist(center(p.quad), c) < size * 0.5)
-        if (best.score < MIN_SCORE && !t?.taught) continue
+        // DON!! e outras coisas que o jogador mandou não ler: some na hora, sem esperar.
+        if (best.id === NOT_CARD && best.score >= MIN_SCORE) {
+          if (t) used.add(t)
+          continue
+        }
+        if ((best.score < MIN_SCORE || r.weak) && !t?.taught) continue
         if (!t) t = { key: ++st.key, quad: r.quad, landscape: r.landscape, card: null, id: best.id, score: 0, confident: false, misses: 0, votes: new Map(), feat: r.feat, taught: false }
         used.add(t)
         t.quad = r.quad
@@ -254,16 +261,21 @@ export function useRecognition(video: React.RefObject<HTMLVideoElement | null>, 
     }
   }, [enabled, video, wait])
 
-  /** Ensina ao app que a carta nesta posição (coordenadas do vídeo) é `card`. */
-  const teachAt = useCallback((pt: Pt, card: Card): boolean => {
+  /** Ensina ao app que a carta nesta posição (coordenadas do vídeo) é `card`; null = não é para ler (DON!!, verso). */
+  const teachAt = useCallback((pt: Pt, card: Card | null): boolean => {
     const st = state.current
     const det = st.last.find((r) => inside(pt, r.quad))
     const tr = st.tracks.find((t) => inside(pt, t.quad))
     const feat = tr?.feat ?? det?.feat
     if (!feat) return false
-    const entries = [{ id: card.id, feat }, ...readLearned()].slice(0, MAX_LEARNED)
+    const entries = [{ id: card?.id ?? NOT_CARD, feat }, ...readLearned()].slice(0, MAX_LEARNED)
     localStorage.setItem(LEARNED_KEY, JSON.stringify(entries))
     getWorker().postMessage({ type: 'learned', entries: allLearned() })
+    if (!card) {
+      st.tracks = st.tracks.filter((t) => t !== tr)
+      publish()
+      return true
+    }
     // Compartilha a correção com todos (só no site publicado).
     if (BASE !== null)
       fetch(`${BASE}/api/learned`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: card.id, feat: Array.from(feat) }) }).catch(() => {})

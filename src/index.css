@@ -123,6 +123,7 @@ button.on { background: var(--accent-2); color: #111; border-color: var(--accent
 .identify { display: grid; grid-template-columns: 300px 1fr; gap: 16px; min-height: 0; overflow: hidden; }
 @media (max-width: 760px) { .identify { grid-template-columns: 1fr; } .crop img { max-height: 200px; object-fit: contain; } }
 .crop img { width: 100%; border-radius: 10px; display: block; }
+.crop .ignore { width: 100%; margin-top: 8px; }
 .search { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 .search input { width: 100%; padding: 10px; }
 .results { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; overflow-y: auto; max-height: 60vh; padding-right: 4px; }
