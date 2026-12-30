@@ -52,6 +52,8 @@ export default {
   'Missões e conquistas': 'Missions and achievements',
   'Missões novas toda semana e medalhas para o seu perfil': 'New missions every week and medals for your profile',
   'Marque as cartas que você tem e veja o que falta para montar cada deck': 'Mark the cards you own and see what you\'re missing to build each deck',
+  'Leia as suas cartas também': 'Read your own cards too',
+  'No seu vídeo, clique em “Ler minhas cartas” e passe o mouse numa carta para ver o texto dela em português ou inglês': 'On your video, click “Read my cards” and hover over a card to see its text in Portuguese or English',
   'Câmera sem ler os DON!!': 'Camera skips DON!! cards',
   'O app marcou um DON!! como carta? Clique no contorno, depois em “Não é essa carta? Corrigir” e em “É DON!! ou não é carta”': 'Did the app mark a DON!! as a card? Click the outline, then “Not this card? Correct it” and “It\'s a DON!! or not a card”',
   'Resumo da partida por câmera': 'Camera match summary',

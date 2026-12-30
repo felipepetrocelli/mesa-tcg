@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { RecogResult } from './recog.worker.ts'
+import type { RecogResult, Side } from './recog.worker.ts'
 import type { Quad, Pt } from './vision'
 import { loadCatalog, englishImg, type Card } from '../decks/cards'
 import { BASE } from '../account/account'
@@ -54,7 +54,10 @@ export type Tracked = {
 const NOT_CARD = '-'
 const MIN_SCORE = 0.7
 const CONFIDENT = 0.76
-const INTERVAL = 1200
+/** Pausa entre as leituras (ms). A minha mesa espera mais: as duas dividem o mesmo worker, e a do oponente vem primeiro. */
+const INTERVAL: Record<Side, number> = { opp: 1200, mine: 2500 }
+/** Número de cada pedido ao worker. É um só para os dois vídeos, para a resposta de um não cair no outro. */
+let reqId = 0
 const LEARNED_KEY = 'mesa.learned.v1'
 const MAX_LEARNED = 400
 
@@ -82,15 +85,15 @@ let sharedLearned: Learned[] = []
 const allLearned = () => [...readLearned(), ...sharedLearned.map((x) => ({ ...x, s: true }))]
 const fromB64 = (b: string) => Array.from(atob(b), (ch) => ((ch.charCodeAt(0) << 24) >> 24))
 
-/** Cartas do deck do oponente. Ficam guardadas aqui: a lista também chega em partida só digital, que não usa a câmera. */
-let preferred: string[] = []
+/** Cartas do deck de cada mesa. Ficam guardadas aqui: a lista também chega em partida só digital, que não usa a câmera. */
+const preferred: Record<Side, string[]> = { opp: [], mine: [] }
 let shared: LazyWorker | null = null
 const getWorker = () => {
   if (!shared) {
     const w = new LazyWorker()
     shared = w
     w.postMessage({ type: 'learned', entries: allLearned() })
-    w.postMessage({ type: 'prefer', ids: preferred })
+    for (const side of ['opp', 'mine'] as const) w.postMessage({ type: 'prefer', ids: preferred[side], side })
     if (BASE !== null)
       fetch(`${BASE}/api/learned`)
         .then((r) => (r.ok ? r.json() : { entries: [] }))
@@ -133,19 +136,24 @@ const getWorker = () => {
   return shared
 }
 
+/** Já existe foto do playmat vazio? (a minha pode ter sido tirada no assistente de câmera) */
+const matPhoto: Record<Side, boolean> = { opp: false, mine: false }
+export const hasEmptyMat = (side: Side) => matPhoto[side]
+
 /** Guarda uma foto do playmat vazio (vídeo atual) para achar cartas em playmat ilustrado. null = esquece a foto. */
-export async function setEmptyMat(video: HTMLVideoElement | null) {
-  if (!video) return getWorker().postMessage({ type: 'bgref', bmp: null })
-  if (!video.videoWidth) return
+export async function setEmptyMat(video: HTMLVideoElement | null, side: Side) {
+  if (video && !video.videoWidth) return
+  matPhoto[side] = !!video
+  if (!video) return getWorker().postMessage({ type: 'bgref', bmp: null, side })
   const bmp = await createImageBitmap(video)
-  getWorker().postMessage({ type: 'bgref', bmp }, [bmp])
+  getWorker().postMessage({ type: 'bgref', bmp, side }, [bmp])
 }
 
-/** Dá prioridade às cartas do deck do oponente (lista enviada por ele). Lista vazia = sem prioridade.
+/** Dá prioridade às cartas do deck de uma mesa (a do oponente vem na lista enviada por ele). Lista vazia = sem prioridade.
  *  Não liga o reconhecimento: ele baixa vários MB, e só a câmera precisa dele. */
-export function setPreferredCards(ids: string[]) {
-  preferred = ids
-  shared?.postMessage({ type: 'prefer', ids })
+export function setPreferredCards(ids: string[], side: Side = 'opp') {
+  preferred[side] = ids
+  shared?.postMessage({ type: 'prefer', ids, side })
 }
 
 export function learnedCount() {
@@ -154,7 +162,7 @@ export function learnedCount() {
 
 /** Procura e reconhece cartas no vídeo periodicamente, num worker para não travar a tela.
  *  `wait`: quanto esperar (ms) antes de baixar e ligar o reconhecimento. */
-export function useRecognition(video: React.RefObject<HTMLVideoElement | null>, enabled: boolean, wait = 0) {
+export function useRecognition(video: React.RefObject<HTMLVideoElement | null>, enabled: boolean, wait = 0, side: Side = 'opp') {
   const [tracks, setTracks] = useState<Tracked[]>([])
   const [busyMs, setBusyMs] = useState(0)
   const state = useRef<{ tracks: Tracked[]; key: number; byId: Map<string, Card>; last: RecogResult[] }>({
@@ -177,7 +185,6 @@ export function useRecognition(video: React.RefObject<HTMLVideoElement | null>, 
       return
     }
     let stop = false
-    let reqId = 0
     let timer: number | undefined
 
     const tick = async () => {
@@ -199,7 +206,7 @@ export function useRecognition(video: React.RefObject<HTMLVideoElement | null>, 
             resolve(e.data.results)
           }
           worker.addEventListener('message', on)
-          worker.postMessage({ type: 'frame', bmp, id }, [bmp])
+          worker.postMessage({ type: 'frame', bmp, id, side }, [bmp])
         })
         if (stop) return
         update(res)
@@ -207,7 +214,8 @@ export function useRecognition(video: React.RefObject<HTMLVideoElement | null>, 
       } catch {
         /* quadro indisponível; tenta de novo */
       }
-      timer = window.setTimeout(tick, INTERVAL)
+      // Playmat ilustrado demora segundos por leitura: a minha mesa descansa o dobro do que gastou, para não atrasar a do oponente.
+      timer = window.setTimeout(tick, side === 'mine' ? Math.max(INTERVAL.mine, 2 * (performance.now() - t0)) : INTERVAL.opp)
     }
 
     const update = (res: RecogResult[]) => {
@@ -219,7 +227,7 @@ export function useRecognition(video: React.RefObject<HTMLVideoElement | null>, 
       for (const r of res) {
         const best = r.top[0]
         const c = center(r.quad)
-        const size = side(r.quad)
+        const size = shortEdge(r.quad)
         let t = prev.find((p) => !used.has(p) && dist(center(p.quad), c) < size * 0.5)
         // DON!! e outras coisas que o jogador mandou não ler: some na hora, sem esperar.
         if (best.id === NOT_CARD && best.score >= MIN_SCORE) {
@@ -259,7 +267,7 @@ export function useRecognition(video: React.RefObject<HTMLVideoElement | null>, 
       stop = true
       window.clearTimeout(timer)
     }
-  }, [enabled, video, wait])
+  }, [enabled, video, wait, side])
 
   /** Ensina ao app que a carta nesta posição (coordenadas do vídeo) é `card`; null = não é para ler (DON!!, verso). */
   const teachAt = useCallback((pt: Pt, card: Card | null): boolean => {
@@ -293,7 +301,7 @@ export function useRecognition(video: React.RefObject<HTMLVideoElement | null>, 
 
 const center = (q: Quad) => ({ x: (q[0].x + q[2].x) / 2, y: (q[0].y + q[2].y) / 2 })
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y)
-const side = (q: Quad) => Math.min(dist(q[0], q[1]), dist(q[1], q[2]))
+const shortEdge = (q: Quad) => Math.min(dist(q[0], q[1]), dist(q[1], q[2]))
 function inside(p: Pt, q: Quad) {
   let sign = 0
   for (let i = 0; i < 4; i++) {

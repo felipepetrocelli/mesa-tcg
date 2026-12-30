@@ -50,6 +50,19 @@ export async function openCamera(deviceId?: string, withMic = true): Promise<Med
   throw last
 }
 
+/** O que dizer ao jogador quando a câmera não abre. */
+export function cameraErrorText(e: Error): string {
+  if (e.name === 'NotAllowedError')
+    // O site está liberado, mas o Mac ou o Windows não deixa o navegador usar a câmera ("Permission denied by system").
+    return /system/i.test(e.message)
+      ? 'O computador não deixa o navegador usar a câmera. No Mac, abra Ajustes do Sistema, Privacidade e Segurança, Câmera, ligue o seu navegador e abra ele de novo. No Windows, abra Configurações, Privacidade, Câmera.'
+      : 'Acesso à câmera negado. Libere a câmera nas permissões do navegador (ícone de cadeado ao lado do endereço).'
+  if (e.name === 'NotFoundError')
+    return 'O navegador não encontrou nenhuma câmera neste aparelho. Conecte uma webcam ou, se for um notebook fechado, abra a tampa: a imagem aparece aqui sozinha. Sem webcam? Abra o site no celular e use a câmera dele.'
+  if (e.name === 'NotReadableError') return 'A câmera está sendo usada por outro programa (Zoom, Teams, Discord, OBS). Feche-o e clique em “Tentar de novo”.'
+  return `Não consegui abrir a câmera: ${e.message}`
+}
+
 export function stopStream(stream: MediaStream | null) {
   stream?.getTracks().forEach((t) => t.stop())
 }
