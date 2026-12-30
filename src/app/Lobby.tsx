@@ -34,6 +34,8 @@ import { canInstall, isIOS, isStandalone, onInstallChange, promptInstall } from 
 import type React from 'react'
 import { deckSize, isMine, type Deck } from '../features/decks/decks'
 import type { CamDevice } from '../features/camera/media'
+import { PHONE_CAM, type PhoneStatus } from '../features/camera/phoneCam'
+import { PhoneCamButton, PhoneCamNote } from '../features/camera/PhoneCam'
 import { normalizeCode } from '../features/online/room'
 import { OpenRooms } from '../features/online/OpenRooms'
 import { AgendaPanel, MeetupBar } from '../features/online/Agenda'
@@ -60,6 +62,8 @@ type Props = {
   camError: string | null
   /** Procura a câmera de novo. */
   onRetryCam: () => void
+  /** Celular como câmera. */
+  phone: { code: string | null; status: PhoneStatus; ask: () => void }
   initialCode: string
   onCreate: () => void
   /** Cria a sala já aparecendo na lista de salas abertas. */
@@ -253,7 +257,7 @@ export function Lobby(p: Props) {
       <label>
         Câmera
         <select value={p.cameraId} onChange={(e) => p.setCameraId(e.target.value)}>
-          {p.cameras.length === 0 && <option value="">Padrão</option>}
+          {p.cameraId === PHONE_CAM ? <option value={PHONE_CAM}>Celular</option> : p.cameras.length === 0 && <option value="">Padrão</option>}
           {p.cameras.map((c) => (
             <option key={c.deviceId} value={c.deviceId}>
               {c.label}
@@ -261,6 +265,8 @@ export function Lobby(p: Props) {
           ))}
         </select>
       </label>
+      <PhoneCamButton on={p.cameraId === PHONE_CAM} onAsk={p.phone.ask} />
+      {p.cameraId === PHONE_CAM && <PhoneCamNote status={p.phone.status} onAsk={p.phone.ask} />}
       {p.camError && p.mode === 'fisico' && (
         <>
           <div className="error">{p.camError}</div>
@@ -278,7 +284,7 @@ export function Lobby(p: Props) {
         Assistente de câmera
       </button>
       </div>
-      <VideoView stream={p.preview} muted label="Prévia" placeholder={p.camError ? 'Sem imagem da câmera' : 'Permita o acesso à câmera'} zones />
+      <VideoView stream={p.preview} muted label="Prévia" placeholder={p.cameraId === PHONE_CAM ? 'Esperando a imagem do celular…' : p.camError ? 'Sem imagem da câmera' : 'Permita o acesso à câmera'} zones />
     </div>
   )
 

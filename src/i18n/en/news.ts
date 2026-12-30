@@ -1,5 +1,7 @@
 /** Novidades do app (src/app/news.ts). */
 export default {
+  'Celular como câmera': 'Phone as camera',
+  'Jogue no computador e filme a mesa com o celular: em “Sua câmera”, clique em “Usar o celular como câmera” e leia o QR code': 'Play on the computer and film the table with your phone: in “Your camera”, click “Use your phone as the camera” and scan the QR code',
   'Nome e relógio na mesa': 'Name and clock on the board',
   'Com o relógio ligado em “Sala e opções”, o tempo que resta a cada jogador fica ao lado do nome dele, junto da mesa': 'With the clock turned on in “Room and options”, the time each player has left shows next to their name, by the board',
   'Abra 6 boosters virtuais, monte um deck só com o que sair e jogue contra o robô ou com um amigo': 'Open 6 virtual boosters, build a deck using only what you pull and play against the bot or a friend',

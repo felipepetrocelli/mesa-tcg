@@ -3,11 +3,9 @@ import type { DataConnection, MediaConnection } from 'peerjs'
 
 /** PeerJS (WebRTC) só é baixado quando o jogador entra numa sala: o lobby abre mais rápido. */
 let PeerCls: typeof Peer | null = null
-let peerLoading: Promise<void> | null = null
-function loadPeer(): Promise<void> {
-  peerLoading ??= import('peerjs').then((m) => {
-    PeerCls = m.default
-  })
+let peerLoading: Promise<typeof Peer> | null = null
+export function loadPeer(): Promise<typeof Peer> {
+  peerLoading ??= import('peerjs').then((m) => (PeerCls = m.default))
   return peerLoading
 }
 import type { Msg } from '../../shared/types'
@@ -23,7 +21,7 @@ const isWire = (d: unknown): d is Wire => typeof d === 'object' && !!d && 't' in
 const DEAD_MS = 12000
 
 /** Servidor de sinalização. Sem variáveis, usa o servidor público gratuito do PeerJS. */
-function peerOptions() {
+export function peerOptions() {
   const env = import.meta.env
   if (!env.VITE_PEER_HOST) return {}
   return {
@@ -419,28 +417,9 @@ export class Room {
     })
   }
 
-  /**
-   * Prioriza nitidez em vez de fluidez: para ler e reconhecer cartas,
-   * resolução importa mais que quadros por segundo.
-   */
   private async tuneVideo() {
     const pc = this.call?.peerConnection
-    if (!pc) return
-    for (const sender of pc.getSenders()) {
-      if (sender.track?.kind !== 'video') continue
-      sender.track.contentHint = 'detail'
-      const params = sender.getParameters()
-      params.degradationPreference = 'maintain-resolution'
-      if (!params.encodings?.length) params.encodings = [{}]
-      params.encodings[0].maxBitrate = 8_000_000
-      params.encodings[0].maxFramerate = 30
-      params.encodings[0].scaleResolutionDownBy = 1
-      try {
-        await sender.setParameters(params)
-      } catch {
-        /* navegador sem suporte: segue com o padrão */
-      }
-    }
+    if (pc) await tuneSenders(pc)
   }
 
   /** Resolução e taxa do vídeo que estou mandando e recebendo (para mostrar a qualidade real). */
@@ -585,6 +564,28 @@ export class Spectator {
     if (this.timer) clearTimeout(this.timer)
     this.conn?.close()
     this.peer?.destroy()
+  }
+}
+
+/**
+ * Prioriza nitidez em vez de fluidez: para ler e reconhecer cartas,
+ * resolução importa mais que quadros por segundo.
+ */
+export async function tuneSenders(pc: RTCPeerConnection) {
+  for (const sender of pc.getSenders()) {
+    if (sender.track?.kind !== 'video') continue
+    sender.track.contentHint = 'detail'
+    const params = sender.getParameters()
+    params.degradationPreference = 'maintain-resolution'
+    if (!params.encodings?.length) params.encodings = [{}]
+    params.encodings[0].maxBitrate = 8_000_000
+    params.encodings[0].maxFramerate = 30
+    params.encodings[0].scaleResolutionDownBy = 1
+    try {
+      await sender.setParameters(params)
+    } catch {
+      /* navegador sem suporte: segue com o padrão */
+    }
   }
 }
 
