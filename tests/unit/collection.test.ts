@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { priceUrl } from '../../src/features/decks/shop.ts'
+import { money, parsePrice, shoppingTotal } from '../../src/features/decks/shopping.ts'
 import { adopt, collectionLines, deckProgress, emptyCollection, markSent, mergeCloud, ownDeck, setOwned } from '../../src/features/decks/collection.ts'
 
 test('o que falta no deck: conta o líder e soma artes da mesma carta', () => {
@@ -63,4 +64,14 @@ test('coleção em texto: Liga One Piece, só nome, nome e código, só código'
   assert.deepEqual(collectionLines(owned, byId, 'name'), ['4 Nami', '2 Monkey.D.Luffy', '1 OP99-001'])
   assert.deepEqual(collectionLines(owned, byId, 'both'), ['3 Nami (OP01-016)', '1 Nami (OP02-036)', '2 Monkey.D.Luffy (OP05-060)', '1 OP99-001'])
   assert.deepEqual(collectionLines(owned, byId, 'code'), ['3 OP01-016', '1 OP02-036', '2 OP05-060', '1 OP99-001'])
+})
+
+test('lista de compras: lê o preço digitado e soma só o que falta (30/12)', () => {
+  const cases: [string, number | null][] = [['12,50', 1250], ['R$ 1.234,56', 123456], ['12.5', 1250], ['1.500', 150000], ['3', 300], ['3,', 300], ['0,07', 7], ['', null], ['abc', null], ['-2', null], ['1,234', null]]
+  for (const [text, cents] of cases) assert.equal(parsePrice(text), cents, text)
+  assert.equal(money(123456), '1.234,56')
+  assert.equal(parsePrice(money(123456)), 123456)
+  const { missing } = deckProgress({ leader: 'OP01-001', cards: { 'OP01-016': 4, 'OP01-017': 4 } }, { 'OP01-001': 1, 'OP01-016': 1 })
+  const prices = { 'OP01-016': { c: 1250, at: 1 }, 'OP01-001': { c: 9900, at: 1 } }
+  assert.deepEqual(shoppingTotal(missing, prices), { cents: 3750, unpriced: 1 })
 })

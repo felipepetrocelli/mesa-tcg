@@ -2239,6 +2239,55 @@ test('coleção: exportar a lista em texto, copiar e baixar (29/12)', async (err
   }
 })
 
+test('lista de compras: preço, total, copiar para a Liga e marcar como comprada (30/12)', async (errs) => {
+  const web = await serveDist()
+  try {
+    for (const mobile of [false, true]) {
+      const P = await page(browser, { mobile, errs, decks: [{ name: 'Teste', leader: 'OP01-001', cards: { 'OP01-016': 4, 'OP05-060': 2, 'OP01-017': 4 }, updated: 1 }] })
+      await P.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+      await P.goto(web.url)
+      await P.evaluate(() => localStorage.setItem('mesa.collection.v1', JSON.stringify({ user: null, updated: 0, cards: { 'OP01-001': 1, 'OP01-016': 1, 'OP01-017': 4 }, pending: {} })))
+      const open = async () => {
+        await P.reload()
+        if (mobile) await homeTab(P, 'Decks')
+        await P.click('text=Minha coleção')
+        await P.click('text=O que falta nos decks')
+        await P.locator('.col-dhead').first().click()
+        await P.click('.col-missing >> text=Lista de compras')
+      }
+      await open()
+      const row = (id) => P.locator(`.shop-row[data-card-id="${id}"]`)
+      const total = P.locator('.shop-total')
+      // Só o que falta: 3 Nami e 2 Luffy.
+      assert.equal(await P.locator('.shop-row').count(), 2)
+      await row('OP01-016').locator('input').fill('12,5')
+      assert.match(await total.innerText(), /5 cartas: R\$ 37,50.*preço de 1 carta/s)
+      await row('OP05-060').locator('input').fill('abc')
+      await P.waitForSelector('text=Use só números, como 12,50')
+      await row('OP05-060').locator('input').fill('1.100')
+      assert.match(await total.innerText(), /R\$ 2\.237,50/)
+      assert.doesNotMatch(await total.innerText(), /Falta/)
+      await P.click('.shop-list >> text=Copiar para a Liga One Piece')
+      await P.waitForSelector('.shop-list >> text=Copiado')
+      assert.equal(await P.evaluate(() => navigator.clipboard.readText()), '3 Nami\n2 Monkey.D.Luffy (060)')
+      await shot(P, `compras-${mobile ? 'celular' : 'pc'}`)
+      const wide = await P.evaluate(() => { const b = document.querySelector('.shop-list .dialog-body'); return b.scrollWidth - b.clientWidth })
+      assert.ok(wide <= 0, 'a janela rola para o lado')
+      // Os preços continuam lá ao voltar; comprada sai da lista e entra na coleção.
+      await open()
+      assert.equal(await row('OP01-016').locator('input').inputValue(), '12,50')
+      await row('OP05-060').locator('text=Comprei').click()
+      await row('OP05-060').waitFor({ state: 'detached' })
+      assert.match(await total.innerText(), /3 cartas: R\$ 37,50/)
+      assert.equal(await P.evaluate(() => JSON.parse(localStorage.getItem('mesa.collection.v1')).cards['OP05-060']), 2)
+      await row('OP01-016').locator('text=Comprei').click()
+      await P.waitForSelector('.col-done')
+    }
+  } finally {
+    web.close()
+  }
+})
+
 test('versões do deck: salvar guarda a lista anterior, a vitória conta na versão jogada e dá para voltar (23/12)', async (errs) => {
   const web = await serveDist()
   try {
