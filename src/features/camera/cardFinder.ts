@@ -65,6 +65,8 @@ export function findCardRects(img: Img, max = 200, size = 0): CardRect[] {
 
 const EDGE = 7 // degrau mínimo de brilho para contar como borda
 const FULL = 16 // a partir daqui a borda conta inteira
+const MIN_SCORE = 0.72 // retângulo com menos borda que isto não é carta (as das fotos reais passam de 0,87)
+const MIN_SIDE = (MIN_SCORE - 0.375) / 0.625 // com um lado pior que isto, a nota não chega ao mínimo nem com os outros três perfeitos
 
 function searchAngle(L: Float32Array, W: number, H: number, ang: number, lo: number, hi: number, out: CardRect[]) {
   const c = Math.cos(ang), s = Math.sin(ang)
@@ -108,32 +110,35 @@ function searchAngle(L: Float32Array, W: number, H: number, ang: number, lo: num
       const mx = Math.round(w * 0.08), my = Math.round(h * 0.08) // cantos arredondados ficam de fora
       const lw = w - 2 * mx, lh = h - 2 * my
       if (w >= RW - 2 || h >= RH - 2) continue
-      score.fill(0)
+      const hits: number[] = []
       for (let y = 1; y + h < RH - 1; y++) {
         const top = y * (RW + 1), bot = (y + h) * (RW + 1), a0 = (y + my) * RW, a1 = (y + h - my) * RW
         for (let x = 1; x + w < RW - 1; x++) {
           const t = (row[top + x + w - mx] - row[top + x + mx]) / lw
-          if (t < 0.35) continue
+          if (t < MIN_SIDE) continue
           const b = (row[bot + x + w - mx] - row[bot + x + mx]) / lw
-          if (b < 0.35) continue
+          if (b < MIN_SIDE) continue
           const l = (col[a1 + x] - col[a0 + x]) / lh
-          if (l < 0.35) continue
+          if (l < MIN_SIDE) continue
           const r = (col[a1 + x + w] - col[a0 + x + w]) / lh
-          if (r < 0.35) continue
-          score[y * RW + x] = 0.5 * Math.min(t, b, l, r) + 0.125 * (t + b + l + r)
+          if (r < MIN_SIDE) continue
+          const v = 0.5 * Math.min(t, b, l, r) + 0.125 * (t + b + l + r)
+          if (v < MIN_SCORE) continue
+          score[y * RW + x] = v
+          hits.push(y * RW + x)
         }
       }
-      for (let y = 3; y < RH - 3; y++)
-        for (let x = 3; x < RW - 3; x++) {
-          const v = score[y * RW + x]
-          if (v < 0.5) continue
-          let top = true
-          for (let dy = -2; dy <= 2 && top; dy++) for (let dx = -2; dx <= 2; dx++) if (score[(y + dy) * RW + x + dx] > v) { top = false; break }
-          if (!top) continue
-          const u = x + w / 2 - RW / 2, vv = y + h / 2 - RH / 2
-          const r = { cx: u * c - vv * s + W / 2, cy: u * s + vv * c + H / 2, s: v }
-          // Deitada: o lado curto fica a 90 graus.
-          out.push(land ? { ...r, w: h, h: w, ang: ang + Math.PI / 2 } : { ...r, w, h, ang })
-        }
+      for (const i of hits) {
+        const x = i % RW, y = (i / RW) | 0, v = score[i]
+        if (x < 3 || y < 3 || x >= RW - 3 || y >= RH - 3) continue
+        let top = true
+        for (let dy = -2; dy <= 2 && top; dy++) for (let dx = -2; dx <= 2; dx++) if (score[(y + dy) * RW + x + dx] > v) { top = false; break }
+        if (!top) continue
+        const u = x + w / 2 - RW / 2, vv = y + h / 2 - RH / 2
+        const r = { cx: u * c - vv * s + W / 2, cy: u * s + vv * c + H / 2, s: v }
+        // Deitada: o lado curto fica a 90 graus.
+        out.push(land ? { ...r, w: h, h: w, ang: ang + Math.PI / 2 } : { ...r, w, h, ang })
+      }
+      for (const i of hits) score[i] = 0
     }
 }
