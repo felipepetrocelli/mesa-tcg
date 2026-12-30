@@ -2,7 +2,7 @@
 // Fonte: Scryfall, arquivos diários "default_cards" (impressões) e "all_cards" (nome e texto em português).
 // Regras deles: baixar no máximo uma vez por dia e se identificar no User-Agent. https://scryfall.com/docs/api
 // Uso: npx tsx scripts/magic-cards.ts [pasta de trabalho, padrão .cache/magic]
-import { createReadStream, createWriteStream, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { Readable } from 'node:stream'
@@ -21,24 +21,23 @@ type Sc = Face & {
   digital: boolean; oversized: boolean; games: string[]; cmc?: number; color_identity: string[]; legalities: Record<string, string>; card_faces?: Face[]; image_status: string
 }
 
+async function download(type: string): Promise<string> {
+  const file = join(work, `${type}.jsonl.gz`)
+  if (existsSync(file)) return file
+  const list = (await (await fetch('https://api.scryfall.com/bulk-data', { headers: HEAD })).json()) as { data: { type: string; jsonl_download_uri: string }[] }
+  const uri = list.data.find((x) => x.type === type)!.jsonl_download_uri
+  console.log('baixando', uri)
+  const r = await fetch(uri, { headers: HEAD })
+  if (!r.ok || !r.body) throw new Error(`${uri}: HTTP ${r.status}`)
+  await pipeline(Readable.fromWeb(r.body as never), createWriteStream(`${file}.part`))
+  renameSync(`${file}.part`, file)
+  return file
+}
+
 /** Uma carta por linha, sem carregar o arquivo inteiro na memória. */
 async function* bulk(type: string): AsyncGenerator<Sc> {
-  const file = join(work, `${type}.json`)
-  if (!existsSync(file)) {
-    const list = (await (await fetch('https://api.scryfall.com/bulk-data', { headers: HEAD })).json()) as { data: { type: string; download_uri: string }[] }
-    const uri = list.data.find((x) => x.type === type)!.download_uri
-    console.log('baixando', uri)
-    const r = await fetch(uri, { headers: HEAD })
-    if (!r.ok || !r.body) throw new Error(`${uri}: HTTP ${r.status}`)
-    const body = Readable.fromWeb(r.body as never)
-    try {
-      await (uri.endsWith('.gz') ? pipeline(body, createGunzip(), createWriteStream(file)) : pipeline(body, createWriteStream(file)))
-    } catch (e) {
-      rmSync(file, { force: true })
-      throw e
-    }
-  }
-  for await (const line of createInterface({ input: createReadStream(file), crlfDelay: Infinity })) {
+  const file = await download(type)
+  for await (const line of createInterface({ input: createReadStream(file).pipe(createGunzip()), crlfDelay: Infinity })) {
     const s = line.trim().replace(/,$/, '')
     if (s.startsWith('{')) yield JSON.parse(s) as Sc
   }
@@ -93,6 +92,7 @@ const byOracle = new Map<string, Build>()
 /** Fotos do reconhecimento: uma por ilustração e face, da impressão mais nova. */
 const art = new Map<string, { id: string; face: 'front' | 'back'; card: string; date: string }>()
 
+await Promise.all(['default_cards', 'all_cards'].map(download))
 for await (const c of bulk('default_cards')) {
   if (!isCard(c)) continue
   const oracle = oracleOf(c)

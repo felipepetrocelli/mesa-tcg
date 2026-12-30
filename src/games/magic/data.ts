@@ -143,6 +143,13 @@ function loadTexts(file: string) {
 }
 
 let catalog: Promise<Card[]> | null = null
+/** Nomes já preparados para a busca: são 100 mil impressões, e refazer isso a cada letra digitada trava o celular. */
+const folded = new Map<string, string>()
+const foldName = (s: string) => {
+  let f = folded.get(s)
+  if (f === undefined) folded.set(s, (f = fold(s)))
+  return f
+}
 const total = (l?: Record<string, number>) => Object.values(l ?? {}).reduce((a, b) => a + b, 0)
 
 const magicData: GameData = {
@@ -154,7 +161,7 @@ const magicData: GameData = {
     c.effect = t?.[0] || null
     if (t?.[1]) setCardPt(t[0], t[1])
   },
-  categories: TYPES.map(([t]) => [t, t]),
+  categories: [...TYPES.map(([t]): [string, string] => [t, t]), ['Outra', 'Outra']],
   colors: { label: 'Cor', list: COLORS },
   filters: (all) => {
     const rar = [...new Set(all.map((c) => c.rarity).filter(Boolean))]
@@ -199,8 +206,8 @@ const magicData: GameData = {
     if (!fq) return []
     const best = new Map<string, [number, number, Card]>()
     all.forEach((c, i) => {
-      const a = fold(c.name)
-      const b = c.enName ? fold(c.enName) : a
+      const a = foldName(c.name)
+      const b = c.enName ? foldName(c.enName) : a
       const s = code && c.packId === code[1] && c.more?.num === code[2] ? 4 : a === fq || b === fq ? 3 : a.startsWith(fq) || b.startsWith(fq) ? 2 : a.includes(fq) || b.includes(fq) ? 1 : 0
       if (!s) return
       // Uma linha por carta, com a impressão mais nova: há cartas com centenas delas.

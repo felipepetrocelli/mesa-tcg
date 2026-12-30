@@ -39,7 +39,7 @@ export async function buildIndex(out: string, items: { id: string; url: string; 
   async function one(x: (typeof want)[number]) {
     for (let t = 0; t < 3; t++)
       try {
-        const r = await fetch(x.url)
+        const r = await fetch(x.url, { headers: { 'User-Agent': 'PlaymatLive/1.0', Accept: 'image/*' } })
         if (!r.ok || !r.headers.get('content-type')?.startsWith('image/')) throw new Error(String(r.status))
         const small = sharp(Buffer.from(await r.arrayBuffer())).resize(240, 335, { fit: 'fill' }).ensureAlpha()
         if (keepDir) await small.clone().removeAlpha().jpeg({ quality: 88 }).toFile(join(keepDir, `${x.key.replace(/[^\w.-]/g, '~')}.jpg`))
