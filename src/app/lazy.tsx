@@ -49,6 +49,7 @@ export const LessonsView = later(async () => {
   return (p: LessonsProps) => <View {...p} texts={texts} drills={drills as unknown as Record<string, Drills>} />
 })
 export const LiveDialog = later(() => import('../features/live/LiveDialog').then((m) => m.LiveDialog))
+export const PhoneCamView = later(() => import('../features/camera/PhoneCamView').then((m) => m.PhoneCamView))
 export const LiveView = later(() => import('../features/live/LiveView').then((m) => m.LiveView))
 /** Desafio do dia: a mesa da Prática solo com a posição de hoje (a lista de desafios só baixa aqui). */
 export const DailyChallenge = later(async () => {

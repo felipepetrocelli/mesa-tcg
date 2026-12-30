@@ -2,6 +2,8 @@
 export default {
   'Vídeo com menos travadas': 'Video that freezes less',
   'Com a internet fraca, a imagem fica mais simples para não travar. E o app avisa quem está com o vídeo lento, e por quê': 'With weak internet, the picture gets simpler so it doesn\'t freeze. And the app tells you whose video is slow, and why',
+  'Celular como câmera': 'Phone as camera',
+  'Jogue no computador e filme a mesa com o celular: em “Sua câmera”, clique em “Usar o celular como câmera” e leia o QR code': 'Play on the computer and film the table with your phone: in “Your camera”, click “Use your phone as the camera” and scan the QR code',
   'Aviso de luz ruim': 'Bad light warning',
   'Com cartas físicas, o app avisa antes da partida se a mesa tem sombra, reflexo ou pouca luz, e mostra onde': 'With physical cards, the app warns you before the match if the table has shadow, glare or low light, and shows where',
   'Com cartas físicas, no Chrome ou Edge do computador: clique em “Voz” na partida e diga “mesa, menos uma vida”': 'With physical cards, in Chrome or Edge on a computer: click “Voice” in the match and say “table, minus one life”',

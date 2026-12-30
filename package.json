@@ -22,6 +22,7 @@
     "@fontsource/bangers": "^5.3.1",
     "jsqr": "^1.4.0",
     "peerjs": "^1.5.5",
+    "qrcode-generator": "^2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
