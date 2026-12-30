@@ -18,6 +18,7 @@ export type NewsItem = {
  */
 export const NEWS: NewsItem[] = [
   { id: 'celular-camera', icon: 'camera', title: 'Celular como câmera', text: 'Jogue no computador e filme a mesa com o celular: em “Sua câmera”, clique em “Usar o celular como câmera” e leia o QR code.', go: 'online' },
+  { id: 'resumo-camera', icon: 'image', title: 'Resumo da partida por câmera', text: 'Jogou com cartas físicas? No fim aparecem os Líderes, a Vida, a duração e fotos da mesa. Depois, fica no histórico.', go: 'historico' },
   { id: 'aviso-luz', icon: 'bulb', title: 'Aviso de luz ruim', text: 'Com cartas físicas, o app avisa antes da partida se a mesa tem sombra, reflexo ou pouca luz, e mostra onde.', go: 'online' },
   { id: 'voz-contadores', icon: 'mic', title: 'Vida e DON!! por voz', text: 'Com cartas físicas, no Chrome ou Edge do computador: clique em “Voz” na partida e diga “mesa, menos uma vida”.', go: 'online' },
   { id: 'colecao-camera', icon: 'library', title: 'Coleção pela câmera', text: 'Em “Minha coleção”, clique em “Somar pela câmera”, espalhe as cartas na mesa e o app anota quais são.', go: 'colecao' },

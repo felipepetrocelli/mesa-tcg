@@ -1,7 +1,7 @@
 /** Janelas e barras da partida online que antes ficavam dentro do App. */
 import { Dialog } from '../../shared/Dialog'
 import { Icon } from '../../shared/Icon'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { Card } from '../decks/cards'
 import type { VAct } from '../game/effectRun'
 import type { VCard } from '../game/virtual'
@@ -153,7 +153,7 @@ export function NextGameButton({ series, names, ready, onNext, disabled }: Pick<
 }
 
 /** Fim da partida: vitória ou derrota, com revanche ou o próximo jogo da melhor de 3. */
-export function GameOverDialog({ result, end, canRematch, waiting, onRematch, onAnalyze, onShare, onNominate, onClose }: { result: { won: boolean; text: string } | null; end: SeriesEnd; canRematch: boolean; waiting: boolean; onRematch: () => void; onAnalyze?: () => void; onShare?: () => void; /** Indicar para os destaques da semana. */ onNominate?: () => void; onClose: () => void }) {
+export function GameOverDialog({ result, end, canRematch, waiting, onRematch, onAnalyze, onShare, onNominate, summary, photos, onClose }: { result: { won: boolean; text: string } | null; end: SeriesEnd; canRematch: boolean; waiting: boolean; onRematch: () => void; onAnalyze?: () => void; onShare?: () => void; /** Indicar para os destaques da semana. */ onNominate?: () => void; /** Partida por câmera: Líderes, placar e duração, e as fotos embaixo dos botões. */ summary?: ReactNode; photos?: ReactNode; onClose: () => void }) {
   if (!result) return null
   const { series } = end
   const three = series.best === 3
@@ -161,9 +161,10 @@ export function GameOverDialog({ result, end, canRematch, waiting, onRematch, on
   const [a, b] = scoreFor(series, end.seat)
   const title = !three ? (result.won ? 'Vitória!' : 'Derrota') : next ? (result.won ? `Você venceu o jogo ${series.game}` : `Você perdeu o jogo ${series.game}`) : a > b ? 'Você venceu a melhor de 3!' : 'Você perdeu a melhor de 3'
   return (
-    <Dialog className={`gameover ${result.won ? 'won' : 'lost'}`} icon={result.won ? 'trophy' : 'flag'} title={title} onClose={onClose}>
+    <Dialog className={`gameover ${result.won ? 'won' : 'lost'} ${summary ? 'with-sum' : ''}`} icon={result.won ? 'trophy' : 'flag'} title={title} onClose={onClose}>
         <p>{result.text}</p>
         <SeriesScore series={series} seat={end.seat} names={end.names} />
+        {summary}
         {next && <p className="muted small">{end.ready.opp ? `${end.names[1]} já está pronto. ` : ''}{result.won ? `${end.names[1]} escolhe quem começa o próximo jogo.` : 'Você escolhe quem começa o próximo jogo.'}</p>}
         <div className="row" style={{ justifyContent: 'center' }}>
           {next && <NextGameButton {...end} disabled={!canRematch} />}
@@ -181,6 +182,7 @@ export function GameOverDialog({ result, end, canRematch, waiting, onRematch, on
           {onAnalyze && <button onClick={onAnalyze}><Icon name="trend" size={16} /> Analisar partida</button>}
           {onNominate && <button onClick={onNominate}><Icon name="star" size={16} /> Indicar para os destaques</button>}
         </div>
+        {photos}
     </Dialog>
   )
 }
