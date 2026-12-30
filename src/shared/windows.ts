@@ -12,6 +12,8 @@ let leaving: string | null = null
 
 const pushGuard = () => {
   if (guard) return
+  // Ao tirar a entrada, o navegador devolveria a rolagem de antes, por cima de um botão que acabou de levar a outra parte da tela.
+  history.scrollRestoration = 'manual'
   history.pushState({ janela: 1 }, '', location.href)
   guard = true
 }
@@ -31,6 +33,10 @@ const leave = () => {
 }
 
 const onPop = () => {
+  // O navegador devolve a rolagem depois deste aviso: só volta ao normal passado esse momento.
+  setTimeout(() => {
+    if (!guard) history.scrollRestoration = 'auto'
+  }, 300)
   if (leaving !== null) {
     // A janela pode ter mudado o endereço (sala, torneio): vale o último.
     if (location.href !== leaving) history.replaceState(null, '', leaving)

@@ -44,18 +44,30 @@
 .sl-foot { display: flex; flex-direction: column; gap: 8px; }
 .sl-bad { color: var(--bad); }
 
-@media (min-width: 701px) {
+@media (min-width: 701px) and (min-height: 561px) {
   .dialog.sealed:has(.sl-scroll) { height: min(92dvh, 100%); }
 }
-@media (max-width: 700px) {
+@media (max-width: 700px), (max-height: 560px) {
   .sl-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 6px; }
   /* No celular a janela inteira rola, com os botões de jogar sempre à vista. */
   .sl-scroll { flex: none; overflow: visible; padding: 0; }
   .sl-foot { position: sticky; bottom: 0; z-index: 1; padding-top: 8px; background: var(--panel); border-top: 1px solid var(--border); }
+}
+@media (max-height: 560px) {
+  /* Deitado: os botões de jogar ficam no fim da lista, para não tomar a altura das cartas. */
+  .sl-foot { position: static; }
+}
+@media (max-width: 700px) {
   .sl-row .seg { width: 100%; }
   .sl-row .seg button { flex: 1; padding: 8px 4px; }
   .sl-row .spacer { display: none; }
   .sl-row > button { flex: 1 1 auto; padding: 6px 8px; font-size: var(--fs-sm); }
+  /* Cores numa linha que rola para o lado e botões de baixo juntos: sobra tela para as cartas. */
+  .sealed .db-frow { flex: none; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .sealed .db-frow > * { flex: none; }
+  .sealed .db-frow select { order: -1; }
+  .sl-foot .sl-row > button { padding: 6px 4px; }
+  .sl-foot .sl-row > button:not(.primary) .icon { display: none; }
 }
 @media (min-width: 900px) {
   .sl-grid.open { grid-template-columns: repeat(6, minmax(0, 150px)); justify-content: center; }
