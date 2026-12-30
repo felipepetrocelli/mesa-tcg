@@ -7,6 +7,13 @@ import type { DataConnection, MediaConnection } from 'peerjs'
 import { SITE_URL } from '../../shared/brand'
 import { hiBitrateSdp, loadPeer, newRoomCode, normalizeCode, peerOptions, tuneSenders } from '../online/room'
 
+/**
+ * Desligado no site desde 30/12/2026 (Felipe, por causa do custo): em algumas redes a ligação direta não abre
+ * e faltaria um servidor pago para repassar o vídeo. Os testes no navegador ligam com VITE_PHONE_CAM=1.
+ * Para trazer de volta, veja "Celular como câmera" em docs/ARCHITECTURE.md.
+ */
+export const PHONE_CAM_ON = import.meta.env?.VITE_PHONE_CAM === '1'
+
 const PARAM = 'camera'
 const PREFIX = 'mesatcg-cam-'
 const KEY = 'mesa.phonecam'
@@ -22,7 +29,7 @@ const GIVE_UP_MS = 10 * 60_000
 
 /** Quem tem o código consegue mandar imagem para o PC, então ele é bem maior que o da sala. */
 export const newPhoneCode = () => newRoomCode(16)
-export const isPhoneCamUrl = (search = location.search) => new URLSearchParams(search).has(PARAM)
+export const isPhoneCamUrl = (search = location.search) => PHONE_CAM_ON && new URLSearchParams(search).has(PARAM)
 export const phoneCamCode = (search = location.search) => normalizeCode(new URLSearchParams(search).get(PARAM) ?? '')
 export function phoneCamUrl(code: string, lang: string): string {
   // No arquivo baixado não há endereço que o celular consiga abrir: usa o site.
@@ -36,6 +43,7 @@ export function phoneCamUrl(code: string, lang: string): string {
  */
 export type SavedPhone = { code: string; state: 'esperando' | 'ligado' | 'desligado' }
 export function savedPhone(): SavedPhone | null {
+  if (!PHONE_CAM_ON) return null
   try {
     const [code, state] = (sessionStorage.getItem(KEY) ?? '').split(':')
     return code ? { code, state: (state as SavedPhone['state']) || 'ligado' } : null
