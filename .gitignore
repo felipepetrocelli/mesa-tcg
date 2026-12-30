@@ -26,3 +26,4 @@ dist-arquivo
 .wrangler
 dist-e2e
 .cache/
+dist-e2e-site

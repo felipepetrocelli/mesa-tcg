@@ -1,0 +1,30 @@
+/* Contadores dos jogos por câmera (Counters.tsx). Os de One Piece usam as regras de index.css e match.css. */
+.counters.by-game .c-value { min-width: 1.6em; }
+.counters.by-game .c-value.main { color: var(--accent-2); font-size: var(--fs-xl, 1.5rem); line-height: 1.1; }
+.c-open { padding: 0 6px; background: none; border: 0; border-bottom: 1px dashed var(--border-2); border-radius: 0; }
+.c-act { white-space: nowrap; }
+.counters.in-dialog { flex-direction: column; }
+.counters.in-dialog .counter { display: grid; grid-template-columns: 1fr repeat(3, auto); min-height: 44px; }
+.counter-dialog { width: min(360px, 100%); }
+.counter-now { margin: 0; text-align: center; font-size: 2.6rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.counter-dialog form { display: grid; gap: 10px; }
+.counter-dialog input { width: 100%; min-height: 44px; font-size: 1.2rem; text-align: center; }
+.counter-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.counter-acts button { flex: 1; min-height: 44px; }
+
+@media (min-width: 901px) and (min-height: 561px) and (min-aspect-ratio: 19/10) {
+  /* Na faixa ao lado do vídeo: o botão grande ganha uma linha só dele. */
+  .half-head .counters.by-game .counter { flex-wrap: wrap; width: 172px; }
+  .half-head .counters.by-game .c-label { flex: 1 1 100%; }
+  .half-head .counters.by-game .c-act { flex: 1 1 100%; padding-inline: 6px; }
+  .half-head .counters.by-game.theirs .counter { width: auto; }
+  .half-head .counters.by-game.theirs .c-label { flex: 1; }
+}
+@media (max-width: 900px), (max-height: 560px) {
+  .half-head .counters.by-game { display: flex; flex-wrap: wrap; }
+  .half-head .counters.by-game .counter { flex: 1 1 auto; flex-wrap: nowrap; justify-content: flex-start; gap: 6px; padding: 4px 8px; }
+  .half-head .counters.by-game .c-label { flex: none; font-size: var(--fs-sm); }
+  .half-head .counters.by-game .c-value { flex: none; }
+  .half-head .counters.by-game .step { min-width: 42px; min-height: 42px; }
+  .half-head .counters.by-game .c-act { flex: 1; min-height: 42px; }
+}

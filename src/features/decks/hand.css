@@ -2,6 +2,7 @@
 
 .dialog.db-pop.hand { width: min(760px, 100%); }
 .ht-hand { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; max-width: 560px; }
+.ht-hand.big { grid-template-columns: repeat(7, minmax(0, 1fr)); max-width: none; }
 .ht-card { position: relative; border-radius: 7px; }
 .ht-card.key { box-shadow: 0 0 0 3px var(--accent-2); }
 .ht-card img, .ht-card .text-card, .ht-pick img, .ht-pick .text-card { width: 100%; aspect-ratio: 600 / 838; object-fit: cover; display: block; border-radius: 6px; }
@@ -26,6 +27,8 @@
 .ht-star { position: absolute; top: 3px; left: 4px; font-size: var(--fs-md); filter: drop-shadow(0 1px 2px #000); }
 .ht-pct { display: block; padding: 4px 2px; font-size: var(--fs-xs); white-space: nowrap; color: var(--muted); }
 .ht-pct b { color: var(--ok); }
+@media (max-width: 600px) { .ht-hand.big { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.ht-redo { color: var(--accent-2); font-weight: 700; }
 @media (max-width: 900px) {
   
 .dialog.db-pop.hand { width: min(760px, 100%); }

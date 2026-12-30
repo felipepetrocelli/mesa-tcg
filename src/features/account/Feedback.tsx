@@ -11,6 +11,7 @@ import { AdminDatabase } from './AdminDatabase'
 import { AdminPhotos } from './AdminPhotos'
 import { AdminReset } from './AdminReset'
 import { AdminSuspensions, fetchSuspensions, SuspendForm } from './AdminSuspensions'
+import { DIGITAL_ON } from '../../shared/digital'
 
 type Row = {
   id: string
@@ -352,14 +353,16 @@ function Usage({ token }: { token: string }) {
         <div><b>{data.online}</b><span>online agora</span></div>
         <div><b>{data.unique.week}</b><span>jogadores únicos (7 dias)</span></div>
         <div><b>{sum(games, 7)}</b><span>salas online (7 dias)</span></div>
-        <div><b>{sum((s) => (s.ev.bot ?? 0) + (s.ev.solo ?? 0), 7)}</b><span>treinos (7 dias)</span></div>
+        {DIGITAL_ON && <div><b>{sum((s) => (s.ev.bot ?? 0) + (s.ev.solo ?? 0), 7)}</b><span>treinos (7 dias)</span></div>}
       </div>
       <p className="small muted">
-        Últimos 30 dias: {data.unique.month} jogadores únicos · cartas físicas {fis} × deck virtual {vir}. Cada pessoa conta uma vez, mesmo em dois aparelhos com a mesma conta. Sem login, conta por navegador.
+        {DIGITAL_ON
+          ? `Últimos 30 dias: ${data.unique.month} jogadores únicos · cartas físicas ${fis} × deck virtual ${vir}. Cada pessoa conta uma vez, mesmo em dois aparelhos com a mesma conta. Sem login, conta por navegador.`
+          : `Últimos 30 dias: ${data.unique.month} jogadores únicos. Cada pessoa conta uma vez, mesmo em dois aparelhos com a mesma conta. Sem login, conta por navegador.`}
       </p>
       <table className="usage-table">
         <thead>
-          <tr><th>Dia</th><th>Jogadores</th><th>Visitas</th><th>Salas online</th><th>Rápida</th><th>Robô</th><th>Solo</th><th>Torneio</th></tr>
+          <tr><th>Dia</th><th>Jogadores</th><th>Visitas</th><th>Salas online</th><th>Rápida</th>{DIGITAL_ON && <><th>Robô</th><th>Solo</th></>}<th>Torneio</th></tr>
         </thead>
         <tbody>
           {data.days.map(({ day, s }) => (
@@ -369,8 +372,7 @@ function Usage({ token }: { token: string }) {
               <td>{s.ev.visit ?? 0}</td>
               <td>{(s.ev.room ?? 0) + (s.ev.join ?? 0)}</td>
               <td>{s.ev.quick ?? 0}</td>
-              <td>{s.ev.bot ?? 0}</td>
-              <td>{s.ev.solo ?? 0}</td>
+              {DIGITAL_ON && <><td>{s.ev.bot ?? 0}</td><td>{s.ev.solo ?? 0}</td></>}
               <td>{s.ev.tourney ?? 0}</td>
             </tr>
           ))}

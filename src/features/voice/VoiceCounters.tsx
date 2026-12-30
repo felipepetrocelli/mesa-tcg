@@ -4,13 +4,16 @@ import { Dialog } from '../../shared/Dialog'
 import { Icon } from '../../shared/Icon'
 import { sfx } from '../../shared/sfx'
 import type { PlayerState } from '../../shared/types'
+import { G } from '../../games'
+import { ONE_PIECE } from '../../games/current'
+import { counterChanges } from '../game/counters'
 import { applyVoice, parseAny, sameCounters } from './commands'
 import { installVoice, listen, localVoice, voiceSupported, type LocalVoice } from './listen'
 import './voice.css'
 
 const VOICE_LANG = EN ? 'en-US' : 'pt-BR'
 /** A fala segue o idioma do app: aqui a frase não é traduzida, é a que o reconhecimento espera. */
-const EXAMPLES: [string, string][] = [
+const ONE_PIECE_EXAMPLES: [string, string][] = [
   [pick('mesa, menos uma vida', 'table, minus one life'), 'Vida −1'],
   [pick('mesa, vida quatro', 'table, life four'), 'Vida em 4'],
   [pick('mesa, mais dois DON', 'table, plus two DON'), 'DON!! +2, já ativos'],
@@ -18,17 +21,32 @@ const EXAMPLES: [string, string][] = [
   [pick('mesa, ativar todos os DON', 'table, refresh all DON'), 'Todos os DON!! ativos'],
   [pick('mesa, desfazer', 'table, undo'), 'Volta o último comando de voz'],
 ]
+const SPOKEN = G.counters.filter((c) => c.voice)
+/** Exemplos com as palavras do jogo: o principal inteiro e o "menos um" dos outros. */
+const examples = (): [string, string][] => [
+  ...SPOKEN.slice(0, 3).flatMap((c, i): [string, string][] => {
+    const [one, name] = pick('pt', 'en') === 'en' ? c.voice!.say.en : c.voice!.say.pt
+    const minus: [string, string] = [pick(`mesa, menos ${one}`, `table, minus ${one}`), `${c.label} −1`]
+    if (i) return [minus]
+    const act: [string, string][] = c.act ? [[pick(`mesa, peguei ${one}`, `table, took ${one}`), `${c.label} ${c.act.add > 0 ? '+' : '−'}1`]] : []
+    return [...act, minus, [pick(`mesa, ${name} quatro`, `table, ${name} four`), `${c.label} em 4`]]
+  }),
+  [pick('mesa, desfazer', 'table, undo'), 'Volta o último comando de voz'],
+]
+const EXAMPLES = ONE_PIECE ? ONE_PIECE_EXAMPLES : examples()
+/** "Vida e DON!!" ou os contadores do jogo: "Prêmios". */
+const WHAT = ONE_PIECE ? 'Vida e DON!!' : SPOKEN.length > 2 ? 'Contadores' : SPOKEN.map((c) => c.label).join(' e ')
 
 type Note = { text?: string; said?: string; bad?: boolean; undo?: boolean; key: number }
 type Props = { state: PlayerState; onChange: (s: PlayerState) => void; stream: MediaStream | null }
 
 const describe = (a: PlayerState, b: PlayerState) =>
-  a.life !== b.life ? `Vida ${a.life} → ${b.life}` : a.don !== b.don ? `DON!! ${a.don} → ${b.don}` : `DON!! ativos ${a.donActive} → ${b.donActive}`
+  !ONE_PIECE ? counterChanges(a, b).join(' · ') : a.life !== b.life ? `Vida ${a.life} → ${b.life}` : a.don !== b.don ? `DON!! ${a.don} → ${b.don}` : `DON!! ativos ${a.donActive} → ${b.donActive}`
 
 /** Botão "Voz" ao lado dos meus contadores (cartas físicas). Começa desligado em toda partida, como o microfone. */
 export function VoiceCounters(props: Props) {
   const [ok] = useState(voiceSupported)
-  return ok ? <Voice {...props} /> : null
+  return ok && (ONE_PIECE || SPOKEN.length) ? <Voice {...props} /> : null
 }
 
 function Voice({ state, onChange, stream }: Props) {
@@ -51,7 +69,7 @@ function Voice({ state, onChange, stream }: Props) {
     const l = last.current
     last.current = null
     if (!l || !sameCounters(state, l.to)) return say({ text: 'Nada para desfazer.' })
-    onChange({ ...state, life: l.from.life, don: l.from.don, donActive: l.from.donActive })
+    onChange({ ...state, life: l.from.life, don: l.from.don, donActive: l.from.donActive, ...(l.from.extra && { extra: l.from.extra }) })
     say({ text: 'Desfeito.' })
   }
 
@@ -102,7 +120,7 @@ function Voice({ state, onChange, stream }: Props) {
           setOn(null)
           setNote(null)
         }}
-        title={on ? 'Comandos de voz ligados (clique para desligar)' : 'Mudar Vida e DON!! falando'}
+        title={on ? 'Comandos de voz ligados (clique para desligar)' : `Mudar ${WHAT} falando`}
       >
         <Icon name="mic" size={16} /> <span>{!on ? 'Voz' : hearing ? 'Ouvindo' : 'Ligando…'}</span>
       </button>
@@ -157,7 +175,7 @@ function VoiceDialog({ onClose, onStart }: { onClose: () => void; onStart: (how:
   }
 
   return (
-    <Dialog title="Vida e DON!! por voz" icon="mic" className="voice-dialog" onClose={onClose}>
+    <Dialog title={`${WHAT} por voz`} icon="mic" className="voice-dialog" onClose={onClose}>
       <p>
         Comece a frase com <b translate="no">{pick('“mesa”', '“table”')}</b> e diga só o comando. O resto da conversa não muda nada.
       </p>

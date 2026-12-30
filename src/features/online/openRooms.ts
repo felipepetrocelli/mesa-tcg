@@ -1,4 +1,6 @@
 /** Salas abertas: o dono escolhe mostrar a sala na lista e qualquer um entra com um toque. */
+import { gameTag } from '../../../shared/games'
+import { GAME } from '../../games/current'
 import { BASE, call, loadSession } from '../account/account'
 import { clientId } from '../tourney/tourney'
 import { queueId, type Mode } from './matchmaking'
@@ -12,7 +14,7 @@ export type OpenRoom = { id: string; name: string; mode: Mode; /** Há quantos s
 const RENEW_MS = 20_000
 
 const post = async <T>(path: string, avoid: string[], data: object) =>
-  call<T>(path, { method: 'POST', token: loadSession()?.token, body: JSON.stringify({ id: queueId(), cid: clientId(), avoid, ...data }) })
+  call<T>(path, { method: 'POST', token: loadSession()?.token, body: JSON.stringify({ id: queueId(), cid: clientId(), avoid, ...gameTag(GAME), ...data }) })
 
 /** Salas de quem está esperando, sem as de quem eu bloqueei ou me bloqueou. */
 export const listOpenRooms = async (avoid: string[]) => (await post<{ rooms: OpenRoom[] }>('/api/rooms/list', avoid, {})).rooms

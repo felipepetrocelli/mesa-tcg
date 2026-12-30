@@ -1,14 +1,16 @@
-/** Resumo da partida por câmera: Líderes, Vida final, duração e fotos dos momentos principais. */
+/** Resumo da partida por câmera: as cartas dos dois decks, o contador final, duração e fotos dos momentos principais. */
 import { useEffect, useMemo, useState } from 'react'
 import { CardImg } from '../../shared/CardImg'
 import { Icon } from '../../shared/Icon'
 import type { Card } from '../decks/cards'
 import type { Match } from '../game/history'
+import { G } from '../../games'
+import { finalLabel, matchGame } from '../game/counters'
 import { duration, type Moment } from './moments'
 import { loadShots } from './shotStore'
 import './summary.css'
 
-function Side({ p, byId, won }: { p: { name: string; leader?: string }; byId: Map<string, Card>; won: boolean }) {
+function Side({ p, byId, won, lead }: { lead: string; p: { name: string; leader?: string }; byId: Map<string, Card>; won: boolean }) {
   const card = p.leader ? byId.get(p.leader) : undefined
   return (
     <div className={`sum-side ${won ? 'won' : ''}`}>
@@ -22,7 +24,7 @@ function Side({ p, byId, won }: { p: { name: string; leader?: string }; byId: Ma
         </span>
       )}
       <b translate="no">{p.name}</b>
-      <span className="muted small">{p.leader ? (card?.name ?? p.leader) : 'Líder não identificado'}</span>
+      <span className="muted small">{p.leader ? (card?.name ?? p.leader) : lead === 'Líder' ? 'Líder não identificado' : `Sem ${lead}`}</span>
     </div>
   )
 }
@@ -30,13 +32,14 @@ function Side({ p, byId, won }: { p: { name: string; leader?: string }; byId: Ma
 /** Líderes, placar e duração. `score`: mostrar os jogos da melhor de 3 (no fim da partida a janela já mostra). */
 export function SummaryHead({ m, byId, score }: { m: Match; byId: Map<string, Card>; score?: boolean }) {
   const [a, b] = m.end?.life ?? []
+  const game = matchGame(m)
   return (
     <div className="sum-head">
-      <Side p={m.me} byId={byId} won={m.result === 'win'} />
+      <Side lead={game.lead.label} p={m.me} byId={byId} won={m.result === 'win'} />
       <div className="sum-mid">
         {a != null && b != null && (
           <>
-            <span className="muted small">Vida final</span>
+            <span className="muted small">{finalLabel(game)}</span>
             <b className="sum-life">
               {a} × {b}
             </b>
@@ -56,7 +59,7 @@ export function SummaryHead({ m, byId, score }: { m: Match; byId: Map<string, Ca
           {m.turns} turno{m.turns === 1 ? '' : 's'}
         </span>
       </div>
-      <Side p={m.opp} byId={byId} won={m.result === 'loss'} />
+      <Side lead={game.lead.label} p={m.opp} byId={byId} won={m.result === 'loss'} />
     </div>
   )
 }
@@ -95,7 +98,7 @@ export function Thumb({ m, blob, on, text, onClick }: { m: Moment; blob?: Blob; 
 }
 
 /** Fotos dos momentos principais: a escolhida em cima, as outras embaixo. */
-export function SummaryPhotos({ moments, names }: { moments: Moment[]; names: [string, string] }) {
+export function SummaryPhotos({ moments, names, label = G.counters[0].label }: { moments: Moment[]; names: [string, string]; /** Nome do contador principal do jogo da partida. */ label?: string }) {
   const [at, setAt] = useState<number | null>(null)
   const texts = useMemo(
     () =>
@@ -103,9 +106,9 @@ export function SummaryPhotos({ moments, names }: { moments: Moment[]; names: [s
         if (m.kind === 'start') return 'Começo da partida'
         if (m.kind === 'end') return `Fim da partida, no turno ${m.turn}`
         if (m.kind === 'turn') return `Começo do turno ${m.turn}`
-        return `Turno ${m.turn}: ${m.life!.map((d) => `Vida de ${names[d.who === 'me' ? 0 : 1]}: ${d.from} → ${d.to}`).join(' · ')}`
+        return `Turno ${m.turn}: ${m.life!.map((d) => `${label} de ${names[d.who === 'me' ? 0 : 1]}: ${d.from} → ${d.to}`).join(' · ')}`
       }),
-    [moments, names],
+    [moments, names, label],
   )
   if (!moments.length) return null
   // Abre no golpe mais recente que tem foto; sem dano, no fim.
@@ -153,7 +156,7 @@ export function SavedSummary({ m, byId }: { m: Match; byId: Map<string, Card> })
   return (
     <div className="sum-saved">
       <SummaryHead m={m} byId={byId} score />
-      {moments && (moments.length ? <SummaryPhotos moments={moments} names={names} /> : <p className="muted small">Sem fotos desta partida neste aparelho.</p>)}
+      {moments && (moments.length ? <SummaryPhotos moments={moments} names={names} label={matchGame(m).counters[0].label} /> : <p className="muted small">Sem fotos desta partida neste aparelho.</p>)}
     </div>
   )
 }

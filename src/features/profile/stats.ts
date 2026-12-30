@@ -1,4 +1,5 @@
 /** Estatísticas: um registro leve de cada partida terminada (deck, líderes, resultado), separado do histórico com replay. */
+import type { GameId } from '../../../shared/games'
 import type { BotLevel } from '../../../shared/goals'
 import type { Played } from '../decks/versions'
 import type { Match } from '../game/history'
@@ -21,6 +22,8 @@ export type StatRow = {
   first?: boolean
   /** Modo selado: a rodada ou 'online' (`Match.sealed`). */
   sealed?: string
+  /** Só quando não é One Piece. */
+  game?: GameId
   /** Conta em que a partida de treino já está guardada (`game/trainSync.ts`). */
   acc?: string
 }
@@ -55,7 +58,7 @@ export function watchPlayed(f: (p: Played) => void) {
 /** Grava o resultado (uma vez por partida; atualiza se a mesma partida for salva de novo). */
 export function recordResult(m: Match) {
   if (!m.result) return
-  const row: StatRow = { id: m.id, at: m.at, kind: m.kind, deck: m.me.deck, leader: m.me.leader, ...(m.me.list ? { list: m.me.list } : {}), oppDeck: m.opp.deck, oppLeader: m.opp.leader, result: m.result, turns: m.turns, ...(m.train ? { train: true, level: m.level, first: m.first } : {}), ...(m.sealed ? { sealed: m.sealed, level: m.level, first: m.first } : {}) }
+  const row: StatRow = { id: m.id, at: m.at, kind: m.kind, deck: m.me.deck, leader: m.me.leader, ...(m.me.list ? { list: m.me.list } : {}), oppDeck: m.opp.deck, oppLeader: m.opp.leader, result: m.result, turns: m.turns, ...(m.game && { game: m.game }), ...(m.train ? { train: true, level: m.level, first: m.first } : {}), ...(m.sealed ? { sealed: m.sealed, level: m.level, first: m.first } : {}) }
   const list = loadStats()
   const old = list.find((r) => r.id === m.id)
   const acc = old?.acc

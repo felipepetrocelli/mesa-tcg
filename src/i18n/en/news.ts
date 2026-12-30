@@ -1,5 +1,9 @@
 /** Novidades do app (src/app/news.ts). */
 export default {
+  'Pokémon TCG no app': 'Pokémon TCG in the app',
+  'Escolha Pokémon no topo da tela inicial: decks, coleção e partida pela câmera, com prêmios, dano e condições especiais': 'Choose Pokémon at the top of the home screen: decks, collection and matches on camera, with Prize cards, damage and Special Conditions',
+  'Agora só com cartas físicas': 'Physical cards only now',
+  'O deck virtual, o robô e os treinos saíram do app. Seus decks, coleção, histórico e pontos continuam aqui': 'The virtual deck, the bot and the training modes left the app. Your decks, collection, history and points are still here',
   'Foto da mesa nos stories': 'Table photo in your stories',
   'Venceu com cartas físicas? “Compartilhar vitória” agora traz os Líderes, o placar e uma foto da sua mesa, que você escolhe': 'Won with physical cards? “Share win” now has the Leaders, the score and a photo of your table, which you choose',
   'Escreva o que funcionou contra cada Líder. O app mostra o aviso quando você enfrentar esse Líder de novo': 'Write down what worked against each Leader. The app reminds you when you face that Leader again',
@@ -21,6 +25,7 @@ export default {
   'A janela de defesa abre ao lado, sem cobrir as cartas. E o botão “Desistir” fica junto da mão: o oponente vence na hora': 'The defense window opens on the side, without covering the cards. And the “Concede” button sits next to your hand: your opponent wins right away',
   'Torneio em qualquer aparelho': 'Tournaments on any device',
   'Quem cria um torneio com login pode começar e jogar em qualquer aparelho. Na loja, a equipe também pode começar': 'Create a tournament while logged in, then start it and play on any device. In a store, the staff can start it too',
+  'Veja no seu perfil contra quais Líderes você mais ganha e mais perde nas partidas online': 'See in your profile which Leaders you beat most and lose to most in online matches',
   'Novidades': 'What\'s new',
   'Novidades do app': 'What\'s new in the app',
   'O que mudou no app': 'What changed in the app',

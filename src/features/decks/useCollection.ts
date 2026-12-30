@@ -1,4 +1,6 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { gameOfCard } from '../../../shared/games'
+import { GAME } from '../../games/current'
 import { call, type Session } from '../account/account'
 import { adopt, emptyCollection, markSent, mergeCloud, setOwned, type Cards, type CloudCollection, type CollectionState } from './collection'
 
@@ -97,6 +99,9 @@ function change(cards: Cards) {
   if (session) schedule()
 }
 
+/** Cartas do jogo escolhido: a coleção de todos os jogos fica no mesmo registro, separada pelo código da carta. */
+const ofGame = (cards: Cards): Cards => Object.fromEntries(Object.entries(cards).filter(([id]) => (gameOfCard(id) ?? 'onepiece') === GAME))
+
 export function useCollection(current: Session | null) {
   const { state, sync } = useSyncExternalStore(subscribe, () => snap)
   useEffect(() => {
@@ -110,5 +115,6 @@ export function useCollection(current: Session | null) {
     if (mine !== snap.state) emit({ state: mine })
     void pull(session)
   }, [current])
-  return { owned: state.cards, sync, change }
+  const owned = useMemo(() => ofGame(state.cards), [state.cards])
+  return { owned, sync, change }
 }

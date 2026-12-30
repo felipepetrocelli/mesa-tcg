@@ -1,14 +1,15 @@
+import { toGame, type GameId } from '../../shared/games.ts'
 import { timeProblem } from '../../shared/meetups.ts'
 import { body, fail, json } from '../core/http.ts'
 import type { AuthCtx, Route } from '../core/router.ts'
-import { normUser } from '../core/validate.ts'
+import { modeProblem, normUser } from '../core/validate.ts'
 import { hasBlocked } from '../db/blocks.ts'
 import { K } from '../db/keys.ts'
 import { acceptMeetup, addMeetup, enterMeetup, listMeetups, moveMeetup, removeMeetup } from '../db/meetups.ts'
 import { areFriends } from '../db/social.ts'
 import { rateLimit } from '../db/store.ts'
 import { sendPush } from '../services/push.ts'
-import { timedMsg } from '../services/reminders.ts'
+import { ofGame, timedMsg } from '../services/reminders.ts'
 import { notSuspended } from './safety.ts'
 
 const ID = '([A-Z0-9]{8})'
@@ -19,7 +20,7 @@ const BUSY = 'Muitos convites seguidos. Espere um pouco.'
 const modeText = (m: string) => (m === 'fisico' ? 'com cartas físicas' : 'com deck digital')
 
 /** Avisa o outro jogador; devolve em quantos aparelhos chegou. */
-const tell = ({ env, origin }: AuthCtx, to: string, title: string, text: string, m: { at: number; id: string }) => sendPush(env.DB, [`user:${to}`], timedMsg(title, text, m.at, m.id), origin)
+const tell = ({ env, origin }: AuthCtx, to: string, title: string, text: string, m: { at: number; id: string; game?: GameId }) => sendPush(env.DB, [`user:${to}`], timedMsg(title, text, m), origin)
 
 /** Agenda: marcar partida com um amigo, responder, trocar o horário e abrir a sala. Os lembretes saem de services/reminders.ts. */
 export const authRoutes: Route<AuthCtx>[] = [
@@ -29,7 +30,12 @@ export const authRoutes: Route<AuthCtx>[] = [
     path: '/api/meetups',
     handler: notSuspended(async (c) => {
       const { env, user } = c
-      const b = await body<{ to: string; at: number; mode: string }>(c.req)
+      const b = await body<{ to: string; at: number; mode: string; game: string }>(c.req)
+      const game = toGame(b.game)
+      // Os outros jogos são só com cartas físicas.
+      if (game !== 'onepiece') b.mode = 'fisico'
+      const gone = modeProblem(env, b.mode)
+      if (gone) return fail(gone)
       const to = normUser(b.to)
       const problem = timeProblem(b.at)
       if (problem) return fail(problem)
@@ -38,9 +44,9 @@ export const authRoutes: Route<AuthCtx>[] = [
       if ((await hasBlocked(env.DB, user, to)) || (await hasBlocked(env.DB, to, user))) return fail('Só dá para marcar partida com amigos.', 403)
       if (!(await rateLimit(env.DB, K.rate('invrate', user), 30))) return fail(BUSY, 429)
       for (let i = 0; i < 5; i++) {
-        const { meetup, error } = await addMeetup(env.DB, newId(), user, to, b.mode, b.at!)
+        const { meetup, error } = await addMeetup(env.DB, newId(), user, to, b.mode, b.at!, game)
         if (error) return fail(error, 409)
-        if (meetup) return json({ meetup, sent: await tell(c, to, 'Partida marcada?', `${user} quer jogar com você ${modeText(b.mode)}: {quando}. Você pode?`, meetup) })
+        if (meetup) return json({ meetup, sent: await tell(c, to, 'Partida marcada?', `${user} quer jogar${ofGame(game)} com você ${modeText(b.mode)}: {quando}. Você pode?`, meetup) })
       }
       return fail('Não consegui marcar a partida. Tente de novo.', 500)
     }),

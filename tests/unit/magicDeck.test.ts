@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { canPair, checkDeck, deckStats, FORMAT_INFO } from '../../src/games/magic/rules.ts'
+import { canPair, checkDeck, deckStats, FORMAT_INFO } from '../../src/games/magic/deckRules.ts'
 import { magicListText, parseMagicList } from '../../src/games/magic/deckText.ts'
 import type { FormatId, MagicCard, MagicDeck } from '../../src/games/magic/types.ts'
 

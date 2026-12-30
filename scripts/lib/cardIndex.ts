@@ -1,6 +1,7 @@
 // Monta o índice de reconhecimento de um jogo: baixa as fotos, tira a impressão digital de cada uma e grava <out>.json e <out>.bin.
-// Formato (lido pelo recog.worker): json = { ids: 'a,b,c', groups: '0,0,1' }, bin = int8, FEAT_LEN por foto. Uma carta pode ter várias fotos (repita o id).
+// Formato (lido pelo recog.worker): json = { v: versão do .bin, ids: 'a,b,c', groups: '0,0,1', cards: '0,0,1' }, bin = int8, FEAT_LEN por foto. Uma carta pode ter várias fotos (repita o id).
 // Só baixa o que ainda não está no índice.
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import sharp from 'sharp'
@@ -77,7 +78,7 @@ export async function buildIndex(out: string, items: { id: string; url: string; 
         if (s / (norm[i] * norm[j]) > ALIKE) group[Math.max(root(i), root(j))] = Math.min(root(i), root(j))
       }
   writeFileSync(`${out}.bin`, new Uint8Array(bin.buffer))
-  // groups: quantas posições atrás está a primeira foto do grupo (0 = é ela mesma).
-  writeFileSync(`${out}.json`, JSON.stringify({ ids: got.map((x) => x.id).join(','), groups: got.map((_, i) => i - root(i)).join(',') }))
+  // groups: quantas posições atrás está a primeira foto do grupo (0 = é ela mesma); cards: a primeira da mesma carta, com qualquer desenho.
+  writeFileSync(`${out}.json`, JSON.stringify({ v: createHash('sha256').update(new Uint8Array(bin.buffer)).digest('hex').slice(0, 10), ids: got.map((x) => x.id).join(','), groups: got.map((_, i) => i - root(i)).join(','), cards: got.map((x, i) => i - byCard.get(x.card)![0]).join(',') }))
   console.log(got.length, 'no índice;', got.filter((_, i) => root(i) !== i).length, 'repetem o desenho de outra; sem foto:', fail.length, fail.slice(0, 40).join(' '))
 }

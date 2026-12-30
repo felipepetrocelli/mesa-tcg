@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { baseId, notesFor } from '../../../shared/notes'
 import { Icon } from '../../shared/Icon'
+import { ONE_PIECE } from '../../games/current'
 import type { Card } from '../decks/cards'
 import { NotesDialog, type NotesAt } from './NotesDialog'
 import { useNotes } from './noteStore'
@@ -16,7 +17,7 @@ export function NoteButton({ at, byId, leaders, compact }: Props) {
   const label = has ? 'Ver anotações' : 'Anotar'
   return (
     <>
-      <button className={`nt-open${has ? ' has' : ''}`} onClick={() => setOpen(true)} title="O que funcionou contra este Líder" aria-label={compact ? label : undefined}>
+      <button className={`nt-open${has ? ' has' : ''}`} onClick={() => setOpen(true)} title={ONE_PIECE ? 'O que funcionou contra este Líder' : 'O que funcionou contra este deck'} aria-label={compact ? label : undefined}>
         <Icon name="pencil" size={16} /> {!compact && label}
       </button>
       {open && <NotesDialog at={at} byId={byId} leaders={leaders} onClose={() => setOpen(false)} />}

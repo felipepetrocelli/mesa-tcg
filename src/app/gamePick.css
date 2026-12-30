@@ -1,0 +1,10 @@
+/* Escolha do jogo */
+.game-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.gp-title { font-weight: 700; margin-right: 4px; }
+.game-pick button { min-height: 44px; padding: 8px 18px; border-radius: 999px; font-weight: 700; background: var(--panel-2); border: 1px solid var(--border-2); }
+.game-pick button:hover:not(:disabled) { border-color: var(--muted); }
+.game-pick button.on { background: var(--accent-2); border-color: var(--accent-2); color: #1a1205; }
+@media (max-width: 760px) {
+  .gp-title { flex: 1 0 100%; margin: 0; font-size: var(--fs-sm); }
+  .game-pick button { flex: 1 1 auto; padding: 8px 12px; }
+}

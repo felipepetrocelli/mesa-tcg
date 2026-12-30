@@ -1,3 +1,5 @@
+import { gameTag } from '../../../shared/games'
+import { GAME } from '../../games/current'
 import { LOCALE } from '../../i18n'
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import { BASE, call, type Session, type Versus } from '../account/account'
@@ -119,7 +121,7 @@ export function FriendsPanel({
     const code = roomCode ?? (await onInvite?.())
     if (!code) return
     try {
-      const r = await call<{ sent: number }>('/api/friends/invite', { method: 'POST', token: session.token, body: JSON.stringify({ to: u, code, mode }) })
+      const r = await call<{ sent: number }>('/api/friends/invite', { method: 'POST', token: session.token, body: JSON.stringify({ to: u, code, mode, ...gameTag(GAME) }) })
       setMsg(r.sent ? `Convite enviado para ${u}.` : `${u} não tem avisos ligados neste momento. Mande o link da sala para ele.`)
     } catch (e) {
       setMsg((e as Error).message)

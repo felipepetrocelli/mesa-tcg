@@ -1,4 +1,4 @@
-import { commanderProblem, front, plainName } from './rules.ts'
+import { commanderProblem, front, plainName } from './deckRules.ts'
 import type { MagicCard, MagicDeck } from './types.ts'
 
 /** Lista de deck em texto: Magic Arena, MTGO, Moxfield, Archidekt ou digitada à mão. */

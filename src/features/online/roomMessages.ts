@@ -2,6 +2,7 @@
 import type { Dispatch, SetStateAction } from 'react'
 import type { ClockState } from '../game/ChessClock'
 import { EMOTES, type EmoteShow } from './Emotes'
+import { counterChanges } from '../game/counters'
 import { showDefense } from '../game/FxLayer'
 import type { Act } from '../game/VirtualPlay'
 import type { Card } from '../decks/cards'
@@ -17,6 +18,10 @@ import type { Msg, PlayerState, Token, LogEntry } from '../../shared/types'
 import { setPreferredCards } from '../camera/useRecognition'
 import type { SlowCause } from './videoHealth'
 import { BUILD, versionNote } from './version'
+import { DIGITAL_ON } from '../../shared/digital'
+import { GAMES } from '../../games'
+import { GAME, setGame } from '../../games/current'
+import { isCardId, toGame } from '../../../shared/games'
 import { applyMod, endBattle, findField, mapCard, removeTag, type CardMod, type PublicBoard, type VState } from '../game/virtual'
 
 type Set<T> = Dispatch<SetStateAction<T>>
@@ -71,6 +76,7 @@ export type MsgCtx = {
   setOppPhotos: Set<boolean>
   setOpp: Set<PlayerState | null>
   setOppBoard: Set<PublicBoard | null>
+  setOppLead: Set<string | null>
   setOppIds: Set<string[]>
   setOppTokens: Set<Token[]>
   setRepAsk: Set<RepAsk | null>
@@ -93,6 +99,13 @@ export function handleRoomMessage(m: Msg, x: MsgCtx) {
       x.setOppVideo({ cam: !!m.cam, slow: m.slow === 'net' || m.slow === 'pc' || m.slow === 'cam' ? m.slow : null })
       break
     case 'hello':
+      if (toGame(m.game) !== GAME) {
+        const theirs = toGame(m.game)
+        const name = GAMES[theirs]?.short
+        // O jogo da sala é o de quem criou: o convidado troca e volta para a sala.
+        if (!x.roomRef.current?.isHost && name) return setGame(theirs, { sala: x.roomRef.current?.code }, `Essa sala é de ${name}. Escolha o seu deck de ${name} e entre de novo.`)
+        x.addLog('sistema', `${m.name} está com outro jogo no app. Peça para recarregar a página e entrar pelo link da sala.`)
+      }
       x.oppAccRef.current = m.acc ?? ''
       x.oppBlkRef.current = !!m.blk
       x.seriesMsgRef.current?.(m)
@@ -108,9 +121,7 @@ export function handleRoomMessage(m: Msg, x: MsgCtx) {
       break
     case 'state': {
       const prev = x.oppRef.current
-      if (prev && prev.life !== m.state.life) {
-        x.addLog('oponente', `Vida ${prev.life} → ${m.state.life}`)
-      }
+      if (prev) for (const c of counterChanges(prev, m.state)) x.addLog('oponente', c)
       x.oppRef.current = m.state
       x.setOpp(m.state)
       break
@@ -210,6 +221,8 @@ export function handleRoomMessage(m: Msg, x: MsgCtx) {
       x.addLog('sistema', `${m.by} identificou sua carta: ${m.name} (${m.cardId})`)
       break
     case 'vboard':
+      // App antigo do outro lado ainda com deck digital: aqui só vale o vídeo.
+      if (!DIGITAL_ON) break
       x.fireRxRef.current(diffOpp(x.oppBoardRef.current, m.board, x.cardsRef.current))
       x.oppBoardRef.current = m.board
       x.setOppBoard(m.board)
@@ -220,9 +233,11 @@ export function handleRoomMessage(m: Msg, x: MsgCtx) {
     case 'decklist':
       setPreferredCards(m.ids)
       x.setOppIds(m.ids)
+      x.setOppLead(isCardId(m.lead, GAME) ? m.lead : null)
       if (m.ids.length) x.addLog('sistema', `Oponente vai jogar com "${m.name}": o reconhecimento prioriza as ${m.ids.length} cartas dessa lista.`)
       break
     case 'attack':
+      if (!DIGITAL_ON) break
       // Mesmo ataque reenviado depois de uma queda: ignora.
       if (x.battleRef.current?.attack.attackerUid === m.attack.attackerUid && x.battleRef.current.role === 'defender') break
       x.setBattle({ role: 'defender', attack: m.attack })

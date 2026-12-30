@@ -1,6 +1,6 @@
 # Banco de dados (Supabase)
 
-Contas, perfis, ranking, decks, amigos, feedback, conquistas e missões, coleção, placar entre amigos, ligas, partidas marcadas, grupos e lojas (com os recados), partidas em destaque (o replay fica no KV), desafio do dia, desafios entre amigos, treinos, anotações por confronto, progresso das aulas, erros automáticos e correções do reconhecimento ficam no Supabase. O que é temporário fica na Cloudflare (veja "Dados" em `ARCHITECTURE.md`).
+Contas, perfis, ranking, decks, amigos, feedback, conquistas e missões, coleção, placar entre amigos, ligas, partidas marcadas, grupos e lojas (com os recados), partidas em destaque (o replay fica no KV), desafio do dia, desafios entre amigos, treinos, anotações por confronto, progresso das aulas, erros automáticos e correções do reconhecimento ficam no Supabase. O que é temporário fica na Cloudflare (veja "Dados" em `ARCHITECTURE.md`). Destaques, desafios, treinos e aulas são do jogo digital, que está desligado: as tabelas e os dados continuam lá.
 
 ## Ligar (uma vez)
 1. Aplicar `supabase/migrations/` no projeto do Supabase, em ordem.
@@ -20,6 +20,12 @@ Partidas compartilhadas (replays) ficam no KV de propósito: chegam a 900 KB cad
 - Dado de uma conta: `references public.accounts on delete cascade` (é o que faz o "Apagar minha conta" funcionar).
 - Tabela: `enable row level security`, sem política. Função: `revoke execute ... from public, anon, authenticated` e `grant execute ... to service_role`.
 - `npm run test:worker` roda as migrações num Postgres de verdade em memória e confere as permissões.
+
+## Vários jogos
+- Coluna `game` em `matches`, `season_stats`, `leagues` e `meetups`; sem ela na chamada, é `onepiece`. A resposta só traz `game` quando não é One Piece (`game_tag`).
+- `profiles`: vitórias e derrotas de todos os jogos; pontos e partida rápida só do One Piece. Os outros jogos: `game_stats`.
+- Meta, histórico e estatística por Líder e correções da câmera não têm a coluna: o jogo sai do código da carta (`leader_code` e `card_game`, iguais a `shared/games.ts`).
+- Placar entre amigos e grupos contam todos os jogos juntos.
 
 ## Backup
 O plano gratuito do Supabase não faz backup. Todo dia (06:17 em Brasília) o Worker pede `backup_dump()` e guarda o JSON no KV por 14 dias (`worker/services/backup.ts`): privado e fora do Supabase. Nunca no repositório, nem por uma rota: tem resumos de senha.

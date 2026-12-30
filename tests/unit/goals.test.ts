@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ACHIEVEMENTS, applyMatches, emptyGoals, FIRST_WEEK, liveStreak, missionsOf, weekEnd, weekOf, weekState, type GoalMatch } from '../../shared/goals'
+import { ACHIEVEMENTS, applyMatches, emptyGoals, FIRST_WEEK, liveStreak, missionsOf, visibleAchievements, weekEnd, weekOf, weekState, type GoalMatch } from '../../shared/goals'
 
 const DAY = 86400_000
 const T0 = Date.parse(`${FIRST_WEEK}T15:00:00Z`) // segunda-feira, meio-dia em Brasília
@@ -62,4 +62,18 @@ test('sequência de vitórias zera na derrota; arte alternativa é o mesmo líde
   assert.equal(s.best, 2)
   assert.equal(s.streak, 1)
   assert.deepEqual(s.leaders, ['OP01-001'])
+})
+
+test('a missão do robô difícil virou vencer online, no mesmo lugar do rodízio', () => {
+  assert.equal(missionsOf('2027-01-04')[2].id, 'vencerOnline1')
+  const won = applyMatches(emptyGoals(), [game(14, { kind: 'online', level: undefined })]).state
+  assert.ok(won.week.done.includes('vencerOnline1'))
+})
+
+test('conquista aposentada só aparece para quem já ganhou', () => {
+  const none = visibleAchievements(() => false)
+  assert.equal(none.length, ACHIEVEMENTS.length - 2)
+  assert.ok(none.every((a) => !a.id.startsWith('dificil')))
+  assert.ok(visibleAchievements((id) => id === 'dificil1').some((a) => a.id === 'dificil1'))
+  assert.equal(visibleAchievements(() => false, true).length, ACHIEVEMENTS.length)
 })

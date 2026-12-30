@@ -1,10 +1,11 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { ACHIEVEMENTS, liveStreak, missionsOf, weekEnd, weekState, type GoalNews, type GoalState } from '../../../shared/goals'
+import { ACHIEVEMENTS, liveStreak, missionsOf, weekEnd, visibleAchievements, weekState, type GoalNews, type GoalState } from '../../../shared/goals'
 import { accountAvailable, type Session } from '../account/account'
 import { goalView, onGoalNews, onGoalView, refreshGoals } from './goals'
 import { GoalsView, ShareStory } from '../../app/lazy'
 import { medalStory, type Story } from '../share/story'
 import { Icon } from '../../shared/Icon'
+import { DIGITAL_ON } from '../../shared/digital'
 import './goals.css'
 
 const DAY = 86400_000
@@ -58,7 +59,8 @@ export function GoalsPanel({ session }: { session: Session | null }) {
   useEffect(() => void refreshGoals(), [user])
   const now = Date.now()
   const s = g.state
-  const got = s ? ACHIEVEMENTS.filter((a) => s.got[a.id]).length : 0
+  const list = s ? visibleAchievements((id) => !!s.got[id], DIGITAL_ON) : []
+  const got = s ? list.filter((a) => s.got[a.id]).length : 0
   const streak = s ? liveStreak(s, now) : 0
   return (
     <section className="panel lp-goals">
@@ -71,7 +73,7 @@ export function GoalsPanel({ session }: { session: Session | null }) {
           </span>
         )}
         <button className="small-btn" onClick={() => setOpen(true)}>
-          <Icon name="medal" size={16} /> Conquistas{s ? ` (${got}/${ACHIEVEMENTS.length})` : ''}
+          <Icon name="medal" size={16} /> Conquistas{s ? ` (${got}/${list.length})` : ''}
         </button>
       </div>
       {s ? <MissionList state={s} now={now} /> : <p className="muted small">{g.error ? `Não consegui carregar suas missões: ${g.error}` : 'Carregando…'}</p>}

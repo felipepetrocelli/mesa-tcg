@@ -1,7 +1,7 @@
+import { isCardId } from '../../shared/games.ts'
 import { applyMatches, type GoalMatch } from '../../shared/goals.ts'
 import { body, fail, json } from '../core/http.ts'
 import type { AuthCtx, Route } from '../core/router.ts'
-import { CARD_RE } from '../core/validate.ts'
 import { getGoals, saveGoals } from '../db/goals.ts'
 
 const MAX_MATCHES = 500
@@ -17,7 +17,7 @@ function cleanMatch(x: unknown, now: number): GoalMatch | null {
     at: Math.min(at, now), // relógio do aparelho adiantado não abre a semana que vem
     kind: m.kind,
     won: m.won === true,
-    leader: typeof m.leader === 'string' && CARD_RE.test(m.leader) ? m.leader : '',
+    leader: isCardId(m.leader) ? m.leader : '',
     turns: Math.max(0, Math.min(99, Math.floor(Number(m.turns)) || 0)),
     ...(m.kind === 'robo' && LEVELS.includes(m.level ?? '') ? { level: m.level } : {}),
   }

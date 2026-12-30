@@ -1,4 +1,5 @@
 import { tr } from '../../i18n'
+import { DIGITAL_ON } from '../../shared/digital'
 
 export type CamDevice = { deviceId: string; label: string }
 
@@ -107,7 +108,7 @@ export async function voiceOnlyStream(label: string): Promise<MediaStream> {
     g.fillText(tr(label), cv.width / 2, cv.height / 2 - 10)
     g.fillStyle = '#9aa5bd'
     g.font = '20px system-ui, sans-serif'
-    g.fillText(tr('Jogando com deck virtual (sem câmera)'), cv.width / 2, cv.height / 2 + 26)
+    g.fillText(tr(DIGITAL_ON ? 'Jogando com deck virtual (sem câmera)' : 'Sem câmera'), cv.width / 2, cv.height / 2 + 26)
   }
   paint()
   const vs = cv.captureStream(1)

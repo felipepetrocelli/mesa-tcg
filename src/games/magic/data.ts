@@ -3,7 +3,7 @@ import { LANG } from '../../i18n'
 import { assetUrl, fold, setCardPt } from '../kit'
 import type { DeckList, Filter, GameData } from '../types'
 import { magicListText, parseMagicList } from './deckText'
-import { checkDeck, deckStats, FORMAT_INFO, isBasicLand, TYPES } from './rules'
+import { checkDeck, deckStats, FORMAT_INFO, isBasicLand, TYPES } from './deckRules'
 import { FORMATS, LEGAL_ORDER, type FormatId, type MagicCard, type MagicColor, type MagicDeck } from './types'
 
 /** Catálogo gerado por scripts/magic-cards.ts. Uma linha por carta, com as impressões dentro. */
