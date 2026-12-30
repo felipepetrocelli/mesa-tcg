@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { devices } from 'playwright-core'
 import { spawn } from 'node:child_process'
-import { APP, ROOT, active, center, digitalRoom, drag, homeTab, keepHands, launch, page, pass, serveDist } from './lib.mjs'
+import { APP, ROOT, active, camRoom, center, digitalRoom, drag, homeTab, keepHands, launch, page, pass, serveDist } from './lib.mjs'
 
 const only = process.argv[2]
 const browser = await launch()
@@ -654,6 +654,9 @@ test('cartas físicas: a Vida começa com a do Líder e o próximo jogo zera os 
   await W.locator(pick, { hasText: W === A ? /Eu começo/ : /começa/ }).first().click()
   await seen('Vida 4 · DON!! 1/1', 'Vida 4 · DON!! 0/0')
   await lose(A)
+  // O histórico guarda os dois Líderes, mesmo sem tabuleiro virtual.
+  for (const P of [A, B])
+    await P.waitForFunction(() => Object.values(localStorage).some((v) => /"opp":\{[^}]*"leader":"EB05-010"/.test(v) && /"me":\{[^}]*"leader":"EB05-010"/.test(v)), null, { timeout: 8000 })
   await A.click('.gameover button:has-text("Jogar o jogo 2")')
   await B.click('.gameover button:has-text("Jogar o jogo 2")')
   await A.waitForSelector('.first-pick')
@@ -977,6 +980,54 @@ for (const [nome, size] of [['PC largo', [1920, 940]], ['PC menor', [1600, 800]]
       assert.equal(await A.locator('.opp-cam .video-bar').count(), 0, 'a barra não fechou')
     }
   })
+
+test('resumo da partida por câmera: fotos do dano, fim e histórico; mesa de quem não quer fica de fora (29/12)', async (errs) => {
+  const web = await serveDist()
+  try {
+    const A = await page(browser, { errs, decks: [camDeck()] }), B = await page(browser, { errs, mobile: true, decks: [camDeck()] })
+    await camRoom(A, B, web.url)
+    const life = (P, sign) => P.locator('.counters.mine .counter').first().locator(`button:text-is("${sign}")`).click()
+    // Dois cliques seguidos são um golpe só.
+    await life(B, '−')
+    await life(B, '−')
+    await A.waitForTimeout(1500)
+    // O celular tira a própria mesa das próximas fotos, nos dois aparelhos.
+    await B.evaluate(() => [...document.querySelectorAll('.spec-allow')].find((l) => /Fotos da minha mesa/.test(l.textContent)).querySelector('input').click())
+    await A.waitForTimeout(7000)
+    await life(A, '−')
+    await A.waitForTimeout(1500)
+    await B.evaluate(() => [...document.querySelectorAll('button')].find((b) => /^\s*Desistir/.test(b.textContent)).click())
+    await B.click('.end-confirm >> text=Sim, desistir')
+    for (const P of [A, B]) {
+      await P.waitForSelector('.gameover .sum-thumb >> nth=3', { timeout: 10000 })
+      assert.equal(await P.locator('.sum-thumb').count(), 4, 'começo, dois danos e fim')
+      assert.ok((await P.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 1, 'a tela passa para o lado')
+    }
+    const life4 = await A.textContent('.sum-life')
+    assert.match(life4, /^\d+ × \d+$/)
+    // Aberto no último dano, já sem a mesa do celular.
+    assert.equal(await A.locator('.sum-pair figure').count(), 1)
+    assert.equal(await B.locator('.sum-pair figure').count(), 1)
+    await A.locator('.sum-thumb').nth(1).click()
+    await A.waitForSelector('.sum-pair figure >> nth=1')
+    assert.match(await A.textContent('.sum-cap'), /Vida de Celular: (\d) → (\d)/)
+    assert.ok(await A.locator('.sum-pair img').first().evaluate((i) => i.naturalWidth > 300), 'a foto não abriu')
+    // No histórico, depois de sair da sala; apagar a partida leva as fotos.
+    await A.click('.gameover .dialog-x')
+    await A.click('button:has-text("Sair")')
+    await A.locator('button:has-text("Histórico")').first().click()
+    await A.click('.hist-open')
+    await A.waitForSelector('.sum-saved .sum-thumb >> nth=3')
+    await A.click('button:has-text("Lista")')
+    await A.click('[aria-label="Apagar do histórico"]')
+    await A.click('.dialog.history .dialog-x')
+    const left = () => A.evaluate(() => new Promise((ok) => { const r = indexedDB.open('mesa.shots', 1); r.onsuccess = () => { const q = r.result.transaction('shots').objectStore('shots').count(); q.onsuccess = () => ok(q.result) } }))
+    for (let i = 0; i < 20 && (await left()); i++) await A.waitForTimeout(200)
+    assert.equal(await left(), 0, 'as fotos ficaram depois de apagar a partida')
+  } finally {
+    web.close()
+  }
+})
 
 /** Reconhecimento de fala de mentira: `__say('frase')` é o que o navegador teria entendido. */
 const fakeSpeech = (local) => {
@@ -1942,18 +1993,35 @@ test('coleção: exportar a lista em texto, copiar e baixar (29/12)', async (err
       await P.click('text=Minha coleção')
       await P.click('.col-export')
       const text = P.locator('.export-list textarea')
-      assert.equal(await text.inputValue(), '3 Monkey.D.Luffy\n3 Nami')
-      await shot(P, `exportar-${mobile ? 'celular' : 'pc'}`)
+      const liga = '1 Monkey.D.Luffy (003)\n3 Nami\n2 Monkey.D.Luffy (060)'
+      assert.equal(await text.inputValue(), liga)
       await P.click('.export-list >> text=Copiar lista')
       await P.waitForSelector('.export-list >> text=Copiado')
-      assert.equal(await P.evaluate(() => navigator.clipboard.readText()), '3 Monkey.D.Luffy\n3 Nami')
+      assert.equal(await P.evaluate(() => navigator.clipboard.readText()), liga)
       await P.click('.export-list >> text=Nome e código')
       const both = '1 Monkey.D.Luffy (OP01-003)\n3 Nami (OP01-016)\n2 Monkey.D.Luffy (OP05-060)'
       assert.equal(await text.inputValue(), both)
       await P.waitForSelector('.export-list >> text=Copiar lista')
       const [file] = await Promise.all([P.waitForEvent('download'), P.click('.export-list >> text=Baixar arquivo .txt')])
       assert.equal(fs.readFileSync(await file.path(), 'utf8').replaceAll('\r\n', '\n'), both)
-      const wide = await P.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+      // A Liga aceita 110 linhas por vez: coleção grande sai em partes; o arquivo leva tudo.
+      const B = await page(browser, { mobile, errs })
+      await B.addInitScript(() => {
+        const cards = Object.fromEntries(['OP01', 'OP02', 'OP03'].flatMap((s) => Array.from({ length: 118 }, (_, i) => [`${s}-${String(i + 2).padStart(3, '0')}`, 2])))
+        localStorage.setItem('mesa.collection.v1', JSON.stringify({ user: null, updated: 0, cards, pending: {} }))
+      })
+      await B.goto(web.url)
+      if (mobile) await homeTab(B, 'Decks')
+      await B.click('text=Minha coleção')
+      await B.click('.col-export')
+      const list = B.locator('.export-list textarea')
+      assert.equal((await list.inputValue()).split('\n').length, 110)
+      await shot(B, `exportar-${mobile ? 'celular' : 'pc'}`)
+      const first = await list.inputValue()
+      await B.click('.export-list >> text=Parte 2')
+      assert.notEqual(await list.inputValue(), first)
+      await B.waitForSelector('.export-list >> text=Copiar parte 2')
+      const wide = await B.evaluate(() => document.documentElement.scrollWidth - innerWidth)
       assert.ok(wide <= 0, 'a tela rola para o lado')
     }
   } finally {

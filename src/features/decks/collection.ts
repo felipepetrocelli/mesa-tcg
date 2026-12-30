@@ -89,11 +89,29 @@ export function deckProgress(d: Pick<Deck, 'leader' | 'cards'>, owned: Cards): D
   return r
 }
 
-/** `name`: "3 Nami" (o jeito que outros sites pedem); `both`: "3 Nami (OP01-016)"; `code`: "3 OP01-016". */
-export type ListFormat = 'name' | 'both' | 'code'
+/** `liga`: como a Liga One Piece escreve; `name`: "3 Nami"; `both`: "3 Nami (OP01-016)"; `code`: "3 OP01-016". */
+export type ListFormat = 'liga' | 'name' | 'both' | 'code'
+/** O cadastro por lista da Liga One Piece aceita até 110 linhas de cada vez. */
+export const LIGA_MAX = 110
 
-/** Coleção em texto, uma carta por linha, por ordem de código. Só com o nome, cartas de mesmo nome viram uma linha. */
-export function collectionText(owned: Cards, nameOf: (id: string) => string | undefined, format: ListFormat): string {
+/**
+ * Nome da carta como a Liga One Piece aceita. Lá o número só aparece quando a mesma coleção tem
+ * outra carta com o mesmo nome: "Nami" (OP01-016), mas "Monkey.D.Luffy (060)" (OP05-060 e OP05-119).
+ * Regra tirada dos nomes que o site aceitou e recusou em 29/12/2026.
+ */
+export function ligaNames(byId: Map<string, { name: string }>): (id: string) => string | undefined {
+  const key = (id: string, name: string) => `${id.split('-')[0]}|${name}`
+  const same = new Map<string, number>()
+  for (const [id, c] of byId) if (id === baseOf(id)) same.set(key(id, c.name), (same.get(key(id, c.name)) ?? 0) + 1)
+  return (id) => {
+    const name = byId.get(id)?.name
+    return name && (same.get(key(id, name)) ?? 0) > 1 ? `${name} (${id.split('-')[1]})` : name
+  }
+}
+
+/** Coleção em texto, uma carta por linha, por ordem de código. Cartas que ficam com o mesmo texto viram uma linha. */
+export function collectionLines(owned: Cards, byId: Map<string, { name: string }>, format: ListFormat): string[] {
+  const nameOf = format === 'liga' ? ligaNames(byId) : (id: string) => byId.get(id)?.name
   const lines = new Map<string, number>()
   for (const id of Object.keys(owned).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))) {
     if (!owned[id]) continue
@@ -101,7 +119,7 @@ export function collectionText(owned: Cards, nameOf: (id: string) => string | un
     const label = !name || format === 'code' ? id : format === 'both' ? `${name} (${id})` : name
     lines.set(label, (lines.get(label) ?? 0) + owned[id])
   }
-  return [...lines].map(([label, n]) => `${n} ${label}`).join('\n')
+  return [...lines].map(([label, n]) => `${n} ${label}`)
 }
 
 /** Marca como suas todas as cartas do deck (sem diminuir o que já estava marcado). */

@@ -40,6 +40,10 @@ export default {
   'Só o código': 'Code only',
   'Cartas diferentes com o mesmo nome ficam somadas na mesma linha. Se o outro site aceitar, use “Nome e código”': 'Different cards with the same name are added up on one line. If the other site accepts it, use “Name and code”',
   'Lista da coleção': 'Collection list',
+  'A Liga aceita até {} linhas de cada vez: copie e cole uma parte por vez': 'Liga accepts up to {} lines at a time: copy and paste one part at a time',
+  'Parte {}': 'Part {}',
+  'Copiar parte {n}': 'Copy part {}',
+  'No site da Liga, cole em “Cadastrar por meio de Lista”. A lista não diz a coleção de cada carta: confira a edição lá': 'On the Liga site, paste into “Cadastrar por meio de Lista”. The list doesn\'t say which set each card is from: check the edition there',
   'Copiar lista': 'Copy list',
   'Baixar arquivo .txt': 'Download .txt file',
   // src/features/decks/CameraAdd.tsx

@@ -61,6 +61,8 @@ export type Msg =
   | { type: 'live'; on: boolean }
   /** Pedidos que o outro aceita ou recusa: revanche (nova partida) e desfazer a última ação. */
   | { type: 'req'; kind: 'rematch' | 'undo' | 'bo3'; op: 'ask' | 'yes' | 'no' | 'cancel'; text?: string }
+  /** Fotos da mesa de quem manda, para o resumo da partida: pode ou não pode. App antigo não manda, e aí não há fotos dele. */
+  | { type: 'photos'; on: boolean }
   | { type: 'dice'; rounds: [number, number][]; at: number }
   /** Quem começa (decidido nos dados, antes da mão inicial). */
   | { type: 'first'; activeIsHost: boolean }

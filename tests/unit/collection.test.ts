@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { priceUrl } from '../../src/features/decks/shop.ts'
-import { adopt, collectionText, deckProgress, emptyCollection, markSent, mergeCloud, ownDeck, setOwned } from '../../src/features/decks/collection.ts'
+import { adopt, collectionLines, deckProgress, emptyCollection, markSent, mergeCloud, ownDeck, setOwned } from '../../src/features/decks/collection.ts'
 
 test('o que falta no deck: conta o líder e soma artes da mesma carta', () => {
   const deck = { leader: 'OP01-001_p1', cards: { 'OP01-016': 2, 'OP01-016_p1': 2, 'OP01-017': 4 } }
@@ -52,11 +52,13 @@ test('link de preço: busca só pelo código da carta, sem a arte alternativa (2
   assert.deepEqual(Object.fromEntries(u.searchParams), { view: 'cards/search', card: 'EB05-016', tipo: '1' })
 })
 
-test('coleção em texto: quantidade e nome, com ou sem código', () => {
-  const names: Record<string, string> = { 'OP01-016': 'Nami', 'OP02-036': 'Nami', 'OP01-003': 'Monkey.D.Luffy' }
-  const owned = { 'OP02-036': 1, 'OP01-016': 3, 'OP01-003': 2, 'OP99-001': 1 }
-  const text = (f: 'name' | 'both' | 'code') => collectionText(owned, (id) => names[id], f).split('\n')
-  assert.deepEqual(text('name'), ['2 Monkey.D.Luffy', '4 Nami', '1 OP99-001'])
-  assert.deepEqual(text('both'), ['2 Monkey.D.Luffy (OP01-003)', '3 Nami (OP01-016)', '1 Nami (OP02-036)', '1 OP99-001'])
-  assert.deepEqual(text('code'), ['2 OP01-003', '3 OP01-016', '1 OP02-036', '1 OP99-001'])
+test('coleção em texto: Liga One Piece, só nome, nome e código, só código', () => {
+  const all = { 'OP01-016': 'Nami', 'OP01-016_p1': 'Nami', 'OP02-036': 'Nami', 'OP05-060': 'Monkey.D.Luffy', 'OP05-119': 'Monkey.D.Luffy', 'OP06-007': 'Shanks' }
+  const byId = new Map(Object.entries(all).map(([id, name]) => [id, { name }]))
+  const owned = { 'OP02-036': 1, 'OP05-060': 2, 'OP01-016': 3, 'OP99-001': 1 }
+  // O número só entra quando a mesma coleção tem outra carta com o mesmo nome (arte alternativa não conta).
+  assert.deepEqual(collectionLines(owned, byId, 'liga'), ['4 Nami', '2 Monkey.D.Luffy (060)', '1 OP99-001'])
+  assert.deepEqual(collectionLines(owned, byId, 'name'), ['4 Nami', '2 Monkey.D.Luffy', '1 OP99-001'])
+  assert.deepEqual(collectionLines(owned, byId, 'both'), ['3 Nami (OP01-016)', '1 Nami (OP02-036)', '2 Monkey.D.Luffy (OP05-060)', '1 OP99-001'])
+  assert.deepEqual(collectionLines(owned, byId, 'code'), ['3 OP01-016', '1 OP02-036', '2 OP05-060', '1 OP99-001'])
 })

@@ -1,7 +1,7 @@
 /** Novidades do app (src/app/news.ts). */
 export default {
   'Exportar a coleção': 'Export your collection',
-  'Em “Minha coleção”, clique em “Exportar” e copie a lista das suas cartas, como “3 Nami”, para colar em outro site': 'In “My collection”, click “Export” and copy the list of your cards, like “3 Nami”, to paste into another site',
+  'Em “Minha coleção”, clique em “Exportar” e copie a lista das suas cartas, pronta para colar na Liga One Piece': 'In “My collection”, click “Export” and copy the list of your cards, ready to paste into Liga One Piece',
   'Aviso de luz ruim': 'Bad light warning',
   'Com cartas físicas, o app avisa antes da partida se a mesa tem sombra, reflexo ou pouca luz, e mostra onde': 'With physical cards, the app warns you before the match if the table has shadow, glare or low light, and shows where',
   'Com cartas físicas, no Chrome ou Edge do computador: clique em “Voz” na partida e diga “mesa, menos uma vida”': 'With physical cards, in Chrome or Edge on a computer: click “Voice” in the match and say “table, minus one life”',
@@ -61,6 +61,8 @@ export default {
   'No seu vídeo, clique em “Ler minhas cartas” e passe o mouse numa carta para ver o texto dela em português ou inglês': 'On your video, click “Read my cards” and hover over a card to see its text in Portuguese or English',
   'Câmera sem ler os DON!!': 'Camera skips DON!! cards',
   'O app marcou um DON!! como carta? Clique no contorno, depois em “Não é essa carta? Corrigir” e em “É DON!! ou não é carta”': 'Did the app mark a DON!! as a card? Click the outline, then “Not this card? Correct it” and “It\'s a DON!! or not a card”',
+  'Resumo da partida por câmera': 'Camera match summary',
+  'Jogou com cartas físicas? No fim aparecem os Líderes, a Vida, a duração e fotos da mesa. Depois, fica no histórico': 'Played with physical cards? At the end you get the Leaders, Life, match length and photos of the table. It stays in your history',
   'Coleção pela câmera': 'Collection by camera',
   'Em “Minha coleção”, clique em “Somar pela câmera”, espalhe as cartas na mesa e o app anota quais são': 'In “My collection”, click “Add by camera”, spread your cards on the table and the app notes which ones they are',
 }
