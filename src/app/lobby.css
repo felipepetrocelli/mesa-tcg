@@ -103,6 +103,7 @@
 .lp-rooms-other { width: 100%; margin-top: 10px; padding: 8px; font-size: var(--fs-sm); }
 .lp-social { margin-top: auto; padding-top: 16px; }
 .lp-social .friends { padding: 10px 12px; border-radius: 10px; }
+.lp-social .friends + .friends { margin-top: 12px; }
 .lp-social .friends summary { display: flex; align-items: center; gap: 8px; list-style: none; }
 .lp-social .friends summary::-webkit-details-marker { display: none; }
 .lp-social .friends summary::after, .lp-cam summary h2::after { content: ''; width: 8px; height: 8px; margin: 0 4px 0 auto; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform .15s; }
