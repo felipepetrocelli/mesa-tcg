@@ -16,7 +16,10 @@ export type GameCards = {
 let cache: Promise<GameCards> | null = null
 async function load(): Promise<GameCards> {
   const [data, all] = await Promise.all([gameData(), loadCatalog()])
-  const sets = [...(await data.sets())].reverse().sort((a, b) => b.date.localeCompare(a.date))
+  // Coleção anunciada que ainda não saiu fica no fim.
+  const today = new Date().toISOString().slice(0, 10)
+  const when = (s: GameSet) => (s.date > today ? '' : s.date)
+  const sets = [...(await data.sets())].reverse().sort((a, b) => when(b).localeCompare(when(a)))
   const bySet = new Map<string, Card[]>(sets.map((s) => [s.code, []]))
   for (const c of all) {
     const l = bySet.get(data.setOf(c))

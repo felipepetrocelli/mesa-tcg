@@ -4,6 +4,7 @@ import '@fontsource/bangers/latin-400.css'
 import './shared/dialog.css'
 import './index.css'
 import { startLang } from './i18n'
+import { GAME } from './games/current'
 import App from './App.tsx'
 import { LiveView, PhoneCamView, PlayerView } from './app/lazy'
 import { isLiveUrl } from './features/live/options'
@@ -16,6 +17,8 @@ import { isIOS, registerPwa } from './features/account/pwa'
 import { CrashGuard } from './features/account/CrashGuard'
 import { watchErrors } from './features/account/errorReport'
 
+// Regra da casa de cada jogo no CSS (a Scryfall não deixa escurecer nem cobrir as fotos de Magic).
+document.documentElement.dataset.game = GAME
 watchErrors()
 enableMouseDrag()
 if (isIOS()) enableLongPress()

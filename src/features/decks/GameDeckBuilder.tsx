@@ -93,6 +93,7 @@ export function GameDeckBuilder({ decks, onSave, onClose, account, session }: Om
 
   const total = G.parts.reduce((t, p) => t + partSize(draft, p.id, G), 0)
   const size = partSize(draft, MAIN.id, G)
+  const need = format?.main ?? MAIN.min
   const inDeck = useMemo(() => allCards(draft), [draft])
   const startAuto = useMemo(() => autoLead(start, g), [start, g])
   const auto = useMemo(() => autoLead(draft, g), [draft, g])
@@ -439,8 +440,8 @@ export function GameDeckBuilder({ decks, onSave, onClose, account, session }: Om
           </>
         )}
         <input className="db-name" value={draft.name} onChange={(e) => change({ ...draft, name: e.target.value })} maxLength={40} title="Nome do deck" aria-label="Nome do deck" />
-        <span className={`db-count ${size > MAIN.max ? 'bad' : size >= MAIN.min ? 'ok' : ''}`}>
-          {size}/{MAIN.min}
+        <span className={`db-count ${size > (format?.main ?? MAIN.max) ? 'bad' : size >= need ? 'ok' : ''}`}>
+          {size}/{need}
         </span>
         {!phone && pickFormat}
         {!phone && valid}

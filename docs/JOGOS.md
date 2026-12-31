@@ -23,6 +23,15 @@ Muitas empresas não deixam usar as artes e os textos. O app funciona sem os doi
 
 **Pokémon** (lido em 30/12/2026): os termos do pokemon.com (Terms of Use, itens 3 e 5, e Legal Information) recusam uso de marcas e artes, só aceitam uso pessoal em casa e não têm exceção para app de fã. Por isso está sem fotos e sem textos. Isso reduz o risco, não é uma autorização. O One Piece mostra fotos e textos por escolha do Felipe (chave `OFFICIAL_ART`, em `src/shared/officialArt.ts`), sem autorização da Bandai até agora.
 
+**Magic** (lido em 30/12/2026): a Fan Content Policy da Wizards aceita conteúdo de fã de graça, com a frase dela no rodapé (`legal`), sem logotipo nem símbolo (nem os de mana ou de coleção), sem cobrar nada e sem fazer carta para imprimir. Ela não fala de apps e a Wizards pode pedir para tirar quando quiser; o Felipe soube disso e escolheu publicar assim. As fotos e os textos vêm da Scryfall, que pede: foto da carta inteira, sem cortar, cobrir o nome do artista ou o ©, nem mudar as cores (por isso o CSS com `[data-game='magic']`), nada atrás de pagamento, até 10 pedidos por segundo na API e `User-Agent` próprio.
+
+## Saiu coleção nova de Magic
+1. Apague `.cache/magic/*.gz` e rode `npx tsx scripts/magic-cards.ts` (baixa uns 500 MB da Scryfall). Refaz cartas, textos, coleções e o que vale em cada formato, com as proibidas.
+2. `npx tsx scripts/magic-index.ts <pasta temporária>`: baixa uma foto por ilustração (51 mil, uns 10 minutos; o que está na pasta é reaproveitado). No container do Claude, com `NODE_USE_ENV_PROXY=1`.
+3. `npm test`.
+
+O índice de Magic é diferente dos outros: olha só a ilustração (`win` no json) e fica compacto (`big`, `src/features/camera/bigIndex.ts`), porque a moldura é quase igual em milhares de cartas. Por isso `recog.ts` tem um ajuste fino a mais quando há `win`.
+
 ## Saiu coleção nova de Pokémon
 1. Baixe de novo `PokemonTCG/pokemon-tcg-data` e `tcgdex/cards-database` e rode `npx tsx scripts/pokemon-cards.ts <pasta 1> <pasta 2>`.
 2. `npx tsx scripts/pokemon-index.ts <pasta temporária>` (uns 4 minutos; o que já baixou é reaproveitado).

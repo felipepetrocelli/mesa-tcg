@@ -5,14 +5,15 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import sharp from 'sharp'
-import { warpCard, feature, quantize, FEAT_LEN, type Quad } from '../../src/features/camera/vision.ts'
+import { buildBigIndex, writeBigIndex } from '../../src/features/camera/bigIndex.ts'
+import { warpCard, feature, quantize, FEAT_LEN, type Quad, type Win } from '../../src/features/camera/vision.ts'
 
 /** Impressões com o mesmo desenho (promo com carimbo, reimpressão): empatam sempre, então contam como a mesma carta na hora de medir a folga. */
 const ALIKE = 0.97
 const Q: Quad = [{ x: 0, y: 0 }, { x: 240, y: 0 }, { x: 240, y: 335 }, { x: 0, y: 335 }]
 
-/** `card`: o que identifica a carta (nome); só fotos da mesma carta são juntadas em `groups`. `keepDir`: guarda as fotos reduzidas, para testes. */
-export async function buildIndex(out: string, items: { id: string; url: string; card: string }[], keepDir?: string) {
+/** `card`: o que identifica a carta (nome); só fotos da mesma carta são juntadas em `groups`. `keepDir`: guarda as fotos reduzidas, para testes, e usa as que já estão lá. `win`: parte da carta que o índice olha. */
+export async function buildIndex(out: string, items: { id: string; url: string; card: string }[], keepDir?: string, win?: Win) {
   mkdirSync(dirname(out), { recursive: true })
   if (keepDir) mkdirSync(keepDir, { recursive: true })
   const key = (x: { id: string }, n: number) => (n ? `${x.id}#${n}` : x.id)
@@ -39,12 +40,17 @@ export async function buildIndex(out: string, items: { id: string; url: string; 
   async function one(x: (typeof want)[number]) {
     for (let t = 0; t < 3; t++)
       try {
-        const r = await fetch(x.url)
-        if (!r.ok || !r.headers.get('content-type')?.startsWith('image/')) throw new Error(String(r.status))
-        const small = sharp(Buffer.from(await r.arrayBuffer())).resize(240, 335, { fit: 'fill' }).ensureAlpha()
-        if (keepDir) await small.clone().removeAlpha().jpeg({ quality: 88 }).toFile(join(keepDir, `${x.key.replace(/[^\w.-]/g, '~')}.jpg`))
-        const data = await small.raw().toBuffer()
-        feats.set(x.key, quantize(feature(warpCard({ data: new Uint8ClampedArray(data), width: 240, height: 335 }, Q))))
+        const kept = keepDir && join(keepDir, `${x.key.replace(/[^\w.-]/g, '~')}.jpg`)
+        let photo: Buffer
+        if (kept && existsSync(kept)) photo = readFileSync(kept)
+        else {
+          const r = await fetch(x.url, { headers: { 'User-Agent': 'PlaymatLive/1.0', Accept: 'image/*' } })
+          if (!r.ok || !r.headers.get('content-type')?.startsWith('image/')) throw new Error(String(r.status))
+          photo = await sharp(Buffer.from(await r.arrayBuffer())).resize(240, 335, { fit: 'fill' }).flatten().jpeg({ quality: 88 }).toBuffer()
+          if (kept) writeFileSync(kept, photo)
+        }
+        const data = await sharp(photo).ensureAlpha().raw().toBuffer()
+        feats.set(x.key, quantize(feature(warpCard({ data: new Uint8ClampedArray(data), width: 240, height: 335 }, Q, undefined, win))))
         return
       } catch (e) {
         if (t === 2 || String(e).includes('404')) return void fail.push(x.key)
@@ -81,4 +87,13 @@ export async function buildIndex(out: string, items: { id: string; url: string; 
   // groups: quantas posições atrás está a primeira foto do grupo (0 = é ela mesma); cards: a primeira da mesma carta, com qualquer desenho.
   writeFileSync(`${out}.json`, JSON.stringify({ v: createHash('sha256').update(new Uint8Array(bin.buffer)).digest('hex').slice(0, 10), ids: got.map((x) => x.id).join(','), groups: got.map((_, i) => i - root(i)).join(','), cards: got.map((x, i) => i - byCard.get(x.card)![0]).join(',') }))
   console.log(got.length, 'no índice;', got.filter((_, i) => root(i) !== i).length, 'repetem o desenho de outra; sem foto:', fail.length, fail.slice(0, 40).join(' '))
+}
+
+/** Grava em `out` a versão compacta (bigIndex.ts) do índice `raw`, para jogo com dezenas de milhares de fotos. `win` é o mesmo do `buildIndex`. */
+export function compactIndex(raw: string, out: string, win?: Win) {
+  mkdirSync(dirname(out), { recursive: true })
+  const bin = new Uint8Array(writeBigIndex(buildBigIndex(new Int8Array(new Uint8Array(readFileSync(`${raw}.bin`)).buffer), FEAT_LEN)))
+  writeFileSync(`${out}.bin`, bin)
+  writeFileSync(`${out}.json`, JSON.stringify({ ...JSON.parse(readFileSync(`${raw}.json`, 'utf8')), v: createHash('sha256').update(bin).digest('hex').slice(0, 10), big: true, win }))
+  console.log((bin.length / 1e6).toFixed(1), 'MB')
 }
