@@ -6,6 +6,7 @@ import { LIGHT_TEXT } from './light'
 import { voiceOnlyStreams } from './media'
 import { skipLight, useLight } from './useLight'
 import { HAS_PHOTOS } from '../../games'
+import { SAMPLE, hasSample } from '../../shared/officialArt'
 import { ONE_PIECE } from '../../games/current'
 import { clickToken, isAmount, placeToken } from './tokens'
 import { FACELESS, PILES, ZONES, zoneAt } from './zones'
@@ -382,18 +383,12 @@ export function VideoView(p: Props) {
                 {HAS_PHOTOS && p.overlayCards &&
                   recognized.map((t) => {
                     const pl = cardPlacement(t.quad)
+                    const box = { x: -pl.w / 2, y: -pl.h / 2, width: pl.w, height: pl.h, preserveAspectRatio: 'none' }
                     return (
-                      <image
-                        key={'img' + t.key}
-                        href={englishImg(t.card!.id)}
-                        x={-pl.w / 2}
-                        y={-pl.h / 2}
-                        width={pl.w}
-                        height={pl.h}
-                        preserveAspectRatio="none"
-                        transform={`translate(${pl.cx} ${pl.cy}) rotate(${pl.angle})`}
-                        style={{ pointerEvents: 'none' }}
-                      />
+                      <g key={'img' + t.key} transform={`translate(${pl.cx} ${pl.cy}) rotate(${pl.angle})`} style={{ pointerEvents: 'none' }}>
+                        <image href={englishImg(t.card!.id)} {...box} />
+                        {hasSample(t.card!.id) && <image href={SAMPLE} {...box} />}
+                      </g>
                     )
                   })}
                 {recognized.map((t) => (

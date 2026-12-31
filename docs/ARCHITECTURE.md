@@ -33,6 +33,7 @@ One Piece e Pokémon hoje. O jogador escolhe no topo da tela inicial (`src/app/G
 ## Imagens e textos oficiais das cartas de One Piece (ligados)
 - **Histórico**: o Felipe tirou em 30/12/2026, porque a Bandai não deixa reproduzir sem autorização, e pediu de volta no mesmo dia. O pedido de autorização está com a Bandai: se ela negar, desligue.
 - **Chave**: `OFFICIAL_ART` (`src/shared/officialArt.ts`). Com `false`, `CardImg` desenha a carta (nome, código, números) e a janela da carta traz um link para o site oficial e a explicação das palavras-chave, que é texto nosso. Confira também as Novidades, os termos e a página de privacidade.
+- **Marca SAMPLE**: as fotos de One Piece aparecem com ela por cima (`hasSample`, `src/assets/look/sample.svg`): em `CardImg`, por cima do vídeo e na imagem dos stories. O reconhecimento usa a foto sem a marca.
 - Tela nova que mostra carta usa `CardImg`; nunca ponha a imagem ou o texto oficial direto.
 - O verso padrão, a carta de DON!! e a imagem do link compartilhado são desenhos nossos e não dependem da chave.
 

@@ -96,6 +96,7 @@ step('carta de One Piece: imagem e texto do efeito', async () => {
   assert.ok(asked.some((u) => u.includes(preset.leader)), 'a imagem do líder não foi pedida')
   await lead.click({ button: 'right' })
   await P.waitForSelector('.hover-preview.pinned .lang-flags')
+  if (process.env.SHOTS) assert.ok(await lead.evaluate((x) => x.tagName === 'IMG' && !/dotgg/.test(x.src) && /dotgg/.test(x.style.backgroundImage)), 'a imagem está sem a marca SAMPLE')
   await P.waitForFunction(() => (document.querySelector('.hover-preview .hp-body > p')?.textContent ?? '').length > 40)
   await shot(P, 'carta')
   await P.context().close()
