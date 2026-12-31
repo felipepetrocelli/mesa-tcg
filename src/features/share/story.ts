@@ -4,6 +4,7 @@
  */
 import type { Achievement, BotLevel } from '../../../shared/goals'
 import { LOCALE, pick, tr } from '../../i18n'
+import { SAMPLE, hasSample } from '../../shared/officialArt'
 import { APP_NAME, SITE_URL } from '../../shared/brand'
 import { fallbackImgs, type Card } from '../decks/cards'
 import type { Match } from '../game/history'
@@ -84,11 +85,23 @@ function loadImg(src: string): Promise<HTMLImageElement | null> {
     img.src = src
   })
 }
+/** A foto com a marca SAMPLE por cima. Sem a marca, a foto não entra. */
+async function withSample(img: HTMLImageElement) {
+  const mark = await loadImg(SAMPLE)
+  if (!mark) return null
+  const cv = document.createElement('canvas')
+  cv.width = img.naturalWidth
+  cv.height = img.naturalHeight
+  const c = cv.getContext('2d')!
+  c.drawImage(img, 0, 0)
+  c.drawImage(mark, 0, 0, cv.width, cv.height)
+  return cv
+}
 async function cardImg(l?: Leader) {
   if (!l) return null
   for (const u of fallbackImgs(l.id)) {
     const img = await loadImg(u)
-    if (img) return img
+    if (img) return hasSample(l.id) ? withSample(img) : img
   }
   return null
 }
@@ -101,7 +114,7 @@ function line(c: CanvasRenderingContext2D, text: string, x: number, y: number, m
   c.fillText(text, x, y, max)
 }
 
-function drawCard(c: CanvasRenderingContext2D, img: HTMLImageElement | null, l: Leader, cx: number, cy: number, w: number, deg: number, beaten: boolean) {
+function drawCard(c: CanvasRenderingContext2D, img: HTMLImageElement | HTMLCanvasElement | null, l: Leader, cx: number, cy: number, w: number, deg: number, beaten: boolean) {
   const h = w * CARD_RATIO
   const r = w * 0.045
   c.save()
@@ -213,7 +226,7 @@ async function photoImg(b?: Blob) {
 }
 
 /** Foto da mesa em destaque; embaixo, os dois Líderes e o placar entre eles. */
-function drawTable(c: CanvasRenderingContext2D, s: Extract<Story, { kind: 'win' }>, photo: HTMLImageElement, mine: HTMLImageElement | null, theirs: HTMLImageElement | null) {
+function drawTable(c: CanvasRenderingContext2D, s: Extract<Story, { kind: 'win' }>, photo: HTMLImageElement, mine: HTMLImageElement | HTMLCanvasElement | null, theirs: HTMLImageElement | HTMLCanvasElement | null) {
   const box = { x: 40, y: 566, w: W - 80, h: 562 }
   const put = (scale: number) => {
     const [w, h] = [photo.naturalWidth * scale, photo.naturalHeight * scale]
@@ -252,7 +265,7 @@ function drawTable(c: CanvasRenderingContext2D, s: Extract<Story, { kind: 'win' 
 }
 
 /** Sem foto: tapete dividido na diagonal, com os Líderes grandes (ou a medalha). */
-function drawMat(c: CanvasRenderingContext2D, s: Story, mine: HTMLImageElement | null, theirs: HTMLImageElement | null) {
+function drawMat(c: CanvasRenderingContext2D, s: Story, mine: HTMLImageElement | HTMLCanvasElement | null, theirs: HTMLImageElement | HTMLCanvasElement | null) {
   const { y, h } = BAND
   const [top, bottom] = [690, 390]
   c.fillStyle = (s.kind === 'win' && MAT[s.me?.color ?? '']) || '#1f3f78'
