@@ -166,7 +166,9 @@ Branch antiga com arquivos nos lugares de antes: junte o main e rode `node scrip
 - **Abas**: `shared/Tabs.tsx`. A escolhida fica amarela; vermelho é só para o botão principal e avisos de erro.
 - **Letras e cores**: use as variáveis do começo do `index.css` (`--fs-xs` a `--fs-xl`, `--accent`, `--bad`, `--ok-2`, `--border-2`, `--float`), não valores soltos. Texto precisa de contraste 4,5 ou mais.
 - **Ícones**: `shared/Icon.tsx`, não emoji (vários somem no fundo escuro no Windows). Ficam em emoji só as reações, as medalhas e as conquistas. Botão só com ícone leva `aria-label` ou `title`.
-- **Celular** (`shared/usePhone.ts`): botões com 40 px ou mais (na mesa, 38). A tela inicial mostra uma parte por vez (`app/HomeNav.tsx`); na mesa, cada zona tem o botão principal e um "⋯" com o resto (`features/game/ZoneBtns.tsx`).
+- **Celular** (`shared/usePhone.ts`): botões com 40 px ou mais (na mesa, 38). Na mesa, cada zona tem o botão principal e um "⋯" com o resto (`features/game/ZoneBtns.tsx`).
+- **Tela inicial**: uma parte por vez, no PC (abas no topo) e no celular (barra embaixo), pelo `app/HomeNav.tsx`. Atalho novo entra na parte dele: **Jogar** (nome, deck, câmera, salas, amigos), **Decks** (`DeckShelf`, coleção, cartas novas), **Competir** (missões, torneio, liga, grupos, ranking, meta) ou **Perfil** (conta, histórico, anotações, visual, bloqueios e, no celular, a ajuda). O build antigo com o jogo digital (`DIGITAL_ON`) ainda mostra tudo numa página só no PC.
+- **Lista vazia**: classe `no-items` (ícone, o que falta e o próximo passo).
 - **Textos de toque**: escreva "clique"; em tela de toque o app troca sozinho por "toque" e "segure" (`i18n/touch.ts`).
 - **Movimento**: animação nova não precisa de regra própria para quem pediu menos movimento; o fim do `index.css` desliga todas. Rolagem por código usa `SMOOTH` de `shared/motion.ts`.
 

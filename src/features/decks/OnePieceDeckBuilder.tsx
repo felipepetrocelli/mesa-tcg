@@ -25,6 +25,8 @@ import { DIGITAL_ON } from '../../shared/digital'
 
 export type BuilderProps = {
   decks: Deck[]
+  /** Deck aberto no começo (null = um deck novo). Sem isto, o primeiro. */
+  start?: number | null
   presets?: Deck[]
   onSave: (decks: Deck[]) => void
   onClose: () => void
@@ -103,13 +105,13 @@ type Filters = {
 const NO_FILTERS: Filters = { cat: '', colors: [], leaderColors: true, costs: [], counter: '', power: '', type: '', attr: '', kw: '', set: '', legal: false, owned: false }
 
 /** Tela de montar deck: busca com filtros à esquerda, deck agrupado com estatísticas à direita. */
-export function OnePieceDeckBuilder({ decks, presets = [], onSave, onClose, account, session }: BuilderProps) {
+export function OnePieceDeckBuilder({ decks, start = decks.length ? 0 : null, presets = [], onSave, onClose, account, session }: BuilderProps) {
   const [all, setAll] = useState<Card[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  const [editIdx, setEditIdx] = useState<number | null>(decks.length ? 0 : null)
-  const [draft, setDraft] = useState<Deck>(() => (decks[0] ? structuredClone(decks[0]) : empty()))
+  const [editIdx, setEditIdx] = useState<number | null>(start)
+  const [draft, setDraft] = useState<Deck>(() => (start != null && decks[start] ? structuredClone(decks[start]) : empty()))
   const [q, setQ] = useState('')
-  const [f, setF] = useState<Filters>(() => ({ ...NO_FILTERS, cat: decks[0]?.leader ? '' : 'Leader' }))
+  const [f, setF] = useState<Filters>(() => ({ ...NO_FILTERS, cat: start != null && decks[start]?.leader ? '' : 'Leader' }))
   const [more, setMore] = useState(false)
   const [shown, setShown] = useState(80)
   const [panel, setPanel] = useState<Panel | null>(null)
@@ -611,7 +613,6 @@ export function OnePieceDeckBuilder({ decks, presets = [], onSave, onClose, acco
         <button className="primary" onClick={() => save()} disabled={!dirty}>
           {!phone && (presetIdx != null || editIdx == null) ? 'Salvar nos meus decks' : 'Salvar'}
         </button>
-        {!phone && actions}
         {phone && (
           <button className="db-morebtn" onClick={() => setPanel('more')} title="Mais opções" aria-label="Mais opções">
             <Icon name="more" />
@@ -620,6 +621,7 @@ export function OnePieceDeckBuilder({ decks, presets = [], onSave, onClose, acco
         <button className="dialog-x" onClick={leave} title="Fechar" aria-label="Fechar">
           <Icon name="close" />
         </button>
+        {!phone && <div className="db-acts">{actions}</div>}
       </header>
       {err && <div className="error">{err}</div>}
       {presetIdx != null && <p className="db-note">{DIGITAL_ON ? 'Deck pronto: dá para jogar com ele direto, ou mudar aqui e clicar em "Salvar" para guardar uma cópia sua.' : 'Deck pronto: mude o que quiser e clique em "Salvar" para guardar uma cópia sua.'}</p>}

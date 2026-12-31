@@ -246,7 +246,8 @@ export default function App() {
       }),
     [],
   )
-  const [showDecks, setShowDecks] = useState(false)
+  /** Montador aberto; com um deck (ou 'new'), já nele. */
+  const [showDecks, setShowDecks] = useState<boolean | Deck | 'new'>(false)
   const [solo, setSolo] = useState(false)
   /** Primeira partida guiada (Prática solo com o treinador). */
   const [guided, setGuided] = useState(false)
@@ -1881,7 +1882,7 @@ export default function App() {
 
   useEffect(() => () => room?.close(), [room])
 
-  const deckDialog = showDecks && <DeckBuilder decks={decks} presets={ONE_PIECE ? PRESET_DECKS : []} onSave={setDecks} onClose={closeDecks} account={accountBox} session={session} />
+  const deckDialog = showDecks && <DeckBuilder decks={decks} start={showDecks === 'new' ? null : typeof showDecks === 'object' ? Math.max(0, decks.indexOf(showDecks)) : undefined} presets={ONE_PIECE ? PRESET_DECKS : []} onSave={setDecks} onClose={closeDecks} account={accountBox} session={session} />
 
   msgCtx.current = { actRef, battleRef, byIdRef, cardsRef, effectsRef, fireRxRef, oppAccRef, oppBlkRef, oppBoardRef, oppNameRef, oppRef, reqMsgRef, revealRef, roomRef, seriesMsgRef, turnRef, vsRef, addLog, notify, setOweBlock, setAsks, setBattle, setBattleHidden, setChooseAsk, setClock, setDice, setEmote, setFirst, setGameOver, setHandAsk, setHandPop, setMyTokens, setOnAir, setOpp, setOppLook, setOppPhotos, setOppBoard, setOppIds, setOppLead, setOppTokens, setRepAsk, setTurn, setVerWarn, setOppVideo }
   const phoneDialog = phone.asking && phone.code && <PhoneCamDialog code={phone.code} status={phone.status} onClose={phone.hide} />
@@ -2091,7 +2092,7 @@ export default function App() {
         decks={playDecks}
         deckIdx={deckIdx}
         setDeckIdx={setDeckIdx}
-        onOpenDecks={() => setShowDecks(true)}
+        onOpenDecks={(d) => setShowDecks(d ?? true)}
         onSaveDecks={setDecks}
         account={accountBox}
         onLook={() => setShowLook(true)}

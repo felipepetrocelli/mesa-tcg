@@ -274,7 +274,7 @@ test('anotações por confronto: escrever, rever antes de jogar e juntar dois ap
     const login = (P) => P.evaluate((s) => localStorage.setItem('mesa.account.v1', JSON.stringify(s)), { user: ana.user, token: ana.token })
     const open = async (P) => {
       await P.goto(url)
-      await homeTab(P, 'Treinar')
+      await homeTab(P, 'Perfil')
       await P.click('.lp-tiles button:has-text("Anotações por confronto")')
       await P.waitForSelector('.dialog.notes')
     }
@@ -534,7 +534,7 @@ test('desafio e treino na conta, em dois aparelhos, e ranking (22/12)', async (e
     await PC.waitForFunction(() => !document.querySelector('.train-list'))
     assert.equal((await PC.evaluate(() => JSON.parse(localStorage.getItem('mesa.stats.v1')))).length, 2, 'as partidas continuam nas estatísticas')
     await PC.goto(url)
-    await PC.click('button:has-text("Ranking e perfil"):not(.quick-btn)')
+    await PC.click('button:has(strong:text-is("Ranking"))')
     await PC.click('.rank .seg >> text=Desafio')
     const general = PC.waitForResponse((r) => /api\/daily\/rank/.test(r.url()) && !/friends=1/.test(r.url()))
     await PC.click('.dy-rank >> text=Geral')
@@ -1891,7 +1891,7 @@ test('análise no fim da partida: robôs, histórico no celular e online (22/12)
   const C = await page(browser, { errs, mobile: true })
   await C.addInitScript((h) => localStorage.setItem('mesa.history.v1', h), saved)
   await C.goto(APP)
-  await homeTab(C, 'Competir')
+  await homeTab(C, 'Perfil')
   await C.locator('button:has-text("Histórico")').first().click()
   await C.locator('.hist-open').first().click()
   await C.click('.replay-tabs >> text=Análise')
@@ -1970,7 +1970,7 @@ test('jogar a partir de um turno do replay: mesa igual, fora das estatísticas, 
     const old = JSON.stringify([{ ...m, watched: undefined, frames: m.frames.map((f) => ({ ...f, x: undefined })) }])
     await C.addInitScript((h) => localStorage.setItem('mesa.history.v1', h), old)
     await C.goto(web.url)
-    await homeTab(C, 'Competir')
+    await homeTab(C, 'Perfil')
     await C.locator('button:has-text("Histórico")').first().click()
     await C.locator('.hist-open').first().click()
     await C.click('.replay-play')
@@ -2438,7 +2438,7 @@ test('testar mão inicial: compra 5, mulligan uma vez, chance das cartas marcada
     const open = async () => {
       await P.goto(web.url)
       await homeTab(P, 'Decks')
-      await P.click('text=Meus decks')
+      await P.click('.ds-acts >> text=Editar')
       await P.click('.db-morebtn')
       await P.click('text=Testar mão')
     }
@@ -3167,6 +3167,7 @@ test('celular de 360px: "Abrir" das Novidades leva até a parte certa e fica lá
     const P = await page(browser, { errs, mobile: true })
     await P.setViewportSize({ width: 360, height: 670 })
     await P.goto(web.url)
+    await homeTab(P, 'Perfil')
     await P.click('.news-open')
     await P.click('text=/Ver todas/')
     await P.click('[aria-label="Abrir: Melhor de 3"]')
@@ -3199,7 +3200,7 @@ test('janelas: cabem no celular, o Voltar e o Esc fecham sem sair do app, o Tab 
       const P = await page(browser, { errs, mobile })
       await P.goto(web.url)
       const closed = () => P.waitForFunction(() => !document.querySelector('.overlay'), null, { timeout: 3000 })
-      for (const [tab, sel] of [['Jogar', 'button:has-text("Regras")'], ['Jogar', 'button:has-text("Bugs e sugestões")'], ['Competir', '.lp-tiles button:has-text("Ranking e perfil")'], ['Competir', '.lp-tiles button:has-text("Torneio")'], ['Competir', '.lp-tiles button:has-text("Histórico")'], ['Treinar', 'button:has-text("Treinar um confronto")']]) {
+      for (const [tab, sel] of [['Perfil', 'button:has-text("Regras")'], ['Perfil', 'button:has-text("Bugs e sugestões")'], ['Competir', '.lp-tiles button:has(strong:text-is("Ranking"))'], ['Competir', '.lp-tiles button:has-text("Torneio")'], ['Perfil', '.lp-tiles button:has-text("Histórico")'], ['Treinar', 'button:has-text("Treinar um confronto")']]) {
         await homeTab(P, tab)
         await P.locator(sel).first().click()
         await P.waitForSelector('.overlay .dialog-x')
@@ -3478,7 +3479,7 @@ for (const mobile of [false, true])
       await R.addInitScript(() => sessionStorage.ok || localStorage.removeItem('mesa.news.v1'))
       // Veio por um link de sala: a janela espera a próxima visita.
       await R.goto(`${web.url}?sala=ABCD`)
-      await R.waitForSelector('.news-dot')
+      await R.waitForSelector(mobile ? '.home-nav-dot.fresh' : '.news-dot')
       assert.equal(await R.locator('.dialog.news').count(), 0, 'abriu por cima do link da sala')
       await R.goto(web.url)
       await R.waitForSelector('.dialog.news')
@@ -3495,7 +3496,7 @@ for (const mobile of [false, true])
       // Já viu: não abre de novo, a bolinha some e o botão continua lá.
       await R.evaluate(() => (sessionStorage.ok = '1'))
       await R.reload()
-      await homeTab(R, 'Jogar')
+      await homeTab(R, 'Perfil')
       await R.waitForSelector('.news-open')
       assert.equal(await R.locator('.dialog.news, .news-dot').count(), 0, 'abriu de novo')
       await shot(R, 'inicio')
@@ -3516,7 +3517,10 @@ for (const mobile of [false, true])
   })
 
 let fail = 0
-for (const c of cases) {
+// SHARD=1/3: só a 1ª de 3 partes, para rodar as partes ao mesmo tempo.
+const [part, parts] = (process.env.SHARD ?? '1/1').split('/').map(Number)
+for (const [i, c] of cases.entries()) {
+  if (i % parts !== part - 1) continue
   if (only && !c.name.includes(only)) continue
   const errs = []
   const t0 = Date.now()

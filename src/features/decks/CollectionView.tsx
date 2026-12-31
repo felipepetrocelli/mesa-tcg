@@ -6,6 +6,7 @@ import { deckNeeds, deckProgress, MAX_OWNED } from './collection'
 import { importDeck, type Deck } from './decks'
 import { useCollection } from './useCollection'
 import { CardImg } from '../../shared/CardImg'
+import { usePhone } from '../../shared/usePhone'
 import { Icon } from '../../shared/Icon'
 import { Tabs } from '../../shared/Tabs'
 import { useWindow } from '../../shared/windows'
@@ -46,6 +47,7 @@ export function CollectionView(p: Props) {
 
 function OnePieceCollection({ decks, session, onClose }: Props) {
   const { owned, sync, change } = useCollection(session)
+  const phone = usePhone()
   const [all, setAll] = useState<Card[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [tab, setTab] = useState<'cards' | 'decks'>('cards')
@@ -115,6 +117,20 @@ function OnePieceCollection({ decks, session, onClose }: Props) {
     <DeckNeedRow key={key} deck={deck} p={p} open={openDeck === key} onToggle={() => setOpenDeck(openDeck === key ? null : key)} owned={owned} byId={byId} onChange={change} />
   )
 
+  const acts = (
+    <>
+      <button className={`chip ${listOpen ? 'on' : ''}`} onClick={() => setListOpen(!listOpen)}>
+        <Icon name="plus" size={15} /> Somar uma lista
+      </button>
+      <button className="chip col-cam" disabled={!all} onClick={() => setCamOpen(true)}>
+        <Icon name="camera" size={15} /> Somar pela câmera
+      </button>
+      <button className="chip col-export" disabled={!all || !copies} onClick={() => setExportOpen(true)}>
+        <Icon name="download" size={15} /> Exportar
+      </button>
+    </>
+  )
+
   return (
     <div className="db col">
       <header className="db-head">
@@ -126,6 +142,7 @@ function OnePieceCollection({ decks, session, onClose }: Props) {
         <span className="muted small col-sync">
           {sync === 'saving' ? 'salvando…' : sync === 'saved' ? 'salva na sua conta' : sync === 'error' ? 'não salvou na conta; guardada neste navegador' : 'guardada só neste navegador'}
         </span>
+        {!phone && tab === 'cards' && <span className="col-acts">{acts}</span>}
         <button className="dialog-x" onClick={onClose} title="Fechar" aria-label="Fechar">
           <Icon name="close" />
         </button>
@@ -161,15 +178,7 @@ function OnePieceCollection({ decks, session, onClose }: Props) {
                 {label}
               </button>
             ))}
-            <button className={`chip ${listOpen ? 'on' : ''}`} onClick={() => setListOpen(!listOpen)}>
-              Somar uma lista
-            </button>
-            <button className="chip col-cam" disabled={!all} onClick={() => setCamOpen(true)}>
-              <Icon name="camera" size={15} /> Somar pela câmera
-            </button>
-            <button className="chip col-export" disabled={!all || !copies} onClick={() => setExportOpen(true)}>
-              <Icon name="download" size={15} /> Exportar
-            </button>
+            {phone && acts}
           </div>
           {listOpen && (
             <div className="col-list">

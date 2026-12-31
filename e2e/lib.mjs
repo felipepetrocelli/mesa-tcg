@@ -42,6 +42,15 @@ export async function homeTab(P, name) {
   if (await b.count()) await b.click()
 }
 
+/** Clica num botão da tela inicial pelo nome exato (atalho ou botão do topo), em qualquer parte dela. Devolve a parte onde ele está. */
+export async function homeButton(P, name) {
+  await P.waitForSelector('.lobby')
+  const b = P.locator(`.lobby button:text-is("${name}"):visible, .lobby button:has(strong:text-is("${name}")):visible`).first()
+  const tabs = P.locator('.home-nav button')
+  for (let i = 0; i < (await tabs.count()) && !(await b.count()); i++) await tabs.nth(i).click()
+  await b.click()
+}
+
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 
 /** Passa o turno (confirma se o jogo perguntar). */

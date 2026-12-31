@@ -5,25 +5,33 @@ import { DIGITAL_ON } from '../shared/digital'
 import { Icon } from '../shared/Icon'
 import { useEffect, useState } from 'react'
 
-export type TutStep = { title: string; text: string; sel?: string }
+import type { HomeTab } from './HomeNav'
+
+export type TutStep = { title: string; text: string; sel?: string; /** Tela inicial: a parte onde `sel` está. */ tab?: HomeTab }
 
 /** Passo a passo: uma caixa com o texto e a parte da tela destacada. */
-export function Tutorial({ steps, onClose, id }: { steps: TutStep[]; onClose: () => void; id: string }) {
+export function Tutorial({ steps, onStep, onClose, id }: { steps: TutStep[]; /** Antes de destacar: a tela mostra a parte do passo. */ onStep?: (s: TutStep) => void; onClose: () => void; id: string }) {
   const [i, setI] = useState(0)
   const st = steps[i]
   const [below, setBelow] = useState(true)
   useEffect(() => {
-    const el = st.sel ? document.querySelector<HTMLElement>(st.sel) : null
-    if (!el) {
-      setBelow(true)
-      return
+    onStep?.(st)
+    let el: HTMLElement | null = null
+    // Espera a tela trocar de parte antes de procurar o que destacar.
+    const t = setTimeout(() => {
+      el = st.sel ? document.querySelector<HTMLElement>(st.sel) : null
+      if (!el) return setBelow(true)
+      el.classList.add('tut-hi')
+      el.scrollIntoView({ block: 'center', behavior: SMOOTH })
+      const r = el.getBoundingClientRect()
+      setBelow(r.top + r.height / 2 < innerHeight / 2)
+    })
+    return () => {
+      clearTimeout(t)
+      el?.classList.remove('tut-hi')
     }
-    el.classList.add('tut-hi')
-    el.scrollIntoView({ block: 'center', behavior: SMOOTH })
-    const r = el.getBoundingClientRect()
-    setBelow(r.top + r.height / 2 < innerHeight / 2)
-    return () => el.classList.remove('tut-hi')
-  }, [st.sel])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [st])
   const close = () => {
     localStorage.setItem(`mesa.tut.${id}`, '1')
     onClose()
@@ -58,25 +66,25 @@ export const tutSeen = (id: string) => localStorage.getItem(`mesa.tut.${id}`) ==
 
 const DIGITAL_LOBBY_STEPS: TutStep[] = [
   { title: 'Bem-vindo ao Playmat Live', text: 'Aqui você joga One Piece Card Game pela internet: com as suas cartas físicas na câmera ou com um deck virtual na tela. Também dá para treinar contra o robô e montar torneios com os amigos.' },
-  { title: '1 · Seu nome', sel: '.lp-prep', text: 'Digite o nome que os outros vão ver. Se você entrar na sua conta (no alto da tela), o nome da conta já vem preenchido.' },
+  { title: '1 · Seu nome', sel: '.lp-prep', tab: 'jogar', text: 'Digite o nome que os outros vão ver. Se você entrar na sua conta (no alto da tela), o nome da conta já vem preenchido.' },
   { title: '2 · Como você vai jogar', sel: '.mode-pick', text: '"Cartas físicas": aponte a câmera para o seu playmat e o app reconhece as cartas. "Deck virtual": as cartas ficam na tela e as regras e efeitos correm sozinhos.' },
   { title: '3 · Seu deck', sel: '.lp-deck', text: 'Escolha o deck aqui. Em "Meus decks" você monta o seu ou importa um deck de outro site. Os "Decks prontos" do meta já estão na lista.' },
   { title: 'Jogar online', sel: '.lp-online', text: '"Criar sala" gera um código para mandar ao seu amigo; ele digita o código e clica em "Entrar". "Partida rápida" acha alguém para jogar agora e vale pontos no ranking quando os dois estão com login. Em "Salas abertas" você vê quem está esperando e entra com um toque.' },
-  { title: 'Treinar', sel: '.lp-train', text: '"Contra o robô": partida completa contra o computador, com nível Fácil, Normal ou Difícil. "Treinar um confronto": várias partidas contra o mesmo deck, com a sua taxa de vitória. "Prática solo": você joga pelos dois lados e pode voltar jogadas. A partida fica guardada: se fechar a aba, clique em "Continuar" na próxima vez.' },
-  { title: 'Nunca jogou One Piece TCG?', sel: '.lp-guided', text: 'Comece pela "Primeira partida guiada": uma partida curta contra o robô, com o deck já escolhido e uma dica em cada jogada.' },
-  { title: 'Torneio, ranking e histórico', sel: '.lp-more', text: '"Torneio entre amigos": crie a sala, mande o link e complete as vagas com robôs se quiser. "Ranking e perfil": pontos da partida rápida. "Histórico": reveja partidas e veja estatísticas por deck.' },
-  { title: 'Sua conta', sel: '.lp-account', text: 'Entre na conta para guardar seus decks na nuvem, usar em qualquer aparelho e aparecer no ranking.' },
+  { title: 'Treinar', sel: '.lp-train', tab: 'treinar', text: '"Contra o robô": partida completa contra o computador, com nível Fácil, Normal ou Difícil. "Treinar um confronto": várias partidas contra o mesmo deck, com a sua taxa de vitória. "Prática solo": você joga pelos dois lados e pode voltar jogadas. A partida fica guardada: se fechar a aba, clique em "Continuar" na próxima vez.' },
+  { title: 'Nunca jogou One Piece TCG?', sel: '.lp-guided', tab: 'treinar', text: 'Comece pela "Primeira partida guiada": uma partida curta contra o robô, com o deck já escolhido e uma dica em cada jogada.' },
+  { title: 'Torneio, ranking e histórico', sel: '.lp-more', tab: 'competir', text: '"Torneio entre amigos": crie a sala, mande o link e complete as vagas com robôs se quiser. "Ranking e perfil": pontos da partida rápida. "Histórico": reveja partidas e veja estatísticas por deck.' },
+  { title: 'Sua conta', sel: '.lp-account', tab: 'perfil', text: 'Entre na conta para guardar seus decks na nuvem, usar em qualquer aparelho e aparecer no ranking.' },
 ]
 
 const CAM_LOBBY_STEPS: TutStep[] = [
   { title: 'Bem-vindo ao Playmat Live', text: `Aqui você joga ${G.name} pela internet com as suas cartas físicas: aponte a câmera para o playmat, e o seu oponente vê a sua mesa.` },
-  ...(PLAYABLE.length > 1 ? [{ title: 'Qual jogo', sel: '.game-pick', text: 'Escolha aqui o seu jogo. Decks, coleção, marcadores e regras mudam junto; o que você guardou nos outros jogos continua lá.' }] : []),
-  { title: '1 · Seu nome', sel: '.lp-prep', text: 'Digite o nome que os outros vão ver. Se você entrar na sua conta (no alto da tela), o nome da conta já vem preenchido.' },
-  { title: '2 · Seu deck', sel: '.lp-deck', text: 'Em "Meus decks", monte a lista do deck que está na sua mesa ou importe de outro site, e escolha aqui. A câmera do oponente procura primeiro as cartas dessa lista.' },
-  { title: 'Sua câmera', sel: '.lp-cam', text: 'Aponte a câmera de cima para o playmat, com boa luz e sem reflexo nos sleeves. O "Assistente de câmera" ajuda a encaixar a mesa na imagem.' },
-  { title: 'Jogar online', sel: '.lp-online', text: '"Criar sala" gera um código para mandar ao seu amigo; ele digita o código e clica em "Entrar". "Partida rápida" acha alguém para jogar agora e vale pontos no ranking quando os dois estão com login. Em "Salas abertas" você vê quem está esperando e entra com um toque.' },
-  { title: 'Torneio, ranking e histórico', sel: '.lp-more', text: '"Torneio entre amigos": crie a sala e mande o link. "Ranking e perfil": pontos da partida rápida. "Histórico": reveja o resumo das partidas e as estatísticas por deck.' },
-  { title: 'Sua conta', sel: '.lp-account', text: 'Entre na conta para guardar seus decks na nuvem, usar em qualquer aparelho e aparecer no ranking.' },
+  ...(PLAYABLE.length > 1 ? [{ title: 'Qual jogo', sel: '.game-pick', tab: 'jogar' as const, text: 'Escolha aqui o seu jogo. Decks, coleção, marcadores e regras mudam junto; o que você guardou nos outros jogos continua lá.' }] : []),
+  { title: '1 · Seu nome', sel: '#lp-name', tab: 'jogar', text: 'Digite o nome que os outros vão ver. Se você entrar na sua conta (em "Perfil"), o nome da conta já vem preenchido.' },
+  { title: '2 · Seu deck', sel: '.lp-deck', tab: 'jogar', text: 'Em "Meus decks", monte a lista do deck que está na sua mesa ou importe de outro site, e escolha aqui. A câmera do oponente procura primeiro as cartas dessa lista.' },
+  { title: '3 · Sua câmera', sel: '.lp-cam', tab: 'jogar', text: 'Aponte a câmera de cima para o playmat, com boa luz e sem reflexo nos sleeves. O "Assistente de câmera" ajuda a encaixar a mesa na imagem.' },
+  { title: 'Jogar online', sel: '.lp-online', tab: 'jogar', text: '"Criar sala" gera um código para mandar ao seu amigo; ele digita o código e clica em "Entrar". "Partida rápida" acha alguém para jogar agora e vale pontos no ranking quando os dois estão com login. Em "Salas abertas" você vê quem está esperando e entra com um toque.' },
+  { title: 'Competir', sel: '.lp-more', tab: 'competir', text: 'Torneios, ligas e grupos com os amigos, o ranking da partida rápida e as missões da semana.' },
+  { title: 'Seu perfil', sel: '.lp-account', tab: 'perfil', text: 'Aqui ficam o histórico, as anotações e o visual da sua mesa. Entre na conta para guardar seus decks na nuvem, usar em qualquer aparelho e aparecer no ranking.' },
 ]
 export const LOBBY_STEPS = DIGITAL_ON ? DIGITAL_LOBBY_STEPS : CAM_LOBBY_STEPS
 

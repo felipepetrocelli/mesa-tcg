@@ -7,7 +7,6 @@ import { askNotif } from '../account/bgNotify'
 import { Icon } from '../../shared/Icon'
 import type { Card } from '../decks/cards'
 import { UserAvatar } from '../profile/Avatar'
-import { BlockedPanel } from './PlayerSafety'
 
 type Friend = { user: string; seen: number }
 const ONLINE_MS = 6 * 60_000
@@ -93,10 +92,7 @@ export function FriendsPanel({
   if (BASE === null) return null
   if (!session)
     return (
-      <>
-        <div className="friends muted small">Entre na sua conta para ter amigos e chamar eles para jogar.</div>
-        {!roomCode && <BlockedPanel session={null} />}
-      </>
+      <div className="friends muted small">Entre na sua conta para ter amigos, chamar eles para jogar e marcar partidas.</div>
     )
   const add = async () => {
     const n = name.trim()
@@ -130,7 +126,6 @@ export function FriendsPanel({
   const now = Date.now()
   const sorted = [...(list ?? [])].sort((a, b) => Number(now - b.seen < ONLINE_MS) - Number(now - a.seen < ONLINE_MS) || a.user.localeCompare(b.user))
   return (
-    <>
     <details className="friends" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
       <summary>
         <Icon name="friends" size={18} /> Amigos{list ? ` (${list.filter((f) => now - f.seen < ONLINE_MS).length} online)` : ''}
@@ -176,7 +171,5 @@ export function FriendsPanel({
       </ul>
       {msg && <span className="small fr-msg">{msg}</span>}
     </details>
-    {!roomCode && <BlockedPanel session={session} />}
-    </>
   )
 }

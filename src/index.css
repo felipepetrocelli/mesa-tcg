@@ -832,6 +832,14 @@ button.don-chip:hover { outline: 2px solid var(--accent-2); }
 .db-valid.ok { color: var(--ok); border-color: var(--ok); }
 .db-valid.bad { color: var(--accent-2); border-color: #6b5420; background: #2b2412; }
 .db-head .spacer { flex: 1; }
+/* PC: o que dá para fazer com o deck aberto fica numa linha só dele, e o X não sai do canto. */
+.db-acts { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+.db-acts > button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: var(--fs-sm); }
+.col-acts { display: flex; gap: 6px; }
+/* Lista vazia: ícone, o que falta e o próximo passo. */
+.no-items { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 26px 12px; }
+.no-items svg { color: var(--accent-2); }
+.no-items p { margin: 0; max-width: 46ch; }
 .db-del { color: var(--bad); }
 .db-note { margin: 0; font-size: var(--fs-sm); color: var(--accent-2); }
 .db-flash { position: fixed; top: 60px; left: 50%; transform: translateX(-50%); z-index: 95; background: #233; border: 1px solid var(--ok); padding: 6px 14px; border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.5); }
@@ -1312,7 +1320,6 @@ body:has(.lobby) {
 .camwiz-ok { color: var(--ok-2); }
 .camwiz-warn { color: var(--accent-2); }
 .camwiz-found { list-style: none; padding: 0; }
-.camwiz-open { margin-top: 6px; }
 @media (max-width: 760px) { .camwiz-body { grid-template-columns: 1fr; } }
 /* Minimizar a mão: aba no canto superior direito da mão */
 @media (min-width: 901px) and (min-height: 561px) { .vhand { position: relative; } }

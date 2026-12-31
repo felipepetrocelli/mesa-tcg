@@ -1,5 +1,7 @@
 /** Novidades do app (src/app/news.ts). */
 export default {
+  'Tela inicial em quatro partes': 'Home screen in four parts',
+  'Jogar, Decks, Competir e Perfil agora ficam separados, no computador e no celular. Histórico e anotações estão em Perfil': 'Play, Decks, Compete and Profile are now separate, on computers and phones. History and notes are in Profile',
   'Magic: The Gathering no app': 'Magic: The Gathering in the app',
   'Escolha Magic no topo da tela inicial: decks, coleção e partida pela câmera, com Commander, veneno e marcadores +1/+1': 'Choose Magic at the top of the home screen: decks, collection and matches on camera, with Commander, poison and +1/+1 counters',
   'Yu-Gi-Oh! no app': 'Yu-Gi-Oh! in the app',
