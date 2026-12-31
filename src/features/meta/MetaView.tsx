@@ -1,3 +1,5 @@
+import { G } from '../../games'
+import { GAME, ONE_PIECE } from '../../games/current'
 import { useEffect, useMemo, useState } from 'react'
 import { gamesOf, MIN_GAMES, rankMeta, rateOf, summarizeMeta, worstFoes, type LeaderMeta, type MetaPeriod, type MetaRow } from '../../../shared/meta'
 import { pick } from '../../i18n'
@@ -6,7 +8,7 @@ import { Dialog } from '../../shared/Dialog'
 import { Icon } from '../../shared/Icon'
 import { Tabs } from '../../shared/Tabs'
 import { accountAvailable, call } from '../account/account'
-import { loadCatalog, type Card } from '../decks/cards'
+import { cardTag, loadCatalog, type Card } from '../decks/cards'
 import { colorPt } from '../decks/cardText'
 import { DIGITAL_ON } from '../../shared/digital'
 import './meta.css'
@@ -37,7 +39,7 @@ export function MetaView({ onClose }: { onClose: () => void }) {
     let on = true
     setRows(null)
     setErr(null)
-    call<{ rows: MetaRow[] }>(`/api/meta?days=${period}`).then(
+    call<{ rows: MetaRow[] }>(`/api/meta?days=${period}&game=${GAME}`).then(
       (r) => on && setRows(r.rows),
       (e: Error) => on && setErr(e.message),
     )
@@ -65,7 +67,7 @@ export function MetaView({ onClose }: { onClose: () => void }) {
             <span className="muted small">
               {card && (
                 <>
-                  <span translate="no">{l.id}</span> · {card.colors.map(colorPt).join('/')}
+                  <span translate="no">{cardTag(l.id, card)}</span> · {ONE_PIECE ? card.colors.map(colorPt).join('/') : card.category}
                 </>
               )}
             </span>
@@ -108,7 +110,7 @@ export function MetaView({ onClose }: { onClose: () => void }) {
                   {l.foes.map((f) => (
                     <tr key={f.id}>
                       <td data-card-id={f.id}>
-                        <span translate="no">{name(f.id)}</span> {byId.has(f.id) && <span className="muted small" translate="no">{f.id}</span>}
+                        <span translate="no">{name(f.id)}</span> {byId.has(f.id) && <span className="muted small" translate="no">{cardTag(f.id, byId.get(f.id))}</span>}
                       </td>
                       <td>{f.wins}</td>
                       <td>{f.losses}</td>
@@ -120,7 +122,7 @@ export function MetaView({ onClose }: { onClose: () => void }) {
                 </tbody>
               </table>
             )}
-            {l.mirror > 0 && <p className="muted small">Partidas contra o mesmo Líder: {l.mirror}. Elas não entram na taxa de vitória.</p>}
+            {l.mirror > 0 && <p className="muted small">Partidas contra {ONE_PIECE ? 'o mesmo Líder' : 'o mesmo deck'}: {l.mirror}. Elas não entram na taxa de vitória.</p>}
           </div>
         )}
       </li>
@@ -134,7 +136,9 @@ export function MetaView({ onClose }: { onClose: () => void }) {
       {rows && (
         <>
           <p className="muted small">
-            {DIGITAL_ON
+            {!ONE_PIECE
+              ? `Quanto cada deck de ${G.short} vence nas partidas online do app, pela carta que representa o deck. Contam as partidas entre dois jogadores com login, quando quem perdeu envia o resultado.`
+              : DIGITAL_ON
               ? 'Quanto cada Líder vence nas partidas online do app. Contam as partidas entre dois jogadores com login, quando quem perdeu envia o resultado. Partidas contra o robô não entram.'
               : 'Quanto cada Líder vence nas partidas online do app. Contam as partidas entre dois jogadores com login, quando quem perdeu envia o resultado.'}
           </p>
@@ -155,11 +159,11 @@ export function MetaView({ onClose }: { onClose: () => void }) {
               {few.length > 0 && (
                 <>
                   <h3>Ainda com poucas partidas</h3>
-                  <p className="muted small">Com menos de {MIN_GAMES} partidas a taxa muda muito de um jogo para o outro, então estes Líderes ficam sem posição.</p>
+                  <p className="muted small">Com menos de {MIN_GAMES} partidas a taxa muda muito de um jogo para o outro, então {ONE_PIECE ? 'estes Líderes' : 'estes decks'} ficam sem posição.</p>
                   <ul className="mt-list">{few.map((l) => item(l))}</ul>
                 </>
               )}
-              <p className="muted small">Clique em um Líder para ver a taxa contra cada adversário.</p>
+              <p className="muted small">Clique em um {ONE_PIECE ? 'Líder' : 'deck'} para ver a taxa contra cada adversário.</p>
             </>
           )}
         </>

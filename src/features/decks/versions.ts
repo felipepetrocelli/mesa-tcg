@@ -4,12 +4,13 @@
  */
 import { baseOf } from './collection'
 import type { Deck } from './decks'
+import { allCards, defOfDeck, isFull } from './deckParts'
 
 /** Vitórias e derrotas: online e contra o robô. */
 export type Tally = [onW: number, onL: number, botW: number, botL: number]
 /** id: resumo da lista (`listId`). res: um placar por aparelho; cada aparelho só soma no dele, então juntar dois nunca perde nem repete partida. */
-export type Version = { id: string; at: number; leader: string | null; cards: Record<string, number>; res?: Record<string, Tally> }
-type List = Pick<Deck, 'leader' | 'cards'>
+export type Version = { id: string; at: number; leader: string | null; cards: Record<string, number>; parts?: Deck['parts']; res?: Record<string, Tally> }
+type List = Pick<Deck, 'leader' | 'cards' | 'parts'>
 export type Kind = 'all' | 'online' | 'robo'
 /** Partida terminada com uma lista. n = -1 desfaz uma que foi contada com outro resultado. */
 export type Played = { list: string; kind: 'online' | 'robo'; won: boolean; n: 1 | -1 }
@@ -26,9 +27,14 @@ const counts = (cards: Record<string, number>) => {
   return m
 }
 
+const rows = (cards: Record<string, number>, tag = '') => [...counts(cards)].map(([id, n]) => `${tag}${id}:${n}`).sort()
+
 /** O mesmo líder e as mesmas cartas dão o mesmo id, em qualquer ordem e com qualquer arte. */
 export function listId(d: List): string {
-  const s = [d.leader ? baseOf(d.leader) : '', ...[...counts(d.cards)].map(([id, n]) => `${id}:${n}`).sort()].join('|')
+  // Carta que só representa o deck (já contada nas cartas) não muda a lista. As outras partes entram com o nome na frente.
+  const leader = d.leader && !defOfDeck(d).lead.inside ? baseOf(d.leader) : ''
+  const others = Object.entries(d.parts ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))
+  const s = [leader, ...rows(d.cards), ...others.flatMap(([part, cards]) => rows(cards, `${part}/`))].join('|')
   // cyrb53: 53 bits bastam para dezenas de listas.
   let a = 0xdeadbeef
   let b = 0x41c6ce57
@@ -51,7 +57,7 @@ export function score(v: Version, kind: Kind = 'all') {
   return { wins, losses, games: wins + losses }
 }
 
-const complete = (v: Version) => !!v.leader && Object.values(v.cards).reduce((a, b) => a + b, 0) === 50
+const complete = (v: Version) => isFull(v)
 const byDate = (a: Version, b: Version) => a.at - b.at || (a.id < b.id ? -1 : 1)
 /** A que menos faz falta: menos partidas e, no empate, a mais antiga. */
 const leastUseful = (a: Version, b: Version) => score(a).games - score(b).games || a.at - b.at
@@ -66,12 +72,13 @@ function tidy(list: Version[], current: string): Version[] {
 
 /** Garante que a lista atual do deck está entre as versões. */
 export function trackVersion(d: Deck): Deck {
-  if (d.preset || (!d.leader && !Object.keys(d.cards).length)) return d
+  if (d.preset || (!d.leader && !Object.keys(allCards(d)).length)) return d
   const id = listId(d)
   const old = d.versions ?? []
   const cur = old.find((v) => v.id === id)
   // Mudou só a arte: a versão é a mesma, com as artes de agora.
-  const now: Version = { ...(cur ?? { id, at: d.updated }), leader: d.leader, cards: { ...d.cards } }
+  const now: Version = { ...(cur ?? { id, at: d.updated }), leader: d.leader, cards: { ...d.cards }, ...(d.parts && { parts: d.parts }) }
+  if (!d.parts) delete now.parts
   return { ...d, versions: tidy([...old.filter((v) => v !== cur), now], id) }
 }
 
@@ -146,8 +153,8 @@ export function deviceId(): string {
 export type Change = { id: string; n: number }
 /** O que muda de uma lista para outra. */
 export function diffLists(from: List, to: List): { leader: boolean; added: Change[]; removed: Change[] } {
-  const a = counts(from.cards)
-  const b = counts(to.cards)
+  const a = counts(allCards(from))
+  const b = counts(allCards(to))
   const added: Change[] = []
   const removed: Change[] = []
   for (const id of [...new Set([...a.keys(), ...b.keys()])].sort()) {
@@ -155,7 +162,7 @@ export function diffLists(from: List, to: List): { leader: boolean; added: Chang
     if (n > 0) added.push({ id, n })
     else if (n < 0) removed.push({ id, n: -n })
   }
-  return { leader: baseOf(from.leader ?? '') !== baseOf(to.leader ?? ''), added, removed }
+  return { leader: !defOfDeck(to).lead.inside && baseOf(from.leader ?? '') !== baseOf(to.leader ?? ''), added, removed }
 }
 
 /** Qual versão ganha mais, entre as que têm partidas suficientes. few: não há duas para comparar. */

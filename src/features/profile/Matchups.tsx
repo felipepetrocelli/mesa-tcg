@@ -1,3 +1,4 @@
+import { GAME, ONE_PIECE } from '../../games/current'
 import { useEffect, useMemo, useState } from 'react'
 import { bestAndWorst, foesOf, myLeaders, type MatchupRow } from '../../../shared/matchups'
 import { MIN_FOE, rateOf, type Foe } from '../../../shared/meta'
@@ -5,7 +6,7 @@ import { pick } from '../../i18n'
 import { CardImg } from '../../shared/CardImg'
 import { Tabs } from '../../shared/Tabs'
 import { call, type Session } from '../account/account'
-import { loadCatalog, type Card } from '../decks/cards'
+import { cardTag, loadCatalog, type Card } from '../decks/cards'
 import { NoteButton } from '../notes/NoteButton'
 import { loadStats, type StatRow } from './stats'
 import { DIGITAL_ON } from '../../shared/digital'
@@ -28,7 +29,7 @@ export function Matchups({ session }: { session: Session }) {
   const { token } = session
   useEffect(() => {
     let on = true
-    call<{ rows: MatchupRow[] }>('/api/matchups', { token }).then(
+    call<{ rows: MatchupRow[] }>(`/api/matchups?game=${GAME}`, { token }).then(
       (r) => on && setOnline(r.rows),
       (e: Error) => on && setErr(e.message),
     )
@@ -57,7 +58,7 @@ export function Matchups({ session }: { session: Session }) {
               </span>
               <span className="mu-who">
                 <strong translate="no">{name(f.id)}</strong>
-                <span className="muted small" translate="no">{f.id}</span>
+                <span className="muted small" translate="no">{cardTag(f.id, byId.get(f.id))}</span>
               </span>
               <span className="mu-rate">
                 <b>{pct(f)}%</b>
@@ -72,7 +73,7 @@ export function Matchups({ session }: { session: Session }) {
   )
   return (
     <section className="matchups">
-      <h3>Contra cada Líder</h3>
+      <h3>{ONE_PIECE ? 'Contra cada Líder' : 'Contra cada deck'}</h3>
       <div className="mu-filters">
         {(DIGITAL_ON || bot.length > 0) && (
           <Tabs
@@ -85,11 +86,11 @@ export function Matchups({ session }: { session: Session }) {
           />
         )}
         {leaders.length > 1 && (
-          <select value={mine} onChange={(e) => setMine(e.target.value)} aria-label="Meu Líder">
-            <option value="">Com todos os meus Líderes</option>
+          <select value={mine} onChange={(e) => setMine(e.target.value)} aria-label={ONE_PIECE ? 'Meu Líder' : 'Meu deck'}>
+            <option value="">{ONE_PIECE ? 'Com todos os meus Líderes' : 'Com todos os meus decks'}</option>
             {leaders.map((id) => (
               <option key={id} value={id} translate="no">
-                {name(id)} ({id})
+                {name(id)} ({cardTag(id, byId.get(id))})
               </option>
             ))}
           </select>
@@ -98,19 +99,19 @@ export function Matchups({ session }: { session: Session }) {
       {src === 'online' && err && <p className="error small">{err}</p>}
       {src === 'online' && !online && !err && <p className="muted small">Carregando…</p>}
       {rows && !foes.length && (
-        <p className="muted small">{src === 'bot' ? 'Nenhuma partida contra o robô terminada neste aparelho ainda.' : 'Nenhuma partida online com os dois Líderes ainda. Jogue com login para ver aqui contra quem você vai melhor.'}</p>
+        <p className="muted small">{src === 'bot' ? 'Nenhuma partida contra o robô terminada neste aparelho ainda.' : ONE_PIECE ? 'Nenhuma partida online com os dois Líderes ainda. Jogue com login para ver aqui contra quem você vai melhor.' : 'Nenhuma partida online com os dois decks identificados ainda. Escolha no montador a carta que representa o seu deck e jogue com login.'}</p>
       )}
       {foes.length > 0 && (
         <>
           <div className="mu-cols">
-            {column('Você mais ganha', best, 'Nenhum Líder por enquanto.', 'good')}
-            {column('Você mais perde', worst, 'Nenhum Líder por enquanto.', 'bad')}
+            {column('Você mais ganha', best, ONE_PIECE ? 'Nenhum Líder por enquanto.' : 'Nenhum deck por enquanto.', 'good')}
+            {column('Você mais perde', worst, ONE_PIECE ? 'Nenhum Líder por enquanto.' : 'Nenhum deck por enquanto.', 'bad')}
           </div>
           <p className="muted small">
-            {src === 'bot' ? `Entram aqui os Líderes que você enfrentou pelo menos ${MIN_FOE} vezes. São as partidas deste aparelho.` : `Entram aqui os Líderes que você enfrentou pelo menos ${MIN_FOE} vezes. Só você vê.`}
+            {src === 'bot' ? `Entram aqui os Líderes que você enfrentou pelo menos ${MIN_FOE} vezes. São as partidas deste aparelho.` : `Entram aqui os ${ONE_PIECE ? 'Líderes' : 'decks'} que você enfrentou pelo menos ${MIN_FOE} vezes. Só você vê.`}
           </p>
           <button className="small-btn" aria-expanded={all} onClick={() => setAll(!all)}>
-            {all ? 'Esconder a lista' : `Ver todos os Líderes (${foes.length})`}
+            {all ? 'Esconder a lista' : `Ver todos os ${ONE_PIECE ? 'Líderes' : 'decks'} (${foes.length})`}
           </button>
           {all && (
             <table className="stats-table">
@@ -127,7 +128,7 @@ export function Matchups({ session }: { session: Session }) {
                 {foes.map((f) => (
                   <tr key={f.id}>
                     <td data-card-id={f.id}>
-                      <span translate="no">{name(f.id)}</span> {byId.has(f.id) && <span className="muted small" translate="no">{f.id}</span>}
+                      <span translate="no">{name(f.id)}</span> {byId.has(f.id) && <span className="muted small" translate="no">{cardTag(f.id, byId.get(f.id))}</span>}
                     </td>
                     <td>{f.wins}</td>
                     <td>{f.losses}</td>

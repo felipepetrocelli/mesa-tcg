@@ -21,7 +21,7 @@ export function usePreloadCards(s: VState | null) {
       im.referrerPolicy = 'no-referrer'
       im.fetchPriority = 'low'
       im.onload = im.onerror = next
-      im.src = englishImg(id)
+      im.src = englishImg(id) ?? ''
     }
     // Deixa a mão e a mesa carregarem primeiro.
     const t = setTimeout(next, 1500)

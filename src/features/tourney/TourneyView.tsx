@@ -1,3 +1,6 @@
+import { GAME_NAMES, gameTag, toGame } from '../../../shared/games'
+import { G, PLAYABLE } from '../../games'
+import { GAME, setGame } from '../../games/current'
 import { Dialog } from '../../shared/Dialog'
 import { Icon } from '../../shared/Icon'
 import { LOCALE, pick, tr } from '../../i18n'
@@ -211,6 +214,14 @@ export function TourneyView(p: Props) {
         {err && <p className="tn-err">{err}</p>}
         {!code && <Start myName={myName} setMyName={setMyName} id={ids[0]} group={p.group} onOpen={(c) => setCode(c)} />}
         {code && !t && !err && <p className="muted">Carregando o torneio…</p>}
+        {code && t && toGame(t.game) !== GAME && (
+          <p className="resume-bar small">
+            <span>Este torneio é de {GAME_NAMES[toGame(t.game)]}. Mude o jogo do app para jogar.</span>
+            <button className="primary" onClick={() => setGame(toGame(t.game), { torneio: code })}>
+              Mudar para {GAME_NAMES[toGame(t.game)]}
+            </button>
+          </p>
+        )}
         {code && t && t.status === 'lobby' && (
           <Lobby
             t={t}
@@ -243,8 +254,8 @@ export function TourneyView(p: Props) {
             report={report}
             invite={invite}
             copied={copied}
-            ready={p.ready}
-            notReadyText={p.notReadyText}
+            ready={p.ready && toGame(t.game) === GAME}
+            notReadyText={toGame(t.game) === GAME ? p.notReadyText : `Este torneio é de ${GAME_NAMES[toGame(t.game)]}.`}
             onPlay={(r, m, host, room) => {
               setCurMatch({ code, r, m, room, me, ...(t.best === 3 && { g: t.rounds[r][m].g ?? [0, 0] }) })
               p.onPlay(room, host)
@@ -281,7 +292,7 @@ function Start({ myName, setMyName, id, group, onOpen }: { id: string; myName: s
     setBusy(true)
     setErr(null)
     try {
-      const t = newLobby(name.trim() || 'Torneio', format, myName.trim(), id, roundMin, best)
+      const t = { ...newLobby(name.trim() || 'Torneio', format, myName.trim(), id, roundMin, best), ...gameTag(GAME) }
       const code = await createRemote(t)
       rememberTourney(code, t.name)
       await group?.add(code, when ? new Date(when).getTime() : null)
@@ -295,6 +306,7 @@ function Start({ myName, setMyName, id, group, onOpen }: { id: string; myName: s
     <div className="tn-start">
       <section className="panel">
         <h3>Criar torneio</h3>
+        {PLAYABLE.length > 1 && <p className="muted small">Torneio de {G.short}, o jogo que você escolheu na tela inicial.</p>}
         {group && (
           <p className="small">
             <b translate="no">{group.name}</b> · <span>Os membros recebem um aviso e entram pela página do grupo.</span>

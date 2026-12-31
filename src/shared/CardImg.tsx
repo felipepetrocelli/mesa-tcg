@@ -1,10 +1,37 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { gameOfCard } from '../../shared/games'
 import { categoryPt, colorPt } from '../features/decks/cardText'
-import { fallbackImgs, loadCatalog, type Card } from '../features/decks/cards'
+import { cardFacts, cardTag, fallbackImgs, loadCatalog, type Card } from '../features/decks/cards'
+import { gameData } from '../games'
+import { GAME } from '../games/current'
 import { LANG } from '../i18n'
-import { OFFICIAL_ART, officialUrl } from './officialArt'
+import { officialUrl } from './officialArt'
 
 type Props = { id: string; src?: string; alt: string; className?: string; card?: Card }
+
+/** Cor de cada tipo de carta do jogo escolhido, para a carta desenhada em texto. */
+let tints: Map<string, string> | null = null
+/** Carta de outro jogo desenhada em texto: a janela dela leva ao site oficial. */
+function TextCard({ card, className }: { card: Card; className?: string }) {
+  const [, ready] = useState(false)
+  useEffect(() => {
+    if (!tints)
+      gameData().then((d) => {
+        tints ??= new Map(d.colors.list.map(([v, , css]) => [v, css]))
+        ready(true)
+      }, () => {})
+  }, [])
+  const tint = gameOfCard(card.id) === GAME ? tints?.get(card.colors[0]) : undefined
+  return (
+    <div className={`text-card game ${className ?? ''}`} style={{ '--tint': tint } as CSSProperties}>
+      <div className="tc-name">{card.name}</div>
+      <div className="tc-meta">
+        {cardFacts(card)?.slice(0, 3).map(([k, v]) => <span key={k}>{/^\d+$/.test(v) ? `${k} ${v}` : v}</span>)}
+      </div>
+      <div className="tc-id">{cardTag(card.id, card)}</div>
+    </div>
+  )
+}
 
 const TINT: Record<string, string> = { Red: '#d8453b', Green: '#2f9e62', Blue: '#2f7fd0', Purple: '#8a4fc9', Black: '#8a8f9c', Yellow: '#e0b934' }
 
@@ -45,10 +72,11 @@ function DrawnById({ id, alt, className, card }: Props) {
     }
   }, [id, card])
   const c = card ?? found
+  if (c && gameOfCard(c.id) !== 'onepiece') return <TextCard card={c} className={className} />
   return c ? <DrawnCard card={c} className={className} /> : <div className={`img-missing ${className ?? ''}`}>{alt || id}</div>
 }
 
-/** Link para a carta no site oficial, onde ficam a imagem e o texto. */
+/** Link para a carta de One Piece no site oficial, onde ficam a imagem e o texto. */
 export function OfficialLink({ id }: { id: string }) {
   return (
     <a className="official-link small" href={officialUrl(id)} target="_blank" rel="noopener noreferrer">
@@ -57,16 +85,11 @@ export function OfficialLink({ id }: { id: string }) {
   )
 }
 
-/** A carta na tela: desenhada pelo app ou, com OFFICIAL_ART, a imagem oficial em inglês. */
-export function CardImg(p: Props) {
-  return OFFICIAL_ART ? <Photo {...p} /> : <DrawnById {...p} />
-}
-
-/** Imagem oficial em inglês; se nenhuma fonte carregar, a carta desenhada. */
-function Photo({ id, alt, className, card }: Props) {
+/** A carta na tela: a imagem em inglês ou, se o jogo não mostra fotos ou nenhuma carregou, a carta desenhada pelo app. */
+export function CardImg({ id, alt, className, card }: Props) {
   const urls = useMemo(() => fallbackImgs(id), [id])
   const [n, setN] = useState(0)
-  if (n >= urls.length) return card ? <DrawnCard card={card} className={className} /> : <div className={`img-missing ${className ?? ''}`}>{alt}</div>
+  if (n >= urls.length) return <DrawnById id={id} alt={alt} className={className} card={card} />
   return (
     <img
       className={className}

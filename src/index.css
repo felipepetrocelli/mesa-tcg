@@ -190,6 +190,13 @@ button.on { background: var(--accent-2); color: #111; border-color: var(--accent
 .tc-top { display: flex; justify-content: space-between; font-weight: 800; font-size: 12cqw; }
 .tc-name { font-weight: 700; font-size: 9cqw; line-height: 1.15; margin-top: auto; }
 .tc-meta, .tc-id { font-size: 7cqw; color: var(--muted); }
+/* Jogos sem foto das cartas: nome grande e a cor do tipo. O código fica no pé da carta, com espaço para o contador. */
+.text-card.game { --c: var(--tint, #8a94a8); display: flex !important; gap: 0; border-color: var(--c); text-align: left; background: linear-gradient(170deg, color-mix(in srgb, var(--c) 42%, #141b2b), #141b2b 70%); }
+.text-card.game .tc-name { margin-top: 0; font-size: 15cqw; line-height: 1.1; overflow-wrap: anywhere; }
+.text-card.game .tc-meta { margin-top: 5cqw; display: flex; flex-direction: column; gap: 1cqw; font-size: 12cqw; line-height: 1.2; color: var(--text); }
+.text-card.game .tc-id { margin-top: auto; font-size: 12cqw; font-weight: 700; color: var(--text); }
+/* O aviso de carta que não vale não cobre o nome. */
+:is(.db-card, .db-dcard):has(.text-card:is(.game, .drawn)) .db-ban { top: 60%; }
 /* Carta desenhada pelo app: letra grande, porque quase sempre aparece pequena. */
 .text-card.drawn { display: flex !important; gap: 0; padding: 6%; text-align: left; line-height: 1.12; }
 .text-card.drawn .tc-top { font-size: 15cqw; min-height: 1em; }

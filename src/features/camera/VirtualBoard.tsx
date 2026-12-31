@@ -1,7 +1,10 @@
 import type { Tracked } from './useRecognition'
-import type { Card } from '../decks/cards'
+import { cardTag, type Card } from '../decks/cards'
 import type { PlayerState } from '../../shared/types'
-import { FACELESS, ZONES, zoneAt, type ZoneId } from './zones'
+import { G } from '../../games'
+import { ONE_PIECE } from '../../games/current'
+import { counterValue } from '../game/counters'
+import { FACELESS, PILES, ZONES, zoneAt, type ZoneId } from './zones'
 import { CardImg } from '../../shared/CardImg'
 
 type Props = {
@@ -19,7 +22,7 @@ export function VirtualBoard({ tracks, size, player, onFocus }: Props) {
     const cy = (t.quad[0].y + t.quad[2].y) / 2 / size.h
     const z = zoneAt(cx, cy)
     if (!z) continue
-    // Nas zonas de DON!!, deck e lixo não identificamos a carta: só contamos.
+    // Nas zonas sem leitura (DON!!, deck, lixo) não identificamos a carta: só contamos.
     if (!t.card && !FACELESS.has(z)) continue
     const list = byZone.get(z) ?? []
     list.push(t)
@@ -29,7 +32,8 @@ export function VirtualBoard({ tracks, size, player, onFocus }: Props) {
 
   const extra = (id: ZoneId) => {
     if (!player) return null
-    if (id === 'life') return <span className="zone-count">{player.life}</span>
+    const i = G.counters.findIndex((c) => (c.zone ?? c.id) === id)
+    if (i >= 0) return <span className="zone-count">{counterValue(player, G.counters[i])}</span>
     if (id === 'cost') return <span className="zone-count">{player.donActive} ativos / {player.don}</span>
     return null
   }
@@ -38,7 +42,7 @@ export function VirtualBoard({ tracks, size, player, onFocus }: Props) {
     <div className="vboard panel">
       <div className="vboard-head">
         <strong>Tabuleiro virtual</strong>
-        <span className="muted small">montado pela câmera do oponente; cartas deitadas = descansadas</span>
+        <span className="muted small">{ONE_PIECE ? 'montado pela câmera do oponente; cartas deitadas = descansadas' : 'montado pela câmera do oponente'}</span>
       </div>
       <div className="vboard-mat">
         {ZONES.map((z) => (
@@ -56,7 +60,7 @@ export function VirtualBoard({ tracks, size, player, onFocus }: Props) {
                     DON!!
                   </span>
                 ))}
-              {(z.id === 'donDeck' || z.id === 'deck' || z.id === 'trash') && (byZone.get(z.id)?.length ?? 0) > 0 && (
+              {(z.id === 'donDeck' || PILES.has(z.id)) && (byZone.get(z.id)?.length ?? 0) > 0 && (
                 z.id === 'donDeck' ? <div className="don-back">DON!!</div> : <div className="vback small-back" />
               )}
               {!FACELESS.has(z.id) && (byZone.get(z.id) ?? []).map((t) => (
@@ -64,7 +68,7 @@ export function VirtualBoard({ tracks, size, player, onFocus }: Props) {
                   key={t.key}
                   data-card-id={t.card!.id}
                   className={`vcard ${t.landscape ? 'rested' : ''} ${t.confident ? '' : 'maybe'}`}
-                  title={`${t.card!.name} (${t.card!.id})${t.landscape ? ' · descansada' : ''}`}
+                  title={`${t.card!.name} (${cardTag(t.card!.id, t.card!)})${t.landscape && ONE_PIECE ? ' · descansada' : ''}`}
                   onClick={() => onFocus(t.card!)}
                 >
                   <CardImg id={t.card!.id} alt={t.card!.name} card={t.card!} />

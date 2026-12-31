@@ -1,5 +1,7 @@
 /** Novidades do app (src/app/news.ts). */
 export default {
+  'Pokémon TCG no app': 'Pokémon TCG in the app',
+  'Escolha Pokémon no topo da tela inicial: decks, coleção e partida pela câmera, com prêmios, dano e condições especiais': 'Choose Pokémon at the top of the home screen: decks, collection and matches on camera, with Prize cards, damage and Special Conditions',
   'Cartas sem a arte oficial': 'Cards without the official art',
   'Cada carta mostra nome, código e números. A imagem e o texto ficam no site oficial: abra a carta e toque no link': 'Each card shows its name, code and numbers. The image and text are on the official site: open the card and tap the link',
   'Agora só com cartas físicas': 'Physical cards only now',

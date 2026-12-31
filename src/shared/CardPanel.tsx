@@ -1,9 +1,9 @@
 import { KeywordHelp } from '../features/game/RulesView'
 import { useEffect, useState } from 'react'
-import { keywordText, loadDetail, type Card, type CardDetail } from '../features/decks/cards'
+import { cardFacts, cardTag, hasText, keywordText, loadDetail, type Card, type CardDetail } from '../features/decks/cards'
 import { categoryPt, colorPt } from '../features/decks/cardText'
+import { CardFacts } from './CardFacts'
 import { CardImg, OfficialLink } from './CardImg'
-import { OFFICIAL_ART } from './officialArt'
 import { CardLangFlags, useCardLang, useCardText } from './cardLang'
 
 type Props = {
@@ -20,23 +20,32 @@ export function CardPanel({ focus, recent, onFocus, onCorrect }: Props) {
 
   useEffect(() => {
     setDetail(null)
-    if (OFFICIAL_ART && focus) loadDetail(focus).then((d) => d.id === focus.id && setDetail(d))
+    if (focus && hasText(focus)) loadDetail(focus).then((d) => d.id === focus.id && setDetail(d))
   }, [focus])
 
+  /** Carta de outro jogo: os dados vêm do registro. */
+  const other = !!focus && cardFacts(focus) !== null
   return (
     <div className="card-panel panel">
       {focus ? (
         <>
           <CardImg key={focus.id} id={focus.id} alt={focus.name} className="card-big" card={focus} />
           <div className="card-info">
-            <strong>{focus.name}</strong>
-            <span className="muted small">
-              {focus.id} · {pt ? categoryPt(focus.category) : focus.category} · {focus.colors.map((c) => (pt ? colorPt(c) : c)).join('/')}
-              {focus.cost != null ? ` · custo ${focus.cost}` : ''}
-              {focus.power != null ? ` · ${focus.power}` : ''}
-              {focus.counter != null ? ` · counter +${focus.counter}` : ''}
-            </span>
-            {OFFICIAL_ART ? <CardLangFlags /> : <OfficialLink id={focus.id} />}
+            <strong>{pt ? focus.name : (focus.enName ?? focus.name)}</strong>
+            {other ? (
+              <>
+                <span className="muted small">{cardTag(focus.id, focus)}</span>
+                <CardFacts card={focus} className="card-facts" />
+              </>
+            ) : (
+              <span className="muted small">
+                {focus.id} · {pt ? categoryPt(focus.category) : focus.category} · {focus.colors.map((c) => (pt ? colorPt(c) : c)).join('/')}
+                {focus.cost != null ? ` · custo ${focus.cost}` : ''}
+                {focus.power != null ? ` · ${focus.power}` : ''}
+                {focus.counter != null ? ` · counter +${focus.counter}` : ''}
+              </span>
+            )}
+            {hasText(focus) ? <CardLangFlags /> : !other && <OfficialLink id={focus.id} />}
             {detail?.effect && detail.effect !== '-' && <p className="effect" translate="no">{tr(detail.effect)}</p>}
             {onCorrect && (
               <button className="small-btn" onClick={onCorrect}>
@@ -48,8 +57,8 @@ export function CardPanel({ focus, recent, onFocus, onCorrect }: Props) {
                 <strong>Trigger:</strong> {tr(detail.trigger.replace(/^\s*\[Trigger\]\s*/, ''))}
               </p>
             )}
-            {!OFFICIAL_ART && <KeywordHelp text={keywordText(focus)} />}
-            {detail && <KeywordHelp text={`${detail.effect ?? ''} ${detail.trigger ? '[Trigger]' : ''}`} />}
+            {!other && !hasText(focus) && <KeywordHelp text={keywordText(focus)} />}
+            {detail && !other && <KeywordHelp text={`${detail.effect ?? ''} ${detail.trigger ? '[Trigger]' : ''}`} />}
           </div>
         </>
       ) : (

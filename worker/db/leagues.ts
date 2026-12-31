@@ -1,3 +1,4 @@
+import type { GameId } from '../../shared/games.ts'
 import type { League, LeagueSummary } from '../../shared/league.ts'
 import type { Db } from './open.ts'
 import type { LossRow } from './versus.ts'
@@ -9,8 +10,8 @@ const sql = (db: Db) => {
 }
 
 /** null: criada; '': código já usado; senão, a mensagem para o jogador. */
-export const createLeague = (db: Db, code: string, owner: string, name: string, weeks: number, perPair: number, bestOf: 1 | 3) =>
-  sql(db)<string | null>('league_create', { p_code: code, p_owner: owner, p_name: name, p_weeks: weeks, p_per_pair: perPair, p_best_of: bestOf })
+export const createLeague = (db: Db, code: string, owner: string, name: string, weeks: number, perPair: number, bestOf: 1 | 3, game: GameId) =>
+  sql(db)<string | null>('league_create', { p_code: code, p_owner: owner, p_name: name, p_weeks: weeks, p_per_pair: perPair, p_best_of: bestOf, p_game: game })
 /** null: entrou; senão, a mensagem para o jogador. */
 export const joinLeague = (db: Db, code: string, user: string) => sql(db)<string | null>('league_join', { p_code: code, p_name: user })
 /** null: a liga não existe ou a conta não participa. */
@@ -24,7 +25,7 @@ export const removeLeagueGame = (db: Db, code: string, by: string, id: number) =
 export const addManualLoss = async (db: Db, code: string, loser: string, winner: string, bo3?: 0 | 1) =>
   (await sql(db)<string[]>('league_loss', { p_loser: loser, p_winner: winner, p_row: { at: Date.now(), bo3 }, p_code: code })).length > 0
 
-/** Fim de partida no app, contado por quem perdeu: entra em todas as ligas da dupla. Devolve os nomes delas.
+/** Fim de partida no app, contado por quem perdeu: entra em todas as ligas da dupla nesse jogo. Devolve os nomes delas.
  * Uma falha aqui não pode derrubar o perfil e o ranking, que já foram gravados. */
 export async function addLeagueLoss(db: Db, loser: string, winner: string, row: LossRow): Promise<string[]> {
   if (!db.sql) return []

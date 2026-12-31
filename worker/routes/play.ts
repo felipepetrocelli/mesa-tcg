@@ -1,3 +1,4 @@
+import { gameQuery, toGame } from '../../shared/games.ts'
 import { fail, json } from '../core/http.ts'
 import type { AuthCtx, Ctx, Route } from '../core/router.ts'
 import { cleanId } from '../core/validate.ts'
@@ -8,7 +9,7 @@ import { statsStub } from '../durable/stats.ts'
 import { MAX_TOURNEY, tourneyCode } from '../durable/tournament.ts'
 import { sendPush } from '../services/push.ts'
 
-type TourneyData = { name?: string; rounds?: unknown[]; status?: string; owner?: string; pids?: string[] }
+type TourneyData = { name?: string; rounds?: unknown[]; status?: string; owner?: string; pids?: string[]; game?: string }
 
 /** Contas do torneio ("u:conta"): é por elas que o app reconhece a pessoa em qualquer aparelho. */
 const accountsOf = (t?: TourneyData | null) => [t?.owner, ...(Array.isArray(t?.pids) ? t.pids : [])].filter((p): p is string => typeof p === 'string' && p.startsWith('u:'))
@@ -40,7 +41,7 @@ export const publicRoutes: Route<Ctx>[] = [
       const r = await queueFetch(env, req, await sessionUser(env, req))
       const { pair, ...d } = (await r.json()) as { pair?: Pair; code: string }
       // Se o ranking falhar, a partida acontece do mesmo jeito, só não vale pontos.
-      if (pair) await openRanked(env, d.code, pair.users, pair.names).catch((e: Error) => console.error(`Ranking: ${e.message}`))
+      if (pair) await openRanked(env, d.code, pair.users, pair.names, pair.game).catch((e: Error) => console.error(`Ranking: ${e.message}`))
       return json(d, r.status)
     },
   },
@@ -91,7 +92,7 @@ export const publicRoutes: Route<Ctx>[] = [
         const me = cleanId(req.headers.get('x-cid'))
         const to = (a?.pids ?? []).filter((p) => typeof p === 'string' && !p.startsWith('bot:') && p !== me && p !== `u:${user}`).map((p) => (p.startsWith('u:') ? `user:${p.slice(2)}` : `cid:${cleanId(p)}`))
         if (a && b && to.length && nr > (b.rounds?.length ?? 0))
-          await sendPush(env.DB, to, { title: `Rodada ${nr} começou`, body: `Torneio "${a.name ?? ''}": sua mesa está pronta.`, url: `/?torneio=${code}`, tag: `t${code}` }, origin)
+          await sendPush(env.DB, to, { title: `Rodada ${nr} começou`, body: `Torneio "${a.name ?? ''}": sua mesa está pronta.`, url: `/?torneio=${code}${gameQuery(toGame(a.game))}`, tag: `t${code}` }, origin)
       }
       return r
     },

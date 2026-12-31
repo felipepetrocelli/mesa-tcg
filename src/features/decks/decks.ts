@@ -1,9 +1,10 @@
 import type { Card } from './cards'
 import { decodeDeckCode, encodeDeckCode } from './deckCode'
 import { BASE } from '../account/account'
+import type { GameId } from '../../../shared/games'
 import type { Version } from './versions'
 
-export type Deck = { name: string; leader: string | null; cards: Record<string, number>; updated: number; preset?: boolean; /** Deck do modo selado: 40 cartas, qualquer cor, sem limite de cópias. Fica fora de "Meus decks". */ sealed?: true; /** Amigos podem ver e copiar. */ public?: boolean; /** Aparece na página pública do jogador (/j/nome), para qualquer pessoa. */ page?: boolean; /** Listas que o deck já teve, com o placar de cada uma (`versions.ts`). */ versions?: Version[] }
+export type Deck = { name: string; /** Jogo do deck; sem isto = One Piece. */ game?: GameId; /** Partes além da principal (reserva, deck extra, runas): GameDef.parts. */ parts?: Record<string, Record<string, number>>; leader: string | null; cards: Record<string, number>; updated: number; preset?: boolean; /** Deck do modo selado: 40 cartas, qualquer cor, sem limite de cópias. Fica fora de "Meus decks". */ sealed?: true; /** Amigos podem ver e copiar. */ public?: boolean; /** Aparece na página pública do jogador (/j/nome), para qualquer pessoa. */ page?: boolean; /** Listas que o deck já teve, com o placar de cada uma (`versions.ts`). */ versions?: Version[] }
 
 /** Montado e guardado pelo jogador (não é deck pronto nem selado). */
 export const isMine = (d: Deck) => !d.preset && !d.sealed
@@ -183,6 +184,9 @@ export function deckToText(d: Deck): string {
   return lines.join('\n')
 }
 
+export { decksOf, mergeDecks, gameOfDeck, partCards, partSize, withPart, allCards, isFull } from './deckParts'
+
+/** Cartas da parte principal. As outras partes: `partSize`. */
 export const deckSize = (d: Pick<Deck, 'cards'>) => Object.values(d.cards).reduce((a, b) => a + b, 0)
 
 const fixId = (id: string) => id.toUpperCase().replace(/_([A-Z0-9]+)$/, (_, x: string) => '_' + x.toLowerCase())

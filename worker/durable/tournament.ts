@@ -1,3 +1,4 @@
+import { gameTag, toGame } from '../../shared/games.ts'
 import type { DOState } from '../core/env.ts'
 import { fail, json } from '../core/http.ts'
 
@@ -12,7 +13,7 @@ export function tourneyCode() {
   return s
 }
 
-/** Um torneio (um Durable Object por código): guarda { v, data } e só aceita mudança feita sobre a versão atual. */
+/** Um torneio (um Durable Object por código): guarda { v, data } e só aceita mudança feita sobre a versão atual. O jogo (`data.game`, só quando não é One Piece) é o da criação. */
 export class Tournament {
   state: DOState
   constructor(state: DOState) {
@@ -29,7 +30,7 @@ export class Tournament {
     if (create ? !!cur : !cur) return fail(create ? 'Código em uso.' : 'Torneio não encontrado.', create ? 409 : 404)
     if (cur && b.v !== cur.v) return json(cur, 409)
     if (!b.data || typeof b.data !== 'object') return fail('Torneio inválido.')
-    const next = { v: (cur?.v ?? 0) + 1, data: b.data }
+    const next = { v: (cur?.v ?? 0) + 1, data: { ...b.data, game: undefined, ...gameTag(toGame(((cur?.data ?? b.data) as { game?: unknown }).game)) } }
     await this.state.storage.put('t', next)
     return json(next)
   }

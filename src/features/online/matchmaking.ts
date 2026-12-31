@@ -1,5 +1,8 @@
 /** Partida rápida: entra na fila do servidor e é pareado com outra pessoa no mesmo modo. */
 import { tr } from '../../i18n'
+import { gameTag } from '../../../shared/games'
+import { G } from '../../games'
+import { GAME } from '../../games/current'
 import { BASE } from '../account/account'
 import { clientId } from '../tourney/tourney'
 import { newRoomCode, normalizeCode } from './room'
@@ -41,7 +44,7 @@ export function findOpponent(name: string, mode: Mode, onUpdate: (waiting: numbe
         const headers: Record<string, string> = { 'content-type': 'application/json' }
         // A fila lembra da conta por 20 s: só manda a sessão ao entrar ou depois de uma pausa (menos leituras no servidor).
         if (token && Date.now() - lastOk > 15_000) headers.authorization = `Bearer ${token}`
-        const r = await fetch(`${BASE}/api/queue`, { method: 'POST', headers, body: JSON.stringify({ id, name, mode, code, cid: clientId(), avoid }) })
+        const r = await fetch(`${BASE}/api/queue`, { method: 'POST', headers, body: JSON.stringify({ id, name, mode, ...gameTag(GAME), code, cid: clientId(), avoid }) })
         const d = (await r.json()) as QueueResult & { error?: string }
         if (stop) return reject(new Error('cancelado'))
         // Suspenso: não adianta tentar de novo.
@@ -66,7 +69,7 @@ export function findOpponent(name: string, mode: Mode, onUpdate: (waiting: numbe
 
 /** Convite: link da sala para mandar a um amigo (WhatsApp, etc.). */
 export async function shareInvite(url: string, code: string, isFile: boolean): Promise<'shared' | 'copied'> {
-  const text = tr(isFile ? `Vamos jogar no Playmat Live! Código da sala: ${code}` : `Vamos jogar One Piece Card Game no Playmat Live! Entre na minha sala: ${url}`)
+  const text = tr(isFile ? `Vamos jogar no Playmat Live! Código da sala: ${code}` : `Vamos jogar ${G.name} no Playmat Live! Entre na minha sala: ${url}`)
   const nav = navigator as Navigator & { share?: (d: { title?: string; text?: string; url?: string }) => Promise<void> }
   if (nav.share) {
     try {

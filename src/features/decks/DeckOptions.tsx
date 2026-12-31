@@ -1,3 +1,4 @@
+import { ONE_PIECE } from '../../games/current'
 import { PRESETS_UPDATED } from '../../data/presetDecks'
 import { deckSize, isMine, type Deck } from './decks'
 import { DIGITAL_ON } from '../../shared/digital'
@@ -6,7 +7,7 @@ import { DIGITAL_ON } from '../../shared/digital'
 export function DeckOptions({ decks }: { decks: Deck[] }) {
   const mine = decks.map((d, i) => [d, i] as const).filter(([d]) => isMine(d))
   const sealed = decks.map((d, i) => [d, i] as const).filter(([d]) => d.sealed)
-  const ready = decks.map((d, i) => [d, i] as const).filter(([d]) => d.preset)
+  const ready = decks.map((d, i) => [d, i] as const).filter(([d]) => d.preset && ONE_PIECE)
   const opt = ([d, i]: readonly [Deck, number]) => (
     <option key={i} value={i}>
       {d.name} ({deckSize(d)} cartas)

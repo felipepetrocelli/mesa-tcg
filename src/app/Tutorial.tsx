@@ -1,3 +1,5 @@
+import { G, PLAYABLE } from '../games'
+import { ONE_PIECE } from '../games/current'
 import { SMOOTH } from '../shared/motion'
 import { DIGITAL_ON } from '../shared/digital'
 import { Icon } from '../shared/Icon'
@@ -67,7 +69,8 @@ const DIGITAL_LOBBY_STEPS: TutStep[] = [
 ]
 
 const CAM_LOBBY_STEPS: TutStep[] = [
-  { title: 'Bem-vindo ao Playmat Live', text: 'Aqui você joga One Piece Card Game pela internet com as suas cartas físicas: aponte a câmera para o playmat, e o seu oponente vê a sua mesa.' },
+  { title: 'Bem-vindo ao Playmat Live', text: `Aqui você joga ${G.name} pela internet com as suas cartas físicas: aponte a câmera para o playmat, e o seu oponente vê a sua mesa.` },
+  ...(PLAYABLE.length > 1 ? [{ title: 'Qual jogo', sel: '.game-pick', text: 'Escolha aqui o seu jogo. Decks, coleção, marcadores e regras mudam junto; o que você guardou nos outros jogos continua lá.' }] : []),
   { title: '1 · Seu nome', sel: '.lp-prep', text: 'Digite o nome que os outros vão ver. Se você entrar na sua conta (no alto da tela), o nome da conta já vem preenchido.' },
   { title: '2 · Seu deck', sel: '.lp-deck', text: 'Em "Meus decks", monte a lista do deck que está na sua mesa ou importe de outro site, e escolha aqui. A câmera do oponente procura primeiro as cartas dessa lista.' },
   { title: 'Sua câmera', sel: '.lp-cam', text: 'Aponte a câmera de cima para o playmat, com boa luz e sem reflexo nos sleeves. O "Assistente de câmera" ajuda a encaixar a mesa na imagem.' },
@@ -81,8 +84,12 @@ export const LOBBY_STEPS = DIGITAL_ON ? DIGITAL_LOBBY_STEPS : CAM_LOBBY_STEPS
 export const CAM_STEPS: TutStep[] = [
   { title: 'As duas mesas', text: 'Em cima fica a mesa do oponente; embaixo, a sua, como ele vê. Clique numa carta reconhecida no vídeo para ver os dados dela e o link da carta oficial.' },
   { title: 'Quem começa', sel: '.game-float', text: 'Clique em "Jogar dados": quem tirar o maior escolhe quem começa. Depois, cada um compra a mão inicial na própria mesa.' },
-  { title: 'Vida e DON!!', sel: '.my-cam .half-head', text: 'Ajuste a Vida e os DON!! nos contadores ao lado do seu nome: o oponente vê na hora. Os DON!! do turno entram sozinhos quando a sua vez começa.' },
-  { title: 'Marcadores', text: 'Efeito que muda o poder? Escolha um marcador no painel e clique na carta, na sua mesa ou na do oponente.' },
+  ONE_PIECE
+    ? { title: 'Vida e DON!!', sel: '.my-cam .half-head', text: 'Ajuste a Vida e os DON!! nos contadores ao lado do seu nome: o oponente vê na hora. Os DON!! do turno entram sozinhos quando a sua vez começa.' }
+    : { title: G.counters[0].label, sel: '.my-cam .half-head', text: 'O contador fica ao lado do seu nome: mude o seu quando precisar, e o oponente vê na hora.' },
+  ONE_PIECE
+    ? { title: 'Marcadores', text: 'Efeito que muda o poder? Escolha um marcador no painel e clique na carta, na sua mesa ou na do oponente.' }
+    : { title: 'Marcadores', text: 'Escolha um marcador no painel e clique na carta, na sua mesa ou na do oponente. Os dois veem o marcador em cima dela.' },
   { title: 'Passar o turno', sel: '.turnbar', text: 'Quando terminar, clique em "Passar turno". O oponente recebe um aviso.' },
   { title: 'Fim da partida', sel: '.mp-end', text: 'Perdeu? Clique em "Desistir" para o resultado ficar registrado. Se fechar a aba sem querer, abra o site de novo e clique em "Voltar à partida".' },
 ]

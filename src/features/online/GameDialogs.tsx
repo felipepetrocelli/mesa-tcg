@@ -112,8 +112,8 @@ export function OppCardMenu({ m, name, atkWhy, onClose, onAttack, onEffect }: { 
   )
 }
 
-export type GameReq = { kind: 'rematch' | 'undo' | 'bo3'; from: 'me' | 'opp'; text?: string }
-export const REQ_NAME = { rematch: 'revanche (jogar de novo)', undo: 'desfazer a última ação', bo3: 'uma melhor de 3' } as const
+export type GameReq = { kind: keyof typeof REQ_NAME; from: 'me' | 'opp'; text?: string }
+export const REQ_NAME = { rematch: 'revanche (jogar de novo)', undo: 'desfazer a última ação', bo3: 'uma melhor de 3', win: 'para confirmar que venceu a partida' } as const
 
 /** Pedido de revanche ou de desfazer: quem pediu espera, o outro aceita ou recusa. */
 export function ReqBar({ req, oppName, onAnswer, onCancel }: { req: GameReq | null; oppName: string; onAnswer: (yes: boolean) => void; onCancel: () => void }) {

@@ -1,7 +1,7 @@
 import type { IconName } from '../shared/Icon'
 
 /** Para onde o botão da novidade leva (a tela inicial sabe abrir cada um). */
-export type NewsGo = 'online' | 'robo' | 'treino' | 'desafio' | 'visual' | 'decks' | 'colecao' | 'cartas' | 'meta' | 'destaques' | 'liga' | 'historico' | 'missoes' | 'desafiar' | 'grupos' | 'perfil' | 'agenda' | 'confrontos' | 'aulas' | 'selado' | 'anotacoes'
+export type NewsGo = 'online' | 'jogo' | 'robo' | 'treino' | 'desafio' | 'visual' | 'decks' | 'colecao' | 'cartas' | 'meta' | 'destaques' | 'liga' | 'historico' | 'missoes' | 'desafiar' | 'grupos' | 'perfil' | 'agenda' | 'confrontos' | 'aulas' | 'selado' | 'anotacoes'
 export type NewsItem = {
   /** Fica salvo no navegador de quem já viu: não mude nem reaproveite. */
   id: string
@@ -17,6 +17,7 @@ export type NewsItem = {
  * Função nova ⇒ uma entrada no começo, no mesmo envio que publica a função. Passou de umas 20? Tire as últimas.
  */
 export const NEWS: NewsItem[] = [
+  { id: 'pokemon', icon: 'cards', title: 'Pokémon TCG no app', text: 'Escolha Pokémon no topo da tela inicial: decks, coleção e partida pela câmera, com prêmios, dano e condições especiais.', go: 'jogo' },
   { id: 'cartas-desenhadas', icon: 'cards', title: 'Cartas sem a arte oficial', text: 'Cada carta mostra nome, código e números. A imagem e o texto ficam no site oficial: abra a carta e toque no link.', go: 'decks' },
   { id: 'so-cartas-fisicas', icon: 'camera', title: 'Agora só com cartas físicas', text: 'O deck virtual, o robô e os treinos saíram do app. Seus decks, coleção, histórico e pontos continuam aqui.', go: 'online' },
   { id: 'foto-stories', icon: 'image', title: 'Foto da mesa nos stories', text: 'Venceu com cartas físicas? “Compartilhar vitória” agora traz os Líderes, o placar e uma foto da sua mesa, que você escolhe.', go: 'historico' },

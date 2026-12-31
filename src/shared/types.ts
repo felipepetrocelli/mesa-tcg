@@ -1,3 +1,4 @@
+import type { GameDef } from '../games/types'
 import type { PublicBoard } from '../features/game/virtual'
 import type { AttackMsg, BattleResult } from '../features/game/rules'
 
@@ -8,6 +9,8 @@ export type PlayerState = {
   donActive: number
   /** Último turno meu em que os DON!! já entraram (modo câmera). */
   donTurn?: number
+  /** Outros contadores do jogo (GameDef.counters, menos o primeiro): veneno, energia… */
+  extra?: Record<string, number>
 }
 
 /** Marcador colocado sobre a câmera (posição relativa ao quadro do vídeo, 0..1). */
@@ -17,6 +20,8 @@ export type Token = {
   x: number
   y: number
   value?: number
+  /** Quanto o clique soma no contador (padrão 1; dano de Pokémon: 10). */
+  step?: number
   text?: string
   color?: string
   /** Sinal de ataque: uid da carta digital que está atacando (a seta sai dela). */
@@ -26,7 +31,7 @@ export type Token = {
 export type Msg =
   /** on: 'sender' = marcadores sobre a câmera de quem manda; 'receiver' = sobre a câmera de quem recebe. */
   | { type: 'tokens'; tokens: Token[]; on?: 'sender' | 'receiver' }
-  | { type: 'hello'; name: string; v?: string; /** Conta de quem está logado (para o placar entre amigos). */ acc?: string; /** Este app responde ao aviso de bloqueio ('block'). */ blk?: true; /** Este app sabe jogar melhor de 3. */ bo3?: true }
+  | { type: 'hello'; name: string; v?: string; /** Conta de quem está logado (para o placar entre amigos). */ acc?: string; /** Este app responde ao aviso de bloqueio ('block'). */ blk?: true; /** Este app sabe jogar melhor de 3. */ bo3?: true; /** Jogo de quem manda (sem isto = One Piece). */ game?: import('../../shared/games').GameId }
   /** Aparência: tapete, verso e figura. `acc` = conta, para buscar a foto aprovada no servidor (a imagem nunca vem do outro jogador). */
   | { type: 'look'; look: import('../../shared/look').Look; acc?: string }
   | { type: 'state'; state: PlayerState }
@@ -39,7 +44,7 @@ export type Msg =
   | { type: 'vboard'; board: PublicBoard | null }
   | { type: 'vlog'; text: string }
   | { type: 'reveal'; cardId: string; name: string; quiet?: boolean; toHand?: 'deck' | 'trash' }
-  | { type: 'decklist'; name: string; ids: string[] }
+  | { type: 'decklist'; name: string; ids: string[]; /** Carta que representa o deck (fora do One Piece). */ lead?: string }
   | { type: 'attack'; attack: AttackMsg }
   | { type: 'battle'; result: BattleResult }
   | { type: 'gameover'; loser: string; reason: string }
@@ -62,7 +67,7 @@ export type Msg =
   /** O anfitrião avisa: tem (ou não tem mais) uma tela de transmissão aberta nesta partida. */
   | { type: 'live'; on: boolean }
   /** Pedidos que o outro aceita ou recusa: revanche (nova partida) e desfazer a última ação. */
-  | { type: 'req'; kind: 'rematch' | 'undo' | 'bo3'; op: 'ask' | 'yes' | 'no' | 'cancel'; text?: string }
+  | { type: 'req'; kind: 'rematch' | 'undo' | 'bo3' | /** "Venci": quem perdeu confirma. */ 'win'; op: 'ask' | 'yes' | 'no' | 'cancel'; text?: string }
   /** Fotos da mesa de quem manda, para o resumo da partida: pode ou não pode. App antigo não manda, e aí não há fotos dele. */
   | { type: 'photos'; on: boolean }
   | { type: 'dice'; rounds: [number, number][]; at: number }
@@ -83,4 +88,10 @@ export const initialState = (name: string, life = 5): PlayerState => ({
   life,
   don: 0,
   donActive: 0,
+})
+
+/** Começo da partida em qualquer jogo. `start`: a Vida do Líder (One Piece) ou o começo que o jogador escolheu (Magic: 40). */
+export const initialFor = (g: Pick<GameDef, 'counters'>, name: string, start = g.counters[0].start): PlayerState => ({
+  ...initialState(name, start),
+  ...(g.counters.length > 1 && { extra: Object.fromEntries(g.counters.slice(1).map((c) => [c.id, c.start])) }),
 })

@@ -5,14 +5,18 @@
 import type { Achievement, BotLevel } from '../../../shared/goals'
 import { LOCALE, pick, tr } from '../../i18n'
 import { APP_NAME, SITE_URL } from '../../shared/brand'
-import { OFFICIAL_ART } from '../../shared/officialArt'
 import { fallbackImgs, type Card } from '../decks/cards'
 import type { Match } from '../game/history'
+import { finalLabel, matchGame } from '../game/counters'
+import type { GameId } from '../../../shared/games'
+import { GAMES } from '../../games'
 
 type Leader = { id: string; name?: string; color?: string }
 export type Story =
-  | { kind: 'win'; at: number; title: string; text: string; detail: string; me?: Leader; opp?: Leader; /** Partida por câmera: onde estão as fotos dela. */ shots?: string; life?: [number, number]; score?: [number, number] }
+  | { kind: 'win'; at: number; title: string; text: string; detail: string; me?: Leader; opp?: Leader; /** Partida por câmera: onde estão as fotos dela. */ shots?: string; life?: [number, number]; score?: [number, number]; /** Sem isto, One Piece. */ game?: GameId }
   | { kind: 'medal'; at: number; title: string; text: string; detail: string; icon: string }
+
+const gameOfStory = (s: Story) => (s.kind === 'win' && s.game && GAMES[s.game]) || GAMES.onepiece
 
 const BOT: Record<BotLevel, string> = { easy: 'o robô fácil', normal: 'o robô normal', hard: 'o robô difícil' }
 const playerName = () => localStorage.getItem('mesa.name')?.trim() ?? ''
@@ -26,7 +30,8 @@ export function winStory(m: Match, byId: Map<string, Card>): Story | null {
   const name = m.kind === 'online' ? m.me.name.trim() : playerName()
   const mine = name && me?.name ? pick(`${name} de ${me.name}`, `${name} with ${me.name}`) : (me?.name ?? name)
   const rival = opp?.name ? pick(`contra ${opp.name}`, `vs. ${opp.name}`) : ''
-  const beat = m.kind === 'online' ? 'uma partida online' : m.level ? BOT[m.level] : 'o robô'
+  const game = matchGame(m)
+  const beat = m.kind === 'online' ? (game.id === 'onepiece' ? 'uma partida online' : `uma partida online de ${game.short}`) : m.level ? BOT[m.level] : 'o robô'
   return {
     kind: 'win',
     at: m.upd,
@@ -38,6 +43,7 @@ export function winStory(m: Match, byId: Map<string, Card>): Story | null {
     ...(m.cam && { shots: m.id }),
     life: m.end?.life,
     score: m.end?.score,
+    ...(game.id !== 'onepiece' && { game: game.id }),
   }
 }
 
@@ -59,7 +65,9 @@ const TEXT = '#f4f6fb'
 const MUTED = '#a9b4cc'
 const BODY = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
 /** Cor do líder no tapete, escura o bastante para a carta se destacar. */
-const MAT: Record<string, string> = { Red: '#8f2323', Green: '#1b6b4c', Blue: '#1f5a94', Purple: '#5d3486', Black: '#3b4152', Yellow: '#96741a' }
+const MAT: Record<string, string> = { Red: '#8f2323', Green: '#1b6b4c', Blue: '#1f5a94', Purple: '#5d3486', Black: '#3b4152', Yellow: '#96741a',
+  // Tipos de Pokémon.
+  Grass: '#2f6b2a', Fire: '#93341a', Water: '#1f5a94', Lightning: '#8a6c10', Psychic: '#6a3486', Fighting: '#7d4320', Darkness: '#2a3346', Metal: '#525e6b', Dragon: '#6e5f1c', Fairy: '#8f3f68', Colorless: '#59616b' }
 const CARD_RATIO = 838 / 600
 const IMG_TIMEOUT = 8000
 
@@ -77,7 +85,7 @@ function loadImg(src: string): Promise<HTMLImageElement | null> {
   })
 }
 async function cardImg(l?: Leader) {
-  if (!OFFICIAL_ART || !l) return null
+  if (!l) return null
   for (const u of fallbackImgs(l.id)) {
     const img = await loadImg(u)
     if (img) return img
@@ -234,7 +242,7 @@ function drawTable(c: CanvasRenderingContext2D, s: Extract<Story, { kind: 'win' 
   if (!s.life) return
   const mid = 400
   c.fillStyle = MUTED
-  line(c, tr('Vida final'), W / 2, 1204, mid, 36, (px) => `500 ${px}px ${BODY}`)
+  line(c, tr(finalLabel(gameOfStory(s))), W / 2, 1204, mid, 36, (px) => `500 ${px}px ${BODY}`)
   c.fillStyle = TEXT
   line(c, `${s.life[0]} × ${s.life[1]}`, W / 2, 1330, mid, 140, (px) => `${px}px Bangers`)
   if (s.score) {
@@ -333,7 +341,8 @@ export async function drawStory(s: Story, shot?: Blob): Promise<Blob> {
   c.fillText(SITE_URL.replace('https://', ''), W / 2, 1639)
   c.font = `500 26px ${BODY}`
   c.fillStyle = MUTED
-  c.fillText(tr('Projeto de fãs, sem ligação com a Bandai'), W / 2, 1714)
+  const def = gameOfStory(s)
+  line(c, tr(def.legal ?? `Projeto de fãs, sem ligação com ${def.id === 'onepiece' ? 'a Bandai' : def.owner}`), W / 2, 1714, W - 2 * M, 26, (px) => `500 ${px}px ${BODY}`)
 
   return new Promise((ok, no) => cv.toBlob((b) => (b ? ok(b) : no(new Error('Não consegui criar a imagem.'))), 'image/jpeg', 0.92))
 }

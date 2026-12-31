@@ -8,6 +8,8 @@ export function loadPeer(): Promise<typeof Peer> {
   peerLoading ??= import('peerjs').then((m) => (PeerCls = m.default))
   return peerLoading
 }
+import { gameTag } from '../../../shared/games'
+import { GAME } from '../../games/current'
 import type { Msg } from '../../shared/types'
 import { voiceOnlyStreams } from '../camera/media'
 import { applyLevel, readOutbound, SAMPLE_MS, sampleFrom, VideoHealth, type RawOut, type SlowCause } from './videoHealth'
@@ -142,7 +144,7 @@ export class Room {
     }
     conn.on('open', () => {
       // Foto do momento: nomes, tabuleiros, vidas e turno.
-      if (!this.specCache.has('host:hello')) conn.send({ t: 'spec', from: 'host', m: { type: 'hello', name: this.myName } } satisfies SpecMsg)
+      if (!this.specCache.has('host:hello')) conn.send({ t: 'spec', from: 'host', m: { type: 'hello', name: this.myName, ...gameTag(GAME) } } satisfies SpecMsg)
       for (const k of ['host:hello', 'guest:hello', ...[...this.specCache.keys()].filter((k) => !k.endsWith(':hello'))]) {
         const sm = this.specCache.get(k)
         if (sm) conn.send(sm)

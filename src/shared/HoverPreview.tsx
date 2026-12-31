@@ -1,9 +1,9 @@
 import { Icon } from './Icon'
 import { useEffect, useRef, useState } from 'react'
-import { keywordText, loadCatalog, loadDetail, type Card, type CardDetail } from '../features/decks/cards'
+import { cardFacts, cardTag, hasText, keywordText, loadCatalog, loadDetail, type Card, type CardDetail } from '../features/decks/cards'
 import { categoryPt, colorPt } from '../features/decks/cardText'
+import { CardFacts } from './CardFacts'
 import { CardImg, OfficialLink } from './CardImg'
-import { OFFICIAL_ART } from './officialArt'
 import { CardLangFlags, useCardLang, useCardText } from './cardLang'
 import { KeywordHelp } from '../features/game/RulesView'
 
@@ -31,7 +31,7 @@ function place(h: Hover) {
 }
 
 const inWindow = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.('.hover-preview')
-const typing = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"]')
+const typing = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.('input:not([type=checkbox]), textarea, select, [contenteditable="true"]')
 
 /**
  * Mostra a carta grande ao passar o mouse sobre qualquer elemento com data-card-id
@@ -160,7 +160,7 @@ function CardWindow({ id, card, touch, at, pinned, onMove, onPin, onClose }: Win
   const tr = useCardText()
   // Texto do efeito da carta (carregado uma vez por carta).
   useEffect(() => {
-    if (!OFFICIAL_ART || !card) return
+    if (!card || !hasText(card)) return
     let live = true
     void loadDetail(card).then((d) => live && setDetail(d))
     return () => {
@@ -191,6 +191,8 @@ function CardWindow({ id, card, touch, at, pinned, onMove, onPin, onClose }: Win
   const d = detail?.id === id ? detail : null
   const trigger = d?.trigger?.replace(/^\s*\[Trigger\]\s*/, '')
   const canUse = pinned || touch
+  /** Carta de outro jogo: os dados vêm do registro. */
+  const other = !!card && cardFacts(card) !== null
   return (
     <div className={`hover-preview with-text ${touch ? 'touch' : ''} ${pinned ? 'pinned' : ''}`} style={{ left, top, width: W }} onPointerDown={drag}>
       <div className="hp-img" style={{ width: IW }}>
@@ -200,7 +202,7 @@ function CardWindow({ id, card, touch, at, pinned, onMove, onPin, onClose }: Win
         <div className="hp-text" style={{ width: TW, maxHeight: small ? Math.min(Math.max(H, vh * 0.6), vh - 16) : H }}>
           {canUse ? (
             <div className="hp-bar">
-              {OFFICIAL_ART ? <CardLangFlags /> : <OfficialLink id={card.id} />}
+              {hasText(card) ? <CardLangFlags /> : !other && <OfficialLink id={card.id} />}
               <span className="hp-grow" />
               {!pinned && (
                 <button type="button" onClick={onPin} title="Deixar esta janela aberta">
@@ -213,28 +215,37 @@ function CardWindow({ id, card, touch, at, pinned, onMove, onPin, onClose }: Win
             </div>
           ) : null}
           <div className="hp-body">
-            <strong>{card.name}</strong>
-            <span className="muted small">
-              {card.id} · {pt ? categoryPt(card.category) : card.category} · {card.colors.map((c) => (pt ? colorPt(c) : c)).join('/')}
-            </span>
-            <span className="small">
-              {card.cost != null && <>{card.category === 'Leader' ? 'Vida' : 'Custo'} {card.cost}</>}
-              {card.power != null && <> · Poder {card.power}</>}
-              {card.counter ? <> · Counter +{card.counter}</> : null}
-            </span>
-            {card.types.length > 0 && <span className="muted small">{card.types.join(' / ')}</span>}
-            {OFFICIAL_ART && (d?.effect && d.effect !== '-' ? <p translate="no">{tr(d.effect)}</p> : <p>{d ? 'Sem efeito.' : 'Carregando o texto…'}</p>)}
-            {!OFFICIAL_ART && <KeywordHelp text={keywordText(card)} />}
+            <strong>{pt ? card.name : (card.enName ?? card.name)}</strong>
+            {other ? (
+              <>
+                <span className="muted small">{cardTag(card.id, card)}</span>
+                <CardFacts card={card} className="hp-facts" />
+              </>
+            ) : (
+              <>
+                <span className="muted small">
+                  {card.id} · {pt ? categoryPt(card.category) : card.category} · {card.colors.map((c) => (pt ? colorPt(c) : c)).join('/')}
+                </span>
+                <span className="small">
+                  {card.cost != null && <>{card.category === 'Leader' ? 'Vida' : 'Custo'} {card.cost}</>}
+                  {card.power != null && <> · Poder {card.power}</>}
+                  {card.counter ? <> · Counter +{card.counter}</> : null}
+                </span>
+                {card.types.length > 0 && <span className="muted small">{card.types.join(' / ')}</span>}
+              </>
+            )}
+            {!hasText(card) ? null : d?.effect && d.effect !== '-' ? <p translate="no">{tr(d.effect)}</p> : <p>{d ? 'Sem efeito.' : 'Carregando o texto…'}</p>}
+            {!other && !hasText(card) && <KeywordHelp text={keywordText(card)} />}
             {trigger && (
               <p translate="no">
                 <b>[Trigger]</b> {tr(trigger)}
               </p>
             )}
-            {d && <KeywordHelp text={`${d.effect ?? ''} ${d.trigger ? '[Trigger]' : ''}`} />}
+            {d && !other && <KeywordHelp text={`${d.effect ?? ''} ${d.trigger ? '[Trigger]' : ''}`} />}
           </div>
           {!canUse && (
             <div className="hp-hint">
-              <kbd>T</kbd> {OFFICIAL_ART ? 'trava a janela e mostra os idiomas' : 'trava a janela e mostra o link da carta oficial'}
+              <kbd>T</kbd> {hasText(card) ? 'trava a janela e mostra os idiomas' : 'trava a janela, para abrir o link da carta oficial'}
             </div>
           )}
         </div>

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { ONE_PIECE } from '../../games/current'
 import { metaOf } from '../../data/metaLists'
 import { CardImg } from '../../shared/CardImg'
 import { Icon } from '../../shared/Icon'
@@ -8,6 +9,8 @@ import { cardIssue, getFormat } from '../game/formats'
 import { loadCatalog, loadDetail, loadPackNames, loadPackTexts, type Card } from './cards'
 import { deckSize, type Deck } from './decks'
 import { applySwaps, cardSets, copyName, markSeen, setLabel, suggestSwaps, type Swap } from './newCards'
+
+const GameNewCards = lazy(() => import('./GameNewCards').then((m) => ({ default: m.GameNewCards })))
 
 type Props = {
   /** Coleção para abrir ('' = a mais nova). */
@@ -35,8 +38,17 @@ const CATS: [string, string][] = [
 ]
 const swapKey = (s: Swap) => `${s.out.id}>${s.in.id}`
 
-/** Cartas de uma coleção nova e as trocas que elas sugerem nos decks do jogador. */
-export function NewCardsView({ initialSet, decks, deckIdx, onSave, onClose }: Props) {
+/** Cartas de uma coleção nova e, no One Piece, as trocas que elas sugerem nos decks do jogador. */
+export function NewCardsView(p: Props) {
+  if (ONE_PIECE) return <OnePieceNewCards {...p} />
+  return (
+    <Suspense fallback={<div className="lazy-wait">Carregando…</div>}>
+      <GameNewCards {...p} />
+    </Suspense>
+  )
+}
+
+function OnePieceNewCards({ initialSet, decks, deckIdx, onSave, onClose }: Props) {
   const [all, setAll] = useState<Card[] | null>(null)
   const [names, setNames] = useState<Record<string, string>>({})
   const [err, setErr] = useState<string | null>(null)

@@ -6,7 +6,7 @@ import { cleanDeck, getDecks } from '../db/decks.ts'
 import { getGoals } from '../db/goals.ts'
 import { getAvatars } from '../db/looks.ts'
 import { openDb, type Db } from '../db/open.ts'
-import { profileOf, seasonOf } from '../db/profiles.ts'
+import { profileOf, seasonOf, type GameScore, type Profile } from '../db/profiles.ts'
 import { getSuspension } from '../db/suspensions.ts'
 import { userExists } from '../db/users.ts'
 
@@ -21,7 +21,12 @@ export async function playerPage(db: Db, user: string): Promise<PlayerPage | nul
     getSuspension(db, user),
   ])
   const id = seasonOf(Date.now())
-  const live = p.season === id
+  /** Pontos do mês, ou zero se a pessoa ainda não jogou nele. */
+  const season = (s: GameScore | Profile) => {
+    const live = s.season === id
+    return { id, points: (live && s.sPoints) || 0, wins: (live && s.sWins) || 0, losses: (live && s.sLosses) || 0 }
+  }
+  const games = Object.entries(p.games ?? {}).map(([g, s]) => [g, { points: s.points, wins: s.wins, losses: s.losses, rankedWins: s.rankedWins, rankedLosses: s.rankedLosses, season: season(s) }] as const)
   return {
     user,
     avatar: avatars[user] ?? '',
@@ -30,7 +35,8 @@ export async function playerPage(db: Db, user: string): Promise<PlayerPage | nul
     losses: p.losses,
     rankedWins: p.rankedWins,
     rankedLosses: p.rankedLosses,
-    season: { id, points: (live && p.sPoints) || 0, wins: (live && p.sWins) || 0, losses: (live && p.sLosses) || 0 },
+    season: season(p),
+    ...(games.length && { games: Object.fromEntries(games) }),
     leaders: p.leaders ?? {},
     medals: ACHIEVEMENTS.filter((a) => goals.got[a.id]).map((a) => a.id),
     // Nome de deck é texto livre: conta suspensa não mostra nenhum.

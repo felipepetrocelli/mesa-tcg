@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react'
+import { toGame } from '../../../shared/games'
+import { G, GAMES } from '../../games'
+import type { GameDef } from '../../games/types'
 import { cleanLook, DEFAULT_LOOK } from '../../../shared/look'
 import { readSeries, type Series } from '../../../shared/series'
 import type { PlayerState, Token } from '../../shared/types'
@@ -23,6 +26,8 @@ export function useWatch(code: string, live = false) {
   const [series, setSeries] = useState<Series | null>(null)
   const [log, setLog] = useState<WatchLog[]>([])
   const [attack, setAttack] = useState<{ by: Who; a: AttackMsg } | null>(null)
+  /** Jogo da partida, que pode não ser o escolhido por quem assiste. */
+  const [game, setGame] = useState<GameDef>(G)
   const [winner, setWinner] = useState<Who | null>(null)
 
   useEffect(() => {
@@ -43,6 +48,7 @@ export function useWatch(code: string, live = false) {
           switch (m.type) {
             case 'hello':
               set(from, named(from, m.name))
+              setGame(GAMES[toGame(m.game)] ?? GAMES.onepiece)
               break
             case 'look':
               set(from, { look: { ...cleanLook(m.look), acc: typeof m.acc === 'string' ? m.acc : undefined } })
@@ -101,5 +107,5 @@ export function useWatch(code: string, live = false) {
     return () => sp.close()
   }, [code, live])
 
-  return { status, sides, turn, series, log, attack, winner }
+  return { status, sides, turn, series, log, attack, winner, game }
 }

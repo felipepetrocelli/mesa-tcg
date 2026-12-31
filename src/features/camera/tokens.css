@@ -1,0 +1,31 @@
+/* Caixa de marcadores dos jogos por câmera (TokenBox.tsx). One Piece usa as regras de sempre, em index.css. */
+.tb-group { display: flex; flex-direction: column; gap: 6px; }
+.token-box.by-game { gap: 12px; }
+.tb-title { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
+.token-box.by-game .tb-row { gap: 6px; }
+.token-box.by-game .tb-row button:not(.tk-chip) { min-height: 32px; padding: 3px 10px; }
+.token-box.by-game :is(.tk-amount, .tk-label) { color: #fff; font-weight: 600; }
+.token-box.by-game .tb-row button.tk-amount { padding: 3px 6px; min-width: 41px; }
+.tk-amount { font-variant-numeric: tabular-nums; border-color: transparent; }
+.token-box .tk-amount.neg { background: #1e5e3a; border-color: #2e9c5e; }
+.token-box.by-game .tk-input { min-height: 32px; }
+.token-box.by-game .tk-num { flex: 0 1 84px; }
+.tb-more > summary { width: max-content; padding: 4px 0; color: var(--muted); font-size: var(--fs-sm); cursor: pointer; }
+.tb-more > .tb-group + .tb-group { margin-top: 12px; }
+
+@media (max-width: 900px), (max-height: 560px), (pointer: coarse) {
+  .token-box.by-game .tb-row button:not(.tk-chip) { min-height: 42px; min-width: 44px; padding: 4px 12px; }
+  .token-box.by-game .tk-chip { width: 40px; height: 40px; }
+  .token-box.by-game .tk-input { min-height: 42px; font-size: 16px; }
+  .token-box.by-game .tb-row { gap: 8px; }
+  .tb-more > summary { min-height: 42px; }
+}
+
+/* Marcador na mão (InHand): só no celular, onde a caixa fica escondida na gaveta. */
+.tool-chip { display: none; }
+@media (max-width: 900px), (max-height: 560px) {
+  .tool-chip { position: fixed; z-index: 60; left: 8px; top: 6px; max-width: calc(100vw - 116px); display: flex; align-items: center; gap: 6px; padding: 2px 2px 2px 10px; border-radius: 999px; background: var(--float); border: 1px solid var(--accent-2); font-size: var(--fs-sm); white-space: nowrap; }
+  .tool-chip b { overflow: hidden; text-overflow: ellipsis; padding: 2px 10px; border-radius: 999px; color: #fff; }
+  .tool-chip b.dot { flex: none; width: 18px; height: 18px; padding: 0; border: 2px solid #fff; }
+  .tool-chip button { flex: none; width: 40px; height: 40px; padding: 0; display: grid; place-items: center; border-radius: 50%; }
+}
