@@ -65,7 +65,8 @@ export async function onLoss(env: Env, loser: string, winner: string, row: LossR
   // Vale a hora em que a derrota foi admitida: o placar ignora uma derrota mais velha que a última da dupla.
   if (await areFriends(env.DB, loser, winner)) await addLoss(env.DB, loser, winner, { ...lossOnly(row), at: Date.now() })
   await addMeta(env.DB, loser, winner, row)
-  const [leagues, groups] = await Promise.all([addLeagueLoss(env.DB, loser, winner, row), addGroupLoss(env.DB, loser, winner, row)])
+  // O ranking do mês do grupo também é ranking: jogo que não pode ter fica de fora.
+  const [leagues, groups] = await Promise.all([addLeagueLoss(env.DB, loser, winner, row), NO_RANKING.includes(toGame(row.game)) ? [] : addGroupLoss(env.DB, loser, winner, row)])
   return { leagues, groups }
 }
 /** Jogos que o perdedor venceu numa melhor de 3 (2 × 0 ou 2 × 1); outra coisa não é fim de série. */

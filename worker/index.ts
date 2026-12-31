@@ -35,6 +35,7 @@ import * as oauth from './routes/oauth.ts'
 import * as play from './routes/play.ts'
 import * as profile from './routes/profile.ts'
 import * as push from './routes/push.ts'
+import * as riftbound from './routes/riftbound.ts'
 import * as safety from './routes/safety.ts'
 import * as lessons from './routes/lessons.ts'
 import * as notes from './routes/notes.ts'
@@ -57,6 +58,7 @@ const publicRoutes: Route<Ctx>[] = [
   ...play.publicRoutes,
   ...push.publicRoutes,
   ...content.publicRoutes,
+  ...riftbound.publicRoutes,
   ...feedback.publicRoutes,
   ...deploy.publicRoutes,
   ...safety.publicRoutes,
