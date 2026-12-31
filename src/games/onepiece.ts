@@ -1,3 +1,4 @@
+import { OFFICIAL_ART } from '../shared/officialArt'
 import type { GameDef } from './types'
 
 /** One Piece: o montador, as regras e o índice dele continuam nos arquivos de sempre (features/decks, features/game, recog.worker). */
@@ -33,8 +34,11 @@ export const onepiece: GameDef = {
     const tpl = (import.meta.env?.VITE_IMG_TEMPLATE as string | undefined) ?? 'https://static.dotgg.gg/onepiece/card/{id}.webp'
     return [
       tpl.replace('{id}', id).replace('{set}', set),
+      // As outras fontes são só para mostrar na tela.
+      ...(!OFFICIAL_ART ? [] : [
       `https://optcgapi.com/media/static/Card_Images/${id}.jpg`,
       `https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/${set}/${base}${alt ? '_' + alt.toUpperCase() : ''}_EN.webp`,
+      ]),
     ]
   },
   index: null,

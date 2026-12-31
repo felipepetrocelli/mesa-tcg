@@ -69,7 +69,7 @@ export default {
   'Apagar as estatísticas de todos os jogos deste navegador? As vitórias de cada versão dos decks continuam.': "Erase the stats of every game in this browser? Each deck version's wins stay.",
   // Janela da carta
   'Ler a carta em {}': 'Read the card at {}',
-  'trava a janela, para abrir o link': 'keeps the window open so you can use the link',
+  'trava a janela, para abrir o link da carta oficial': 'keeps the window open so you can use the official card link',
   // Convites
   'Vamos jogar {} no Playmat Live! Entre na minha sala: {}': "Let's play {} on Playmat Live! Join my room: {}",
   // Anotações

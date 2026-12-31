@@ -1,9 +1,9 @@
 import { Icon } from './Icon'
 import { useEffect, useRef, useState } from 'react'
-import { cardFacts, cardTag, hasText, loadCatalog, loadDetail, type Card, type CardDetail } from '../features/decks/cards'
+import { cardFacts, cardTag, hasText, keywordText, loadCatalog, loadDetail, type Card, type CardDetail } from '../features/decks/cards'
 import { categoryPt, colorPt } from '../features/decks/cardText'
 import { CardFacts } from './CardFacts'
-import { CardImg } from './CardImg'
+import { CardImg, OfficialLink } from './CardImg'
 import { CardLangFlags, useCardLang, useCardText } from './cardLang'
 import { KeywordHelp } from '../features/game/RulesView'
 
@@ -160,7 +160,7 @@ function CardWindow({ id, card, touch, at, pinned, onMove, onPin, onClose }: Win
   const tr = useCardText()
   // Texto do efeito da carta (carregado uma vez por carta).
   useEffect(() => {
-    if (!card) return
+    if (!card || !hasText(card)) return
     let live = true
     void loadDetail(card).then((d) => live && setDetail(d))
     return () => {
@@ -202,7 +202,7 @@ function CardWindow({ id, card, touch, at, pinned, onMove, onPin, onClose }: Win
         <div className="hp-text" style={{ width: TW, maxHeight: small ? Math.min(Math.max(H, vh * 0.6), vh - 16) : H }}>
           {canUse ? (
             <div className="hp-bar">
-              {hasText(card) && <CardLangFlags />}
+              {hasText(card) ? <CardLangFlags /> : !other && <OfficialLink id={card.id} />}
               <span className="hp-grow" />
               {!pinned && (
                 <button type="button" onClick={onPin} title="Deixar esta janela aberta">
@@ -235,6 +235,7 @@ function CardWindow({ id, card, touch, at, pinned, onMove, onPin, onClose }: Win
               </>
             )}
             {!hasText(card) ? null : d?.effect && d.effect !== '-' ? <p translate="no">{tr(d.effect)}</p> : <p>{d ? 'Sem efeito.' : 'Carregando o texto…'}</p>}
+            {!other && !hasText(card) && <KeywordHelp text={keywordText(card)} />}
             {trigger && (
               <p translate="no">
                 <b>[Trigger]</b> {tr(trigger)}
@@ -244,7 +245,7 @@ function CardWindow({ id, card, touch, at, pinned, onMove, onPin, onClose }: Win
           </div>
           {!canUse && (
             <div className="hp-hint">
-              <kbd>T</kbd> {hasText(card) ? 'trava a janela e mostra os idiomas' : 'trava a janela, para abrir o link'}
+              <kbd>T</kbd> {hasText(card) ? 'trava a janela e mostra os idiomas' : 'trava a janela, para abrir o link da carta oficial'}
             </div>
           )}
         </div>

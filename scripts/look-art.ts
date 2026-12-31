@@ -210,6 +210,11 @@ back('sol', `<rect width="300" height="420" fill="#14504a"/><g fill="#1b6359">${
   <rect x="7" y="7" width="286" height="406" rx="14" fill="none" stroke="#2a1839" stroke-width="16"/>${frame('#ffd0de', 4)}<circle cx="150" cy="210" r="60" fill="#2a1839" stroke="#ffd0de" stroke-width="5"/>${flower(150, 212, 4.300, 0, '#ff9dbd')}<circle cx="150" cy="212" r="7" fill="#ffe08a"/>`)
 }
 
+// Verso de quem não escolheu nenhum e carta de DON!!: também desenhados aqui, sem nada da arte oficial.
+back('padrao', `<defs>${grad('s', [[0, '#23447f'], [1, '#0f1c3a']])}</defs><rect width="300" height="420" fill="url(#s)"/><g fill="none" stroke="#fff" stroke-opacity=".07" stroke-width="10">${range(9).map((i) => `<path d="M${i * 90 - 300} 420L${i * 90 + 120} 0"/>`).join('')}</g>
+  <g stroke="#fff" stroke-width="7"><rect x="82" y="142" width="84" height="120" rx="12" fill="#e0483e" transform="rotate(-14 124 202)"/><rect x="136" y="142" width="84" height="120" rx="12" fill="#f2b134" transform="rotate(10 178 202)"/></g>${frame('#f2b134')}`)
+save('don', 120, 168, `<defs>${grad('g', [[0, '#3a3f52'], [1, '#14161f']])}</defs><rect width="120" height="168" rx="8" fill="url(#g)"/><rect x="6" y="6" width="108" height="156" rx="6" fill="none" stroke="#f2b134" stroke-width="4"/><circle cx="60" cy="74" r="34" fill="#f2b134"/><path d="M60 52v44M38 74h44" stroke="#14161f" stroke-width="10" stroke-linecap="round"/><path d="M30 134h60" stroke="#f2b134" stroke-width="8" stroke-linecap="round"/>`)
+
 // ——————————————————————————————————————————————— figuras de perfil (96 × 96)
 const avatar = (name: string, a: string, b: string, body: string) => save(`avatar-${name}`, 96, 96, `<defs>${grad('b', [[0, a], [1, b]], 'x1="0" y1="0" x2="1" y2="1"')}<clipPath id="c"><circle cx="48" cy="48" r="48"/></clipPath></defs><g clip-path="url(#c)"><rect width="96" height="96" fill="url(#b)"/>${body}</g>`)
 

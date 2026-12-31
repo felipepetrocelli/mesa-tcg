@@ -1,9 +1,9 @@
 import { KeywordHelp } from '../features/game/RulesView'
 import { useEffect, useState } from 'react'
-import { cardFacts, cardTag, hasText, loadDetail, type Card, type CardDetail } from '../features/decks/cards'
+import { cardFacts, cardTag, hasText, keywordText, loadDetail, type Card, type CardDetail } from '../features/decks/cards'
 import { categoryPt, colorPt } from '../features/decks/cardText'
 import { CardFacts } from './CardFacts'
-import { CardImg } from './CardImg'
+import { CardImg, OfficialLink } from './CardImg'
 import { CardLangFlags, useCardLang, useCardText } from './cardLang'
 
 type Props = {
@@ -20,7 +20,7 @@ export function CardPanel({ focus, recent, onFocus, onCorrect }: Props) {
 
   useEffect(() => {
     setDetail(null)
-    if (focus) loadDetail(focus).then((d) => d.id === focus.id && setDetail(d))
+    if (focus && hasText(focus)) loadDetail(focus).then((d) => d.id === focus.id && setDetail(d))
   }, [focus])
 
   /** Carta de outro jogo: os dados vêm do registro. */
@@ -45,7 +45,7 @@ export function CardPanel({ focus, recent, onFocus, onCorrect }: Props) {
                 {focus.counter != null ? ` · counter +${focus.counter}` : ''}
               </span>
             )}
-            {hasText(focus) && <CardLangFlags />}
+            {hasText(focus) ? <CardLangFlags /> : !other && <OfficialLink id={focus.id} />}
             {detail?.effect && detail.effect !== '-' && <p className="effect" translate="no">{tr(detail.effect)}</p>}
             {onCorrect && (
               <button className="small-btn" onClick={onCorrect}>
@@ -57,6 +57,7 @@ export function CardPanel({ focus, recent, onFocus, onCorrect }: Props) {
                 <strong>Trigger:</strong> {tr(detail.trigger.replace(/^\s*\[Trigger\]\s*/, ''))}
               </p>
             )}
+            {!other && !hasText(focus) && <KeywordHelp text={keywordText(focus)} />}
             {detail && !other && <KeywordHelp text={`${detail.effect ?? ''} ${detail.trigger ? '[Trigger]' : ''}`} />}
           </div>
         </>
