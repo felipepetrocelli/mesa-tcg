@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import sharp from 'sharp'
-import { active, camStart, launch, page, pass, serveDist } from './lib.mjs'
+import { active, camStart, homeTab, launch, page, pass, serveDist } from './lib.mjs'
 import { makeEnv } from '../worker/test/fakes.ts'
 
 const real = globalThis.fetch
@@ -91,7 +91,8 @@ await step('importar o deck, conferir as regras e ver o guia', async () => {
   A = await open()
   B = await open()
   for (const P of [A, B]) {
-    await P.locator('.lobby button:has-text("Meus decks"):visible').first().click()
+    await homeTab(P, 'Decks')
+    await P.click('.lp-new')
     await P.click('button:has-text("Importar")')
     await P.locator('textarea').fill(LIST)
     await P.click('button:has-text("Carregar deck")')
