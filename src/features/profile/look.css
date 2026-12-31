@@ -42,7 +42,7 @@
 .lk-opt[aria-checked='true'] { border-color: var(--accent-2); background: rgba(242, 177, 52, .12); font-weight: 700; }
 .lk-opt:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 .lk-mat { width: 100%; aspect-ratio: 2 / 1; border-radius: 8px; background: var(--mat, radial-gradient(ellipse at 30% 20%, #1d2d4f 0%, #121b30 60%)) center / cover no-repeat; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); }
-.lk-back { width: 100%; max-width: 72px; aspect-ratio: 5 / 7; border-radius: 5px; background: var(--back, url('../../assets/card-back.webp')) center / cover no-repeat; }
+.lk-back { width: 100%; max-width: 72px; aspect-ratio: 5 / 7; border-radius: 5px; background: var(--back, url('../../assets/look/back-padrao.svg')) center / cover no-repeat; }
 @media (min-width: 640px) { .lk-grid:not(.backs, .avas) { grid-template-columns: repeat(3, 1fr); } .lk-mat { aspect-ratio: 2.4; } }
 .lk-photo { display: flex; align-items: center; gap: 14px; margin-top: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
 .lk-photo > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }

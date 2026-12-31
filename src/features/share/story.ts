@@ -5,6 +5,7 @@
 import type { Achievement, BotLevel } from '../../../shared/goals'
 import { LOCALE, pick, tr } from '../../i18n'
 import { APP_NAME, SITE_URL } from '../../shared/brand'
+import { OFFICIAL_ART } from '../../shared/officialArt'
 import { fallbackImgs, type Card } from '../decks/cards'
 import type { Match } from '../game/history'
 
@@ -76,7 +77,7 @@ function loadImg(src: string): Promise<HTMLImageElement | null> {
   })
 }
 async function cardImg(l?: Leader) {
-  if (!l) return null
+  if (!OFFICIAL_ART || !l) return null
   for (const u of fallbackImgs(l.id)) {
     const img = await loadImg(u)
     if (img) return img
@@ -110,7 +111,9 @@ function drawCard(c: CanvasRenderingContext2D, img: HTMLImageElement | null, l: 
   c.clip()
   if (img) c.drawImage(img, -w / 2, -h / 2, w, h)
   else {
-    // Sem internet para a imagem: a carta vai com o nome do líder.
+    // Sem a imagem oficial: a carta vai com a cor e o nome do líder.
+    c.fillStyle = MAT[l.color ?? ''] ?? '#141b2e'
+    c.fillRect(-w / 2, -h / 2, w, h)
     c.fillStyle = TEXT
     c.textAlign = 'center'
     line(c, l.name ?? l.id, 0, 0, w - 60, 64, (px) => `${px}px Bangers`)

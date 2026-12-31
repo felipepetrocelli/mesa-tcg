@@ -2,6 +2,7 @@ import { Icon } from '../../shared/Icon'
 import { useState } from 'react'
 import type { Analysis, TurnReport } from './analysis'
 import type { Match } from './history'
+import { DIGITAL_ON } from '../../shared/digital'
 
 const pct = (p: number) => `${Math.round(p * 100)}%`
 const W = 300
@@ -112,7 +113,9 @@ export function MatchAnalysis({ m, report, at, onGo }: { m: Match; report: Analy
         ))}
       </details>
       <p className="muted small">
-        É uma estimativa pelas vidas, cartas na mão e Personagens em campo no fim de cada turno. Ela não vê o texto das cartas nem o que está na mão, e foi calibrada com 8 mil partidas entre robôs.
+        {DIGITAL_ON
+          ? 'É uma estimativa pelas vidas, cartas na mão e Personagens em campo no fim de cada turno. Ela não vê o texto das cartas nem o que está na mão, e foi calibrada com 8 mil partidas entre robôs.'
+          : 'É uma estimativa pelas vidas, cartas na mão e Personagens em campo no fim de cada turno. Ela não vê o texto das cartas nem o que está na mão, e foi calibrada com 8 mil partidas simuladas.'}
       </p>
     </div>
   )

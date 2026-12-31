@@ -8,6 +8,7 @@ import { call, type Session } from '../account/account'
 import { loadCatalog, type Card } from '../decks/cards'
 import { NoteButton } from '../notes/NoteButton'
 import { loadStats, type StatRow } from './stats'
+import { DIGITAL_ON } from '../../shared/digital'
 import './matchups.css'
 
 const pct = (f: Foe) => Math.round(rateOf(f) * 100)
@@ -73,14 +74,16 @@ export function Matchups({ session }: { session: Session }) {
     <section className="matchups">
       <h3>Contra cada Líder</h3>
       <div className="mu-filters">
-        <Tabs
-          value={src}
-          onChange={(s) => (setSrc(s), setMine(''), setAll(false))}
-          items={[
-            { id: 'online', label: 'Online', icon: 'globe' },
-            { id: 'bot', label: 'Contra o robô', icon: 'robot' },
-          ]}
-        />
+        {(DIGITAL_ON || bot.length > 0) && (
+          <Tabs
+            value={src}
+            onChange={(s) => (setSrc(s), setMine(''), setAll(false))}
+            items={[
+              { id: 'online', label: 'Online', icon: 'globe' },
+              { id: 'bot', label: 'Contra o robô', icon: 'robot' },
+            ]}
+          />
+        )}
         {leaders.length > 1 && (
           <select value={mine} onChange={(e) => setMine(e.target.value)} aria-label="Meu Líder">
             <option value="">Com todos os meus Líderes</option>

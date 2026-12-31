@@ -6,6 +6,7 @@ import { Icon } from '../../shared/Icon'
 import { loadCatalog, type Card } from '../decks/cards'
 import { loadStats } from '../profile/stats'
 import { syncNotes, useNotes, writeNote } from './noteStore'
+import { DIGITAL_ON } from '../../shared/digital'
 import './notes.css'
 
 export type NotesAt = { /** Líder do oponente; sem ele, abre a lista. */ foe?: string; /** Líder com que estou jogando. */ mine?: string }
@@ -83,7 +84,7 @@ export function NotesDialog({ at, byId: given, leaders = [], onClose }: Props) {
             </span>
           </span>
           {faced.length > 0 && (
-            <span className="nt-score small" title="Partidas terminadas neste aparelho, online e contra o robô">
+            <span className="nt-score small" title={DIGITAL_ON ? 'Partidas terminadas neste aparelho, online e contra o robô' : 'Partidas terminadas neste aparelho'}>
               Vitórias: {wins} · Derrotas: {faced.length - wins}
             </span>
           )}

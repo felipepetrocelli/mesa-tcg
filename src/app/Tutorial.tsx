@@ -1,4 +1,5 @@
 import { SMOOTH } from '../shared/motion'
+import { DIGITAL_ON } from '../shared/digital'
 import { Icon } from '../shared/Icon'
 import { useEffect, useState } from 'react'
 
@@ -53,7 +54,7 @@ export function Tutorial({ steps, onClose, id }: { steps: TutStep[]; onClose: ()
 }
 export const tutSeen = (id: string) => localStorage.getItem(`mesa.tut.${id}`) === '1'
 
-export const LOBBY_STEPS: TutStep[] = [
+const DIGITAL_LOBBY_STEPS: TutStep[] = [
   { title: 'Bem-vindo ao Playmat Live', text: 'Aqui você joga One Piece Card Game pela internet: com as suas cartas físicas na câmera ou com um deck virtual na tela. Também dá para treinar contra o robô e montar torneios com os amigos.' },
   { title: '1 · Seu nome', sel: '.lp-prep', text: 'Digite o nome que os outros vão ver. Se você entrar na sua conta (no alto da tela), o nome da conta já vem preenchido.' },
   { title: '2 · Como você vai jogar', sel: '.mode-pick', text: '"Cartas físicas": aponte a câmera para o seu playmat e o app reconhece as cartas. "Deck virtual": as cartas ficam na tela e as regras e efeitos correm sozinhos.' },
@@ -63,6 +64,27 @@ export const LOBBY_STEPS: TutStep[] = [
   { title: 'Nunca jogou One Piece TCG?', sel: '.lp-guided', text: 'Comece pela "Primeira partida guiada": uma partida curta contra o robô, com o deck já escolhido e uma dica em cada jogada.' },
   { title: 'Torneio, ranking e histórico', sel: '.lp-more', text: '"Torneio entre amigos": crie a sala, mande o link e complete as vagas com robôs se quiser. "Ranking e perfil": pontos da partida rápida. "Histórico": reveja partidas e veja estatísticas por deck.' },
   { title: 'Sua conta', sel: '.lp-account', text: 'Entre na conta para guardar seus decks na nuvem, usar em qualquer aparelho e aparecer no ranking.' },
+]
+
+const CAM_LOBBY_STEPS: TutStep[] = [
+  { title: 'Bem-vindo ao Playmat Live', text: 'Aqui você joga One Piece Card Game pela internet com as suas cartas físicas: aponte a câmera para o playmat, e o seu oponente vê a sua mesa.' },
+  { title: '1 · Seu nome', sel: '.lp-prep', text: 'Digite o nome que os outros vão ver. Se você entrar na sua conta (no alto da tela), o nome da conta já vem preenchido.' },
+  { title: '2 · Seu deck', sel: '.lp-deck', text: 'Em "Meus decks", monte a lista do deck que está na sua mesa ou importe de outro site, e escolha aqui. A câmera do oponente procura primeiro as cartas dessa lista.' },
+  { title: 'Sua câmera', sel: '.lp-cam', text: 'Aponte a câmera de cima para o playmat, com boa luz e sem reflexo nos sleeves. O "Assistente de câmera" ajuda a encaixar a mesa na imagem.' },
+  { title: 'Jogar online', sel: '.lp-online', text: '"Criar sala" gera um código para mandar ao seu amigo; ele digita o código e clica em "Entrar". "Partida rápida" acha alguém para jogar agora e vale pontos no ranking quando os dois estão com login. Em "Salas abertas" você vê quem está esperando e entra com um toque.' },
+  { title: 'Torneio, ranking e histórico', sel: '.lp-more', text: '"Torneio entre amigos": crie a sala e mande o link. "Ranking e perfil": pontos da partida rápida. "Histórico": reveja o resumo das partidas e as estatísticas por deck.' },
+  { title: 'Sua conta', sel: '.lp-account', text: 'Entre na conta para guardar seus decks na nuvem, usar em qualquer aparelho e aparecer no ranking.' },
+]
+export const LOBBY_STEPS = DIGITAL_ON ? DIGITAL_LOBBY_STEPS : CAM_LOBBY_STEPS
+
+/** Partida com cartas físicas. */
+export const CAM_STEPS: TutStep[] = [
+  { title: 'As duas mesas', text: 'Em cima fica a mesa do oponente; embaixo, a sua, como ele vê. Clique numa carta reconhecida no vídeo para ver os dados dela e o link da carta oficial.' },
+  { title: 'Quem começa', sel: '.game-float', text: 'Clique em "Jogar dados": quem tirar o maior escolhe quem começa. Depois, cada um compra a mão inicial na própria mesa.' },
+  { title: 'Vida e DON!!', sel: '.my-cam .half-head', text: 'Ajuste a Vida e os DON!! nos contadores ao lado do seu nome: o oponente vê na hora. Os DON!! do turno entram sozinhos quando a sua vez começa.' },
+  { title: 'Marcadores', text: 'Efeito que muda o poder? Escolha um marcador no painel e clique na carta, na sua mesa ou na do oponente.' },
+  { title: 'Passar o turno', sel: '.turnbar', text: 'Quando terminar, clique em "Passar turno". O oponente recebe um aviso.' },
+  { title: 'Fim da partida', sel: '.mp-end', text: 'Perdeu? Clique em "Desistir" para o resultado ficar registrado. Se fechar a aba sem querer, abra o site de novo e clique em "Voltar à partida".' },
 ]
 
 export const GAME_STEPS: TutStep[] = [

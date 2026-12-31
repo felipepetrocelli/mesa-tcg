@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import type { Card } from '../decks/cards'
 import { resetStats } from '../game/trainSync'
 import { aggregate, loadStats, type Agg, type StatRow } from './stats'
+import { DIGITAL_ON } from '../../shared/digital'
 
 const KINDS: [string, string][] = [
   ['all', 'Todas'],
@@ -27,7 +28,7 @@ export function StatsView({ byId }: { byId: Map<string, Card> }) {
     <div className="stats">
       <div className="row stats-filters">
         <select value={kind} onChange={(e) => setKind(e.target.value)}>
-          {KINDS.map(([k, t]) => (
+          {KINDS.filter(([k]) => DIGITAL_ON || k === 'all' || k === 'online' || rows.some((r) => r.kind === k)).map(([k, t]) => (
             <option key={k} value={k}>
               {t}
             </option>
@@ -90,9 +91,13 @@ export function StatsView({ byId }: { byId: Map<string, Card> }) {
         <button
           className="mini"
           onClick={() => {
-            if (!confirm('Apagar todas as estatísticas deste navegador, inclusive as dos confrontos treinados (com login, eles também saem da sua conta)? As vitórias de cada versão dos decks continuam.')) return
+            const text =
+              DIGITAL_ON || rows.some((r) => r.train)
+                ? 'Apagar todas as estatísticas deste navegador, inclusive as dos confrontos treinados (com login, eles também saem da sua conta)? As vitórias de cada versão dos decks continuam.'
+                : 'Apagar todas as estatísticas deste navegador? As vitórias de cada versão dos decks continuam.'
+            if (!confirm(text)) return
             resetStats().then(
-              () => setRows([]),
+              () => (setRows([]), DIGITAL_ON || setKind('all')),
               (e: Error) => setErr(e.message),
             )
           }}

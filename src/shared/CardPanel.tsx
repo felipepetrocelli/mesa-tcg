@@ -1,8 +1,9 @@
 import { KeywordHelp } from '../features/game/RulesView'
 import { useEffect, useState } from 'react'
-import { loadDetail, type Card, type CardDetail } from '../features/decks/cards'
+import { keywordText, loadDetail, type Card, type CardDetail } from '../features/decks/cards'
 import { categoryPt, colorPt } from '../features/decks/cardText'
-import { CardImg } from './CardImg'
+import { CardImg, OfficialLink } from './CardImg'
+import { OFFICIAL_ART } from './officialArt'
 import { CardLangFlags, useCardLang, useCardText } from './cardLang'
 
 type Props = {
@@ -19,7 +20,7 @@ export function CardPanel({ focus, recent, onFocus, onCorrect }: Props) {
 
   useEffect(() => {
     setDetail(null)
-    if (focus) loadDetail(focus).then((d) => d.id === focus.id && setDetail(d))
+    if (OFFICIAL_ART && focus) loadDetail(focus).then((d) => d.id === focus.id && setDetail(d))
   }, [focus])
 
   return (
@@ -35,7 +36,7 @@ export function CardPanel({ focus, recent, onFocus, onCorrect }: Props) {
               {focus.power != null ? ` · ${focus.power}` : ''}
               {focus.counter != null ? ` · counter +${focus.counter}` : ''}
             </span>
-            <CardLangFlags />
+            {OFFICIAL_ART ? <CardLangFlags /> : <OfficialLink id={focus.id} />}
             {detail?.effect && detail.effect !== '-' && <p className="effect" translate="no">{tr(detail.effect)}</p>}
             {onCorrect && (
               <button className="small-btn" onClick={onCorrect}>
@@ -47,6 +48,7 @@ export function CardPanel({ focus, recent, onFocus, onCorrect }: Props) {
                 <strong>Trigger:</strong> {tr(detail.trigger.replace(/^\s*\[Trigger\]\s*/, ''))}
               </p>
             )}
+            {!OFFICIAL_ART && <KeywordHelp text={keywordText(focus)} />}
             {detail && <KeywordHelp text={`${detail.effect ?? ''} ${detail.trigger ? '[Trigger]' : ''}`} />}
           </div>
         </>

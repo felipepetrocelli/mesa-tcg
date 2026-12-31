@@ -116,6 +116,11 @@ export async function camRoom(A, B, app = APP) {
   await A.waitForSelector('.wait-code', { timeout: 20000 })
   await B.fill('input[placeholder="Código da sala"]', (await A.textContent('.wait-code')).trim())
   await B.click('.join button:text-is("Entrar")')
+  await camStart(A, B)
+}
+
+/** Começo da partida entre duas câmeras: espera os vídeos, joga os dados e quem ganha faz A começar. */
+export async function camStart(A, B) {
   for (const P of [A, B]) await P.waitForFunction(() => document.querySelector('.opp-cam video')?.videoWidth > 0, null, { timeout: 30000 })
   await A.click('button:has-text("Jogar dados")')
   for (let i = 0; i < 40; i++) {
@@ -144,13 +149,13 @@ export async function active(A, B) {
   return (await A.locator('.turnbar button.primary:enabled').count()) ? [A, B] : [B, A]
 }
 
-/** Serve dist-e2e por http (localhost), como o site de verdade. Alguns testes precisam: no file:// o Chromium de teste às vezes perde o localStorage. Com `api`, responde /api/* e /j/* com o servidor de verdade, em memória (`env`: outro ambiente, como o do api-server.mjs, com banco). */
-export async function serveDist({ api = false, env = null } = {}) {
+/** Serve dist-e2e por http (localhost), como o site de verdade. Alguns testes precisam: no file:// o Chromium de teste às vezes perde o localStorage. Com `api`, responde /api/* e /j/* com o servidor de verdade, em memória (`env`: outro ambiente, como o do api-server.mjs, com banco). `dist`: outra pasta de build, como a dist-e2e-site (o site como é publicado). */
+export async function serveDist({ api = false, env = null, dist = 'dist-e2e' } = {}) {
   const worker = api ? (await import('../worker/index.ts')).default : null
   if (api) env ??= (await import('../worker/test/fakes.ts')).makeEnv().env
   const http = await import('node:http')
-  const dir = path.join(ROOT, 'dist-e2e')
-  const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
+  const dir = path.join(ROOT, dist)
+  const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
   // Página pública do jogador: o servidor devolve o site com a prévia do link.
   if (api) env.ASSETS = { fetch: async () => new Response(fs.readFileSync(path.join(dir, 'index.html'))) }
   const srv = http.createServer(async (req, res) => {

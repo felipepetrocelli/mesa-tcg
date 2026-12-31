@@ -72,4 +72,5 @@ export default {
   'Torneio não encontrado': 'Tournament not found',
   'Muitas mudanças ao mesmo tempo. Tente de novo': 'Too many changes at once. Try again',
   'Quer começar o torneio em outro aparelho? Entre na sua conta aqui e lá': 'Want to start the tournament on another device? Log in to your account here and there',
+  'O app não tem mais partidas contra o robô. Quem criou o torneio marca aqui quem venceu': "The app no longer has matches against the bot. Whoever created the tournament marks the winner here",
 } satisfies Record<string, string>

@@ -29,6 +29,7 @@ import {
   type Tourney,
 } from './tourney'
 import { createRemote, forgetTourney, loadRemote, myTourneys, rememberTourney, setCurMatch, tourneyOnline, updateRemote } from './tourneyStore'
+import { DIGITAL_ON } from '../../shared/digital'
 
 type Props = {
   myName: string
@@ -479,7 +480,7 @@ function Lobby({ t, code, ids, staff, myName, onJoin, busy, invite, copied, onRe
           </li>
         ))}
       </ul>
-      {isOwner && (
+      {DIGITAL_ON && isOwner && (
         <div className="row tn-addbot">
           <strong>Completar com robô</strong>
           <label>
@@ -635,7 +636,7 @@ function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notRea
                           <Icon name="eye" size={15} /> Assistir
                         </button>
                       )}
-                      {m.w === null && vsBot && onPlayBot && (
+                      {DIGITAL_ON && m.w === null && vsBot && onPlayBot && (
                         <button className="primary" onClick={() => onPlayBot(r, i, oppIdx)}>
                           {m.g ? 'Continuar contra o robô' : 'Jogar contra o robô'}
                         </button>
@@ -680,7 +681,8 @@ function Board({ t, code, me, setMe, busy, report, invite, copied, ready, notRea
                         </button>
                       )}
                     </span>
-                    {m.w === null && vsBot && <span className="muted small tn-hint">Partida na Prática solo contra o robô ({botOf(t, oppIdx)!.deck ?? 'deck sorteado'}). O resultado entra sozinho no fim.</span>}
+                    {!DIGITAL_ON && m.w === null && vsBot && editable(r) && <span className="muted small tn-hint">O app não tem mais partidas contra o robô. Quem criou o torneio marca aqui quem venceu.</span>}
+                    {DIGITAL_ON && m.w === null && vsBot && <span className="muted small tn-hint">Partida na Prática solo contra o robô ({botOf(t, oppIdx)!.deck ?? 'deck sorteado'}). O resultado entra sozinho no fim.</span>}
                     {m.w === null && mine && !vsBot && (
                       <span className="muted small tn-hint">
                         {!ready && <b>{notReadyText} </b>}

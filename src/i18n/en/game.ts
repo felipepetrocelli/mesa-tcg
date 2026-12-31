@@ -921,6 +921,8 @@ export default {
   'Deixar esta janela aberta': 'Keep this window open',
   'Travar': 'Pin',
   'Fechar a janela da carta': 'Close the card window',
+  'trava a janela e mostra o link da carta oficial': 'pins the window and shows the official card link',
+  'Ver a carta no site oficial': 'See the card on the official site',
   'trava a janela e mostra os idiomas': 'pins the window and shows the languages',
   'Idioma do texto da carta': 'Card text language',
   'Texto das cartas em português': 'Card text in Portuguese',
@@ -937,4 +939,7 @@ export default {
   'Avançar uma jogada': 'Forward one move',
   'Ir para o fim': 'Go to the end',
   'Mais ações: {}': 'More actions: {}',
+  'Nenhuma partida ainda. Jogue uma partida online e ela aparece aqui': "No matches yet. Play an online match and it will show up here",
+  'É uma estimativa pelas vidas, cartas na mão e Personagens em campo no fim de cada turno. Ela não vê o texto das cartas nem o que está na mão, e foi calibrada com 8 mil partidas simuladas': "This is an estimate based on Life, cards in hand and Characters on the field at the end of each turn. It doesn't see card text or what's in hand, and was calibrated with 8,000 simulated matches",
+  'Apagar todas as estatísticas deste navegador? As vitórias de cada versão dos decks continuam': "Delete all statistics in this browser? Each deck version's wins stay",
 } satisfies Record<string, string>
