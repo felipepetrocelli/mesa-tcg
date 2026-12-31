@@ -6,6 +6,9 @@
 .gd-leads { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
 .gd-leads .db-card { width: 100%; }
 .gd-progress { display: flex; flex-direction: column; gap: 4px; max-width: 420px; }
+/* Fotos da Scryfall: inteiras, sem mudar as cores e sem cobrir o nome do artista e o ©, que ficam embaixo. */
+[data-game='magic'] :is(.db-card.illegal, .col-card:not(.in) .col-img) img { filter: none; }
+[data-game='magic'] .db-dcard .db-n { top: 4px; bottom: auto; }
 @media (max-width: 760px) {
   .gf-selects select { flex: 1 1 140px; max-width: none; }
 }

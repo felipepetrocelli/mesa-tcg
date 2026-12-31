@@ -1,7 +1,7 @@
 import type { GameId } from '../../shared/games'
 
 /** Jogos que já estão no registro (`GAMES`, em index.ts). Link com um jogo que ainda não existe aqui abre o que a pessoa já usava. */
-export const REGISTERED: GameId[] = ['onepiece', 'pokemon', 'yugioh']
+export const REGISTERED: GameId[] = ['onepiece', 'pokemon', 'magic', 'yugioh']
 const isGame = (v: unknown): v is GameId => REGISTERED.includes(v as GameId)
 
 /** Jogo escolhido. Vale para a página inteira: trocar de jogo recarrega o app, então dá para ler no começo de qualquer arquivo. */

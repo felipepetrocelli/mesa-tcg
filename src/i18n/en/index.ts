@@ -15,6 +15,7 @@ import groups from './groups.ts'
 import highlights from './highlights.ts'
 import league from './league.ts'
 import matchups from './matchups.ts'
+import magic from './magic.ts'
 import meta from './meta.ts'
 import lessons from './lessons.ts'
 import live from './live.ts'
@@ -35,4 +36,4 @@ import tourney from './tourney.ts'
 import voice from './voice.ts'
 import yugioh from './yugioh.ts'
 
-export default { ...yugioh, ...multi, ...games, ...table, ...account, ...agenda, ...app, ...camera, ...challenges, ...common, ...daily, ...decks, ...game, ...goals, ...groups, ...highlights, ...league, ...lessons, ...live, ...look, ...matchups, ...meta, ...news, ...notes, ...online, ...player, ...rules, ...safety, ...sealed, ...series, ...server, ...summary, ...tip, ...tourney, ...voice } as Record<string, string>
+export default { ...magic, ...yugioh, ...multi, ...games, ...table, ...account, ...agenda, ...app, ...camera, ...challenges, ...common, ...daily, ...decks, ...game, ...goals, ...groups, ...highlights, ...league, ...lessons, ...live, ...look, ...matchups, ...meta, ...news, ...notes, ...online, ...player, ...rules, ...safety, ...sealed, ...series, ...server, ...summary, ...tip, ...tourney, ...voice } as Record<string, string>

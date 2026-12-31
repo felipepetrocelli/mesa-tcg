@@ -9,7 +9,7 @@ const CARDS = 'playmat-live-cards'
 const DATA = 'playmat-live-data'
 // Quantos itens cada cópia guarda; passou disso, saem os mais antigos. 250 fotos são uns 60 MB.
 const MAX = { [APP]: 150, [CARDS]: 250, [DATA]: 1500 }
-const CARD_IMG = /^https:\/\/static\.dotgg\.gg\/[a-z]+\/card\//
+const CARD_IMG = /^https:\/\/(static\.dotgg\.gg\/[a-z]+\/card|cards\.scryfall\.io)\//
 // Cartas, textos e índice de reconhecimento dos outros jogos (public/<jogo>/).
 const GAME_DATA = /^\/(pokemon|magic|yugioh|riftbound)\//
 const CARD_DATA = 'https://raw.githubusercontent.com/buhbbl/punk-records/'

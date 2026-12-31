@@ -406,7 +406,7 @@ export default function App() {
   const [oppBoard, setOppBoard] = useState<PublicBoard | null>(null)
   const [byId, setById] = useState<Map<string, Card>>(new Map())
   /** Vida com que o meu Líder começa; nos outros jogos, o começo do contador principal. */
-  const leaderLife = ONE_PIECE ? startLife(activeDeck?.leader ? byId.get(activeDeck.leader) : null) : G.counters[0].start
+  const leaderLife = ONE_PIECE ? startLife(activeDeck?.leader ? byId.get(activeDeck.leader) : null) : ((activeDeck?.leader && G.counters[0].startLead) || G.counters[0].start)
   const leaderLifeRef = useRef(leaderLife)
   leaderLifeRef.current = leaderLife
   useEffect(() => {

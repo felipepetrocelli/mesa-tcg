@@ -33,8 +33,11 @@ function homography(q: Quad) {
   }
 }
 
+/** Parte da carta usada na impressão digital, em fração dela: [esquerda, topo, direita, base]. Sem isto, a carta inteira. */
+export type Win = readonly [number, number, number, number]
+
 /** Amostra o quadrilátero numa grade NORM_W x NORM_H (RGB float), com supersampling. */
-export function warpCard(img: Img, q: Quad, inset = 0.035): Float32Array {
+export function warpCard(img: Img, q: Quad, inset = 0.035, win: Win = [0, 0, 1, 1]): Float32Array {
   const H = homography(q)
   const out = new Float32Array(NORM_W * NORM_H * 3)
   const S = 3
@@ -44,8 +47,8 @@ export function warpCard(img: Img, q: Quad, inset = 0.035): Float32Array {
       let r = 0, gg = 0, b = 0, n = 0
       for (let sy = 0; sy < S; sy++) {
         for (let sx = 0; sx < S; sx++) {
-          const u = inset + (1 - 2 * inset) * ((x + (sx + 0.5) / S) / NORM_W)
-          const v = inset + (1 - 2 * inset) * ((y + (sy + 0.5) / S) / NORM_H)
+          const u = inset + (1 - 2 * inset) * (win[0] + (win[2] - win[0]) * ((x + (sx + 0.5) / S) / NORM_W))
+          const v = inset + (1 - 2 * inset) * (win[1] + (win[3] - win[1]) * ((y + (sy + 0.5) / S) / NORM_H))
           const p = H(u, v)
           const ix = Math.min(width - 1, Math.max(0, Math.round(p.x)))
           const iy = Math.min(height - 1, Math.max(0, Math.round(p.y)))
