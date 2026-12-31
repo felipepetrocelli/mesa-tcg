@@ -65,3 +65,9 @@ test('nome da cópia: cabe em 40 letras e nunca repete', () => {
   const long = 'x'.repeat(40)
   assert.equal(copyName(long, 'OP-19', [{ name: long }]).length, 40)
 })
+
+test('outros jogos: coleção sem data conhecida nunca é novidade', () => {
+  const now = Date.parse('2026-12-30')
+  const s = (code: string, date: string) => ({ code, packId: code, cards: [], date })
+  assert.deepEqual(unseenSets([s('NOVA', '2026-12-03'), s('ANTIGA', '2020-01-01'), s('SEMDATA', ''), s('FUTURA', '2027-03-19')], {}, now).map((x) => x.code), ['NOVA'])
+})

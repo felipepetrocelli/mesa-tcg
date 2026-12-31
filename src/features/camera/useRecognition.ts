@@ -130,7 +130,7 @@ const getWorker = () => {
   if (!shared) {
     const w = new LazyWorker()
     shared = w
-    if (!ONE_PIECE) w.postMessage({ type: 'index', url: G.index && new URL(assetUrl(G.index), location.href).href })
+    if (!ONE_PIECE) w.postMessage({ type: 'index', url: G.index && new URL(assetUrl(G.index), location.href).href, art: G.artWindow, ratio: G.cardRatio })
     w.postMessage({ type: 'learned', entries: allLearned() })
     if (BASE !== null)
       fetch(`${BASE}/api/learned${ONE_PIECE ? '' : `?game=${GAME}`}`)

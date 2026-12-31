@@ -33,5 +33,6 @@ import summary from './summary.ts'
 import tip from './tip.ts'
 import tourney from './tourney.ts'
 import voice from './voice.ts'
+import yugioh from './yugioh.ts'
 
-export default { ...multi, ...games, ...table, ...account, ...agenda, ...app, ...camera, ...challenges, ...common, ...daily, ...decks, ...game, ...goals, ...groups, ...highlights, ...league, ...lessons, ...live, ...look, ...matchups, ...meta, ...news, ...notes, ...online, ...player, ...rules, ...safety, ...sealed, ...series, ...server, ...summary, ...tip, ...tourney, ...voice } as Record<string, string>
+export default { ...yugioh, ...multi, ...games, ...table, ...account, ...agenda, ...app, ...camera, ...challenges, ...common, ...daily, ...decks, ...game, ...goals, ...groups, ...highlights, ...league, ...lessons, ...live, ...look, ...matchups, ...meta, ...news, ...notes, ...online, ...player, ...rules, ...safety, ...sealed, ...series, ...server, ...summary, ...tip, ...tourney, ...voice } as Record<string, string>

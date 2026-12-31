@@ -8,7 +8,7 @@ One Piece é o jogo original e continua nos arquivos de sempre. Os outros entram
 3. `src/games/<jogo>/data.ts`: um `GameData`, baixado só quando o jogo é escolhido: catálogo, busca, filtros, regras, importar e exportar.
 4. Uma linha em `src/games/index.ts` (`GAMES`) **e o id em `REGISTERED`** (`src/games/current.ts`, que não pode importar o registro). Com `off: true`, só abre com `?jogo=<id>` no endereço e não aparece na escolha da tela inicial.
 5. Arquivos de dados em `public/<jogo>/` (até 25 MB cada; peça por `assetUrl`). `public/sw.js` guarda no aparelho o que está nessas pastas.
-6. Índice de reconhecimento: um script que chama `buildIndex` (`scripts/lib/cardIndex.ts`) e grava `public/<jogo>/index.json` e `index.bin`. Carta com duas faces ou duas artes: repita o id com outra foto. O recog.worker já testa a carta deitada.
+6. Índice de reconhecimento: um script que chama `buildIndex` (`scripts/lib/cardIndex.ts`) e grava `public/<jogo>/index.json` e `index.bin`. Carta com duas faces ou duas artes: repita o id com outra foto. O recog.worker já testa a carta deitada. Jogo em que as cartas dividem a mesma moldura: índice só da ilustração (`artWindow`, veja `docs/yugioh.md`). Carta que não é de 63 × 88 mm: `cardRatio`.
 7. `public/_headers`: libera a pasta para o app aberto como arquivo.
 
 Modelo pronto: `src/games/pokemon/`.

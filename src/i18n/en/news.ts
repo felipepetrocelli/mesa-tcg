@@ -1,5 +1,7 @@
 /** Novidades do app (src/app/news.ts). */
 export default {
+  'Yu-Gi-Oh! no app': 'Yu-Gi-Oh! in the app',
+  'Escolha Yu-Gi-Oh! no topo da tela inicial: decks (com .ydk), coleção e duelo pela câmera, com Pontos de Vida e marcadores': 'Choose Yu-Gi-Oh! at the top of the home screen: decks (with .ydk), collection and Duels on camera, with Life Points and counters',
   'Pokémon TCG no app': 'Pokémon TCG in the app',
   'Escolha Pokémon no topo da tela inicial: decks, coleção e partida pela câmera, com prêmios, dano e condições especiais': 'Choose Pokémon at the top of the home screen: decks, collection and matches on camera, with Prize cards, damage and Special Conditions',
   'Imagens das cartas de volta': 'Card images are back',

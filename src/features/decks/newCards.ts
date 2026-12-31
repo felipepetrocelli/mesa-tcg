@@ -31,13 +31,13 @@ export const setLabel = (set: string) => set.replace(/^([A-Z]+)(\d+)$/, '$1-$2')
 const FAMILY = ['OP', 'EB', 'PRB', 'ST']
 const familyOf = (set: string) => FAMILY.indexOf(set.replace(/\d+$/, ''))
 
-export type CardSet = { code: string; packId: string; cards: Card[]; /** Outros jogos: dia do lançamento. */ date?: string }
+export type CardSet = { code: string; packId: string; cards: Card[]; /** Outros jogos: dia do lançamento ('' = não se sabe, nunca é novidade). */ date?: string }
 
 /** Outros jogos: coleções da mais nova para a mais antiga. */
 export function gameSets({ data, all, sets }: GameCards): CardSet[] {
   const by = new Map(sets.map((s) => [s.code, [] as Card[]]))
   for (const c of all) by.get(data.setOf(c))?.push(c)
-  return sets.map((s) => ({ code: s.code, packId: s.code, cards: by.get(s.code)!, date: s.date }))
+  return sets.map((s) => ({ code: s.code, packId: s.code, cards: by.get(s.code)!, date: s.date })).filter((s) => s.cards.length)
 }
 /** Dias em que uma coleção ainda é novidade para quem nunca viu a lista (quem começa hoje não recebe aviso das antigas). */
 const NEW_DAYS = 60
@@ -78,7 +78,7 @@ export function readSeen(): Seen {
 
 /** Coleções que ainda não foram mostradas para este jogador. */
 export const unseenSets = (sets: CardSet[], seen: Seen, now = Date.now()): CardSet[] =>
-  sets.filter((s) => (seen[s.code] === undefined ? (s.date ? isRecent(s, now) : !OLD_SETS.has(s.code)) : s.cards.length >= seen[s.code] + GREW))
+  sets.filter((s) => (seen[s.code] === undefined ? (s.date !== undefined ? isRecent(s, now) : !OLD_SETS.has(s.code)) : s.cards.length >= seen[s.code] + GREW))
 
 export function markSeen(sets: CardSet[]): Seen {
   const seen = readSeen()
