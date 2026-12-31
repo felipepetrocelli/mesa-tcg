@@ -21,7 +21,7 @@ Muitas empresas não deixam usar as artes e os textos. O app funciona sem os doi
 - O índice de reconhecimento é criado uma vez, fora do app: o script baixa as fotos para uma pasta temporária, tira só os números de cada desenho e nada da foto entra no repositório nem no site.
 - `GameDef.owner` vai no rodapé ("projeto de fãs…"); quem exige uma frase exata põe em `legal`.
 
-**Pokémon** (lido em 30/12/2026): os termos do pokemon.com (Terms of Use, itens 3 e 5, e Legal Information) recusam uso de marcas e artes, só aceitam uso pessoal em casa e não têm exceção para app de fã. Por isso está sem fotos e sem textos. O One Piece segue a mesma ideia pela chave `OFFICIAL_ART` (`src/shared/officialArt.ts`). Isso reduz o risco, não é uma autorização.
+**Pokémon** (lido em 30/12/2026): os termos do pokemon.com (Terms of Use, itens 3 e 5, e Legal Information) recusam uso de marcas e artes, só aceitam uso pessoal em casa e não têm exceção para app de fã. Por isso está sem fotos e sem textos. Isso reduz o risco, não é uma autorização. O One Piece mostra fotos e textos por escolha do Felipe (chave `OFFICIAL_ART`, em `src/shared/officialArt.ts`), sem autorização da Bandai até agora.
 
 ## Saiu coleção nova de Pokémon
 1. Baixe de novo `PokemonTCG/pokemon-tcg-data` e `tcgdex/cards-database` e rode `npx tsx scripts/pokemon-cards.ts <pasta 1> <pasta 2>`.

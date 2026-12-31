@@ -35,7 +35,6 @@ const left = []
 async function clean(P, where, sel = 'body') {
   const all = await P.locator(sel).evaluateAll((l) => l.flatMap((e) => [e.innerText, ...[...e.querySelectorAll('[title],[aria-label],[placeholder],option')].flatMap((x) => [x.title, x.getAttribute('aria-label'), x.getAttribute('placeholder'), x.tagName === 'OPTION' ? x.textContent : ''])]).filter(Boolean))
   const bad = [...new Set(all.flatMap((t) => t.split('\n')).filter((t) => GONE.test(t)))]
-  bad.push(...(await P.evaluate(() => [...document.querySelectorAll('img, image')].map((x) => x.getAttribute('src') ?? x.getAttribute('href') ?? '').filter((u) => /dotgg|optcgapi|limitless|onepiece-cardgame/.test(u)))))
   for (const t of bad) if (!left.includes(`${where}: ${t}`)) left.push(`${where}: ${t}`)
 }
 const home = async (P, query = '') => {
@@ -66,8 +65,6 @@ const MARKERS = [
   ...[daily[0], daily.at(-1)].map((d, i) => [`desafio do dia ${i ? daily.length : 1}`, lit(d.me.deck)]),
   ['situações das aulas', lit(drills[0].turn.board.me.deck)],
   ...[['português', lessonsPt], ['inglês', lessonsEn]].map(([l, x]) => [`aulas em ${l}`, lit(Object.values(x)[0].idea.slice(0, 60))]),
-  // Só a câmera usa as fotos (dotgg), sem mostrar; as outras fontes eram só para a tela.
-  ['imagem oficial na tela', /optcgapi\.com\/media/],
   // Só o botão: o dicionário do inglês pode ter o texto como chave.
   ...TILES.map((t) => [`botão "${t}"`, new RegExp(`title:\\s*["'\`]${t}["'\`]`)]),
 ]
@@ -87,19 +84,19 @@ step('o build publicado não leva o jogo digital', async () => {
   assert.deepEqual(found(DIST), [])
 })
 
-step('carta desenhada pelo app: sem imagem nem texto oficial, com link para o site da Bandai', async () => {
+step('carta de One Piece: imagem e texto do efeito', async () => {
   const P = await page(browser, { errs, decks: [deck('Meu deck')] })
+  const asked = []
+  P.on('request', (r) => /dotgg/.test(r.url()) && asked.push(r.url()))
   await P.addInitScript(() => localStorage.setItem('mesa.activeDeck', '0'))
   await home(P)
-  const lead = P.locator('.lp-leader .text-card.drawn')
+  // Sem SHOTS os testes não baixam imagens: aí aparece a carta desenhada pelo app.
+  const lead = P.locator('.lp-leader :is(img, .text-card)')
   await lead.waitFor({ timeout: 30000 })
-  assert.ok((await lead.innerText()).includes(preset.leader), 'a carta desenhada mostra o código')
+  assert.ok(asked.some((u) => u.includes(preset.leader)), 'a imagem do líder não foi pedida')
   await lead.click({ button: 'right' })
-  await P.waitForSelector('.hover-preview.pinned .text-card.drawn')
-  assert.equal(await P.getAttribute('.hover-preview.pinned a.official-link', 'href'), `https://en.onepiece-cardgame.com/cardlist/?freewords=${preset.leader}`)
-  await P.waitForTimeout(1500)
-  assert.equal(await P.locator('.hover-preview .hp-body > p').count(), 0, 'o texto oficial da carta aparece')
-  await clean(P, 'janela da carta')
+  await P.waitForSelector('.hover-preview.pinned .lang-flags')
+  await P.waitForFunction(() => (document.querySelector('.hover-preview .hp-body > p')?.textContent ?? '').length > 40)
   await shot(P, 'carta')
   await P.context().close()
 })
