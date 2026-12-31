@@ -24,6 +24,7 @@ import news from './news.ts'
 import notes from './notes.ts'
 import online from './online.ts'
 import player from './player.ts'
+import riftbound from './riftbound.ts'
 import rules from './rules.ts'
 import safety from './safety.ts'
 import sealed from './sealed.ts'
@@ -36,4 +37,4 @@ import tourney from './tourney.ts'
 import voice from './voice.ts'
 import yugioh from './yugioh.ts'
 
-export default { ...magic, ...yugioh, ...multi, ...games, ...table, ...account, ...agenda, ...app, ...camera, ...challenges, ...common, ...daily, ...decks, ...game, ...goals, ...groups, ...highlights, ...league, ...lessons, ...live, ...look, ...matchups, ...meta, ...news, ...notes, ...online, ...player, ...rules, ...safety, ...sealed, ...series, ...server, ...summary, ...tip, ...tourney, ...voice } as Record<string, string>
+export default { ...magic, ...yugioh, ...riftbound, ...multi, ...games, ...table, ...account, ...agenda, ...app, ...camera, ...challenges, ...common, ...daily, ...decks, ...game, ...goals, ...groups, ...highlights, ...league, ...lessons, ...live, ...look, ...matchups, ...meta, ...news, ...notes, ...online, ...player, ...rules, ...safety, ...sealed, ...series, ...server, ...summary, ...tip, ...tourney, ...voice } as Record<string, string>

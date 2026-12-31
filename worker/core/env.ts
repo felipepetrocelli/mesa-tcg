@@ -25,6 +25,8 @@ export type Env = {
   /** Login com Google (opcional): sem essas duas variáveis o botão "Entrar com Google" não aparece. */
   GOOGLE_CLIENT_ID?: string
   GOOGLE_CLIENT_SECRET?: string
+  /** API oficial de Riftbound; só existe depois que a Riot aprovar o app (docs/riftbound.md). */
+  RIOT_API_KEY?: string
   /** '1' aceita partida com deck digital. Só os testes ligam (worker/test/fakes.ts): em produção fica sem, por causa dos direitos autorais. */
   DIGITAL?: string
   /** Supabase (banco dos dados permanentes): endereço em wrangler.jsonc, chave secreta no painel da Cloudflare. */

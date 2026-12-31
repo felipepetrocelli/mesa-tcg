@@ -29,6 +29,7 @@ export const K = {
   replay: (id: string) => `replay:${id}`, // partida compartilhada (180 dias)
   photo: (id: string) => `photo:${id}`, // foto do perfil (JPEG em base64); a conta e a aprovação ficam na tabela looks
   highlight: (id: string) => `hl:${id}`, // replay de uma partida em destaque (8 dias esperando a autorização, depois 180); o resumo fica no Supabase
+  riftbound: 'riftbound:cards', // cartas de Riftbound da API oficial, com a hora em que foram buscadas (worker/routes/riftbound.ts)
   learned: 'learned:shared', // correções do reconhecimento
   rate: (kind: string, who: string) => `${kind}:${who}`, // limites por hora (rprate, lrnrate, fbrate, errrate, invrate, dsrate, rcrate, lgrate, denrate, blkrate, phrate, hlrate, mtrate, grrate, grpush, chrate)
   oauthState: (s: string) => `oauth:${s}`, // login social em andamento (10 min)
