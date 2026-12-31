@@ -39,4 +39,6 @@ export type Env = {
   TOURNEY: DONamespace
   STATS: DONamespace
   RANKED: DONamespace
+  /** Cópia das fotos de Yu-Gi-Oh!. */
+  PHOTOS: DONamespace
 }

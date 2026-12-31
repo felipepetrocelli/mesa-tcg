@@ -1,5 +1,5 @@
 /** Imitações em memória do KV e dos Durable Objects da Cloudflare, para testar a API sem deploy. */
-import worker, { Matchmaker, Ranked, Stats, Tournament } from '../index.ts'
+import worker, { CardPhotos, Matchmaker, Ranked, Stats, Tournament } from '../index.ts'
 
 export class MemoryKV {
   data = new Map<string, string>()
@@ -70,6 +70,7 @@ export function makeEnv(vars: Record<string, string> = {}) {
     TOURNEY: namespace((s) => new Tournament(s)),
     STATS: namespace((s) => new Stats(s)),
     RANKED: namespace(() => ranked),
+    PHOTOS: namespace((s) => new CardPhotos(s)),
   }
   const self: unknown = env
   ranked = new Ranked({ storage: rankedStorage }, env as never)

@@ -99,9 +99,10 @@ test('busca: nome nos dois idiomas, código de 8 números e código da coleção
   assert.ok(ygo.search(all, 'LOB-EN005', 5).some((c) => c.enName === 'Dark Magician'))
 })
 
-test('sem foto nem texto da Konami: a carta leva ao banco oficial', () => {
+test('foto da nossa cópia (nunca o link da fonte), sem texto da Konami: a carta leva ao banco oficial', () => {
   const dm = byId.get('ygo:46986414')!
-  assert.deepEqual(yugioh.images(dm as never), [])
+  assert.deepEqual(yugioh.images(dm.id), ['/api/yugioh/img/46986414'])
+  assert.deepEqual(yugioh.images('ygo:k19092'), [])
   assert.equal(ygo.text, undefined)
   assert.match(ygo.official!.url(dm)!, /^https:\/\/www\.db\.yugioh-card\.com\//)
   assert.ok(!JSON.stringify(raw).includes('ygoprodeck'))

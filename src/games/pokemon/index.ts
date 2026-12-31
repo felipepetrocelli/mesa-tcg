@@ -1,4 +1,5 @@
 import type { GameDef, TokenTool } from '../types'
+import { photoUrl } from './photo'
 
 const label = (text: string, color: string, hint?: string): TokenTool & { hint?: string } => ({ kind: 'label', text, color, ...(hint && { hint }) })
 const damage = (value: number): TokenTool => ({ kind: 'count', value, step: 10, color: '#c93a26' })
@@ -56,8 +57,8 @@ export const pokemon: GameDef = {
   ],
   faceless: ['prizes', 'deck', 'discard'],
   mat: { near: 'Banco', test: 'Coloque o Pokémon Ativo e um no Banco.' },
-  // Sem fotos nem textos das cartas: os termos do pokemon.com não deixam usar as artes (docs/JOGOS.md). A janela da carta leva ao site oficial.
-  images: () => [],
+  // Fotos com a marca SAMPLE, por escolha do Felipe e sem autorização (docs/JOGOS.md). O texto da carta fica só no site oficial.
+  images: (id) => [photoUrl(id)],
   index: '/pokemon/index',
   rules: () => import('./rules'),
   load: () => import('./data'),

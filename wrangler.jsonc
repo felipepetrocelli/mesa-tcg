@@ -29,14 +29,17 @@
       // Contadores de uso para o painel do admin.
       { "name": "STATS", "class_name": "Stats" },
       // Partidas rápidas que valem ranking: junta o resultado dos dois jogadores antes de dar pontos.
-      { "name": "RANKED", "class_name": "Ranked" }
+      { "name": "RANKED", "class_name": "Ranked" },
+      // Cópia das fotos de Yu-Gi-Oh!: a fonte pede para baixar cada uma só uma vez e não usar o link dela.
+      { "name": "PHOTOS", "class_name": "CardPhotos" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Matchmaker"] },
     { "tag": "v2", "new_sqlite_classes": ["Tournament"] },
     { "tag": "v3", "new_sqlite_classes": ["Stats"] },
-    { "tag": "v4", "new_sqlite_classes": ["Ranked"] }
+    { "tag": "v4", "new_sqlite_classes": ["Ranked"] },
+    { "tag": "v5", "new_sqlite_classes": ["CardPhotos"] }
   ],
   // Prévia de cada PR, desligada no painel da Cloudflare (motivo em docs/ARCHITECTURE.md, "Publicação do site"). Se religar: só o site, sem contas nem dados dos jogadores.
   // Nada de produção é herdado aqui. Nunca aponte para o KV de produção; sem KV, a API responde 503 na prévia.

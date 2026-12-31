@@ -1,5 +1,5 @@
 import { gameOfCard } from '../../../shared/games'
-import { OFFICIAL_ART } from '../../shared/officialArt'
+import { showsArt } from '../../shared/officialArt'
 import { G, gameData, gameOf } from '../../games'
 import { GAME, ONE_PIECE } from '../../games/current'
 import type { GameData } from '../../games/types'
@@ -178,7 +178,7 @@ export function loadPackNames(): Promise<Record<string, string>> {
 }
 
 /** Imagens da carta, em ordem de preferência, no jogo dela (um perfil pode mostrar cartas de outro jogo). */
-export const fallbackImgs = (id: string): string[] => (gameOf(id).id === 'onepiece' && !OFFICIAL_ART ? [] : gameOf(id).images(id))
+export const fallbackImgs = (id: string): string[] => (showsArt(gameOf(id).id) ? gameOf(id).images(id) : [])
 /** Foto para o reconhecimento comparar com o vídeo, sem mostrar (libera CORS). */
 export const englishImg = (id: string): string | undefined => gameOf(id).images(id)[0]
 
@@ -190,7 +190,7 @@ export const cardTag = (id: string, card?: Card): string => (card && loaded && g
 /** Dados da carta para a janela dela; null no One Piece, que tem a linha própria. */
 export const cardFacts = (card: Card): [label: string, value: string][] | null => (gameOf(card.id).id === 'onepiece' ? null : loaded && gameOf(card.id) === G ? loaded.facts(card) : [])
 /** O jogo mostra o texto das cartas? */
-export const hasText = (card: Card) => (gameOf(card.id).id === 'onepiece' ? OFFICIAL_ART : !!loaded?.text)
+export const hasText = (card: Card) => (gameOf(card.id).id === 'onepiece' ? showsArt('onepiece') : !!loaded?.text)
 /** A carta no site do dono dela, no jogo escolhido. */
 export const officialLink = (card: Card): { name: string; url: string } | null => {
   const url = loaded && gameOf(card.id) === G ? loaded.official?.url(card) : null

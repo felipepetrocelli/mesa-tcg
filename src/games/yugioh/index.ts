@@ -1,3 +1,4 @@
+import { assetUrl } from '../kit'
 import type { GameDef, TokenTool } from '../types'
 import { YGO_ART, YGO_RATIO } from './art'
 
@@ -68,8 +69,8 @@ export const yugioh: GameDef = {
   faceless: ['deck', 'extra'],
   // Sem loja conferida para o link de preço.
   without: ['price'],
-  // Sem foto oficial, por regra da Konami (docs/yugioh.md).
-  images: () => [],
+  // Fotos com a marca SAMPLE, por escolha do Felipe e sem autorização da Konami (docs/yugioh.md). Vêm da nossa cópia (worker/durable/cardPhotos.ts); carta sem código de 8 números não tem foto.
+  images: (id) => (/^ygo:\d+$/.test(id) ? [assetUrl(`/api/yugioh/img/${id.slice(4)}`)] : []),
   index: '/yugioh/index',
   artWindow: YGO_ART,
   cardRatio: YGO_RATIO,

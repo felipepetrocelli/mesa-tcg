@@ -1,6 +1,6 @@
-import { OFFICIAL_ART } from '../shared/officialArt'
+import { showsArt } from '../shared/officialArt'
 import { gameOfCard, type GameId } from '../../shared/games'
-import { GAME, ONE_PIECE } from './current'
+import { GAME } from './current'
 import { magic } from './magic'
 import { onepiece } from './onepiece'
 import { pokemon } from './pokemon'
@@ -23,7 +23,7 @@ export const gameOf = (cardId: string): GameDef => GAMES[gameOfCard(cardId) ?? '
 export const has = (f: NonNullable<GameDef['without']>[number]) => !G.without?.includes(f)
 
 /** O app mostra as fotos das cartas deste jogo? */
-export const HAS_PHOTOS = ONE_PIECE ? OFFICIAL_ART : G.images('x-1').length > 0
+export const HAS_PHOTOS = showsArt(GAME)
 
 let data: Promise<GameData> | null = null
 /** Cartas e regras do jogo escolhido. */
