@@ -2,3 +2,5 @@
   Access-Control-Allow-Origin: *
 /magic/*
   Access-Control-Allow-Origin: *
+/yugioh/*
+  Access-Control-Allow-Origin: *

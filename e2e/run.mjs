@@ -15,7 +15,11 @@ const run = (args, env = {}) =>
 /** O site como é publicado, sem o jogo digital: tela inicial, links antigos e duas contas jogando pela câmera. */
 const site = () => run(['--import', 'tsx', path.join(ROOT, 'e2e/fisico.mjs')])
 /** Os outros jogos no site publicado: telas, montador e partida entre duas contas. */
-const games = () => run(['--import', 'tsx', path.join(ROOT, 'e2e/jogos.mjs')])
+const games = async () => {
+  let code = 0
+  for (const JOGO of process.env.JOGO ? [process.env.JOGO] : ['pokemon', 'yugioh']) code = (await run(['--import', 'tsx', path.join(ROOT, 'e2e/jogos.mjs')], { JOGO })) || code
+  return code
+}
 const magic = () => run(['--import', 'tsx', path.join(ROOT, 'e2e/magic.mjs')])
 const one = { fisico: site, jogos: games, magic }[process.argv[2]]
 if (one) {

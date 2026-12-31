@@ -23,7 +23,7 @@ import { HandTest } from './HandTest'
 import { MissingCards } from './MissingCards'
 import type { BuilderProps } from './OnePieceDeckBuilder'
 import { useCollection } from './useCollection'
-import { useGameCards, type GameCards } from './useGameCards'
+import { codeHint, useGameCards, type GameCards } from './useGameCards'
 import './game-deck.css'
 
 type Panel = 'io' | 'account' | 'friends' | 'missing' | 'hand' | 'versions' | 'more' | 'filters' | 'lead'
@@ -510,7 +510,7 @@ export function GameDeckBuilder({ decks, onSave, onClose, account, session }: Om
               type="search"
               value={q}
               aria-label="Buscar cartas"
-              placeholder={`Buscar por nome ou código (${data?.importHint.match(/\S+ \S+$/)?.[0] ?? '…'})`}
+              placeholder={`Buscar por nome ou código (${codeHint(data)})`}
               onChange={(e) => {
                 setQ(e.target.value)
                 setShown(STEP)

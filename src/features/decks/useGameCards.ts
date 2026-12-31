@@ -26,8 +26,12 @@ async function load(): Promise<GameCards> {
     if (l) l.push(c)
     else bySet.set(data.setOf(c), [c])
   }
-  return { data, all: [...bySet.values()].flat(), byId: new Map(all.map((c) => [c.id, c])), sets: sets.filter((s) => bySet.get(s.code)!.length) }
+  return { data, all: [...bySet.values()].flat(), byId: new Map(all.map((c) => [c.id, c])), sets: data.inSet ? sets : sets.filter((s) => bySet.get(s.code)!.length) }
 }
+
+export const inSet = (data: GameData, c: Card, set: string) => (data.inSet ? data.inSet(c, set) : data.setOf(c) === set)
+/** "SVI 181", para a dica da busca. */
+export const codeHint = (data?: GameData) => data?.codeHint ?? data?.importHint.match(/\S+ \S+$/)?.[0] ?? '…'
 
 /** Uma cópia só para todas as telas; se a rede falhar, a próxima tentativa baixa de novo. */
 export const loadGameCards = () => (cache ??= load().catch((e: unknown) => ((cache = null), Promise.reject(e as Error))))

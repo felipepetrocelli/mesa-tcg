@@ -2,6 +2,8 @@
 export default {
   'Magic: The Gathering no app': 'Magic: The Gathering in the app',
   'Escolha Magic no topo da tela inicial: decks, coleção e partida pela câmera, com Commander, veneno e marcadores +1/+1': 'Choose Magic at the top of the home screen: decks, collection and matches on camera, with Commander, poison and +1/+1 counters',
+  'Yu-Gi-Oh! no app': 'Yu-Gi-Oh! in the app',
+  'Escolha Yu-Gi-Oh! no topo da tela inicial: decks (com .ydk), coleção e duelo pela câmera, com Pontos de Vida e marcadores': 'Choose Yu-Gi-Oh! at the top of the home screen: decks (with .ydk), collection and Duels on camera, with Life Points and counters',
   'Pokémon TCG no app': 'Pokémon TCG in the app',
   'Escolha Pokémon no topo da tela inicial: decks, coleção e partida pela câmera, com prêmios, dano e condições especiais': 'Choose Pokémon at the top of the home screen: decks, collection and matches on camera, with Prize cards, damage and Special Conditions',
   'Cartas sem a arte oficial': 'Cards without the official art',
