@@ -1,4 +1,5 @@
 /** Cartas e regras de Riftbound. Regras: Core Rules e Tournament Rules de 09/10/2026 e lista de banidas de 23/11/2026 (playriftbound.com/en-us/rules-hub). */
+import { pick } from '../../i18n'
 import type { RiftCard, RiftCatalog } from '../../../shared/riftbound'
 import type { Card } from '../../features/decks/cards'
 import { assetUrl, fold } from '../kit'
@@ -34,8 +35,8 @@ const DOMAINS: [string, string, string][] = [
   ['Chaos', 'Caos', '#8a4fc0'],
   ['Order', 'Ordem', '#d9b92c'],
 ]
-const KIND_PT: Record<string, string> = { Unit: 'Unidade', Spell: 'Feitiço', Gear: 'Equipamento', Legend: 'Lenda', Battlefield: 'Campo de batalha', Rune: 'Runa', Token: 'Ficha' }
-const GROUPS: Record<string, string> = { Champion: 'Campeões', Unit: 'Unidades', Spell: 'Feitiços', Gear: 'Equipamentos', Legend: 'Lendas', Battlefield: 'Campos de batalha', Rune: 'Runas', Token: 'Fichas' }
+const KIND_PT: Record<string, string> = { Unit: 'Unidade', Spell: pick('Feitiço', 'Spell'), Gear: 'Equipamento', Legend: 'Lenda', Battlefield: 'Campo de batalha', Rune: 'Runa', Token: 'Ficha' }
+const GROUPS: Record<string, string> = { Champion: 'Campeões', Unit: 'Unidades', Spell: pick('Feitiços', 'Spells'), Gear: 'Equipamentos', Legend: 'Lendas', Battlefield: 'Campos de batalha', Rune: 'Runas', Token: 'Fichas' }
 
 const isChampion = (c: Card) => c.category === 'Unit' && !!c.more?.champion
 const isSignature = (c: Card) => !!c.more?.signature
@@ -282,7 +283,7 @@ const riftboundData: GameData = {
     const cost = main.reduce((t, r) => t + (r.c.cost ?? 0) * r.n, 0)
     return [
       ['Unidades', `${count(main, (c) => c.category === 'Unit')}`],
-      ['Feitiços', `${count(main, (c) => c.category === 'Spell')}`],
+      [pick('Feitiços', 'Spells'), `${count(main, (c) => c.category === 'Spell')}`],
       ['Equipamentos', `${count(main, (c) => c.category === 'Gear')}`],
       ['Campeões da lenda', `${legend ? count(main, (c) => fitsLegend(c, legend)) : 0}`],
       ['Energia média', n ? (cost / n).toFixed(1).replace('.', ',') : '0'],

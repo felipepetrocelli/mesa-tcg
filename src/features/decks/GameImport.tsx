@@ -9,7 +9,7 @@ import type { GameCards } from './useGameCards'
 export function GameImport({ deck, g, onImport }: { deck: DeckList; g: GameCards | null; onImport: (d: ImportResult['deck']) => void }) {
   const [text, setText] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
-  const size = (d: DeckList) => G.parts.reduce((t, p) => t + partSize(d, p.id, G), 0)
+  const size = (d: DeckList) => G.parts.reduce((t, p) => t + partSize(d, p.id, G), d.leader && !G.lead.inside ? 1 : 0)
   const list = g && size(deck) ? g.data.toText(deck, g.byId) : ''
   const load = () => {
     if (!g) return

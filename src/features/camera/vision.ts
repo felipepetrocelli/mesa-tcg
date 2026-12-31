@@ -33,8 +33,11 @@ function homography(q: Quad) {
   }
 }
 
+/** Parte da carta usada na impressão digital, em fração dela: [esquerda, topo, direita, base]. Sem isto, a carta inteira. */
+export type Win = readonly [number, number, number, number]
+
 /** Amostra o quadrilátero numa grade NORM_W x NORM_H (RGB float), com supersampling. */
-export function warpCard(img: Img, q: Quad, inset = 0.035): Float32Array {
+export function warpCard(img: Img, q: Quad, inset = 0.035, win: Win = [0, 0, 1, 1]): Float32Array {
   const H = homography(q)
   const out = new Float32Array(NORM_W * NORM_H * 3)
   const S = 3
@@ -44,8 +47,8 @@ export function warpCard(img: Img, q: Quad, inset = 0.035): Float32Array {
       let r = 0, gg = 0, b = 0, n = 0
       for (let sy = 0; sy < S; sy++) {
         for (let sx = 0; sx < S; sx++) {
-          const u = inset + (1 - 2 * inset) * ((x + (sx + 0.5) / S) / NORM_W)
-          const v = inset + (1 - 2 * inset) * ((y + (sy + 0.5) / S) / NORM_H)
+          const u = inset + (1 - 2 * inset) * (win[0] + (win[2] - win[0]) * ((x + (sx + 0.5) / S) / NORM_W))
+          const v = inset + (1 - 2 * inset) * (win[1] + (win[3] - win[1]) * ((y + (sy + 0.5) / S) / NORM_H))
           const p = H(u, v)
           const ix = Math.min(width - 1, Math.max(0, Math.round(p.x)))
           const iy = Math.min(height - 1, Math.max(0, Math.round(p.y)))
@@ -112,6 +115,36 @@ export function normFeat(f: Float32Array): Float32Array {
   n = Math.sqrt(n) || 1
   for (let i = 0; i < FEAT_LEN; i++) f[i] /= n
   return f
+}
+
+/** Janela da ilustração dentro da carta em pé: [x0, y0, x1, y1], de 0 a 1. */
+export type ArtWindow = readonly [number, number, number, number]
+export const ART_W = 11
+export const ART_H = 8
+
+/**
+ * Impressão digital só da ilustração, para jogos em que as cartas dividem a mesma moldura (Yu-Gi-Oh!):
+ * comparar a carta inteira deixa pouca folga entre uma carta e outra. Mesmo tamanho de `feature` (FEAT_LEN).
+ */
+export function artFeature(img: Img, q: Quad, [x0, y0, x1, y1]: ArtWindow): Float32Array {
+  const H = homography(q)
+  const S = 5
+  const { data, width, height } = img
+  const f = new Float32Array(FEAT_LEN)
+  for (let y = 0, o = 0; y < ART_H; y++)
+    for (let x = 0; x < ART_W; x++, o += 3) {
+      for (let sy = 0; sy < S; sy++)
+        for (let sx = 0; sx < S; sx++) {
+          const p = H(x0 + ((x1 - x0) * (x + (sx + 0.5) / S)) / ART_W, y0 + ((y1 - y0) * (y + (sy + 0.5) / S)) / ART_H)
+          const ix = Math.min(width - 1, Math.max(0, Math.round(p.x)))
+          const iy = Math.min(height - 1, Math.max(0, Math.round(p.y)))
+          const k = (iy * width + ix) * 4
+          f[o] += data[k]
+          f[o + 1] += data[k + 1]
+          f[o + 2] += data[k + 2]
+        }
+    }
+  return normFeat(f)
 }
 
 /** Quanto o brilho varia dentro do recorte (desvio padrão, 0 a 127). Playmat vazio fica perto de 0 a 5; carta, mesmo com reflexo, passa de 15. */
