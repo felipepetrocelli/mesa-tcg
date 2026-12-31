@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 // Reconhecimento, sem as cartas: recog.worker.ts traz o índice de One Piece embutido; recogGame.worker.ts baixa o do jogo escolhido.
-import { detectCards, warpCard, feature, contrast, quantize, flipQuad, rotQuad, normFeat, FEAT_LEN, FEAT_W, FEAT_H, type Img, type Quad, type Detection } from './vision'
+import { detectCards, warpCard, feature, contrast, quantize, flipQuad, rotQuad, normFeat, FEAT_LEN, FEAT_W, FEAT_H, type Img, type Quad, type Detection, type Win } from './vision'
+import { readBigIndex, rowFeat, topK as topRows, type BigIndex } from './bigIndex'
 import { findCardRects, cardQuad, sameSpot, type CardRect } from './cardFinder'
 
 /** Índice em uso (setIndex). Um id pode ter várias fotos. */
@@ -8,6 +9,14 @@ let ids: string[] = []
 let feats = new Int8Array(0)
 let COUNT = 0
 let ready = false
+/** Índice compacto (Magic, 51 mil fotos): no lugar de `feats`. */
+let big: BigIndex | null = null
+/** Número do desenho de cada linha do índice compacto, para o mesmo desenho contar uma vez só. */
+let drawing: Int32Array | undefined
+/** Linhas do índice compacto já abertas (cartas do deck e candidatas do ajuste fino). */
+const opened = new Map<number, Int8Array>()
+/** Parte da carta que o índice olha. Em Magic é só a ilustração: a moldura é quase igual em todas. */
+let win: Win | undefined
 /** Impressões com o mesmo desenho: id → id que representa todas. Vazio em One Piece (lá a arte alternativa tem o mesmo código). */
 let faces = new Map<string, string>()
 const faceOf = (id: string) => faces.get(id) ?? id
@@ -77,11 +86,33 @@ function match(f: Float32Array, topK = 3): Match[] {
     best.sort((a, b) => b.score - a.score)
     if (best.length > topK) best.pop()
   }
-  for (let i = 0; i < COUNT; i++) consider(ids[i], dot(f, feats, i * FEAT_LEN) + bonus(ids[i]))
+  if (big) for (const h of topRows(big, f, topK, { bonus: deckRows(), group: drawing })) consider(ids[h.row], h.score)
+  else for (let i = 0; i < COUNT; i++) consider(ids[i], dot(f, feats, i * FEAT_LEN) + bonus(ids[i]))
   for (const x of extra) consider(x.id, dot(f, x.feat, 0) + bonus(x.id))
   for (const l of learned) consider(l.id, dot(f, l.feat, 0) + l.bonus + bonus(l.id))
   while (best.length < 3) best.push({ id: '', score: 0 })
   return faces.size ? best.map((m) => pickPrint(f, m)) : best
+}
+
+let rowsFor: Set<string> | null = null
+let rows = new Map<number, number>()
+/** Linhas do índice compacto com bônus: as cartas do deck. */
+function deckRows(): Map<number, number> {
+  if (rowsFor !== prefer) {
+    rows = new Map([...prefer].flatMap((id) => (idPos.get(id) ?? []).map((i): [number, number] => [i, PREFER_BONUS])))
+    rowsFor = prefer
+  }
+  return rows
+}
+/** Nota contra uma linha do índice. */
+function rowScore(f: Float32Array, i: number): number {
+  if (!big) return dot(f, feats, i * FEAT_LEN)
+  let r = opened.get(i)
+  if (!r) {
+    if (opened.size > 3000) opened.clear()
+    opened.set(i, (r = rowFeat(big, i)))
+  }
+  return dot(f, r, 0)
 }
 
 /** Notas mais próximas que isto não dizem qual das impressões com o mesmo desenho é a da mesa. */
@@ -105,10 +136,14 @@ const idPos = new Map<string, number[]>()
 const prints = new Map<string, string[]>()
 
 /** Troca as cartas conhecidas. `groups[i]`: quantas posições atrás está a primeira foto com o mesmo desenho ; `names[i]`, com a mesma carta (scripts/lib/cardIndex.ts). */
-export function setIndex(list: string[], data: Int8Array<ArrayBuffer>, groups?: number[], names?: number[]) {
+export function setIndex(list: string[], data: Int8Array<ArrayBuffer> | BigIndex, groups?: number[], names?: number[], window?: Win) {
   ids = list
-  feats = data
-  COUNT = data.length / FEAT_LEN
+  big = data instanceof Int8Array ? null : data
+  feats = data instanceof Int8Array ? data : new Int8Array(0)
+  COUNT = feats.length / FEAT_LEN
+  win = window
+  opened.clear()
+  rowsFor = null
   idPos.clear()
   ids.forEach((id, i) => {
     const l = idPos.get(id)
@@ -131,6 +166,11 @@ export function setIndex(list: string[], data: Int8Array<ArrayBuffer>, groups?: 
       else prints.set(faceOf(id), [id])
     }
   for (const [face, l] of prints) if (l.length < 2) prints.delete(face)
+  drawing = undefined
+  if (big) {
+    const no = new Map<string, number>()
+    drawing = Int32Array.from(ids, (id) => no.get(faceOf(id)) ?? (no.set(faceOf(id), no.size), no.size - 1))
+  }
   ready = true
 }
 function root(id: string): string {
@@ -145,7 +185,7 @@ function matchPool(f: Float32Array, pool: Set<string>, k = 3): Match[] {
     if ((out.get(id) ?? -9) < sc) out.set(id, sc)
   }
   for (const id of pool) {
-    for (const i of idPos.get(id) ?? []) put(id, dot(f, feats, i * FEAT_LEN) + bonus(id))
+    for (const i of idPos.get(id) ?? []) put(id, rowScore(f, i) + bonus(id))
   }
   for (const x of extra) if (pool.has(x.id)) put(x.id, dot(f, x.feat, 0) + bonus(x.id))
   for (const l of learned) if (pool.has(l.id)) put(l.id, dot(f, l.feat, 0) + l.bonus + bonus(l.id))
@@ -161,12 +201,13 @@ function quickFeature(img: Img, r: CardRect, inset = 0.05): Float32Array {
   const c = Math.cos(r.ang), s = Math.sin(r.ang)
   const { data, width, height } = img
   const iw = r.w * (1 - 2 * inset), ih = r.h * (1 - 2 * inset)
+  const [x0, y0, x1, y1] = win ?? [0, 0, 1, 1]
   for (let gy = 0, o = 0; gy < FEAT_H; gy++)
     for (let gx = 0; gx < FEAT_W; gx++, o += 3) {
       let a = 0, b = 0, d = 0
       for (let sy = 0; sy < GRID; sy++)
         for (let sx = 0; sx < GRID; sx++) {
-          const u = ((gx + (sx + 0.5) / GRID) / FEAT_W - 0.5) * iw, v = ((gy + (sy + 0.5) / GRID) / FEAT_H - 0.5) * ih
+          const u = (x0 + ((x1 - x0) * (gx + (sx + 0.5) / GRID)) / FEAT_W - 0.5) * iw, v = (y0 + ((y1 - y0) * (gy + (sy + 0.5) / GRID)) / FEAT_H - 0.5) * ih
           const x = Math.min(width - 1, Math.max(0, Math.round(r.cx + u * c - v * s)))
           const y = Math.min(height - 1, Math.max(0, Math.round(r.cy + u * s + v * c)))
           const k = (y * width + x) * 4
@@ -189,13 +230,15 @@ const lying = (r: CardRect) => Math.abs(Math.sin(r.ang)) > 0.7
 const flipRect = (r: CardRect): CardRect => ({ ...r, ang: r.ang + Math.PI })
 
 /** Diferença para a 2ª carta mais parecida, sem contar outra arte da mesma carta. */
-const lead = (top: Match[]) => top[0].score - (top.find((m) => cardOf(m.id) !== cardOf(top[0].id))?.score ?? (sameCard.size ? top[top.length - 1].score : 0))
+const lead = (top: Match[]) => top[0].score - (top.find((m) => cardOf(m.id) !== cardOf(top[0].id))?.score ?? (sameCard.size && !win ? top[top.length - 1].score : 0))
 
 /** Outros jogos: com menos folga que isto, costuma ser uma carta que não está no índice (medido em Pokémon: sai 97% das trocas e perde 4% das certas). */
 const MIN_LEAD = 0.05
 /** Nota tão alta que basta uma folga pequena: energias básicas são todas parecidas entre si. */
 const NEARLY_EQUAL = 0.94
-const isTie = (top: Match[]) => sameCard.size > 0 && top[0].id !== NOT_CARD && lead(top) < (top[0].score - bonus(top[0].id) >= NEARLY_EQUAL ? 0.02 : MIN_LEAD)
+/** Índice só da ilustração, com 51 mil desenhos: sempre há um parecido, e a nota sozinha não diz nada (medido em Magic: sai 9 de 10 trocas e perde 1% das certas). */
+const MIN_LEAD_ART = 0.07
+const isTie = (top: Match[]) => sameCard.size > 0 && top[0].id !== NOT_CARD && lead(top) < (win ? MIN_LEAD_ART : top[0].score - bonus(top[0].id) >= NEARLY_EQUAL ? 0.02 : MIN_LEAD)
 
 /** Altura (px do quadro) das cartas já reconhecidas em cada mesa: a câmera fica parada, então a próxima busca é bem mais curta. */
 const cardSize: Record<Side, number> = { opp: 0, mine: 0 }
@@ -205,37 +248,66 @@ const cardSize: Record<Side, number> = { opp: 0, mine: 0 }
  * e só mostra o que ganha com folga da 2ª carta mais parecida e tem o tamanho das cartas certas da mesa.
  * O desenho do playmat, o DON!! e o verso empatam com várias cartas, por isso ficam de fora.
  */
-function finderMode(small: Img, full: Img, sc: number, size = 0): { cards: RecogResult[]; size: number } {
+function finderMode(small: Img, full: Img, sc: number, size = 0, busy?: (r: CardRect) => boolean): { cards: RecogResult[]; size: number } {
   type C = { r: CardRect; top: Match[] }
   const first: C[] = []
+  /** Os mesmos retângulos do outro lado: de cabeça para baixo, a caixa de texto também parece alguma ilustração. */
+  const other: C[] = []
   for (const r of findCardRects(small, 160, size)) {
+    if (busy?.(r)) continue
     const f = quickFeature(small, r)
-    const a = match(f, 8), b = match(flipFeature(f), 8)
-    first.push(a[0].score >= b[0].score ? { r, top: a } : { r: flipRect(r), top: b })
+    // Já se sabe o tamanho das cartas: vai direto para o `refit`, que compara só os que usar.
+    if (win && size) {
+      const side = (r: CardRect, f?: Float32Array): C => {
+        let top: Match[] | undefined
+        return { r, get top() { return (top ??= match(f ?? quickFeature(small, r), 8)) } }
+      }
+      first.push(side(r, f))
+      other.push(side(flipRect(r)))
+      continue
+    }
+    const a = match(f, 8), b = match(win ? quickFeature(small, flipRect(r)) : flipFeature(f), 8)
+    const flip = a[0].score < b[0].score
+    first.push(flip ? { r: flipRect(r), top: b } : { r, top: a })
+    if (win) other.push(flip ? { r, top: a } : { r: flipRect(r), top: b })
   }
-  first.sort((a, b) => b.top[0].score - a.top[0].score)
+  // Olhando só a ilustração, contorno errado também tira nota alta: aí vale a ordem do contorno mais nítido.
+  if (!win) first.sort((a, b) => b.top[0].score - a.top[0].score)
   // Com a lista do deck, as cartas dela já ganham um bônus: a régua sobe junto.
   const plus = (m: Match) => bonus(m.id)
   const isSure = (x: C) => x.top[0].id !== NOT_CARD && x.top[0].score - plus(x.top[0]) >= 0.85 && lead(x.top) >= 0.15 + plus(x.top[0])
   const found: (C & { f: Float32Array })[] = []
+  const readAt = (r: CardRect) => {
+    const f = feature(warpCard(full, cardQuad({ ...r, cx: r.cx * sc, cy: r.cy * sc, w: r.w * sc, h: r.h * sc }), 0.05, win))
+    return { r, top: match(f, 8), f }
+  }
   const tried: CardRect[] = []
-  for (const c of first) {
-    if (c.top[0].score < 0.5) break
+  if (!win || !size) for (const c of first) {
+    if (c.top[0].score < 0.5) { if (win) continue; break }
     if (found.some((k) => isSure(k) && sameSpot(k.r, c.r) < 0.6) || tried.filter((t) => sameSpot(t, c.r) < 0.3).length >= 3) continue
     tried.push(c.r)
     const best = fitRect(small, c.r, new Set(c.top.map((m) => m.id)))
-    const f = feature(warpCard(full, cardQuad({ ...best, cx: best.cx * sc, cy: best.cy * sc, w: best.w * sc, h: best.h * sc }), 0.05))
-    found.push({ r: best, top: match(f, 8), f })
+    found.push(readAt(best))
   }
   const certain = found.filter(isSure)
   const sure = certain.map((x) => x.r.h).sort((a, b) => a - b)
-  const mostLying = certain.filter((x) => lying(x.r)).length > certain.length / 2
+  const mostly = (l: C[]) => l.filter((x) => lying(x.r)).length > l.length / 2
+  let mostLying = mostly(certain)
   // Nenhuma carta certa: provavelmente é só o playmat.
-  const ref = sure.length ? sure[sure.length >> 1] : 0
+  let ref = win && size ? size : sure.length ? sure[sure.length >> 1] : 0
+  if (win && ref) {
+    refit(small, ref, first.map((c, i) => [c, other[i]]), found, isSure, readAt)
+    const now = found.filter((x) => isSure(x) && Math.abs(x.r.h / ref - 1) < 0.15)
+    const h = now.map((x) => x.r.h).sort((a, b) => a - b)
+    mostLying = mostly(now)
+    sure.splice(0, sure.length, ...h)
+    if (h.length) ref = h[h.length >> 1]
+  }
   const good = (x: C) => {
     const m = x.top[0], sum = m.score - plus(m) + lead(x.top) - plus(m)
     if (!ref || x.r.h < ref * 0.85 || x.r.h > ref * 1.15) return false
     if (m.id === NOT_CARD) return m.score >= 0.8
+    if (win && isTie(x.top)) return false
     // Atravessada em relação às outras (carta virada) precisa de mais folga: é como o desenho do playmat costuma enganar.
     return isSure(x) || (m.score - plus(m) >= 0.77 && sum >= (lying(x.r) !== mostLying ? 0.97 : 0.935))
   }
@@ -255,6 +327,33 @@ function finderMode(small: Img, full: Img, sc: number, size = 0): { cards: Recog
     if (ref && x.r.h > ref * 0.85 && x.r.h < ref * 1.15 && ![...kept, ...doubt].some((k) => sameSpot(k.r, x.r) < 0.6)) doubt.push(x)
   cards.push(...doubt.map((k) => result(k, true)))
   return { cards, size: sure.length >= 2 ? ref : 0 }
+}
+
+/**
+ * Com 51 mil desenhos, um contorno torto (só a ilustração, só a caixa de texto) já "parece" outra carta e o ajuste fino para ali.
+ * Sabendo o tamanho das cartas da mesa, tenta de novo cada lugar em dúvida, só com os contornos desse tamanho.
+ */
+function refit(small: Img, h: number, first: { r: CardRect; top: Match[] }[][], found: { r: CardRect; top: Match[]; f: Float32Array }[], isSure: (x: { r: CardRect; top: Match[] }) => boolean, at: (r: CardRect) => { r: CardRect; top: Match[]; f: Float32Array }) {
+  const near = (a: CardRect, b: CardRect) => Math.hypot(a.cx - b.cx, a.cy - b.cy) < h * 0.3
+  const fits = (r: CardRect) => Math.abs(r.h / h - 1) < 0.1
+  const spots: (typeof first)[] = []
+  for (const x of first) {
+    if (!fits(x[0].r) || found.some((k) => isSure(k) && near(k.r, x[0].r) && fits(k.r))) continue
+    const s = spots.find((l) => near(l[0][0].r, x[0].r))
+    if (!s) spots.push([x])
+    else if (s.length < 5) s.push(x)
+  }
+  for (const s of spots) {
+    const pools = [0, 1].map(() => new Set<string>())
+    const up = (r: CardRect) => +(Math.cos(r.ang - s[0][0].r.ang) < 0)
+    for (const x of s.flat()) for (const m of x.top) pools[up(x.r)].add(m.id)
+    search: for (const pair of s)
+      for (const x of pair) {
+        const y = at(fitRect(small, x.r, pools[up(x.r)]))
+        found.push(y)
+        if (isSure(y)) break search
+      }
+  }
 }
 
 /** Ajuste fino: mexe na posição, no tamanho e no ângulo enquanto a carta ficar mais parecida com uma das candidatas. */
@@ -284,6 +383,34 @@ function fitRect(img: Img, start: CardRect, pool: Set<string>): CardRect {
   return best
 }
 
+/** Borda preta em playmat escuro: o contorno achado é o de dentro da borda. Onde fica a janela nesse caso. */
+const inner = ([a, b, c, d]: Win): Win => [(a - 0.04) / 0.92, (b - 0.03) / 0.93, (c - 0.04) / 0.92, (d - 0.03) / 0.93]
+/** De que lado está a carta, antes do ajuste fino. */
+function fitSide(full: Img, cands: Quad[], start: Win): Quad {
+  const score = cands.map((c) => Math.max(...[start, inner(start)].map((w) => match(feature(warpCard(full, c, 0.05, w)), 1)[0].score)))
+  return cands[score.indexOf(Math.max(...score))]
+}
+/** Ajuste fino da janela da ilustração: mexe na posição e no tamanho enquanto ela ficar mais parecida com uma das candidatas. */
+function fitArt(full: Img, q: Quad, start: Win): Float32Array {
+  const at = (w: Win) => feature(warpCard(full, q, 0.05, w))
+  const tries = [start, inner(start)].map((w) => ({ w, f: at(w) }))
+  const pool = new Set(tries.flatMap((x) => match(x.f, 12).map((m) => m.id)))
+  let best = tries[0], score = -1
+  const test = (x: (typeof tries)[number]) => {
+    const v = matchPool(x.f, pool, 1)[0].score
+    if (v > score + 1e-3) { score = v; best = x }
+  }
+  tries.forEach(test)
+  for (const step of [0.03, 0.015])
+    for (let it = 0; it < 3; it++) {
+      const before = score, [a, b, c, d] = best.w
+      for (const k of [-step, step])
+        for (const w of [[a + k, b, c + k, d], [a, b + k, c, d + k], [a - k, b, c + k, d], [a, b - k, c, d + k]] as Win[]) test({ w, f: at(w) })
+      if (score === before) break
+    }
+  return best.f
+}
+
 const mid = (q: Quad) => ({ x: (q[0].x + q[2].x) / 2, y: (q[0].y + q[2].y) / 2 })
 
 /** Playmat liso: as manchas do quadro são cartas soltas. Mancha maior que isto (parte do quadro) = o playmat tem desenho. */
@@ -299,8 +426,8 @@ export function recognizeFrame(small: Img, full: Img, side: Side = 'opp'): Recog
     const cands = d.landscape ? [rotQuad(q), flipQuad(rotQuad(q)), q, flipQuad(q)] : [q, flipQuad(q)]
     let best: Match[] | null = null
     let bestF: Float32Array | null = null
-    for (const c of cands) {
-      const f = feature(warpCard(full, c, 0.05))
+    for (const c of win ? [fitSide(full, cands, win)] : cands) {
+      const f = win ? fitArt(full, c, win) : feature(warpCard(full, c, 0.05))
       const mm = match(f, 8)
       if (!best || mm[0].score > best[0].score) { best = mm; bestF = f }
     }
@@ -325,7 +452,14 @@ export function recognizeFrame(small: Img, full: Img, side: Side = 'opp'): Recog
     }
   // Playmat com desenho (ou nada reconhecido pela cor do fundo): procura pelo formato das cartas.
   const drawn = (look.biggest ?? 0) > DRAWN
-  if (!drawn && out.some((r) => r.top[0].score >= 0.7)) return out
+  const seen = out.filter((r) => !r.weak && r.top[0].score >= 0.7)
+  if (!drawn && seen.length) {
+    if (!win) return out
+    // Carta de borda preta em playmat escuro some no fundo ou sai pela metade: procura pelo formato, do tamanho das já lidas e só no que sobrou.
+    const size = seen.map((r) => side2(r.quad[1], r.quad[2]) / sc).sort((a, b) => a - b)[seen.length >> 1]
+    const more = finderMode(small, full, sc, size, (r) => seen.some((k) => Math.hypot(mid(k.quad).x / sc - r.cx, mid(k.quad).y / sc - r.cy) < r.w * 0.5)).cards
+    return [...seen, ...more, ...out.filter((r) => !seen.includes(r) && !taken(more, r.quad))]
+  }
   const e = finderMode(small, full, sc, cardSize[side])
   cardSize[side] = e.size
   if (!drawn && !e.cards.length) return out
@@ -367,7 +501,7 @@ async function indexOne(item: { id: string; url: string }) {
     const img = pixels(bmp, 240, 335)
     bmp.close()
     const quad: Quad = [{ x: 0, y: 0 }, { x: 240, y: 0 }, { x: 240, y: 335 }, { x: 0, y: 335 }]
-    const feat = quantize(feature(warpCard(img, quad)))
+    const feat = quantize(feature(warpCard(img, quad, undefined, win)))
     extra.push({ id: item.id, feat })
     ;(self as unknown as Worker).postMessage({ type: 'extended', id: item.id, feat: Array.from(feat) })
   } catch {
@@ -394,12 +528,13 @@ async function loadIndex(url: string) {
         if (!r.ok) throw new Error(String(r.status))
         return r
       }
-      const j = (await (await get(`${url}.json`)).json()) as { ids: string; groups?: string; cards?: string; v?: string }
+      const j = (await (await get(`${url}.json`)).json()) as { ids: string; groups?: string; cards?: string; v?: string; big?: boolean; win?: Win }
       const list = j.ids.split(',')
       // `v` muda com o conteúdo: a cópia guardada no aparelho nunca mistura uma lista nova com fotos antigas.
-      const data = new Int8Array(await (await get(`${url}.bin${j.v ? `?v=${j.v}` : ''}`)).arrayBuffer())
-      if (data.length !== list.length * FEAT_LEN) throw new Error('tamanho')
-      return setIndex(list, data, j.groups?.split(',').map(Number), j.cards?.split(',').map(Number))
+      const buf = await (await get(`${url}.bin${j.v ? `?v=${j.v}` : ''}`)).arrayBuffer()
+      const data = j.big ? readBigIndex(buf) : new Int8Array(buf)
+      if ((data instanceof Int8Array ? data.length / FEAT_LEN : data.count) !== list.length) throw new Error('tamanho')
+      return setIndex(list, data, j.groups?.split(',').map(Number), j.cards?.split(',').map(Number), j.win)
     } catch {
       await new Promise((ok) => setTimeout(ok, wait))
     }
