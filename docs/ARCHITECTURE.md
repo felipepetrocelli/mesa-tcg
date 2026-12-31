@@ -30,12 +30,12 @@ One Piece, Pokémon e Magic hoje. O jogador escolhe no topo da tela inicial (`sr
 - **Dados**: nada foi apagado, nem no Supabase, nem no KV, nem no navegador. Os prazos são os da política de privacidade (`public/privacidade.html`), e apagar a conta continua limpando tudo. Vencidos de `highlights` e `challenges` saem na limpeza diária (`daily_cleanup`). As rotas dessas funções (`DIGITAL_API`, em `worker/index.ts`) respondem 410.
 - **Testes**: `npm run build:e2e` já liga com `VITE_DIGITAL=1`; os testes da API usam `DIGITAL: '1'` no ambiente falso. `npm run build` e `npm run build:arquivo` saem desligados.
 
-## Imagens e textos oficiais das cartas (desligados)
-- **Motivo**: a Bandai não deixa reproduzir imagens, textos e dados do site dela sem autorização. O Felipe escolheu tirar e pedir autorização (30/12/2026).
-- **Chave**: `OFFICIAL_ART` (`src/shared/officialArt.ts`). Desligada, `CardImg` desenha a carta (nome, código, números) e a janela da carta traz um link para o site oficial e a explicação das palavras-chave, que é texto nosso. Se a Bandai autorizar, troque por `true`.
+## Imagens e textos oficiais das cartas de One Piece (ligados)
+- **Histórico**: o Felipe tirou em 30/12/2026, porque a Bandai não deixa reproduzir sem autorização, e pediu de volta no mesmo dia. O pedido de autorização está com a Bandai: se ela negar, desligue.
+- **Chave**: `OFFICIAL_ART` (`src/shared/officialArt.ts`). Com `false`, `CardImg` desenha a carta (nome, código, números) e a janela da carta traz um link para o site oficial e a explicação das palavras-chave, que é texto nosso. Confira também as Novidades, os termos e a página de privacidade.
+- **Marca SAMPLE**: as fotos de One Piece aparecem com ela por cima (`hasSample`, `src/assets/look/sample.svg`): em `CardImg`, por cima do vídeo e na imagem dos stories. O reconhecimento usa a foto sem a marca.
 - Tela nova que mostra carta usa `CardImg`; nunca ponha a imagem ou o texto oficial direto.
-- **Câmera**: `useRecognition` ainda baixa a foto das cartas que não estão no índice, só para comparar com o vídeo. Ela não aparece na tela.
-- O verso padrão e a carta de DON!! são desenhos nossos (`scripts/look-art.ts`).
+- O verso padrão, a carta de DON!! e a imagem do link compartilhado são desenhos nossos e não dependem da chave.
 
 ## Servidor (`worker/`)
 

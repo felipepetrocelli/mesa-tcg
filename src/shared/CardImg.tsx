@@ -5,7 +5,7 @@ import { cardFacts, cardTag, fallbackImgs, loadCatalog, type Card } from '../fea
 import { gameData } from '../games'
 import { GAME } from '../games/current'
 import { LANG } from '../i18n'
-import { officialUrl } from './officialArt'
+import { SAMPLE, hasSample, officialUrl } from './officialArt'
 
 type Props = { id: string; src?: string; alt: string; className?: string; card?: Card }
 
@@ -89,11 +89,18 @@ export function OfficialLink({ id }: { id: string }) {
 export function CardImg({ id, alt, className, card }: Props) {
   const urls = useMemo(() => fallbackImgs(id), [id])
   const [n, setN] = useState(0)
+  // Marca SAMPLE (só One Piece): a foto baixa, passa para o fundo e a marca vira a imagem, sem um elemento a mais que mudaria o layout das telas.
+  // 0 = baixando a foto, 1 = trocando, 2 = pronta. A carta só aparece com a marca.
+  const mark = hasSample(id)
+  const [step, setStep] = useState(0)
   if (n >= urls.length) return <DrawnById id={id} alt={alt} className={className} card={card} />
+  const style: CSSProperties | undefined = !mark ? undefined : { opacity: step < 2 ? 0 : undefined, ...(step && { backgroundImage: `url("${urls[n]}")`, backgroundSize: 'cover', backgroundPosition: 'center', backgroundOrigin: 'content-box' }) }
   return (
     <img
       className={className}
-      src={urls[n]}
+      src={mark && step ? SAMPLE : urls[n]}
+      style={style}
+      onLoad={mark && step < 2 ? () => setStep(step + 1) : undefined}
       alt={alt}
       loading="lazy"
       decoding="async"

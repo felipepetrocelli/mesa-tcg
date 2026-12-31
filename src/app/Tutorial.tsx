@@ -90,7 +90,7 @@ export const LOBBY_STEPS = DIGITAL_ON ? DIGITAL_LOBBY_STEPS : CAM_LOBBY_STEPS
 
 /** Partida com cartas físicas. */
 export const CAM_STEPS: TutStep[] = [
-  { title: 'As duas mesas', text: 'Em cima fica a mesa do oponente; embaixo, a sua, como ele vê. Clique numa carta reconhecida no vídeo para ver os dados dela e o link da carta oficial.' },
+  { title: 'As duas mesas', text: 'Em cima fica a mesa do oponente; embaixo, a sua, como ele vê. Clique numa carta reconhecida no vídeo para ver os dados dela.' },
   { title: 'Quem começa', sel: '.game-float', text: 'Clique em "Jogar dados": quem tirar o maior escolhe quem começa. Depois, cada um compra a mão inicial na própria mesa.' },
   ONE_PIECE
     ? { title: 'Vida e DON!!', sel: '.my-cam .half-head', text: 'Ajuste a Vida e os DON!! nos contadores ao lado do seu nome: o oponente vê na hora. Os DON!! do turno entram sozinhos quando a sua vez começa.' }

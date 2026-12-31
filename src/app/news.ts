@@ -18,10 +18,10 @@ export type NewsItem = {
  */
 export const NEWS: NewsItem[] = [
   { id: 'quatro-partes', icon: 'home', title: 'Tela inicial em quatro partes', text: 'Jogar, Decks, Competir e Perfil agora ficam separados, no computador e no celular. Histórico e anotações estão em Perfil.', go: 'decks' },
+  { id: 'imagens-voltaram', icon: 'cards', title: 'Imagens das cartas de volta', text: 'As cartas de One Piece mostram de novo a imagem e o texto do efeito, em português ou inglês.', go: 'decks' },
   { id: 'magic', icon: 'cards', title: 'Magic: The Gathering no app', text: 'Escolha Magic no topo da tela inicial: decks, coleção e partida pela câmera, com Commander, veneno e marcadores +1/+1.', go: 'jogo' },
   { id: 'yugioh', icon: 'cards', title: 'Yu-Gi-Oh! no app', text: 'Escolha Yu-Gi-Oh! no topo da tela inicial: decks (com .ydk), coleção e duelo pela câmera, com Pontos de Vida e marcadores.', go: 'jogo' },
   { id: 'pokemon', icon: 'cards', title: 'Pokémon TCG no app', text: 'Escolha Pokémon no topo da tela inicial: decks, coleção e partida pela câmera, com prêmios, dano e condições especiais.', go: 'jogo' },
-  { id: 'cartas-desenhadas', icon: 'cards', title: 'Cartas sem a arte oficial', text: 'Cada carta mostra nome, código e números. A imagem e o texto ficam no site oficial: abra a carta e toque no link.', go: 'decks' },
   { id: 'so-cartas-fisicas', icon: 'camera', title: 'Agora só com cartas físicas', text: 'O deck virtual, o robô e os treinos saíram do app. Seus decks, coleção, histórico e pontos continuam aqui.', go: 'online' },
   { id: 'foto-stories', icon: 'image', title: 'Foto da mesa nos stories', text: 'Venceu com cartas físicas? “Compartilhar vitória” agora traz os Líderes, o placar e uma foto da sua mesa, que você escolhe.', go: 'historico' },
   { id: 'anotacoes', icon: 'pencil', title: 'Anotações por confronto', text: 'Escreva o que funcionou contra cada Líder. O app mostra o aviso quando você enfrentar esse Líder de novo.', go: 'anotacoes' },
