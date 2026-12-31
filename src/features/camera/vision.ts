@@ -114,6 +114,36 @@ export function normFeat(f: Float32Array): Float32Array {
   return f
 }
 
+/** Janela da ilustração dentro da carta em pé: [x0, y0, x1, y1], de 0 a 1. */
+export type ArtWindow = readonly [number, number, number, number]
+export const ART_W = 11
+export const ART_H = 8
+
+/**
+ * Impressão digital só da ilustração, para jogos em que as cartas dividem a mesma moldura (Yu-Gi-Oh!):
+ * comparar a carta inteira deixa pouca folga entre uma carta e outra. Mesmo tamanho de `feature` (FEAT_LEN).
+ */
+export function artFeature(img: Img, q: Quad, [x0, y0, x1, y1]: ArtWindow): Float32Array {
+  const H = homography(q)
+  const S = 5
+  const { data, width, height } = img
+  const f = new Float32Array(FEAT_LEN)
+  for (let y = 0, o = 0; y < ART_H; y++)
+    for (let x = 0; x < ART_W; x++, o += 3) {
+      for (let sy = 0; sy < S; sy++)
+        for (let sx = 0; sx < S; sx++) {
+          const p = H(x0 + ((x1 - x0) * (x + (sx + 0.5) / S)) / ART_W, y0 + ((y1 - y0) * (y + (sy + 0.5) / S)) / ART_H)
+          const ix = Math.min(width - 1, Math.max(0, Math.round(p.x)))
+          const iy = Math.min(height - 1, Math.max(0, Math.round(p.y)))
+          const k = (iy * width + ix) * 4
+          f[o] += data[k]
+          f[o + 1] += data[k + 1]
+          f[o + 2] += data[k + 2]
+        }
+    }
+  return normFeat(f)
+}
+
 /** Quanto o brilho varia dentro do recorte (desvio padrão, 0 a 127). Playmat vazio fica perto de 0 a 5; carta, mesmo com reflexo, passa de 15. */
 export function contrast(norm: Float32Array): number {
   const n = norm.length / 3

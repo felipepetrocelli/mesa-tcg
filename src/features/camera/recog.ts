@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 // Reconhecimento, sem as cartas: recog.worker.ts traz o índice de One Piece embutido; recogGame.worker.ts baixa o do jogo escolhido.
-import { detectCards, warpCard, feature, contrast, quantize, flipQuad, rotQuad, normFeat, FEAT_LEN, FEAT_W, FEAT_H, type Img, type Quad, type Detection } from './vision'
-import { findCardRects, cardQuad, sameSpot, type CardRect } from './cardFinder'
+import { artFeature, ART_W, ART_H, detectCards, warpCard, feature, contrast, quantize, flipQuad, rotQuad, normFeat, FEAT_LEN, FEAT_W, FEAT_H, type Img, type Quad, type Detection, type ArtWindow } from './vision'
+import { findCardRects, CARD_RATIO, cardQuad, sameSpot, type CardRect } from './cardFinder'
 
 /** Índice em uso (setIndex). Um id pode ter várias fotos. */
 let ids: string[] = []
@@ -14,6 +14,12 @@ const faceOf = (id: string) => faces.get(id) ?? id
 /** Outros jogos: id → id que representa a carta, com qualquer desenho (é o baseOf de One Piece). */
 const sameCard = new Map<string, string>()
 const cardOf = (id: string) => sameCard.get(id) ?? baseOf(id)
+
+/** O índice em uso compara só esta janela da carta (a ilustração); null = a carta inteira. */
+let art: ArtWindow | null = null
+/** Altura dividida pela largura da carta do jogo. */
+let ratio = CARD_RATIO
+const featOf = (img: Img, q: Quad) => (art ? artFeature(img, q, art) : feature(warpCard(img, q, 0.05)))
 
 /** Cartas ensinadas pelo jogador (correções), vistas pela própria câmera. */
 /** Correções: as deste navegador (bônus maior) e as compartilhadas por outros jogadores (s, bônus menor). */
@@ -160,13 +166,15 @@ function quickFeature(img: Img, r: CardRect, inset = 0.05): Float32Array {
   const f = new Float32Array(FEAT_LEN)
   const c = Math.cos(r.ang), s = Math.sin(r.ang)
   const { data, width, height } = img
-  const iw = r.w * (1 - 2 * inset), ih = r.h * (1 - 2 * inset)
-  for (let gy = 0, o = 0; gy < FEAT_H; gy++)
-    for (let gx = 0; gx < FEAT_W; gx++, o += 3) {
+  const [x0, y0, x1, y1] = art ?? [inset, inset, 1 - inset, 1 - inset]
+  const [cols, rows] = art ? [ART_W, ART_H] : [FEAT_W, FEAT_H]
+  const iw = r.w * (x1 - x0), ih = r.h * (y1 - y0), mu = r.w * ((x0 + x1) / 2 - 0.5), mv = r.h * ((y0 + y1) / 2 - 0.5)
+  for (let gy = 0, o = 0; gy < rows; gy++)
+    for (let gx = 0; gx < cols; gx++, o += 3) {
       let a = 0, b = 0, d = 0
       for (let sy = 0; sy < GRID; sy++)
         for (let sx = 0; sx < GRID; sx++) {
-          const u = ((gx + (sx + 0.5) / GRID) / FEAT_W - 0.5) * iw, v = ((gy + (sy + 0.5) / GRID) / FEAT_H - 0.5) * ih
+          const u = mu + ((gx + (sx + 0.5) / GRID) / cols - 0.5) * iw, v = mv + ((gy + (sy + 0.5) / GRID) / rows - 0.5) * ih
           const x = Math.min(width - 1, Math.max(0, Math.round(r.cx + u * c - v * s)))
           const y = Math.min(height - 1, Math.max(0, Math.round(r.cy + u * s + v * c)))
           const k = (y * width + x) * 4
@@ -176,7 +184,7 @@ function quickFeature(img: Img, r: CardRect, inset = 0.05): Float32Array {
     }
   return normFeat(f)
 }
-/** A mesma carta de cabeça para baixo: só inverte a ordem dos quadradinhos. */
+/** A mesma carta de cabeça para baixo: só inverte a ordem dos quadradinhos. Só vale para a carta inteira, que tem o mesmo centro nos dois sentidos. */
 function flipFeature(f: Float32Array): Float32Array {
   const o = new Float32Array(FEAT_LEN)
   for (let i = 0; i < FEAT_LEN; i += 3) {
@@ -208,9 +216,9 @@ const cardSize: Record<Side, number> = { opp: 0, mine: 0 }
 function finderMode(small: Img, full: Img, sc: number, size = 0): { cards: RecogResult[]; size: number } {
   type C = { r: CardRect; top: Match[] }
   const first: C[] = []
-  for (const r of findCardRects(small, 160, size)) {
+  for (const r of findCardRects(small, 160, size, ratio)) {
     const f = quickFeature(small, r)
-    const a = match(f, 8), b = match(flipFeature(f), 8)
+    const a = match(f, 8), b = match(art ? quickFeature(small, flipRect(r)) : flipFeature(f), 8)
     first.push(a[0].score >= b[0].score ? { r, top: a } : { r: flipRect(r), top: b })
   }
   first.sort((a, b) => b.top[0].score - a.top[0].score)
@@ -224,7 +232,7 @@ function finderMode(small: Img, full: Img, sc: number, size = 0): { cards: Recog
     if (found.some((k) => isSure(k) && sameSpot(k.r, c.r) < 0.6) || tried.filter((t) => sameSpot(t, c.r) < 0.3).length >= 3) continue
     tried.push(c.r)
     const best = fitRect(small, c.r, new Set(c.top.map((m) => m.id)))
-    const f = feature(warpCard(full, cardQuad({ ...best, cx: best.cx * sc, cy: best.cy * sc, w: best.w * sc, h: best.h * sc }), 0.05))
+    const f = featOf(full, cardQuad({ ...best, cx: best.cx * sc, cy: best.cy * sc, w: best.w * sc, h: best.h * sc }))
     found.push({ r: best, top: match(f, 8), f })
   }
   const certain = found.filter(isSure)
@@ -261,8 +269,8 @@ function finderMode(small: Img, full: Img, sc: number, size = 0): { cards: Recog
 function fitRect(img: Img, start: CardRect, pool: Set<string>): CardRect {
   let best = start, score = -1
   const test = (r: CardRect) => {
-    const ratio = r.h / r.w
-    if (ratio < 1.2 || ratio > 1.52) return
+    const off = r.h / r.w / ratio
+    if (off < 0.86 || off > 1.089) return
     const v = matchPool(quickFeature(img, r), pool, 1)[0].score
     if (v > score + 1e-4) { score = v; best = r }
   }
@@ -300,7 +308,7 @@ export function recognizeFrame(small: Img, full: Img, side: Side = 'opp'): Recog
     let best: Match[] | null = null
     let bestF: Float32Array | null = null
     for (const c of cands) {
-      const f = feature(warpCard(full, c, 0.05))
+      const f = featOf(full, c)
       const mm = match(f, 8)
       if (!best || mm[0].score > best[0].score) { best = mm; bestF = f }
     }
@@ -345,7 +353,7 @@ function pixels(bmp: ImageBitmap, w: number, h: number): Img {
 }
 
 type In =
-  | { type: 'index'; url: string | null }
+  | { type: 'index'; url: string | null; art?: ArtWindow; ratio?: number }
   | { type: 'frame'; bmp: ImageBitmap; id: number; side: Side }
   | { type: 'learned'; entries: { id: string; feat: number[]; s?: boolean }[] }
   | { type: 'extra'; entries: { id: string; feat: number[] }[] }
@@ -367,7 +375,7 @@ async function indexOne(item: { id: string; url: string }) {
     const img = pixels(bmp, 240, 335)
     bmp.close()
     const quad: Quad = [{ x: 0, y: 0 }, { x: 240, y: 0 }, { x: 240, y: 335 }, { x: 0, y: 335 }]
-    const feat = quantize(feature(warpCard(img, quad)))
+    const feat = quantize(art ? artFeature(img, quad, art) : feature(warpCard(img, quad)))
     extra.push({ id: item.id, feat })
     ;(self as unknown as Worker).postMessage({ type: 'extended', id: item.id, feat: Array.from(feat) })
   } catch {
@@ -411,6 +419,8 @@ let early: MessageEvent<In>[] = []
 self.onmessage = (e: MessageEvent<In>) => {
   const m = e.data
   if (m.type === 'index') {
+    art = m.art ?? null
+    ratio = m.ratio ?? CARD_RATIO
     const start = () => {
       const list = early
       early = []
@@ -472,6 +482,11 @@ self.onmessage = (e: MessageEvent<In>) => {
   ;(self as unknown as Worker).postMessage({ id, results: out })
 }
 
+/** Testes: índice feito só com a ilustração e carta de outro formato. */
+export function setArtForTest(w: ArtWindow | null, r = CARD_RATIO) {
+  art = w
+  ratio = r
+}
 /** Testes: foto do playmat vazio e correções do jogador. */
 export function setBgRefForTest(img: Img | null) {
   bgRef = img

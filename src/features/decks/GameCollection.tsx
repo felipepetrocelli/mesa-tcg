@@ -17,7 +17,7 @@ import { ExportList } from './ExportList'
 import { countFilters, matches, NO_FILTER, type CardFilter } from './gameFilter'
 import { GameFilters } from './GameFilters'
 import { useCollection } from './useCollection'
-import { useGameCards } from './useGameCards'
+import { codeHint, inSet, useGameCards } from './useGameCards'
 import './game-deck.css'
 
 type Props = { decks: Deck[]; session: Session | null; onClose: () => void }
@@ -58,8 +58,8 @@ export function GameCollection({ decks, session, onClose }: Props) {
 
   const copies = Object.values(owned).reduce((a, b) => a + b, 0)
   const kinds = Object.keys(owned).length
-  const inSet = useMemo(() => (g && f.set ? g.all.filter((c) => g.data.setOf(c) === f.set) : []), [g, f.set])
-  const haveInSet = inSet.filter((c) => owned[c.id]).length
+  const setCards = useMemo(() => (g && f.set ? g.all.filter((c) => inSet(g.data, c, f.set)) : []), [g, f.set])
+  const haveInSet = setCards.filter((c) => owned[c.id]).length
   const setName = g?.sets.find((s) => s.code === f.set)?.name
   const active = countFilters({ ...f, set: '' })
 
@@ -105,7 +105,7 @@ export function GameCollection({ decks, session, onClose }: Props) {
       {tab === 'cards' ? (
         <>
           <div className="db-frow">
-            <input className="db-q col-q" type="search" value={q} aria-label="Buscar cartas" placeholder={`Buscar por nome ou código (${g?.data.importHint.match(/\S+ \S+$/)?.[0] ?? '…'})`} onChange={(e) => filter(() => setQ(e.target.value))} />
+            <input className="db-q col-q" type="search" value={q} aria-label="Buscar cartas" placeholder={`Buscar por nome ou código (${codeHint(g?.data)})`} onChange={(e) => filter(() => setQ(e.target.value))} />
             {phone && g && (
               <select value={f.set} aria-label="Coleção" onChange={(e) => filter(() => setF({ ...f, set: e.target.value }))}>
                 <option value="">Todas as coleções</option>
@@ -148,10 +148,10 @@ export function GameCollection({ decks, session, onClose }: Props) {
           ) : f.set ? (
             <div className="gd-progress">
               <p className="muted small col-sum">
-                {setName}: você tem <b>{haveInSet}</b> de {inSet.length}
+                {setName}: você tem <b>{haveInSet}</b> de {setCards.length}
               </p>
               <span className="col-bar">
-                <i style={{ width: `${(haveInSet / Math.max(1, inSet.length)) * 100}%` }} />
+                <i style={{ width: `${(haveInSet / Math.max(1, setCards.length)) * 100}%` }} />
               </span>
             </div>
           ) : (

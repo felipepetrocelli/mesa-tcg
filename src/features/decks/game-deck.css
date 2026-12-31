@@ -9,3 +9,4 @@
 @media (max-width: 760px) {
   .gf-selects select { flex: 1 1 140px; max-width: none; }
 }
+.db.col .db-frow > select { max-width: 100%; min-width: 0; }
