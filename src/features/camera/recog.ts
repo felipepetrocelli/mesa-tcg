@@ -312,7 +312,7 @@ function finderMode(small: Img, full: Img, sc: number, size = 0, busy?: (r: Card
     return isSure(x) || (m.score - plus(m) >= 0.77 && sum >= (lying(x.r) !== mostLying ? 0.97 : 0.935))
   }
   const kept: typeof found = []
-  for (const x of found.sort((a, b) => b.top[0].score + lead(b.top) - a.top[0].score - lead(a.top))) if (good(x) && !kept.some((k) => sameSpot(k.r, x.r) < 0.6)) kept.push(x)
+  for (const x of found.sort((a, b) => b.top[0].score + lead(b.top) - a.top[0].score - lead(a.top))) if (good(x) && !kept.some((k) => sameSpot(k.r, x.r) < (win && !isSure(x) ? 0.9 : 0.6))) kept.push(x)
   const result = (k: (typeof found)[number], weak: boolean): RecogResult => ({
     quad: cardQuad(k.r).map((p) => ({ x: p.x * sc, y: p.y * sc })) as Quad,
     landscape: lying(k.r),

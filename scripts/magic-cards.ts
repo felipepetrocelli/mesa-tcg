@@ -18,7 +18,7 @@ mkdirSync(work, { recursive: true })
 type Face = { name: string; oracle_text?: string; type_line?: string; mana_cost?: string; colors?: string[]; power?: string; toughness?: string; loyalty?: string; image_uris?: object; printed_name?: string; printed_text?: string; oracle_id?: string; illustration_id?: string }
 type Sc = Face & {
   id: string; lang: string; layout: string; set: string; set_name: string; set_type: string; released_at: string; collector_number: string; rarity: string
-  digital: boolean; oversized: boolean; games: string[]; cmc?: number; color_identity: string[]; legalities: Record<string, string>; card_faces?: Face[]; image_status: string
+  digital: boolean; oversized: boolean; games: string[]; cmc?: number; color_identity: string[]; legalities: Record<string, string>; card_faces?: Face[]; image_status: string; promo: boolean; promo_types?: string[]; border_color: string; frame_effects?: string[]; full_art: boolean; textless: boolean
 }
 
 async function download(type: string): Promise<string> {
@@ -45,6 +45,11 @@ async function* bulk(type: string): AsyncGenerator<Sc> {
 
 const NOT_CARDS = new Set(['token', 'double_faced_token', 'emblem', 'art_series', 'planar', 'scheme', 'vanguard'])
 const isCard = (c: Sc) => !NOT_CARDS.has(c.layout) && !c.digital && !c.oversized && c.games.includes('paper') && c.set_type !== 'memorabilia' && c.set_type !== 'token' && c.set_type !== 'minigame'
+/** Arte especial, promoção ou outra língua: não é a impressão que o app mostra quando a pessoa só escreve o nome. */
+const PLAIN = new Set(['core', 'expansion', 'masters', 'draft_innovation', 'commander', 'starter', 'duel_deck', 'planechase', 'archenemy', 'funny'])
+const isAlt = (c: Sc) =>
+  !PLAIN.has(c.set_type) || c.promo || c.textless || c.lang !== 'en' || c.border_color === 'borderless' || (c.promo_types ?? []).some((x) => x !== 'universesbeyond') ||
+  (c.full_art && !/^Basic/.test(c.type_line ?? '')) || (c.frame_effects ?? []).some((x) => /inverted|extendedart|showcase|etched/.test(x)) || !/^\d+$/.test(c.collector_number.replace(/^[A-Z0-9]+-/, ''))
 const hex = (s: string) => s.replaceAll('-', '')
 const oracleOf = (c: Sc) => hex(c.oracle_id ?? c.card_faces?.[0].oracle_id ?? '')
 const join2 = (c: Sc, f: (x: Face) => string | undefined, sep: string) => (c.card_faces && c.layout !== 'reversible_card' ? c.card_faces.map((x) => f(x) ?? '').filter(Boolean).join(sep) : f(c.card_faces?.[0] ?? c)) ?? ''
@@ -126,7 +131,7 @@ for await (const c of bulk('default_cards')) {
     b = { row, date: c.released_at, text, prints: b?.prints ?? [] }
     byOracle.set(oracle, b)
   }
-  b.prints.push({ p: [hex(c.id), c.set as never, c.collector_number, at(rarities, c.rarity), ...((back ? [1] : []) as [1?])], date: c.released_at })
+  b.prints.push({ p: [hex(c.id), c.set as never, c.collector_number, at(rarities, c.rarity), +back + 2 * +isAlt(c)], date: c.released_at })
   if (c.image_status !== 'missing' && c.image_status !== 'placeholder')
     for (const face of back ? (['front', 'back'] as const) : (['front'] as const)) {
       const ill = (face === 'back' ? c.card_faces?.[1].illustration_id : (c.illustration_id ?? c.card_faces?.[0].illustration_id)) ?? c.id
@@ -155,7 +160,7 @@ const cards: RawCard[] = []
 for (const [oracle, b] of byOracle) {
   const local = pt.get(oracle)
   b.row[9] = local && local.name !== b.row[0] ? local.name : 0
-  b.row[13] = b.prints.sort((x, y) => x.date.localeCompare(y.date) || (x.p[0] < y.p[0] ? -1 : 1)).map(({ p }) => [p[0], setAt.get(p[1] as never)!, p[2], p[3], ...(p[4] ? [1] : [])] as RawPrint)
+  b.row[13] = b.prints.sort((x, y) => x.date.localeCompare(y.date) || (x.p[0] < y.p[0] ? -1 : 1)).map(({ p }) => [p[0], setAt.get(p[1] as never)!, p[2], p[3], ...(p[4] ? [p[4]] : [])] as RawPrint)
   cards.push(b.row)
   if (b.text) {
     const file = oracle.slice(0, 2)

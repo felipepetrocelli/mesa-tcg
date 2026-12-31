@@ -1,3 +1,4 @@
+import { pick } from '../../i18n'
 import type { GameDef, TokenTool } from '../types'
 
 const label = (text: string, color = '#4a5568', hint?: string): TokenTool & { hint?: string } => ({ kind: 'label', text, color, ...(hint && { hint }) })
@@ -19,9 +20,11 @@ export const magic: GameDef = {
   name: 'Magic: The Gathering',
   short: 'Magic',
   owner: 'Wizards of the Coast',
-  off: true,
   legal:
-    'Playmat Live é conteúdo de fã não oficial, permitido pela Política de Conteúdo de Fãs. Não é aprovado nem endossado pela Wizards. Partes do material usado são propriedade da Wizards of the Coast. ©Wizards of the Coast LLC. Dados e fotos das cartas: Scryfall, que não tem ligação com este site.',
+    pick(
+      'Playmat Live é conteúdo de fã não oficial, permitido pela Política de Conteúdo de Fãs. Não é aprovado nem endossado pela Wizards. Partes do material usado são propriedade da Wizards of the Coast. ©Wizards of the Coast LLC. Dados e fotos das cartas: Scryfall, que não tem ligação com este site.',
+      'Playmat Live is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Card data and images: Scryfall, which is not affiliated with this site.',
+    ),
   lead: { label: 'Comandante', inside: false, required: false },
   parts: [
     { id: 'main', label: 'Deck', min: 60, max: 250 },
@@ -30,7 +33,7 @@ export const magic: GameDef = {
   ],
   hand: 7,
   counters: [
-    { id: 'life', label: 'Vida', start: 20, starts: [20, 40], max: 999, steps: [1, 5], hint: '20 na maioria dos formatos, 40 no Commander.', voice: { pt: 'vidas?', en: 'life|lives', say: { pt: ['uma vida', 'vida'], en: ['one life', 'life'] } } },
+    { id: 'life', label: 'Vida', start: 20, starts: [20, 40], startLead: 40, max: 999, steps: [1, 5], hint: '20 na maioria dos formatos, 40 no Commander.', voice: { pt: 'vidas?', en: 'life|lives', say: { pt: ['uma vida', 'vida'], en: ['one life', 'life'] } } },
     { id: 'poison', label: 'Veneno', start: 0, max: 99, hint: 'Com 10 marcadores de veneno, o jogador perde.', voice: { pt: 'venenos?', en: 'poison', say: { pt: ['um veneno', 'veneno'], en: ['one poison', 'poison'] } } },
     { id: 'cmd', label: 'Dano de comandante', start: 0, max: 99, hint: 'Dano de combate que você levou do mesmo comandante: com 21, você perde. Tire a vida também.' },
     { id: 'tax', label: 'Taxa do comandante', start: 0, max: 40, steps: [2], hint: 'Mana a mais para conjurar o comandante de novo: 2 para cada vez que ele já saiu da zona de comando.' },

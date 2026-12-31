@@ -15,6 +15,8 @@ export type CounterDef = {
   start: number
   /** Outros começos que o jogador pode escolher (Magic: 20 ou 40). */
   starts?: number[]
+  /** Começo com o deck que tem `Deck.leader` (Magic: 40 com comandante). */
+  startLead?: number
   min?: number
   max: number
   /** Quanto cada botão soma ou tira. Padrão: [1]. */
@@ -114,7 +116,8 @@ export type GameData = {
   sets: () => Promise<{ code: string; name: string; date: string }[]>
   /** Coleção da carta (`code` de `sets`). */
   setOf: (c: Card) => string
-  formats: { id: string; label: string; hint: string }[]
+  /** `main`: cartas da parte principal neste formato, quando não é o mínimo de `GameDef.parts` (Commander: 99). */
+  formats: { id: string; label: string; hint: string; main?: number }[]
   /** A carta vale no formato? Se não, o motivo. */
   cardIssue: (c: Card, format: string) => string | null
   /** Tudo o que está errado no deck, do mais importante ao menos ([] = deck válido). */

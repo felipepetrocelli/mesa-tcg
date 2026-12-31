@@ -1,5 +1,7 @@
 /** Novidades do app (src/app/news.ts). */
 export default {
+  'Magic: The Gathering no app': 'Magic: The Gathering in the app',
+  'Escolha Magic no topo da tela inicial: decks, coleção e partida pela câmera, com Commander, veneno e marcadores +1/+1': 'Choose Magic at the top of the home screen: decks, collection and matches on camera, with Commander, poison and +1/+1 counters',
   'Pokémon TCG no app': 'Pokémon TCG in the app',
   'Escolha Pokémon no topo da tela inicial: decks, coleção e partida pela câmera, com prêmios, dano e condições especiais': 'Choose Pokémon at the top of the home screen: decks, collection and matches on camera, with Prize cards, damage and Special Conditions',
   'Cartas sem a arte oficial': 'Cards without the official art',

@@ -127,7 +127,6 @@ export default {
   '{}: tem {} cópias e o máximo é {}.': '{}: {} copies, and the maximum is {}.',
   '{} tem cor fora da identidade do comandante.': '{} has a color outside the commander\'s color identity.',
   'Não deu para conferir {} que o app não conhece.': 'Couldn\'t check {} the app doesn\'t know.',
-  'Playmat Live é conteúdo de fã não oficial, permitido pela Política de Conteúdo de Fãs. Não é aprovado nem endossado pela Wizards. Partes do material usado são propriedade da Wizards of the Coast. ©Wizards of the Coast LLC. Dados e fotos das cartas: Scryfall, que não tem ligação com este site.': 'Playmat Live is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Card data and images: Scryfall, which is not affiliated with this site.',
   '20 na maioria dos formatos, 40 no Commander.': '20 in most formats, 40 in Commander.',
   'Com 10 marcadores de veneno, o jogador perde.': 'With 10 poison counters, the player loses.',
   'Veneno': 'Poison',

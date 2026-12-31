@@ -1,13 +1,13 @@
 import type { Card } from '../../features/decks/cards'
 import { LANG } from '../../i18n'
-import { assetUrl, fold, setCardPt } from '../kit'
+import { assetUrl, fold, mainPrint, setCardPt } from '../kit'
 import type { DeckList, Filter, GameData } from '../types'
 import { magicListText, parseMagicList } from './deckText'
 import { checkDeck, deckStats, FORMAT_INFO, isBasicLand, TYPES } from './deckRules'
 import { FORMATS, LEGAL_ORDER, type FormatId, type MagicCard, type MagicColor, type MagicDeck } from './types'
 
 /** Catálogo gerado por scripts/magic-cards.ts. Uma linha por carta, com as impressões dentro. */
-export type RawPrint = [sid: string, set: number, num: string, rarity: number, back?: 1]
+export type RawPrint = [sid: string, set: number, num: string, rarity: number, /** 1 = tem foto do verso; 2 = arte especial ou promocional. */ flags?: number]
 export type RawCard = [
   name: string,
   mana: string,
@@ -69,8 +69,8 @@ const loadRaw = () =>
       throw e
     }))
 
-/** Todas as impressões, da mais antiga para a mais nova. Exportado para testes. */
-export function readCatalog(d: Raw, pt = LANG === 'pt'): Card[] {
+/** Todas as impressões, da mais antiga para a mais nova; antes delas, as que ainda não saíram. Exportado para testes. */
+export function readCatalog(d: Raw, pt = LANG === 'pt', today = new Date().toISOString().slice(0, 10)): Card[] {
   cards = new Map()
   setNames = d.sets
   const out: [string, Card][] = []
@@ -85,14 +85,15 @@ export function readCatalog(d: Raw, pt = LANG === 'pt'): Card[] {
       ...(max && { max: max < 0 ? Infinity : max }),
       ...(commander && { commander: true as const }),
       ...(pair && { pair }),
-      prints: prints.map((p) => ({ sid: p[0], set: d.sets[p[1]][0], num: p[2], ...(p[4] && { back: true as const }) })),
+      prints: prints.map((p) => ({ sid: p[0], set: d.sets[p[1]][0], num: p[2], ...((p[4] ?? 0) & 1 && { back: true as const }) })),
     }
     cards.set(id, m)
     const shown = pt && local ? local : name
     const words = line.replace(/\/\/|[—–]/g, ' ').split(/\s+/).filter(Boolean)
-    for (const p of prints)
+    for (const p of prints) {
+      const date = d.sets[p[1]][2], soon = date > today
       out.push([
-        d.sets[p[1]][2],
+        soon ? '' : date,
         {
           id: `mtg:${p[0]}`,
           baseId: `mtg:${p[0]}`,
@@ -108,9 +109,10 @@ export function readCatalog(d: Raw, pt = LANG === 'pt'): Card[] {
           packId: d.sets[p[1]][0],
           img: '',
           same: id,
-          more: { num: p[2], mana, stats: stats || undefined, oracle },
+          more: { num: p[2], mana, stats: stats || undefined, oracle, alt: soon || (p[4] ?? 0) & 2 ? 1 : undefined },
         },
       ])
+    }
   }
   return out.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map((x) => x[1])
 }
@@ -173,7 +175,7 @@ const magicData: GameData = {
   },
   sets: async () => (await loadRaw()).sets.map(([code, name, date]) => ({ code, name: `${name} (${code.toUpperCase()})`, date })),
   setOf: (c) => c.packId,
-  formats: FORMATS.map((id) => ({ id, label: FORMAT_INFO[id].name, hint: HINTS[id] })),
+  formats: FORMATS.map((id) => ({ id, label: FORMAT_INFO[id].name, hint: HINTS[id], ...(id === 'commander' && { main: FORMAT_INFO.commander.size - 1 }) })),
   cardIssue(c, format) {
     const f = asFormat(format)
     const l = cardOf(c)?.legal[LEGAL_ORDER.findIndex((x) => x === f)]
@@ -204,27 +206,28 @@ const magicData: GameData = {
     const code = /^([a-z0-9]{2,6})\s+#?(\S+)$/.exec(text)
     const fq = fold(text)
     if (!fq) return []
-    const best = new Map<string, [number, number, Card]>()
+    const best = new Map<string, [number, number, Card[]]>()
     all.forEach((c, i) => {
       const a = foldName(c.name)
       const b = c.enName ? foldName(c.enName) : a
       const s = code && c.packId === code[1] && c.more?.num === code[2] ? 4 : a === fq || b === fq ? 3 : a.startsWith(fq) || b.startsWith(fq) ? 2 : a.includes(fq) || b.includes(fq) ? 1 : 0
       if (!s) return
-      // Uma linha por carta, com a impressão mais nova: há cartas com centenas delas.
+      // Uma linha por carta, com a impressão comum mais nova: há cartas com centenas delas.
       const k = s === 4 ? c.id : c.same!
       const x = best.get(k)
-      if (!x || s >= x[0]) best.set(k, [s, i, c])
+      if (x) x[2].push(c)
+      best.set(k, [Math.max(s, x?.[0] ?? 0), i, x?.[2] ?? [c]])
     })
-    return [...best.values()].sort((x, y) => y[0] - x[0] || y[1] - x[1]).slice(0, limit).map((x) => x[2])
+    return [...best.values()].sort((x, y) => y[0] - x[0] || y[1] - x[1]).slice(0, limit).map((x) => mainPrint(x[2]))
   },
   parse(text, byId) {
     const { deck: m, unknown, prints } = parseMagicList(text, [...cards.values()])
-    const newest = new Map<string, Card>()
-    for (const c of byId.values()) newest.set(c.same!, c)
     const print = (id: string) => {
       const want = prints.get(id)
       const p = want && cards.get(id)?.prints.find((x) => x.set === want.set && x.num === want.num)
-      return p ? `mtg:${p.sid}` : (newest.get(id)?.id ?? id)
+      if (p) return `mtg:${p.sid}`
+      const known = cards.get(id)?.prints.flatMap((x) => byId.get(`mtg:${x.sid}`) ?? []) ?? []
+      return known.length ? mainPrint(known).id : id
     }
     const list = (l: Record<string, number>) => Object.fromEntries(Object.entries(l).map(([id, n]) => [print(id), n]))
     const [leader, second] = m.commanders
