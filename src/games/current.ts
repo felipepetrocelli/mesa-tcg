@@ -63,3 +63,23 @@ export function takeGameNote(): string {
     return ''
   }
 }
+
+const TAB = 'mesa.homeTab'
+/** Trocar de jogo recarrega a página: guarda em que parte da tela inicial a pessoa estava. */
+export function keepHomeTab(tab: string) {
+  try {
+    sessionStorage.setItem(TAB, tab)
+  } catch {
+    /* volta na primeira parte */
+  }
+}
+/** A parte guardada, uma vez só. */
+export function takeHomeTab(): string {
+  try {
+    const t = sessionStorage.getItem(TAB) ?? ''
+    sessionStorage.removeItem(TAB)
+    return t
+  } catch {
+    return ''
+  }
+}

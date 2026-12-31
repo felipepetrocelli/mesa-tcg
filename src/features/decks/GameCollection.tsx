@@ -85,6 +85,20 @@ export function GameCollection({ decks, session, onClose }: Props) {
   }
   const filterBox = g && <GameFilters data={g.data} filters={filters} sets={g.sets} f={f} set={(p) => filter(() => setF((x) => ({ ...x, ...p })))} />
 
+  const acts = (
+    <>
+      <button className="chip" disabled={!g} onClick={() => setWin('list')}>
+        <Icon name="plus" size={15} /> Somar uma lista
+      </button>
+      <button className="chip col-cam" disabled={!g} onClick={() => setWin('cam')}>
+        <Icon name="camera" size={15} /> Somar pela câmera
+      </button>
+      <button className="chip col-export" disabled={!g || !copies} onClick={() => setWin('export')}>
+        <Icon name="download" size={15} /> Exportar
+      </button>
+    </>
+  )
+
   return (
     <div className="db col">
       <header className="db-head">
@@ -96,6 +110,7 @@ export function GameCollection({ decks, session, onClose }: Props) {
         <span className="muted small col-sync">
           {sync === 'saving' ? 'salvando…' : sync === 'saved' ? 'salva na sua conta' : sync === 'error' ? 'não salvou na conta; guardada neste navegador' : 'guardada só neste navegador'}
         </span>
+        {!phone && tab === 'cards' && <span className="col-acts">{acts}</span>}
         <button className="dialog-x" onClick={onClose} title="Fechar" aria-label="Fechar">
           <Icon name="close" />
         </button>
@@ -132,15 +147,7 @@ export function GameCollection({ decks, session, onClose }: Props) {
                 <Icon name="filter" size={15} /> Filtros{active ? ` (${active})` : ''}
               </button>
             )}
-            <button className="chip" disabled={!g} onClick={() => setWin('list')}>
-              <Icon name="plus" size={15} /> Somar uma lista
-            </button>
-            <button className="chip col-cam" disabled={!g} onClick={() => setWin('cam')}>
-              <Icon name="camera" size={15} /> Somar pela câmera
-            </button>
-            <button className="chip col-export" disabled={!g || !copies} onClick={() => setWin('export')}>
-              <Icon name="download" size={15} /> Exportar
-            </button>
+            {phone && acts}
           </div>
           {!phone && filterBox}
           {!g ? (

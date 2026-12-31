@@ -5,6 +5,7 @@
 .game-pick button:hover:not(:disabled) { border-color: var(--muted); }
 .game-pick button.on { background: var(--accent-2); border-color: var(--accent-2); color: #1a1205; }
 @media (max-width: 760px) {
-  .gp-title { flex: 1 0 100%; margin: 0; font-size: var(--fs-sm); }
-  .game-pick button { flex: 1 1 auto; padding: 8px 12px; }
+  .game-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 6px; }
+  .gp-title { display: none; }
+  .game-pick button { padding: 8px 2px; font-size: var(--fs-sm); white-space: nowrap; }
 }

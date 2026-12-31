@@ -20,9 +20,6 @@
 .mt-more .stats-table { margin: 0; }
 .mt-more p { margin: 8px 0 0; }
 .mt-cell { white-space: nowrap; }
-.mt-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 30px 12px; }
-.mt-empty svg { color: var(--accent-2); }
-.mt-empty p { margin: 0; max-width: 46ch; }
 @media (max-width: 700px) {
   .mt-row { gap: 8px; padding: 8px; }
   .mt-rate .stats-bar { width: 44px; }

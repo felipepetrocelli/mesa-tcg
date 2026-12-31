@@ -15,5 +15,4 @@
 .news-dot { position: absolute; top: -4px; right: -4px; width: 11px; height: 11px; border-radius: 50%; background: var(--accent-2); box-shadow: 0 0 0 2px #182a52; }
 /* Celular estreito: os cinco botões do topo não cabem numa linha; ficam três e dois. */
 @media (max-width: 400px) {
-  .hero-btns > .tut-open, .hero-btns > .fb-open { flex: 1 1 28%; }
 }

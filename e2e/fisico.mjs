@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { active, camStart, launch, page, pass, ROOT, serveDist } from './lib.mjs'
+import { active, camStart, launch, page, pass, ROOT, serveDist, homeButton } from './lib.mjs'
 import { makeEnv } from '../worker/test/fakes.ts'
 import { startSupabase, SUPABASE } from '../worker/test/supabase.ts'
 import lessonsPt from '../src/data/lessons/pt.ts'
@@ -41,7 +41,7 @@ const home = async (P, query = '') => {
   await P.goto(web.url + query)
   await P.waitForSelector('.lobby')
 }
-/** Passa por todas as abas do celular (no PC há uma parte só). */
+/** Passa por todas as partes da tela inicial. */
 async function eachTab(P, fn) {
   const tabs = await P.locator('.home-nav button').allInnerTexts()
   if (!tabs.length) return fn('PC')
@@ -159,9 +159,11 @@ for (const mobile of [false, true]) {
       assert.equal(notes, 1, '"Anotações por confronto" não está na tela inicial')
       assert.equal(await P.locator('.mode-pick').count(), 0, 'a escolha de modo continua na tela')
       if (!old) {
-        await P.click('button:has-text("Como jogar")')
+        await homeButton(P, 'Como jogar')
         for (let i = 0; i < 20 && (await P.locator('.tut').count()); i++) {
           await clean(P, `${nome}, "Como jogar", passo ${i + 1}`)
+          // Cada passo destaca algo (menos as boas-vindas): a tela troca de parte sozinha.
+          if (i) await P.locator('.tut-hi:visible').waitFor({ timeout: 3000 })
           await P.locator('.tut button.primary').click()
         }
       } else {
@@ -196,9 +198,9 @@ step('links antigos (?desafio, ?desafio=CÓDIGO, ?aulas, ?destaques) abrem a tel
 step('janelas da tela inicial não falam do jogo digital', async () => {
   const P = await page(browser, { errs, decks: [deck('Meu deck')] })
   await home(P)
-  const names = ['Meus decks', 'Minha coleção', 'Torneio entre amigos', 'Liga entre amigos', 'Grupos e lojas', 'Ranking e perfil', 'Meta do app', 'Histórico', 'Anotações por confronto', 'Regras']
+  const names = ['Montar deck', 'Minha coleção', 'Torneio entre amigos', 'Liga entre amigos', 'Grupos e lojas', 'Ranking', 'Meu perfil', 'Meta do app', 'Histórico', 'Anotações por confronto', 'Regras']
   for (const n of names) {
-    await P.locator(`.lobby button:has-text("${n}")`).first().click()
+    await homeButton(P, n)
     const win = P.locator('.overlay .dialog, .db').first()
     await win.waitFor({ timeout: 10000 })
     await P.waitForTimeout(700)
@@ -265,7 +267,7 @@ step('partida rápida pela câmera: vídeos, dados, quatro turnos, desistência 
   for (const P of both()) await clean(P, 'no fim da partida')
   for (const P of both()) {
     await home(P)
-    await P.click('button:has-text("Ranking e perfil"):not(.quick-btn)')
+    await homeButton(P, 'Ranking')
     await P.waitForSelector('.rank-table tbody tr >> nth=1')
     const rows = await P.locator('.rank-table tbody tr').evaluateAll((l) => l.map((r) => [1, 2, 3, 4].map((i) => (r.cells[i].querySelector('.rk-user')?.lastChild ?? r.cells[i]).textContent.trim()).join(' ')))
     assert.deepEqual(rows, ['ana 3 1 0', 'beto 0 0 1'])

@@ -64,8 +64,15 @@ export function HistoryView({ byId, session, onClose }: { byId: Map<string, Card
         {tab === 'stats' && <StatsView byId={byId} />}
         {tab === 'hist' && (
         <>
-        <p className="muted small">As últimas {12} partidas ficam guardadas neste navegador. Clique numa para rever jogada a jogada.</p>
-        {!list.length && <p className="muted">{DIGITAL_ON ? 'Nenhuma partida ainda. Jogue uma partida online, na Prática solo ou contra o robô.' : 'Nenhuma partida ainda. Jogue uma partida online e ela aparece aqui.'}</p>}
+        {list.length ? (
+          <p className="muted small">{DIGITAL_ON ? <>As últimas {12} partidas ficam guardadas neste navegador. Clique numa para rever jogada a jogada.</> : <>As últimas {12} partidas ficam guardadas neste navegador. Clique numa para rever o resumo.</>}</p>
+        ) : (
+          <div className="no-items">
+            <Icon name="history" size={34} />
+            <strong>Nenhuma partida ainda</strong>
+            <p className="muted small">{DIGITAL_ON ? 'Jogue uma partida online, na Prática solo ou contra o robô.' : 'Jogue uma partida online: o resumo dela aparece aqui.'}</p>
+          </div>
+        )}
         {gone && (
           <div className="undo-bar" role="status">
             <span>Partida apagada do histórico.</span>

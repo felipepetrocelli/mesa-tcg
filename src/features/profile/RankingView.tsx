@@ -94,7 +94,11 @@ export function RankingView({ byId, start = 'rank', onShare, onClose }: { byId: 
         {DIGITAL_ON && tab === 'daily' && <DailyRank />}
         {!accountAvailable && tab !== 'daily' && <p className="muted">O ranking funciona no site publicado, com login.</p>}
         {err && <p className="tn-err">{err}</p>}
-        {accountAvailable && tab === 'me' && !session && <p className="muted">Entre na sua conta (na tela inicial) para ter um perfil. Partidas online com login entram no seu histórico, e as da Partida rápida contam pontos no ranking.</p>}
+        {accountAvailable && tab === 'me' && !session && <div className="no-items">
+            <Icon name="user" size={34} />
+            <strong>Entre na sua conta para ter um perfil</strong>
+            <p className="muted small">Partidas online com login entram no seu histórico, e as da Partida rápida contam pontos no ranking.</p>
+          </div>}
         {accountAvailable && tab === 'rank' && !who && (
           <>
             <Tabs
@@ -109,7 +113,11 @@ export function RankingView({ byId, start = 'rank', onShare, onClose }: { byId: 
             <p className="muted small">
               {PLAYABLE.length > 1 && <>{`Ranking de ${G.short}. `}</>}Só a Partida rápida entre dois jogadores com login conta: vitória +3 pontos, derrota −1, quando os dois resultados batem. {mode === 'season' ? 'A temporada zera no dia 1º de cada mês; o top 3 vira campeão do mês.' : 'O geral soma tudo desde o começo.'} Clique num jogador para ver o perfil.
             </p>
-            {list && !list.length && <p className="muted">Ninguém no ranking ainda. Jogue uma Partida rápida com login para aparecer aqui.</p>}
+            {list && !list.length && <div className="no-items">
+                <Icon name="medal" size={34} />
+                <strong>Ninguém no ranking ainda</strong>
+                <p className="muted small">Jogue uma Partida rápida com login para aparecer aqui.</p>
+              </div>}
             {list && list.length > 0 && (
               <table className="stats-table rank-table">
                 <thead>

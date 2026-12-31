@@ -106,7 +106,7 @@ async function checkLeague(P, name, want) {
 }
 async function openRank(P) {
   await home(P)
-  await P.click('button:has-text("Ranking e perfil"):not(.quick-btn)')
+  await P.click('button:has(strong:text-is("Ranking"))')
   await P.waitForSelector('.rank .seg')
 }
 async function checkRanking(P, want) {

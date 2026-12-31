@@ -56,10 +56,10 @@ const readFormat = () => {
 }
 
 /** Montar deck nos jogos do registro (src/games): busca com filtros à esquerda, deck à direita. O One Piece tem o dele. */
-export function GameDeckBuilder({ decks, onSave, onClose, account, session }: Omit<BuilderProps, 'presets'>) {
+export function GameDeckBuilder({ decks, start: first = decks.length ? 0 : null, onSave, onClose, account, session }: Omit<BuilderProps, 'presets'>) {
   const { g, err } = useGameCards()
-  const [editIdx, setEditIdx] = useState<number | null>(decks.length ? 0 : null)
-  const [draft, setDraft] = useState<Deck>(() => (decks[0] ? structuredClone(decks[0]) : empty()))
+  const [editIdx, setEditIdx] = useState<number | null>(first)
+  const [draft, setDraft] = useState<Deck>(() => (first != null && decks[first] ? structuredClone(decks[first]) : empty()))
   /** Deck como foi aberto: diz se a carta que o representa foi escolhida ou é a automática. */
   const [start, setStart] = useState<Deck>(draft)
   const [picked, setPicked] = useState(false)
@@ -449,7 +449,6 @@ export function GameDeckBuilder({ decks, onSave, onClose, account, session }: Om
         <button className="primary" onClick={() => save()} disabled={!dirty}>
           {!phone && editIdx == null ? 'Salvar nos meus decks' : 'Salvar'}
         </button>
-        {!phone && actions}
         {phone && (
           <button className="db-morebtn" onClick={go('more')} title="Mais opções" aria-label="Mais opções">
             <Icon name="more" />
@@ -458,6 +457,7 @@ export function GameDeckBuilder({ decks, onSave, onClose, account, session }: Om
         <button className="dialog-x" onClick={leave} title="Fechar" aria-label="Fechar">
           <Icon name="close" />
         </button>
+        {!phone && <div className="db-acts">{actions}</div>}
       </header>
       {err && <div className="error">{err}</div>}
       {flash && (

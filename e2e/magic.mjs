@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { active, camStart, launch, page, pass, serveDist } from './lib.mjs'
+import { active, camStart, launch, page, pass, serveDist, homeButton, homeTab } from './lib.mjs'
 import { makeEnv } from '../worker/test/fakes.ts'
 import { startSupabase, SUPABASE } from '../worker/test/supabase.ts'
 
@@ -67,13 +67,12 @@ for (const mobile of [false, true])
       if (tab) await P.locator(`.home-nav button:has-text("${tab}")`).click()
       await clean(P, `${n}, início ${tab}`)
       assert.ok((await wide(P)) <= 1, `${tab}: a tela passa para o lado`)
-      for (const t of ['Meus decks', 'Minha coleção', 'Torneio entre amigos', 'Ranking e perfil', 'Meta do app', 'Histórico', 'Anotações por confronto', 'Regras']) if (await P.locator(`.lobby button:has-text("${t}"):visible`).count()) tiles.set(t, tab)
+      for (const t of ['Montar deck', 'Minha coleção', 'Torneio entre amigos', 'Ranking', 'Meu perfil', 'Meta do app', 'Histórico', 'Anotações por confronto', 'Regras']) if (await P.locator(`.lobby button:text-is("${t}"):visible, .lobby button:has(strong:text-is("${t}")):visible`).count()) tiles.set(t, tab)
     }
-    assert.equal(tiles.size, 8, `botões: ${[...tiles.keys()]}`)
-    for (const [t, tab] of tiles) {
+    assert.equal(tiles.size, 9, `botões: ${[...tiles.keys()]}`)
+    for (const t of tiles.keys()) {
       await home(P)
-      if (tab) await P.locator(`.home-nav button:has-text("${tab}")`).click()
-      await P.locator(`.lobby button:has-text("${t}"):visible`).first().click()
+      await homeButton(P, t)
       await P.locator('.overlay .dialog, .db').first().waitFor({ timeout: 10000 })
       await P.waitForTimeout(process.env.SHOTS ? 2500 : 500)
       await shot(P, `${n}-janela-${t}`)
@@ -88,7 +87,8 @@ step('duas contas importam um deck de Commander, com carta pelo nome em portugu�
   A = await player()
   B = await player()
   for (const [P, user] of [[A, 'ana'], [B, 'beto']]) {
-    await P.click('.lobby button:has-text("Meus decks"):visible')
+    await homeTab(P, 'Decks')
+    await P.click('.lp-new')
     await P.click('button:has-text("Importar")')
     await P.locator('textarea').fill(COMMANDER)
     await P.waitForTimeout(500)

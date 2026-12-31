@@ -143,7 +143,7 @@ export function MetaView({ onClose }: { onClose: () => void }) {
               : 'Quanto cada Líder vence nas partidas online do app. Contam as partidas entre dois jogadores com login, quando quem perdeu envia o resultado.'}
           </p>
           {total === 0 ? (
-            <div className="mt-empty">
+            <div className="no-items">
               <Icon name="trend" size={34} />
               <strong>Ainda não há partidas para mostrar</strong>
               <p className="muted small">Entre na sua conta e jogue online contra outro jogador com login: cada partida terminada aparece aqui.</p>
