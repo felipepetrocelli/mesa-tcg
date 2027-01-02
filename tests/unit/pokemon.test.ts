@@ -12,6 +12,7 @@ import { pokemon } from '../../src/games/pokemon/index.ts'
 import { GAMES } from '../../src/games/index.ts'
 import { REGISTERED } from '../../src/games/current.ts'
 import { gameOfCard } from '../../shared/games.ts'
+import { hasSample } from '../../src/shared/officialArt.ts'
 import type { Deck } from '../../src/features/decks/decks.ts'
 import type { DeckList } from '../../src/games/types.ts'
 
@@ -241,8 +242,11 @@ test('Jogos: a lista de registrados é a mesma nos dois arquivos', () => {
   assert.deepEqual([...REGISTERED].sort(), Object.keys(GAMES).sort())
 })
 
-test('Pokémon: sem foto e sem texto da carta, com link para o site oficial', () => {
-  assert.deepEqual(pokemon.images('sv3-125'), [])
+test('Pokémon: foto com a marca SAMPLE, sem texto da carta e com link para o site oficial', () => {
+  assert.deepEqual(pokemon.images('sv3-125'), ['https://static.dotgg.gg/pokemon/card/sv3-125.webp'])
+  // Único conjunto com "_" no nome do arquivo.
+  assert.match(pokemon.images('cel25c-2A')[0], /cel25c-2_A\.webp$/)
+  assert.ok(hasSample('sv3-125') && hasSample('ygo:2511') && hasSample('OP01-001') && !hasSample('mtg:0000579f7b35'))
   assert.equal(data.text, undefined)
   assert.equal(data.official!.url(byId.get('sv3-125')!), 'https://www.pokemon.com/us/pokemon-tcg/pokemon-cards?cardName=Charizard+ex')
 })

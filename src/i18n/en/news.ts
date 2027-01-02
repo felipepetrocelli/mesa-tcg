@@ -1,5 +1,7 @@
 /** Novidades do app (src/app/news.ts). */
 export default {
+  'Imagens em Pokémon e Yu-Gi-Oh!': 'Images in Pokémon and Yu-Gi-Oh!',
+  'As cartas de Pokémon e Yu-Gi-Oh! agora aparecem com a imagem no montador, na coleção e por cima do vídeo': 'Pokémon and Yu-Gi-Oh! cards now show their image in the deck builder, in your collection and over the video',
   'Tela inicial em quatro partes': 'Home screen in four parts',
   'Jogar, Decks, Competir e Perfil agora ficam separados, no computador e no celular. Histórico e anotações estão em Perfil': 'Play, Decks, Compete and Profile are now separate, on computers and phones. History and notes are in Profile',
   'Magic: The Gathering no app': 'Magic: The Gathering in the app',

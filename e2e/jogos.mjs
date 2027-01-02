@@ -33,7 +33,9 @@ Trainer: 34
 30 Fire Energy SVE 2`,
     total: 46,
     deck: 'Charizard',
-    /** Fotos e textos oficiais: a página não pode nem pedir. */
+    /** De onde vem a foto das cartas (com a marca SAMPLE). */
+    photo: /static\.dotgg\.gg\/pokemon\/card\//,
+    /** O que a página não pode nem pedir: textos oficiais e outras fontes de foto. */
     banned: /pokemontcg\.io|assets\.tcgdex|limitless.*\.(png|webp|jpg)|\/pokemon\/text\//,
     /** Palavras de outro jogo que não podem aparecer na tela. */
     other: /One Piece|DON!!|(?<!\p{L})Líder(es)?(?!\p{L})|Bandai|OP\d\d-|(?<!\p{L})vidas?(?!\p{L})|Yu-Gi-Oh|Konami/u,
@@ -48,7 +50,9 @@ Trainer: 34
     list: `#main\n${['46986414', '89631139', '38033121', '14558127', '97268402', '73642296', '10045474', '44095762', '2511', '73915051', '53129443', '59438930', '34267821', '71564252'].flatMap((id) => [id, id, id]).join('\n')}\n#extra\n44508094\n1861629\n!side\n5318639`,
     total: 45,
     deck: 'Dragão Branco de Olhos Azuis',
-    banned: /ygoprodeck|yugipedia|yugioh-card\.com|\.(jpg|jpeg)(\?|$)/,
+    photo: /\/api\/yugioh\/img\/\d+$/,
+    // A fonte das fotos não aceita o link dela no site: só o servidor fala com ela.
+    banned: /ygoprodeck|yugipedia|yugioh-card\.com/,
     other: /One Piece|DON!!|(?<!\p{L})Líder(es)?(?!\p{L})|Bandai|OP\d\d-|(?<!\p{L})vidas?(?!\p{L})|Pokémon|prêmio/u,
     // Pontos de Vida: 8000 a 0, de 1000 em 1000.
     win: async (A) => {
@@ -59,6 +63,7 @@ Trainer: 34
 }
 const G = GAMES[process.env.JOGO ?? 'pokemon']
 const left = []
+const photos = new Set()
 const NAMES = ['One Piece', ...Object.values(GAMES).map((g) => g.name)]
 async function clean(P, where, sel = 'body') {
   const all = await P.locator(sel).evaluateAll((l) => l.flatMap((e) => [e.innerText, ...[...e.querySelectorAll('[title],[aria-label],[placeholder]')].flatMap((x) => [x.title, x.getAttribute('aria-label'), x.getAttribute('placeholder')])]).filter(Boolean))
@@ -80,7 +85,10 @@ async function eachTab(P, fn) {
 }
 const player = async (mobile = false) => {
   const P = await page(browser, { mobile, errs })
-  P.on('request', (r) => G.banned.test(r.url()) && left.push(`pediu ${r.url()}`))
+  P.on('request', (r) => {
+    if (G.banned.test(r.url())) left.push(`pediu ${r.url()}`)
+    if (G.photo.test(r.url())) photos.add(r.url())
+  })
   await home(P)
   await P.click(`.game-pick >> text=${G.name}`)
   await P.waitForSelector(`.game-pick button.on:has-text("${G.name}")`)
@@ -131,6 +139,13 @@ step('duas contas importam o deck no montador, e ele não aparece em One Piece',
     await P.locator('.dialog .win-x, .dialog button[aria-label="Fechar"]').last().click()
     await P.click('button:has-text("Salvar nos meus decks")')
     await P.waitForTimeout(500)
+    assert.ok(photos.size > 3, 'o montador não pediu as fotos das cartas')
+    // Sem SHOTS as fotos não baixam: aí aparece a carta desenhada pelo app.
+    if (process.env.SHOTS) {
+      await P.waitForFunction(() => document.querySelectorAll('.db img[src*="sample"], .db img[src^="data:image/svg"]').length > 3)
+      await P.waitForTimeout(3000)
+    }
+    assert.deepEqual(await P.evaluate((re) => [...document.querySelectorAll('img')].filter((i) => new RegExp(re).test(i.src) && getComputedStyle(i).opacity !== '0').map((i) => i.src), G.photo.source), [], 'foto sem a marca SAMPLE')
     await shot(P, 'montador')
     await clean(P, 'montador', '.overlay, .db')
     await home(P)
@@ -198,7 +213,7 @@ for (const s of steps.filter((s) => !process.env.ONLY || new RegExp(process.env.
   errs.length = left.length = 0
   try {
     await s.fn()
-    assert.deepEqual([...new Set(left)], [], 'palavra de outro jogo ou foto pedida')
+    assert.deepEqual([...new Set(left)], [], 'palavra de outro jogo ou endereço proibido')
     assert.deepEqual(errs, [], 'erros no console')
     console.log(`✓ ${G.name}: ${s.name} (${Math.round((Date.now() - t0) / 1000)}s)`)
   } catch (e) {

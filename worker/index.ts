@@ -40,6 +40,7 @@ import * as safety from './routes/safety.ts'
 import * as lessons from './routes/lessons.ts'
 import * as notes from './routes/notes.ts'
 import * as training from './routes/training.ts'
+import * as yugioh from './routes/yugioh.ts'
 import { playerFromPath } from '../shared/player.ts'
 import { daily } from './services/backup.ts'
 import { servePlayer } from './services/playerPage.ts'
@@ -49,6 +50,7 @@ const SITE = 'https://mesa-tcg.favpetrocelli.workers.dev'
 /** Rotina dos lembretes da agenda; igual ao texto em `crons`, no wrangler.jsonc. */
 const REMINDERS_CRON = '*/5 * * * *'
 
+export { CardPhotos } from './durable/cardPhotos.ts'
 export { Matchmaker } from './durable/matchmaker.ts'
 export { Ranked } from './durable/ranked.ts'
 export { Stats } from './durable/stats.ts'
@@ -102,8 +104,12 @@ async function api(req: Request, bindings: Env, path: string): Promise<Response>
   // Prévia de PR: publicada sem banco de dados, para nunca mexer nos dados dos jogadores (veja "previews" no wrangler.jsonc).
   if (!bindings.DB) return fail('Contas e partidas pela internet não funcionam nesta prévia. Use o site oficial.', 503)
   if (bindings.DIGITAL !== '1' && DIGITAL_API.test(path)) return fail('Essa função saiu do app. Recarregue a página.', 410)
+  const origin = new URL(req.url).origin
+  // Fotos: muitas por tela, então saem sem abrir o banco.
+  const photo = match(yugioh.photoRoutes, { req, env: bindings, path, origin })
+  if (photo) return photo
   const env: Env = { ...bindings, DB: await openDb(bindings) }
-  const base = { req, env, path, origin: new URL(req.url).origin }
+  const base = { req, env, path, origin }
   const pub = match(publicRoutes, base)
   if (pub) return pub
   const user = await sessionUser(env, req)

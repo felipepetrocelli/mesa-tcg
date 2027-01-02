@@ -287,7 +287,7 @@ const yugiohData: GameData = {
       ([d, l]) => readCatalog(d, l),
       (e) => ((catalog = null), Promise.reject(e)),
     )),
-  // Sem `text`: por regra da Konami, os textos ficam só no site dela (docs/yugioh.md).
+  // Sem `text`: o app não escreve o texto da carta, só leva ao site da Konami (docs/yugioh.md).
   official: { name: 'banco oficial da Konami', url: officialUrl },
   categories: [
     ['Monster', 'Monstro'],

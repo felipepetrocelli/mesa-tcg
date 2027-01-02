@@ -20,7 +20,13 @@ Os termos em português (PV, Fase de Apoio, Deck Adicional, Marcador de Magia, F
 ## Konami: imagens, textos e marca
 Conferido em 30/12/2026. Não achamos uma regra da Konami para apps de fãs. Os termos dos sites dela dizem que ilustrações, textos e marcas só podem ser usados com autorização por escrito ([EUA](https://legal.konami.com/kdeus/yugioh/terms/tou/en/), [Europa](https://www.yugioh-card.com/eu/website-terms/)). Em 2016, a empresa que licencia o anime mandou o Dueling Network [tirar todas as imagens](https://ygorganization.com/cd-order-filed-against-dueling-network). Jogar por câmera é aceito: a própria Konami faz isso no Remote Duel.
 
-**Decisão do Felipe (30/12/2026): sem imagens nem textos oficiais.** O app mostra nome, números e um link para a carta no banco oficial (`officialUrl`). As fotos são baixadas uma única vez, só para calcular o índice da câmera, e não vão para o repositório nem para o site.
+**Decisão do Felipe (31/12/2026): com imagens, com a marca SAMPLE por cima, em todos os jogos.** Troca a de 30/12, que era sem imagens. Ele soube que a Konami não autoriza e que a marca não muda isso. Os textos continuam fora: o app mostra nome, números e um link para o banco oficial (`officialUrl`). Para tirar as fotos: `OFFICIAL_ART.yugioh = false` em `shared/games.ts` (o servidor também para de entregar).
+
+### De onde vêm as fotos
+- Do [YGOPRODeck](https://ygoprodeck.com/api-guide/), que proíbe usar o link dele no site e pede para baixar cada foto uma vez só e guardar. Quem passa disso é bloqueado.
+- Por isso o site pede `/api/yugioh/img/<código>`, e o servidor guarda a cópia num Durable Object (`worker/durable/cardPhotos.ts`): baixa na primeira vez que alguém vê a carta, no máximo 4 por vez, e para por 1 minuto se a fonte falhar.
+- Tamanho: umas 150 KB por foto; todas juntas, uns 2,2 GB (o plano gratuito tem 5 GB). Cada foto que o navegador ainda não guardou gasta 1 pedido do Worker e 1 do Durable Object, dos 100 mil por dia de cada. O navegador guarda por 30 dias.
+- Carta sem foto na fonte (ela manda o verso, sempre com 328.690 bytes) aparece desenhada em texto, e o servidor pergunta de novo no dia seguinte.
 
 ## Reconhecimento pela câmera
 - `scripts/yugioh-index.ts` calcula o índice só com a janela da ilustração (`art.ts`, `artFeature` em `vision.ts`), porque as cartas dividem quase a mesma moldura.
@@ -29,4 +35,4 @@ Conferido em 30/12/2026. Não achamos uma regra da Konami para apps de fãs. Os 
 - O verso entra no índice como "não é carta" (`-`): monstro baixado e armadilha virada não viram outra carta. Cinco cartas novas ainda não têm foto no banco (vem o verso no lugar) e ficam fora até o índice ser refeito.
 - Mesas montadas com fotos de cartas (em pé, deitadas, de cabeça para baixo e viradas) sobre as duas fotos dos playmats desenhados do Felipe: 156 de 156 certas e nada lido onde não havia carta. No liso, 78 de 78.
 - `tests/unit/yugiohVision.test.ts` usa desenhos feitos na hora, porque foto de carta não entra no repositório.
-- Fotos: YGOPRODeck, que pede para baixar cada uma só uma vez e não usar o link direto no site.
+- Fotos para o índice: YGOPRODeck, baixadas uma vez, fora do repositório.

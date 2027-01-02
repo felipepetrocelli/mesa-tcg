@@ -1,7 +1,7 @@
 // Índice da câmera para o Yu-Gi-Oh!: public/yugioh/index.json e index.bin (formato em scripts/lib/cardIndex.ts), só com a ilustração.
 // Uso: npx tsx scripts/yugioh-index.ts <cardinfo.json do YGOPRODeck> <pasta com <código>.jpg> <foto do verso (images/cards/back_high.jpg)>
 // O verso entra com o id '-' (NOT_CARD em recog.ts): carta virada para baixo é comum no jogo e não pode virar outra carta.
-// As fotos ficam fora do repositório e do site, por regra da Konami (docs/yugioh.md). Baixe cada uma só uma vez, até 15 por segundo: é a regra do YGOPRODeck.
+// As fotos ficam fora do repositório (docs/yugioh.md). Baixe cada uma só uma vez, até 15 por segundo: é a regra do YGOPRODeck.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'

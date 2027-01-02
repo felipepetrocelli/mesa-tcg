@@ -27,6 +27,12 @@ export const isCardId = (id: unknown, game?: GameId): id is string => typeof id 
 export const GAME_NAMES: Record<GameId, string> = { onepiece: 'One Piece', pokemon: 'Pokémon', magic: 'Magic', yugioh: 'Yu-Gi-Oh!', riftbound: 'Riftbound' }
 /** Jogos sem ranking, pontos, ligas nem estatística por líder, por regra do dono das cartas. */
 export const NO_RANKING: GameId[] = ['riftbound']
+/**
+ * Mostrar as imagens oficiais das cartas (no One Piece, também o texto). Pedido do Felipe em 30 e 31/12/2026, com a marca SAMPLE por cima.
+ * Bandai, The Pokémon Company e Konami não autorizaram. Se uma delas pedir para tirar, troque a dela por `false`: a carta volta a ser
+ * desenhada pelo app, com um link para a página oficial. Magic segue a regra de fãs da Wizards e fica sem a marca (docs/JOGOS.md).
+ */
+export const OFFICIAL_ART: Partial<Record<GameId, boolean>> = { onepiece: true, pokemon: true, yugioh: true }
 /** Fim de um link com o jogo ("&jogo=pokemon"); vazio no One Piece. */
 export const gameQuery = (g: GameId) => (g === 'onepiece' ? '' : `&jogo=${g}`)
 /** `{ game }` para juntar num dado; vazio no One Piece, para ficar igual ao que o app antigo conhece. */

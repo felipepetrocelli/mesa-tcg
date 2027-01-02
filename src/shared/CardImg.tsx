@@ -89,7 +89,7 @@ export function OfficialLink({ id }: { id: string }) {
 export function CardImg({ id, alt, className, card }: Props) {
   const urls = useMemo(() => fallbackImgs(id), [id])
   const [n, setN] = useState(0)
-  // Marca SAMPLE (só One Piece): a foto baixa, passa para o fundo e a marca vira a imagem, sem um elemento a mais que mudaria o layout das telas.
+  // Marca SAMPLE (`hasSample`): a foto baixa, passa para o fundo e a marca vira a imagem, sem um elemento a mais que mudaria o layout das telas.
   // 0 = baixando a foto, 1 = trocando, 2 = pronta. A carta só aparece com a marca.
   const mark = hasSample(id)
   const [step, setStep] = useState(0)

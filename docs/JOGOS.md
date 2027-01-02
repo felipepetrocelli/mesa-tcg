@@ -15,13 +15,15 @@ Modelo pronto: `src/games/pokemon/`.
 
 ## Fotos e textos das cartas: leia as regras da empresa antes
 Muitas empresas não deixam usar as artes e os textos. O app funciona sem os dois:
-- `images: () => []`: a carta é desenhada em texto (nome, números, código e a cor do tipo). A opção de ver as cartas por cima do vídeo some.
+- `images: () => []` (ou a chave do jogo em `OFFICIAL_ART` desligada): a carta é desenhada em texto (nome, números, código e a cor do tipo). A opção de ver as cartas por cima do vídeo some.
 - Sem `GameData.text`: nenhuma tela mostra texto de carta.
 - `GameData.official`: a janela da carta ganha um link "Ler a carta em …" para o site do dono.
 - O índice de reconhecimento é criado uma vez, fora do app: o script baixa as fotos para uma pasta temporária, tira só os números de cada desenho e nada da foto entra no repositório nem no site.
 - `GameDef.owner` vai no rodapé ("projeto de fãs…"); quem exige uma frase exata põe em `legal`.
 
-**Pokémon** (lido em 30/12/2026): os termos do pokemon.com (Terms of Use, itens 3 e 5, e Legal Information) recusam uso de marcas e artes, só aceitam uso pessoal em casa e não têm exceção para app de fã. Por isso está sem fotos e sem textos. Isso reduz o risco, não é uma autorização. O One Piece mostra fotos e textos por escolha do Felipe (chave `OFFICIAL_ART`, em `src/shared/officialArt.ts`), sem autorização da Bandai até agora.
+**Pokémon** (lido em 30/12/2026): os termos do pokemon.com (Terms of Use, itens 3 e 5, e Legal Information) recusam uso de marcas e artes, só aceitam uso pessoal em casa e não têm exceção para app de fã. Ficou sem fotos até 31/12/2026, quando o Felipe pediu as imagens em todos os jogos, com a marca SAMPLE. A marca não é uma autorização: a empresa pode pedir para tirar. O texto da carta continua só no site oficial.
+
+**Fotos com SAMPLE** (One Piece, Pokémon e Yu-Gi-Oh!): o app desenha a marca por cima da foto em toda tela (`hasSample`, em `src/shared/officialArt.ts`), e a câmera compara com a foto sem a marca. Para tirar as fotos de um jogo, troque a chave dele em `OFFICIAL_ART` (`shared/games.ts`) por `false`. O One Piece também mostra o texto, por escolha do Felipe, sem autorização da Bandai até agora. O Magic fica sem a marca, com o ok do Felipe: a Scryfall não aceita mudança na foto.
 
 **Magic** (lido em 30/12/2026): a Fan Content Policy da Wizards aceita conteúdo de fã de graça, com a frase dela no rodapé (`legal`), sem logotipo nem símbolo (nem os de mana ou de coleção), sem cobrar nada e sem fazer carta para imprimir. Ela não fala de apps e a Wizards pode pedir para tirar quando quiser; o Felipe soube disso e escolheu publicar assim. As fotos e os textos vêm da Scryfall, que pede: foto da carta inteira, sem cortar, cobrir o nome do artista ou o ©, nem mudar as cores (por isso o CSS com `[data-game='magic']`), nada atrás de pagamento, até 10 pedidos por segundo na API e `User-Agent` próprio.
 
