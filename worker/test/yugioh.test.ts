@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { OFFICIAL_ART } from '../../shared/games.ts'
+import { PACE } from '../durable/cardPhotos.ts'
 import { makeEnv } from './fakes.ts'
 
 const real = globalThis.fetch
+Object.assign(PACE, { gap: 1, pause: 10, most: 1000, patience: 50 })
 afterEach(() => {
   globalThis.fetch = real
   OFFICIAL_ART.yugioh = true
@@ -42,16 +44,33 @@ test('foto de Yu-Gi-Oh!: carta sem foto na fonte (404 ou o verso no lugar) não 
   assert.equal(seen.length, 2)
 })
 
-test('foto de Yu-Gi-Oh!: poucos pedidos por vez, e pausa quando a fonte falha', async () => {
-  const ok = source(() => jpg())
-  const many = makeEnv()
-  const all = await Promise.all(Array.from({ length: 20 }, (_, i) => many.call('GET', url(i + 1))))
-  assert.ok(all.every((r) => r.status === 200))
-  assert.equal(ok.most.n, 4)
-  const bad = source(() => new Response('', { status: 429 }))
+test('foto de Yu-Gi-Oh!: poucos pedidos por vez, com intervalo entre eles', async () => {
+  const { seen, most } = source(() => jpg())
   const { call } = makeEnv()
-  for (const code of [1, 2, 3]) assert.equal((await call('GET', url(code))).status, 502)
-  assert.equal(bad.seen.length, 1)
+  const t0 = Date.now()
+  const all = await Promise.all(Array.from({ length: 20 }, (_, i) => call('GET', url(i + 1))))
+  assert.ok(all.every((r) => r.status === 200))
+  assert.equal(seen.length, 20)
+  assert.ok(most.n <= 4 && Date.now() - t0 >= 15)
+})
+
+test('foto de Yu-Gi-Oh!: a fonte recusa por um tempo e depois volta: todas as fotos chegam', async () => {
+  let no = 3
+  source(() => (no-- > 0 ? new Response('', { status: 429 }) : jpg()))
+  const { call } = makeEnv()
+  const all = await Promise.all(Array.from({ length: 10 }, (_, i) => call('GET', url(i + 1))))
+  assert.deepEqual([...new Set(all.map((r) => r.status))], [200])
+})
+
+test('foto de Yu-Gi-Oh!: fonte fora do ar: para de insistir e responde sem foto', async () => {
+  const { seen } = source(() => new Response('', { status: 500 }))
+  const { call } = makeEnv()
+  const all = await Promise.all(Array.from({ length: 10 }, (_, i) => call('GET', url(i + 1))))
+  assert.deepEqual([...new Set(all.map((r) => r.status))], [502])
+  const n = seen.length
+  assert.ok(n <= 16, `${n} pedidos`)
+  assert.equal((await call('GET', url(99))).status, 502)
+  assert.equal(seen.length, n)
 })
 
 test('foto de Yu-Gi-Oh!: endereço inválido e fotos desligadas não chegam à fonte', async () => {
