@@ -24,7 +24,7 @@ Conferido em 30/12/2026. Não achamos uma regra da Konami para apps de fãs. Os 
 
 ### De onde vêm as fotos
 - Do [YGOPRODeck](https://ygoprodeck.com/api-guide/), que proíbe usar o link dele no site e pede para baixar cada foto uma vez só e guardar. Quem passa disso é bloqueado.
-- Por isso o site pede `/api/yugioh/img/<código>`, e o servidor guarda a cópia num Durable Object (`worker/durable/cardPhotos.ts`): baixa na primeira vez que alguém vê a carta, no máximo 4 por vez e umas 8 por segundo (`PACE`), porque a fonte recusa quem pede rápido demais. Se recusar, o servidor espera alguns segundos e tenta de novo; se continuar, a carta aparece desenhada em texto.
+- Por isso o site pede `/api/yugioh/img/<código>`, e o servidor guarda a cópia num Durable Object (`worker/durable/cardPhotos.ts`): baixa na primeira vez que alguém vê a carta, umas 8 por segundo (`PACE`), porque a fonte bloqueia quem pede rápido demais. Quem baixa é o Worker (`routes/yugioh.ts`), não o objeto: o plano gratuito só deixa 50 pedidos para fora por execução, e no objeto uma tela cheia de cartas passava disso. Se a fonte falhar, o servidor espera alguns segundos e tenta de novo; se continuar, a carta aparece desenhada em texto.
 - Tamanho: umas 150 KB por foto; todas juntas, uns 2,2 GB (o plano gratuito tem 5 GB). Cada foto que o navegador ainda não guardou gasta 1 pedido do Worker e 1 do Durable Object, dos 100 mil por dia de cada. O navegador guarda por 30 dias.
 - Carta sem foto na fonte (ela manda o verso, sempre com 328.690 bytes) aparece desenhada em texto, e o servidor pergunta de novo no dia seguinte.
 
